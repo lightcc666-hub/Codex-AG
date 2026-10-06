@@ -1,0 +1,230 @@
+[
+  {
+    "id": "CONT-03-DATA",
+    "owner": "/root",
+    "reviewer": "/root/baseline_review",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q06",
+      "RQ-Q07"
+    ],
+    "inputs": [
+      "CONT-02 verified private baseline",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "apps/api/raw_inputs.py",
+      "apps/api/data.py",
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "tests/test_raw_inputs.py",
+      "scripts/browser-raw-test.cjs",
+      "scripts/validate-release.py",
+      "docs/continuation/cont03"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "exact original bytes retained without overwrite",
+      "explicit units and exact bounded conversion",
+      "raw-to-snapshot replay and tamper blocking",
+      "real worker report backup and browser regression",
+      "independent review and final source-stamped evidence"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [
+      "CONT-03-PARSER"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont03/CHECKPOINT.md",
+      "docs/continuation/cont03/final-integrity-check.json",
+      "docs/continuation/cont03/evidence/round-3/full-backend.json",
+      "docs/continuation/cont03/evidence/round-3/managed-browser.json",
+      "docs/continuation/cont03/review/independent-review.md"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成",
+    "stage": "P1 bounded data lineage continuation"
+  },
+  {
+    "id": "CONT-03-PARSER",
+    "owner": "/root/diagnostics",
+    "reviewer": "/root/baseline_review",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q06",
+      "RQ-Q07"
+    ],
+    "inputs": [
+      "CONT-02 verified private baseline",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "apps/api/raw_normalization.py",
+      "tests/test_raw_parser.py",
+      "docs/continuation/cont03/parser"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "exact original bytes retained without overwrite",
+      "explicit units and exact bounded conversion",
+      "raw-to-snapshot replay and tamper blocking",
+      "real worker report backup and browser regression",
+      "independent review and final source-stamped evidence"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont03/CHECKPOINT.md",
+      "docs/continuation/cont03/final-integrity-check.json",
+      "docs/continuation/cont03/evidence/round-3/full-backend.json",
+      "docs/continuation/cont03/evidence/round-3/managed-browser.json",
+      "docs/continuation/cont03/review/independent-review.md"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成",
+    "stage": "P1 bounded data lineage continuation"
+  },
+  {
+    "id": "CONT-03-WEB",
+    "owner": "/root/reference_ui",
+    "reviewer": "/root",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q06",
+      "RQ-Q07"
+    ],
+    "inputs": [
+      "CONT-02 verified private baseline",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "apps/web/src/RawData.tsx",
+      "apps/web/src/DataLibrary.tsx",
+      "docs/continuation/cont03/web",
+      "scripts/browser-raw-test.cjs",
+      "scripts/validate-release.py"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "exact original bytes retained without overwrite",
+      "explicit units and exact bounded conversion",
+      "raw-to-snapshot replay and tamper blocking",
+      "real worker report backup and browser regression",
+      "independent review and final source-stamped evidence"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [
+      "CONT-03-DATA"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont03/CHECKPOINT.md",
+      "docs/continuation/cont03/final-integrity-check.json",
+      "docs/continuation/cont03/evidence/round-3/full-backend.json",
+      "docs/continuation/cont03/evidence/round-3/managed-browser.json",
+      "docs/continuation/cont03/review/independent-review.md"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成",
+    "stage": "P1 bounded data lineage continuation"
+  },
+  {
+    "id": "CONT-03-REVIEW",
+    "owner": "/root/baseline_review",
+    "reviewer": "/root",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q06",
+      "RQ-Q07"
+    ],
+    "inputs": [
+      "CONT-02 verified private baseline",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "tests/test_raw_independent.py",
+      "docs/continuation/cont03/review"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "exact original bytes retained without overwrite",
+      "explicit units and exact bounded conversion",
+      "raw-to-snapshot replay and tamper blocking",
+      "real worker report backup and browser regression",
+      "independent review and final source-stamped evidence"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [
+      "CONT-03-DATA"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont03/CHECKPOINT.md",
+      "docs/continuation/cont03/final-integrity-check.json",
+      "docs/continuation/cont03/evidence/round-3/full-backend.json",
+      "docs/continuation/cont03/evidence/round-3/managed-browser.json",
+      "docs/continuation/cont03/review/independent-review.md"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成",
+    "stage": "P1 bounded data lineage continuation"
+  }
+]

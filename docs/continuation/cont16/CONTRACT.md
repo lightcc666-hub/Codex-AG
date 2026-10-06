@@ -1,0 +1,29 @@
+# CONT16 契约：无标签OOS预测→连续成本账本
+
+基线为CONT15已验收155源文件，SHA20c0e0c56546b9e38f312aaa18d6feb07fe70c1ff67f5f25b5ca6757e26ad30a。收到CONT16授权后首次恢复核查未见用户停止指令，executor及检查点完整；未重建项目。先通过四owner消息冻结接口和独立金标准，本文汇总实际已采用契约，不倒填为先于消息的文件证据。
+
+## 时点与选择
+
+沿用固定fold训练/validation、成熟标签purge、embargo及最后预登记fold的最终选择。交易推理单独逐日调用可信特征函数：只读截至该日的lookback窗口，不使用诊断test样本是否存在、标签是否成熟/可用决定交易资格。每个声明test日发布唯一日期批次，即使没有模型或缺特征仍以空rows及原因保留。训练/validation日期不能作为交易信号；最终批次绑定固定plan/config/model身份。最终数据仅在不可逆预约后限定窗口读取。
+
+## 事前组合协议
+
+PlanInput可选portfolio，null保持已有纯预测路径。必须在计划创建时绑定policy、rules、development_account、final_account、actions、flows六个不可变版本，加ExitPolicy及SchedulePolicy。运行时额外参数拒绝。相同固定对象重新核验摘要；公司行为撤回阻止新执行但历史仍展示警示。
+
+SchedulePolicy：rebalance_every_forecast_sessions按所有登记预测日计数（缺预测也占位，不按未来标签筛选）；gap KEEP_PENDING；cross_fold CARRY；receivable BLOCK_WHILE_RECEIVABLES；stale BLOCK_REBALANCE；partial_universe BLOCK_DAY；order_replace KEEP_IDENTICAL_CANCEL_CHANGED。无预测日仍继续成交/风险/现金流/权益和估值，不新造目标。尚有应收权益时不重新求解目标，权益始终留在NAV及独立账本。已有终局退出在所有折及再平衡后持续禁止再入场。
+
+开发一次初始化现金/持仓/挂单/累计费用/权益状态，跨fold不重置。相同未成交意图保留原逻辑订单和累计最低佣金；真正改变的意图取消后新建，费用预估不可借用被取消订单已付最低费。日终获知信号，最早下一明确会话以日线收盘容量估计成交，不宣称开盘真实撮合。
+
+两阶段都要求首登记test日末精确时间的正现金、无持仓/冻结账户。FINAL使用独立事前指定账户，不继承DEV收益或资产；报告显示两者金额，不能误称跨阶段连续账户。只有DEV折之间连续。固定candidate、同池equal_weight和cash三臂各自独立同阶段账户，绝不自动选优。
+
+## 输出与边界
+
+report.portfolio含protocol_sha256、逐日prediction_batches、immutable prediction_set_id、candidate/equal_weight/cash各自report/evaluation/boundaries/coverage，以及明确INCONCLUSIVE比较。连续原始价账本复用现有整数股份/分现金/权益/流；独立evaluate_portfolio重新重放，不能相信引擎自报收益。缺总收益参考显示MISSING。publisher权威重算及现有租约/fence/撤回/事务边界继续生效。
+
+FINAL结果不经job轮询泄露。显式final-report、final预测及bundle读取追加记录。预测集合按不可变portfolio_object发表，并有单独认证读取；不声称与旧单日期/model-experiment PredictionBatch API无缝互换。
+
+当前仅合成、固定唯一修订原始快照/固定参考；规范化相关输入仍未适配。调整视图执行绑定单一同版本公司行为，不默默合并历史修订条款。资源固定20000行/20证券、最大60预测会话/原始执行60会话、8MiB报告及计划时间预算。不创建外部密钥/付费/真实券商权限；实盘保持关闭。完整搜索治理、压力/多重比较和真实前向阈值仍须逐条验收，不借本核心链自动晋级。
+
+## 验证及Library
+
+四轮为实际最小链、金融/PIT黄金、权限/故障与恢复、最终全量/UI集成；真实红与修复保留。末阶段生成含锁/完整源码/构建UI/当前证据的累计安装源码包，在独立解压目录安装和恢复验证，再替换同一Library ID libfile_0befbbaec11081918e440fb9abcddb84，当前已查询version3。不得将source-only基线当安装包；不发布公共GitHub；Windows仍不声称实测。

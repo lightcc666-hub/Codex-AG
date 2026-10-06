@@ -1,0 +1,28 @@
+......................................F                                  [100%]
+=================================== FAILURES ===================================
+_ test_feature_availability_includes_used_no_event_source_coverage_declaration _
+
+    def test_feature_availability_includes_used_no_event_source_coverage_declaration():
+        from datetime import datetime
+        rows,view,sources,axis=fixture();key=next(iter(sources))
+        sources[key]['actions']=[];view['factors']=[]
+        sources[key]['available_at']='2025-01-07T18:00:00+08:00'
+        view['action_versions'][0]['version_sha256']=digest(sources[key])
+        result=window((rows,view,sources,axis))
+>       assert datetime.fromisoformat(result['available_at'])>=datetime.fromisoformat(sources[key]['available_at'])
+E       AssertionError: assert datetime.datetime(2025, 1, 7, 15, 5, tzinfo=datetime.timezone(datetime.timedelta(seconds=28800))) >= datetime.datetime(2025, 1, 7, 18, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=28800)))
+E        +  where datetime.datetime(2025, 1, 7, 15, 5, tzinfo=datetime.timezone(datetime.timedelta(seconds=28800))) = <built-in method fromisoformat of type object at 0x145e668>('2025-01-07T15:05:00+08:00')
+E        +    where <built-in method fromisoformat of type object at 0x145e668> = <class 'datetime.datetime'>.fromisoformat
+E        +  and   datetime.datetime(2025, 1, 7, 18, 0, tzinfo=datetime.timezone(datetime.timedelta(seconds=28800))) = <built-in method fromisoformat of type object at 0x145e668>('2025-01-07T18:00:00+08:00')
+E        +    where <built-in method fromisoformat of type object at 0x145e668> = <class 'datetime.datetime'>.fromisoformat
+
+tests/test_cont13_independent.py:137: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont13_independent.py::test_feature_availability_includes_used_no_event_source_coverage_declaration
+1 failed, 38 passed, 1 warning in 2.69s

@@ -1,0 +1,29 @@
+......................F.......................................           [100%]
+=================================== FAILURES ===================================
+___ test_existing_final_attempt_cannot_ignore_conflicting_selection_identity ___
+
+client = <starlette.testclient.TestClient object at 0x7f33dfc26570>
+app = <fastapi.applications.FastAPI object at 0x7f33dfc26ea0>
+
+    def test_existing_final_attempt_cannot_ignore_conflicting_selection_identity(client,app):
+        from tests.test_walkforward_research import prepare_plan,development,selection
+        from tests.test_portfolio_research import ok,post
+        plan,*_=prepare_plan(client,app);report,_=development(client,app,plan);chosen=selection(client,plan,report)
+        path='/walk-forward-plans/'+plan['id']+'/final-evaluations'
+        queued=ok(client,path,{'selection_id':chosen['id']})
+        conflict=post(client,path,{'selection_id':'different-frozen-selection'})
+>       assert conflict.status_code==409, 'A new request with the wrong frozen selection must not silently return the prior final job'
+E       AssertionError: A new request with the wrong frozen selection must not silently return the prior final job
+E       assert 202 == 409
+E        +  where 202 = <Response [202 Accepted]>.status_code
+
+tests/test_cont15_independent.py:109: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont15_independent.py::test_existing_final_attempt_cannot_ignore_conflicting_selection_identity
+1 failed, 61 passed, 1 warning in 4.81s

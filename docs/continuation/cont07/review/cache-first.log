@@ -1,0 +1,35 @@
+.....F............                                                       [100%]
+=================================== FAILURES ===================================
+_ test_partial_migration_stage_failure_retains_original_and_other_rows_recover _
+
+client = <starlette.testclient.TestClient object at 0x7f65a932e3c0>
+app = <fastapi.applications.FastAPI object at 0x7f65a94e1430>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f65a93a3fb0>
+
+    def test_partial_migration_stage_failure_retains_original_and_other_rows_recover(client,app,monkeypatch):
+        from apps.api import artifact_migrations as migration
+        from apps.api.platform import create_backup
+        _,version,translation,_,_=legacy_manual_pair(client,app)
+        with database(app.state.var_dir,'research_catalog.sqlite') as conn:
+            original=conn.execute('SELECT data FROM research_version WHERE id=?',(version['id'],)).fetchone()[0]
+        backup=create_backup(app.state.var_dir); real=migration._adopt
+        def fail_parse(var_dir,kind,value,identifier,payload):
+            if kind=='manual_parse':raise OSError('synthetic publication storage failure')
+            return real(var_dir,kind,value,identifier,payload)
+        monkeypatch.setattr(migration,'_adopt',fail_parse)
+        result=migration.migrate_artifacts(app.state.var_dir,backup_id=backup['id'])
+        assert any(x['owner_id']==version['id'] for x in result['failed']),result
+>       assert result['completed'],result
+E       AssertionError: {'completed': [], 'failed': [{'code': 'MIGRATION_FAILED', 'owner_id': 'rv_d387d107375845d39bc1873556bf2777', 'owner_ki...ner_id': 'tr_68437672c3af4734a4d55aac55730dbf', 'owner_kind': 'manual_translation'}], 'has_more': False, 'skipped': []}
+E       assert []
+
+tests/test_cont07_independent.py:157: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont07_independent.py::test_partial_migration_stage_failure_retains_original_and_other_rows_recover
+1 failed, 17 passed, 1 warning in 2.92s

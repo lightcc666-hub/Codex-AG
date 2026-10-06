@@ -1,0 +1,48 @@
+...............FF                                                        [100%]
+=================================== FAILURES ===================================
+_ test_tampered_display_quality_cannot_claim_unexcluded_trust[quarantine_summary-eligible_row_count-240] _
+
+client = <starlette.testclient.TestClient object at 0x7f37c52bad20>
+app = <fastapi.applications.FastAPI object at 0x7f37c6829e50>
+container = 'quarantine_summary', field = 'eligible_row_count', value = 240
+
+    @pytest.mark.parametrize('container,field,value',[('quarantine_summary','eligible_row_count',240),('quality_report','status','PASS')])
+    def test_tampered_display_quality_cannot_claim_unexcluded_trust(client,app,container,field,value):
+        from apps.api.data import load_rows,get_dataset_manifest
+        from fastapi import HTTPException
+        parent=post(client,'/datasets/demo').json();rows=load_rows(app.state.var_dir,parent['id']);child,_=derive(client,parent,[selector(rows)])
+        with database(app.state.var_dir) as conn:
+            meta=json.loads(conn.execute('SELECT metadata FROM datasets WHERE id=?',(child['id'],)).fetchone()[0]);meta[container][field]=value
+            conn.execute('UPDATE datasets SET metadata=? WHERE id=?',(json.dumps(meta),child['id']))
+>       with pytest.raises(HTTPException):get_dataset_manifest(app.state.var_dir,child['id'])
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont10_independent.py:205: Failed
+_ test_tampered_display_quality_cannot_claim_unexcluded_trust[quality_report-status-PASS] _
+
+client = <starlette.testclient.TestClient object at 0x7f37c521f0e0>
+app = <fastapi.applications.FastAPI object at 0x7f37c69938f0>
+container = 'quality_report', field = 'status', value = 'PASS'
+
+    @pytest.mark.parametrize('container,field,value',[('quarantine_summary','eligible_row_count',240),('quality_report','status','PASS')])
+    def test_tampered_display_quality_cannot_claim_unexcluded_trust(client,app,container,field,value):
+        from apps.api.data import load_rows,get_dataset_manifest
+        from fastapi import HTTPException
+        parent=post(client,'/datasets/demo').json();rows=load_rows(app.state.var_dir,parent['id']);child,_=derive(client,parent,[selector(rows)])
+        with database(app.state.var_dir) as conn:
+            meta=json.loads(conn.execute('SELECT metadata FROM datasets WHERE id=?',(child['id'],)).fetchone()[0]);meta[container][field]=value
+            conn.execute('UPDATE datasets SET metadata=? WHERE id=?',(json.dumps(meta),child['id']))
+>       with pytest.raises(HTTPException):get_dataset_manifest(app.state.var_dir,child['id'])
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont10_independent.py:205: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont10_independent.py::test_tampered_display_quality_cannot_claim_unexcluded_trust[quarantine_summary-eligible_row_count-240]
+FAILED tests/test_cont10_independent.py::test_tampered_display_quality_cannot_claim_unexcluded_trust[quality_report-status-PASS]
+2 failed, 15 passed, 1 warning in 3.14s

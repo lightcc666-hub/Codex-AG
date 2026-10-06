@@ -1,0 +1,10 @@
+version: 1
+concurrency: 7
+roles:
+  root: {owns: [platform, contracts, integration, release], reviews: [data, quant, web]}
+  data: {owns: [data, literature], reviewer: root}
+  quant: {owns: [backtest, ledger], reviewer: root}
+  web: {owns: [frontend], reviewer: root}
+  independent_qa: {owns: [review], reviews: [security, accounting, release]}
+  model_research: {owns: [models], reviewer: independent_qa}
+  ledger: {owns: [ledger, bounded_batches], reviewer: root}

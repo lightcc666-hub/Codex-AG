@@ -1,0 +1,27 @@
+.......F........................                                         [100%]
+=================================== FAILURES ===================================
+_____ test_current_survivor_subset_and_multirevision_snapshot_are_rejected _____
+
+client = <starlette.testclient.TestClient object at 0x7fb45ab763c0>
+app = <fastapi.applications.FastAPI object at 0x7fb441412210>
+
+    def test_current_survivor_subset_and_multirevision_snapshot_are_rejected(client,app):
+        plan,body,_,_=prepare_plan(client,app)
+        raw=demo_payload().model_dump(mode='json');ref=ok(client,'/data/reference-versions',reference_payload(raw));raw['reference_version_id']=ref['id']
+        raw['rows']=[r for r in raw['rows'] if r['symbol']!='SH.600519']
+        subset=ok(client,'/datasets/import',raw);body['dataset_id']=subset['id']
+        response=post(client,'/walk-forward-plans',body)
+>       assert response.status_code==422 and 'WALKFORWARD_HISTORICAL_UNIVERSE' in response.text
+E       assert (201 == 422)
+E        +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_walkforward_research.py:124: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_walkforward_research.py::test_current_survivor_subset_and_multirevision_snapshot_are_rejected
+1 failed, 31 passed, 1 warning in 8.85s

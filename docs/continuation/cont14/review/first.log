@@ -1,0 +1,56 @@
+F....F                                                                   [100%]
+=================================== FAILURES ===================================
+_____ test_preregistered_four_day_results_and_cashflow_neutral_exit_timing _____
+
+    def test_preregistered_four_day_results_and_cashflow_neutral_exit_timing():
+        args,actions,flows,target,arms=comparison()
+        assert tuple(a['arm_id'] for a in arms)==ARM_IDS
+        assert [a['report']['metrics']['final_nav_cny'] for a in arms]==['13500.00','13991.00','13491.25','13500.00','15005.00']
+        assert arms[1]['report']['exit_state']['first_trigger_time']=='2025-01-06T16:00:00+08:00'
+        assert arms[1]['report']['fills'][-1]['date']=='2025-01-07'
+        assert arms[2]['report']['exit_state']['first_trigger_time']=='2025-01-07T16:00:00+08:00'
+        assert arms[2]['report']['fills'][-1]['price_cny']=='7.50'
+>       evaluated,result=evaluate_comparison(arms,args[3],flows,UNCERTAINTY)
+
+tests/test_cont14_independent.py:30: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/comparison_evaluation.py:153: in evaluate_comparison
+    comparison.append({'arm_id':arm['arm_id'],'status':'DIAGNOSTIC_ONLY','total_return_difference_vs_equal_weight':str(dec(a)-dec(b)),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+value = '-0.1004497751124437781109445277361319340329'
+
+    def dec(value):
+        if not isinstance(value,str) or len(value)>80:raise ValueError('数值必须为有界十进制字符串')
+        try:n=Decimal(value)
+        except InvalidOperation:raise ValueError('十进制格式无效')
+>       if not n.is_finite() or abs(n)>Decimal('1e12') or n.as_tuple().exponent < -12:raise ValueError('数值非有限、超限或精度超过12位')
+E       ValueError: 数值非有限、超限或精度超过12位
+
+apps/api/portfolio_engine.py:19: ValueError
+___ test_resampled_compounding_overflow_cannot_be_published_as_nan_interval ____
+
+    def test_resampled_compounding_overflow_cannot_be_published_as_nan_interval():
+        result=paired_interval([1e200]*20,[0.0]*20,UNCERTAINTY)
+>       assert result['status'] in ('UNAVAILABLE','INSUFFICIENT_SAMPLE')
+E       AssertionError: assert 'DIAGNOSTIC_ONLY' in ('UNAVAILABLE', 'INSUFFICIENT_SAMPLE')
+
+tests/test_cont14_independent.py:76: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont14_independent.py::test_resampled_compounding_overflow_cannot_be_published_as_nan_interval
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:86: RuntimeWarning: overflow encountered in reduce
+    return ufunc.reduce(obj, axis, dtype, out, **passkwargs)
+
+tests/test_cont14_independent.py::test_resampled_compounding_overflow_cannot_be_published_as_nan_interval
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py:4653: RuntimeWarning: invalid value encountered in subtract
+    diff_b_a = subtract(b, a)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont14_independent.py::test_preregistered_four_day_results_and_cashflow_neutral_exit_timing
+FAILED tests/test_cont14_independent.py::test_resampled_compounding_overflow_cannot_be_published_as_nan_interval
+2 failed, 4 passed, 3 warnings in 0.11s

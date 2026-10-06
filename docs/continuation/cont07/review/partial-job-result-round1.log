@@ -1,0 +1,33 @@
+....................F                                                    [100%]
+=================================== FAILURES ===================================
+_ test_failed_partial_search_result_remains_readable_without_claiming_success __
+
+client = <starlette.testclient.TestClient object at 0x7f40ad7187a0>
+app = <fastapi.applications.FastAPI object at 0x7f40ac2bf7a0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f40ad850620>
+
+    def test_failed_partial_search_result_remains_readable_without_claiming_success(client,app,monkeypatch):
+        import types
+        from apps.api import jobs
+        monkeypatch.setitem(jobs.handlers,'literature_search',lambda payload:payload)
+        monkeypatch.delitem(jobs.publishers,'literature_search',raising=False)
+        job=jobs.enqueue(types.SimpleNamespace(app=app),'literature_search',{'synthetic':True})
+        client.headers['Authorization']='Bearer '+app.state.tokens['research_worker']
+        claimed=mutate(client,'/internal/jobs/claim',{'worker_id':'partial-search-worker'}).json()['job']
+        partial={'status':'PARTIAL','items':[{'title':'Confirmed first page only'}],'coverage':'not complete'}
+        response=mutate(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'partial-search-worker','fence':claimed['fence'],'result':partial})
+>       assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ARTIFACT_OWNER_NOT_COMMITTED","message":"产物域对象或任务尚未提交，禁止发布","request_id":"req_00456f1cb234497985a8198ccef10dde","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","task_id":"job_535e4e22851a4c97a99fdfb9cd0260b8"},"request_id":"req_00456f1cb234497985a8198ccef10dde"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont07_independent.py:371: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont07_independent.py::test_failed_partial_search_result_remains_readable_without_claiming_success
+1 failed, 20 passed, 1 warning in 1.99s

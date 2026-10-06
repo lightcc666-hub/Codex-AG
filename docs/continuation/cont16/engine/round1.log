@@ -1,0 +1,26 @@
+...F.............................                                        [100%]
+=================================== FAILURES ===================================
+__ test_receivables_block_rebalance_but_do_not_reset_action_or_cashflow_state __
+
+    def test_receivables_block_rebalance_but_do_not_reset_action_or_cashflow_state():
+        args,actions,flows=golden();_,_,_,batches=setup()
+        result=run(args,actions,flows,batches)
+        blocked=next(b for b in result['boundaries'] if b['date']=='2025-01-06')
+        assert blocked['reason_code']=='BLOCK_WHILE_RECEIVABLES'
+        ledger=result['report']['ledger']
+        assert sum(e['event_type']=='ACTION_EX_CASH' for e in ledger)==1
+        assert sum(e['event_type']=='ACTION_PAY' for e in ledger)==1
+        assert sum(e['event_type']=='EXTERNAL_FLOW' for e in ledger)==1
+>       assert result['evaluation']['ledger_replay']=='PASS' if 'ledger_replay' in result['evaluation'] else result['evaluation']
+E       assert False
+
+tests/test_walkforward_portfolio_engine.py:65: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_walkforward_portfolio_engine.py::test_receivables_block_rebalance_but_do_not_reset_action_or_cashflow_state
+1 failed, 32 passed, 1 warning in 0.12s

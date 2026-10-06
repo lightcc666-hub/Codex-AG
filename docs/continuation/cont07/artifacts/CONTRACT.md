@@ -1,0 +1,5 @@
+# CONT07 E006 contract
+
+Root approved explicit current-time adoption and reference-only manual payloads. Historical bytes/IDs/times remain unchanged; adoption events are current verification, never historical execution claims. Legacy migration requires a verified backup receipt and runs only when explicitly invoked on the selected local directory. Per-row snapshots, compare-and-swap updates, resumable records and guarded rollback are required. New publication domain rows contain only pending intent identifiers until journal PUBLISHED; the final activation attaches the published reference. Pending content is unreadable. Root owns startup/control/backup integration; diagnostics owns artifact/domain modules and document_jobs (explicitly added by root).
+
+Planned APIs: migrate_artifacts(var_dir, *, backup_receipt, limit=100), rollback_artifact_migration(var_dir, migration_id), migration_status(var_dir). A failed migration must preserve original bytes and retain an actionable record. Independent review and exact-version tests remain required.

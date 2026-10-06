@@ -1,0 +1,31 @@
+# CONT13 causal research adjustment contract
+
+Implemented by `/root/diagnostics`; integration ownership of `models.py` and `prediction_lineage.py` transferred explicitly by root. No changes to raw dataset files or the raw execution/holdings ledger. All supported adjustment views are synthetic importer declarations, not verified provider history.
+
+## Published identities and revisions
+
+`AdjustmentView` is extra-forbid with `id`, positive `version`, `synthetic:true`, `method:CAUSAL_TOTAL_RETURN_V1`, aware `coverage_available_at`, per-symbol `coverage`, ordered immutable `action_versions[{version_id,version_sha256}]` and `factors[]`. Each factor contains `action_id`, positive contiguous `revision`, `known_at`, `action_version_id`, canonical `action_sha256`, explicit `supersedes_revision`, decimal-string `share_multiplier` and `cash_per_old_share`. A revision cannot move instrument/symbol. Known time cannot precede announcement, event availability or the exact bound source version availability. Numeric values are recomputed against the declared CompanyAction, not accepted as arbitrary user coefficients.
+
+Cash dividends use gross cash; BONUS/TRANSFER use one plus the declared ratio; SPLIT uses the declared ratio. Same-ex cash and bonus/transfer use one joint old-share basis. SPLIT mixed with another event, rights, reverse split, unsupported eligibility and missing required factors block. Record/ex must be adjacent declared open sessions. Pay/credit dates do not apply research returns a second time.
+
+## Pure calls and outputs
+
+- `build_adjustment_context(view, action_versions, reference=None)` validates sources/factors once and returns an `AdjustmentContext`. Application integration always supplies the full bound reference; pure numeric unit fixtures may provide only their explicit axis.
+- `adjusted_window(window_rows, context_or_view, action_versions, *, decision_time, session_dates)` returns window-local `research_closes`, `volumes_current_share_units`, `step_gross_returns`, `raw_intraday_fields`, selected factors, raw row identities, used calendar and coverage dependencies, `available_at` and `effective_sha256`.
+- `adjusted_label(window_rows, context_or_view, action_versions, *, label_available_at, session_dates)` returns separate raw-open buy-and-hold gross entitlement labels, ending share quantity, accumulated gross cash, logarithmic return and independent evidence hash.
+
+A close feature chain starts at one at each window's beginning. For each ex interval `G=(share_multiplier*raw_close+gross_cash)/previous_raw_close`; multiply G values for momentum and use standard deviation of log G for volatility. This is an explicitly reinvested research representation. Historical share volumes convert to current-window share units; intraday return/range stay raw. Labels retain cash rather than reinvesting: `cash += previous_quantity*d; quantity *= m`, then compare `quantity*final_raw_open+cash` with entry raw open. Ex on the entry date gives no pre-entry entitlement. Neither label nor feature return is net trading performance.
+
+Every date requires complete known view coverage and a complete source coverage declaration available by the sample cutoff. Coverage selection uses earliest availability and preserves manifest declaration order for equal times, so appending an equally timestamped future-revision source does not replace existing evidence. Used source coverage availability enters the output maximum. The integrated reference checks all calendar days inside the window, including closed days: unknown/future calendar facts or a mismatching session axis block. Whole future manifests are not folded into effective numerical hashes; outer snapshots separately bind complete immutable input identities.
+
+## Model and prediction integration
+
+`ModelExperiment.research_view_id` selects an optional dataset-bound view; model configuration publication preserves this selection. Each training sample uses its own decision cutoff. Label construction is separate and uses its own label-end availability. Train-only standardization and held-out alpha selection remain unchanged. Model artifacts freeze the training view snapshot and adjusted schema identity. The API publisher independently repeats the adjusted computation and compares the result digest before publication; self-consistent forged model parameters are rejected.
+
+Adjusted models require an explicit prediction `research_view_id` bound to the prediction dataset. Training and prediction source versions must currently permit new use. Raw models reject a supplied adjustment view. A prediction freezes `research_view_snapshot`, `training_research_view_snapshot`; lineage freezes `prediction_research_view_snapshot` and `training_research_view_snapshot`. Each feature includes authoritative raw window references and complete `research_adjustment` evidence. Lineage reloads immutable source views, recomputes the transform, formulas, preprocessing and score, and compares the exact evidence. Adjusted momentum references the full causal window, not only endpoint bars.
+
+Historical model/prediction/list reads include dynamic `action_source_review` and `action_sources_new_runs_allowed` through the root-owned overlay. Withdrawal does not rewrite numerical artifacts. Historical integrity may remain VERIFIED while new use is blocked; restoration retains source-history reassessment.
+
+## Bounds and uncompleted scope
+
+The existing model bounds remain 20,000 source rows, 30 seconds per computation, at most five registered factors and eight alphas. Pure windows are 2–200 input rows; contexts permit at most 32 source versions and 1,000 factors. Source multiple-row-revision model snapshots are still rejected, despite the pure transform supporting explicit per-cutoff row selection. No user expression compiler, Qlib adapter, financial factors, provider request proof, net-tax investment performance or production model approval is claimed. Raw models remain raw and reject non-NONE company-action markers. Missing historical coverage/unsupported actions fail closed. Full Q09–Q13 requirements remain broader than this slice; Q05 acceptance is for parent/independent review against the exact original clause, not inferred from test count.

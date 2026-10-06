@@ -1,0 +1,31 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1683fbf020>
+
+    def test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time(monkeypatch):
+        rows,config,plan,axis=fixture();original=models.feature_rows
+        def incorrect_builder(*args,**kwargs):
+            result=original(*args,**kwargs)
+            for sample in result[0]:
+                sample['decision_time']='2026-01-01T23:59:59.999999+08:00'
+                sample['feature_available_at']='2026-01-01T15:05:00+08:00'
+            return result
+        monkeypatch.setattr(models,'feature_rows',incorrect_builder)
+        result=run_walkforward(rows,config,plan,axis)
+        assert result['folds'][0]['partitions']['train']['samples']==[]
+>       assert any(e.get('reason_code')=='WALKFORWARD_FEATURE_DECISION' for e in result['folds'][0]['partitions']['train']['exclusions'])
+E       assert False
+E        +  where False = any(<generator object test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time.<locals>.<genexpr> at 0x7f1683d605f0>)
+
+tests/test_walkforward_engine.py:157: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_walkforward_engine.py::test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time
+1 failed, 1 warning in 0.08s

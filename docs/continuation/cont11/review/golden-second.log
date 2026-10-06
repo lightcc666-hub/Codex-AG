@@ -1,0 +1,49 @@
+.........F.....F..                                                       [100%]
+=================================== FAILURES ===================================
+________ test_sell_commission_and_sell_only_tax_have_exact_cash_result _________
+
+    def test_sell_commission_and_sell_only_tax_have_exact_cash_result():
+        args=fixture((11,),cash='0.00',days=['2025-01-03','2025-01-06','2025-01-07'])
+        decision='2025-01-06T15:30:00+08:00';args[0]['decision_time']=decision;args[2]['as_of']=decision;args[1]['cash_buffer']='1'
+        args[2]['lots']=[{'lot_id':'previous-buy','symbol':'SH.600000','quantity':1000,'sellable_quantity':1000,'frozen_quantity':0,'acquired_date':'2025-01-03','reference_cost_cny':'10005.00'}]
+>       target=engine.build_target(*args);assert target['orders'][0]['side']=='SELL' and target['orders'][0]['quantity']==1000
+
+tests/test_cont11_independent.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/portfolio_engine.py:285: in build_target
+    if final_cash<int(Decimal(nav)*dec(policy.cash_buffer)):fail('CASH_BUFFER_INFEASIBLE','锁定持仓与费用使保留现金目标不可达')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'CASH_BUFFER_INFEASIBLE', message = '锁定持仓与费用使保留现金目标不可达'
+
+>   def fail(code,message):raise HTTPException(422,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 422: {'code': 'CASH_BUFFER_INFEASIBLE', 'message': '锁定持仓与费用使保留现金目标不可达'}
+
+apps/api/portfolio_engine.py:14: HTTPException
+_ test_target_publication_is_not_a_frontend_permission_convention[researcher] __
+
+client = <starlette.testclient.TestClient object at 0x7f96fa0bf1d0>
+app = <fastapi.applications.FastAPI object at 0x7f96fa0bd430>
+role = 'researcher'
+
+    @pytest.mark.parametrize('role',['researcher','research_worker','viewer'])
+    def test_target_publication_is_not_a_frontend_permission_convention(client,app,role):
+        from tests.test_portfolio_research import prepare,post
+        target,_,dates,body=prepare(client,app)
+        for path,payload in [('/portfolios/targets',body),('/portfolios/targets/'+target['id']+'/runs',{'end_date':dates[70]})]:
+>           result=post(client,path,payload,app,role);assert result.status_code==403,result.text
+E           AssertionError: {"id":"pf_target_55537f979c7ebfe71c0afb80","kind":"target","created_at":"2026-10-05T21:57:30.921124+00:00","content_sha256":"55537f979c7ebfe71c0afb80a25918ba0ef38dfc041a1bca86b650f7dc7b24ab","content":{"engine_sha256":"33ac7284ae0e2cedfc1541391a87daf63f3f183f1248f42b24dd187969924056","input_hashes":{"account":"437a0aa75beef7ab441c1a2473e7b86782eb18d834448668a274174ab9e55589","dataset":"807d28de04d48686bb6735269017365bc6b639df8941ca0fc8d4eb2310dcb27f","dataset_content":"2c8bb3ab9b47e22b658ad3be9057997f3e9b4b5cf82196007d0fde04aae4d1ab","policy":"f479ea16f0da5952e5c6a27e1be8b1fd4adaadd8137804acff63f2b09233ff4d","prediction":"ce46c8856346e2132dfee21cb2e113ab887aa3d52d6cecd4ddbb95875c5f9ea0","reference":"aa688fd4e55d264aded3922a9ed0eff688959788dc86d824a007e36359ab5402","rules":"bad1a536d2e1b78752d746674a17215192ac16e10ca41eee9fa2120f945e35a8"},"inputs":{"account_snapshot_id":"pf_account_437a0aa75beef7ab441c1a24","dataset_id":"ds_2c8bb3ab9b47e22b658ad3be","policy_id":"pf_policy_f479ea16f0da5952e5c6a27e","prediction_batch_id":"prediction_6dc9afa6b4c649cf80df8c72b235b696","reference_id":"ref_20f6ef7024b33c82c193d1c8","rules_id":"pf_rules_bad1a536d2e1b78752d74667","training_dataset_id":"ds_2c8bb3ab9b47e22b658ad3be"},"mode":"research","target":{"account":{"as_of":"2025-04-03T23:59:59+08:00","cash_cny":"100000.00","cashflows":[],"frozen_cash_cny":"0.00","id":"fixture-account","lots":[],"mode":"HISTORICAL_RESEARCH","version":1},"cash_target":"0.0715915","constraints":{"cash_buffer":"0.05","external_cashflows":"UNSUPPORTED_REJECTED","max_weight":"0.4","risk_estimate":"NOT_USED_EQUAL_WEIGHT"},"decision_time":"2025-04-03T23:59:59+08:00","estimated_fees_cny":"27.85","excluded_symbols":[],"initial_nav_cny":"100000.00","input_hashes":{"account":"437a0aa75beef7ab441c1a2473e7b86782eb18d834448668a274174ab9e55589","policy":"f479ea16f0da5952e5c6a27e1be8b1fd4adaadd8137804acff63f2b09233ff4d","prediction":"9b503f8096d19f4fac3e4e3d5c16265445c4fef166905ba05fc26945ae44feb1","reference":"aa688fd4e55d264aded3922a9ed0eff688959788dc86d824a007e36359ab5402","rows":"730bf0f4aa7292e7457e4ca5491ba2f9fbec64ff79244b68691cd7be17dba287","rules":"bad1a536d2e1b78752d746674a17215192ac16e10ca41eee9fa2120f945e35a8"},"mode":"HISTORICAL_RESEARCH","orders":[{"earliest_session":"2025-04-04","estimated_fee_cny":"9.38","order_id":"target_288019b3f512c9fcc3fc50f5_order_1","quantity":2900,"reference_price_cny":"10.78","rule_id":"fictional-supplied-v1","side":"BUY","symbol":"SH.600000"},{"earliest_session":"2025-04-04","estimated_fee_cny":"9.44","order_id":"target_288019b3f512c9fcc3fc50f5_order_2","quantity":1700,"reference_price_cny":"18.51","rule_id":"fictional-supplied-v1","side":"BUY","symbol":"SH.600036"},{"earliest_session":"2025-04-04","estimated_fee_cny":"9.03","order_id":"target_288019b3f512c9fcc3fc50f5_order_3","quantity":1200,"reference_price_cny":"25.07","rule_id":"fictional-supplied-v1","side":"BUY","symbol":"SZ.000001"}],"policy":{"allowed_symbols":["SH.600000","SH.600036","SZ.000001"],"cash_buffer":"0.05","data_cutoff_time":"16:00","fill_model":"NEXT_SESSION_DAILY_CLOSE_ESTIMATE","id":"fixture-policy","max_participation":"0.01","max_weight":"0.4","missing_policy":"BLOCK","session_close_time":"15:00","slippage_bps":"5","strategy_version":"fixed-ridge-equal-v1","top_n":3,"valid_until":"2025-04-23T23:59:59+08:00","version":1,"weighting":"EQUAL"},"portfolio_id":"target_288019b3f512c9fcc3fc50f5","positions":[{"current_quantity":0,"locked_quantity":0,"reference_price_cny":"10.78","symbol":"SH.600000","target_quantity":2900},{"current_quantity":0,"locked_quantity":0,"reference_price_cny":"18.51","symbol":"SH.600036","target_quantity":1700},{"current_quantity":0,"locked_quantity":0,"reference_price_cny":"25.07","symbol":"SZ.000001","target_quantity":1200}],"prediction_batch_id":"prediction_6dc9afa6b4c649cf80df8c72b235b696","reason_codes":["DAILY_CLOSE_CAPACITY_ESTIMATE","INTEGER_LOT_ROUNDING","RISK_ESTIMATE_NOT_USED_EQUAL_WEIGHT","SYNTHETIC_RULES_NOT_EXCHANGE_CERTIFICATION","UNALLOCATED_CASH_RETAINED"],"schema_version":"portfolio-cents-v1","status":"READY","strategy_version":"fixed-ridge-equal-v1","unallocated_cash":"7159.15","valid_until":"2025-04-23T23:59:59+08:00","weights":{"SH.600000":"0.31262","SH.600036":"0.31467","SZ.000001":"0.30084"}},"trading_authorized":false},"publication_ref":{"publication_id":"pub_14000e6e7fdb443d86be9df3a3b1fcfd","path":"artifact_objects/pub_14000e6e7fdb443d86be9df3a3b1fcfd/payload.json","sha256":"55537f979c7ebfe71c0afb80a25918ba0ef38dfc041a1bca86b650f7dc7b24ab","manifest_path":"artifact_manifests/pub_14000e6e7fdb443d86be9df3a3b1fcfd.json","manifest_sha256":"466d84da2a0387ad2ddd8da6d5f82c1ee72050ff4e114199873de90f9526c299"}}
+E           assert 201 == 403
+E            +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_cont11_independent.py:150: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont11_independent.py::test_sell_commission_and_sell_only_tax_have_exact_cash_result
+FAILED tests/test_cont11_independent.py::test_target_publication_is_not_a_frontend_permission_convention[researcher]
+2 failed, 16 passed, 1 warning in 2.87s

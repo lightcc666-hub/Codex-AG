@@ -1,0 +1,17 @@
+# CONT09 independent QA checkpoint
+
+The prior head-of-line failure is reproduced in queue-head-baseline.log. A never-started unbudgeted legacy model blocked a later valid job by aborting the claim transaction. Current tests require durable quarantine and continued selection without executing or incrementing the legacy attempt.
+
+The current suite tests actual managed subprocess existence and termination. A live managed child cannot be released by owner reason text; after that exact child exits, concurrency-only reconciliation preserves attempt count and unknown actual cost. Separate probes reject paused, inaccessible and foreign-domain identities. This validates a trusted local manager/worker boundary within the same host, boot and PID namespace. It does not establish security against malicious same-UID code, arbitrary descendant processes or operating-system resource isolation. Missing historical identities remain blocked.
+
+The legacy adoption fixture constructs old-format rows and an authentic holdout reservation directly. The first attempt to derive this fixture by deleting a modern reservation correctly hit the immutable ledger trigger (recovery-second.log: two fixture failures). The corrected fixture does not remove guards or ledger entries. Adoption now has current—not historical—budget provenance, preserves the holdout reservation and requires attempt zero. Incompatible and previously started tasks remain blocked. Researcher and worker mutation permissions are rejected.
+
+The retained-raw fixture verifies prediction branches, absent provider-request evidence, withdrawal preservation, isolated backup restore and corruption rejection. Prediction provenance must not invent a provider request for manual or synthetic source data. Withdrawal is an append-only current reassessment overlay; it does not erase or rewrite historical prediction bytes or make withdrawn data trusted for new work.
+
+A compute/withdraw/publish race rejects model publication with FAILED while retaining the measured wall time and incurred attempt. Two old unknown executions retain six historical attempts and two active slots, blocking both new reservations and policy reductions below committed usage.
+
+Report-binding defect independently reproduced in report-binding.log: changing model metadata evidence.decision while retaining result_sha256 still yielded HTTP 200 / VERIFIED prediction lineage. Root identified the concern, and this independent test confirmed the actual behavior. Repair and rerun are pending. The semantic factor-window review was repaired by the diagnostics agent before our new test executed; it is a passing regression guard, not a separately reproduced red failure.
+
+These are interim focused checks, not a final frozen aggregate or full Q06/P053 acceptance. Tests and final evidence will be stamped after the report-binding repair and project source freeze.
+
+Report-binding repair rerun: report-binding-repaired.log records 34 PASS (12 current independent cases plus 22 prior CONT08 cases). The formerly failing report-content alteration now returns 409 and prediction listing marks the entry BLOCKED. The helper reconstructs the original worker report with actual model artifact bytes, excluding publication-added storage fields, before comparing the committed report digest. No independent test files changed after the frozen hashes were sent to root. Final source-stamped evidence and broader acceptance remain pending the root's aggregate freeze.

@@ -1,0 +1,39 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_disjoint_walkforward_registration_does_not_break_normalized_historical_asof _
+
+client = <starlette.testclient.TestClient object at 0x7f567c0ce120>
+app = <fastapi.applications.FastAPI object at 0x7f567c0ce5a0>
+
+    def test_disjoint_walkforward_registration_does_not_break_normalized_historical_asof(client,app):
+        import json
+        from tests.test_raw_independent import row,upload,spec,normalize
+        from tests.test_reference_data import reference_payload
+        from tests.test_portfolio_research import ok
+        from tests.test_walkforward_research import prepare_plan
+        rawrow=row(date='2024-01-02',available_at='2024-01-02T15:05:00+08:00')
+        reference=ok(client,'/data/reference-versions',reference_payload({'rows':[rawrow]}))
+        original=upload(client,json.dumps([rawrow]))
+        converted=normalize(client,spec(original['id'],reference['id']))
+        path='/api/v1/datasets/'+converted['dataset_id']+'/rows'
+        params={'as_of':'2024-01-02T23:59:59+08:00'}
+        before=client.get(path,params=params)
+        assert before.status_code==200,before.text
+        plan,body,*_=prepare_plan(client,app)
+        assert body['plan']['final_holdout']['start']>'2024-01-02'
+        after=client.get(path,params=params)
+>       assert after.status_code==200,after.text
+E       AssertionError: {"error":{"code":"WALKFORWARD_NORMALIZED_INPUT_UNSUPPORTED","message":"封存读取暂不支持需要全行语义复核的规范化派生快照","request_id":"req_840671131e12407a867c13b009e2d6bf","retryable":false,"resource_scope":"本次数据集请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_840671131e12407a867c13b009e2d6bf"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont15_independent.py:187: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont15_independent.py::test_disjoint_walkforward_registration_does_not_break_normalized_historical_asof
+1 failed, 1 warning in 0.35s

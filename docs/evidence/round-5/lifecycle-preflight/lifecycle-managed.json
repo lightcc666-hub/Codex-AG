@@ -1,0 +1,18 @@
+[
+  {
+    "action": "start",
+    "at": "2026-10-05T16:36:48.469018+00:00",
+    "port": 8001,
+    "exit_code": 0,
+    "stdout": "已启动：http://127.0.0.1:8001\n登录令牌：[REDACTED]",
+    "stderr": ""
+  },
+  {
+    "action": "stop",
+    "at": "2026-10-05T16:37:25.729462+00:00",
+    "port": 8001,
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "Traceback (most recent call last):\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/_psposix.py\", line 110, in wait_pid\n    retpid, status = os.waitpid(pid, flags)\n                     ^^^^^^^^^^^^^^^^^^^^^^\nChildProcessError: [Errno 10] No child processes\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/workspace/work/ashare/scripts/manage.py\", line 65, in <module>\n    if __name__=='__main__':main()\n                            ^^^^^^\n  File \"/workspace/work/ashare/scripts/manage.py\", line 47, in main\n    if abs(process.create_time()-record['created'])<.1:process.terminate();process.wait(timeout=10)\n                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/__init__.py\", line 1347, in wait\n    self._exitcode = self._proc.wait(timeout)\n                     ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/_pslinux.py\", line 1646, in wrapper\n    return fun(self, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/_pslinux.py\", line 1880, in wait\n    return _psposix.wait_pid(self.pid, timeout, self._name)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/_psposix.py\", line 121, in wait_pid\n    interval = sleep(interval)\n               ^^^^^^^^^^^^^^^\n  File \"/workspace/work/ashare/.venv/lib/python3.12/site-packages/psutil/_psposix.py\", line 103, in sleep\n    raise TimeoutExpired(timeout, pid=pid, name=proc_name)\npsutil.TimeoutExpired: timeout after 10 seconds (pid=16296)\n"
+  }
+]

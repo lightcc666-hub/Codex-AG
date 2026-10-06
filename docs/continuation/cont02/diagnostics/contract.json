@@ -1,0 +1,64 @@
+{
+  "id": "CONT02-DIAGNOSTICS",
+  "requirements": [
+    "RQ-E051",
+    "RQ-E058",
+    "RQ-E063"
+  ],
+  "owner": "/root/diagnostics",
+  "reviewer": "/root/baseline_review",
+  "inputs": [
+    "AGENTS.md",
+    "Plan.md V1.2",
+    "PRD.md V1.0",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md",
+    "cont01 scripts/manage.py",
+    "scripts/verify.py schema v2"
+  ],
+  "allowed_paths": [
+    "scripts/manage.py",
+    "scripts/check_evidence.py",
+    "tests/test_diagnostics.py",
+    "tests/test_evidence.py",
+    "docs/continuation/cont02/diagnostics/"
+  ],
+  "outputs": [
+    "scripts/manage.py",
+    "scripts/check_evidence.py",
+    "tests/test_diagnostics.py",
+    "tests/test_evidence.py"
+  ],
+  "acceptance": [
+    "read-only status checks exact process identity, health and exact heartbeat; no create DB/root",
+    "diagnostics never claim local health for missing/dead/reused/stopped/zombie process or STARTING/CLEANUP_REQUIRED lifecycle",
+    "v2 evidence source/lock/log/path mutations fail; legacy incomplete scope is unverifiable",
+    "targeted and independent review tests pass"
+  ],
+  "budget": {
+    "max_fix_attempts": 3,
+    "actual_fix_rounds": 1,
+    "external_calls": "none; loopback health only"
+  },
+  "stop_conditions": [
+    "credentials/live trading/publication requested",
+    "requires files outside ownership"
+  ],
+  "dependencies": [
+    "cont01 lifecycle baseline",
+    "root scripts/verify.py v2 integration"
+  ],
+  "status": "REVIEW",
+  "evidence": [
+    "docs/continuation/cont02/diagnostics/round-2/diagnostics-evidence.json",
+    "docs/continuation/cont02/review/test_ops_independent.py"
+  ],
+  "source_hashes": {
+    "scripts/manage.py": "9a2e42d0b688b9d9afa3d5d0f8e954f82c6c5ead4e327bc618facf4add6a7890",
+    "scripts/check_evidence.py": "836d9217e752fef54f99e3124b76481dbcb749f8c033d7044cf5998141f356ba",
+    "tests/test_diagnostics.py": "f9133f30d549feea82112788c6426fdf6c7cdfda4e8f892bcc976eecdc83d0c3",
+    "tests/test_evidence.py": "125044b312a3d047aeb6e2af0643000ddb660bdaae1c0747e7490d996a8865dc"
+  }
+}

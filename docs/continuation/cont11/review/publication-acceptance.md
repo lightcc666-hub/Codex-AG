@@ -1,0 +1,11 @@
+# CONT11 independent publication acceptance
+
+Reviewer `/root/baseline_review`. **Approve the current private CONT11 evidence publication.** This detached review does not modify or replace the stable core acceptance, and does not approve a future cumulative ZIP or Library replacement.
+
+Compared the preserved CONT10 matrix with current JSON: the only status change is RQ-Q22 partial→implemented. All 234 CSV status entries exactly match JSON. Counts are **11 implemented /176 partial /42 not implemented /5 blocked**. Q22 promotion matches the independently reviewed original first-version rule-weight acceptance; Q18/Q19/Q23/Q28 and real-rule/market limitations remain outside that completion. No full-project acceptance is inferred.
+
+The core remains byte-identical, SHA256 `7da2478582f2313991162bfef99940da85fc9306c62b04c6456939ac238f215c`. Direct `inspect_index` on the current repository returns **PASS, 13 valid evidence entries, 11 completed requirements, zero issues**. Active JSONL SHA256 is `d3748fe8c184b0931f862905dd769f1bb9fa32e8f86ab9e3cbbb78318bc4583e`.
+
+The current engineering run and actual current-report browser record both pass independent v2 source/lock/log/input checks. Engineering explicitly hashes final matrix, priority map, regression map, conflicts and stable core; its output reports 45 passing risk mappings with no issues. Browser records actual backend access, refresh and authenticated Markdown export, 11/13/0 current counts and no page errors. The downloaded report SHA256 `cf20e792ee2ffe9b19dd61e3f1fe8d78b0128cd93bef9d214cf0486dde9a8dc3` matches the recorded browser artifact; its text reports PASS/13 valid/zero issues while explicitly disclaiming automatic full-project acceptance. These targeted publication flows do not add distinct flows to the already reported 56.
+
+Machine-readable independent findings are retained in `publication-check.json`. No blocking inconsistency was found. Real Windows deployment, external market qualification, brokerage use, strategy profitability and arbitrary user-runtime migration remain unverified. Cumulative package safe contents, dependency closure, clean install/restore, runtime smoke and exact uploaded bytes require the next separate gate.

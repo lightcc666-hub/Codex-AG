@@ -1,0 +1,712 @@
+....F..........FFFFF.FFFFFFFFFFFFFFFF.............FFFF.................. [ 80%]
+..................                                                       [100%]
+=================================== FAILURES ===================================
+____ test_arxiv_versions_dedup_work_but_preserve_version_and_source_records ____
+
+client = <starlette.testclient.TestClient object at 0x7fba7c2991f0>
+
+    def test_arxiv_versions_dedup_work_but_preserve_version_and_source_records(client):
+>       first = item(client)
+
+tests/test_library.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c2991f0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_a2ff2a9056164eeebea090b7950cf66d","retr...q_a2ff2a9056164eeebea090b7950cf66d"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_a2ff2a9056164eeebea090b7950cf66d","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_a2ff2a9056164eeebea090b7950cf66d"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+_____________ test_immutable_versions_hashes_and_separate_database _____________
+
+client = <starlette.testclient.TestClient object at 0x7fba765f90d0>
+app = <fastapi.applications.FastAPI object at 0x7fba7646f890>
+
+    def test_immutable_versions_hashes_and_separate_database(client, app):
+>       identifier = item(client)['id']
+
+tests/test_library.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765f90d0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_140bf77b8f9e4bb180d72b251b1e3a95","retr...q_140bf77b8f9e4bb180d72b251b1e3a95"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_140bf77b8f9e4bb180d72b251b1e3a95","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_140bf77b8f9e4bb180d72b251b1e3a95"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+_ test_translation_tracks_manual_origin_alignment_and_cannot_fake_model_success _
+
+client = <starlette.testclient.TestClient object at 0x7fba765eb650>
+
+    def test_translation_tracks_manual_origin_alignment_and_cannot_fake_model_success(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765eb650>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c1b95c20327548f38713907f4994bf3d","retr...q_c1b95c20327548f38713907f4994bf3d"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c1b95c20327548f38713907f4994bf3d","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_c1b95c20327548f38713907f4994bf3d"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+________ test_translation_bad_number_negation_formula_preserves_failure ________
+
+client = <starlette.testclient.TestClient object at 0x7fba7658e3c0>
+
+    def test_translation_bad_number_negation_formula_preserves_failure(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7658e3c0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_941fb225d0ef4c7eac2b47b8dcaaee50","retr...q_941fb225d0ef4c7eac2b47b8dcaaee50"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_941fb225d0ef4c7eac2b47b8dcaaee50","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_941fb225d0ef4c7eac2b47b8dcaaee50"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+_________ test_unknown_rights_and_fabricated_source_block_translation __________
+
+client = <starlette.testclient.TestClient object at 0x7fba7669ec60>
+
+    def test_unknown_rights_and_fabricated_source_block_translation(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:111: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7669ec60>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c63a0de7db3743d5a5a559d19f6cfc0e","retr...q_c63a0de7db3743d5a5a559d19f6cfc0e"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c63a0de7db3743d5a5a559d19f6cfc0e","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_c63a0de7db3743d5a5a559d19f6cfc0e"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+______ test_evidence_links_fixed_version_reviews_append_and_never_promote ______
+
+client = <starlette.testclient.TestClient object at 0x7fba767bfb30>
+
+    def test_evidence_links_fixed_version_reviews_append_and_never_promote(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba767bfb30>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_1b6704e7607e48cfab3953da91e7972e","retr...q_1b6704e7607e48cfab3953da91e7972e"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_1b6704e7607e48cfab3953da91e7972e","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_1b6704e7607e48cfab3953da91e7972e"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+_____ test_untrusted_prompt_is_stored_as_text_and_does_not_modify_settings _____
+
+client = <starlette.testclient.TestClient object at 0x7fba76700b60>
+
+    def test_untrusted_prompt_is_stored_as_text_and_does_not_modify_settings(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba76700b60>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_78d0fa982d404903aec58be74dac27ee","retr...q_78d0fa982d404903aec58be74dac27ee"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_78d0fa982d404903aec58be74dac27ee","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_78d0fa982d404903aec58be74dac27ee"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+________ test_unknown_anchor_and_cross_paragraph_evidence_are_rejected _________
+
+client = <starlette.testclient.TestClient object at 0x7fba7cdde3c0>
+
+    def test_unknown_anchor_and_cross_paragraph_evidence_are_rejected(client):
+>       identifier = item(client)['id']
+
+tests/test_library.py:159: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7cdde3c0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_7a85dcc405234559af5d68587985dcf6","retr...q_7a85dcc405234559af5d68587985dcf6"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_7a85dcc405234559af5d68587985dcf6","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_7a85dcc405234559af5d68587985dcf6"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+____ test_local_parse_rights_block_segmentation_index_and_translation[DENY] ____
+
+client = <starlette.testclient.TestClient object at 0x7fba7ccce3c0>
+parse_right = 'DENY'
+
+    @pytest.mark.parametrize('parse_right', ['DENY', 'UNKNOWN'])
+    def test_local_parse_rights_block_segmentation_index_and_translation(client, parse_right):
+>       identifier = item(client)['id']
+
+tests/test_library.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7ccce3c0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_e5b7d04ac28f47f588614ac3933ec496","retr...q_e5b7d04ac28f47f588614ac3933ec496"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_e5b7d04ac28f47f588614ac3933ec496","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_e5b7d04ac28f47f588614ac3933ec496"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+__ test_local_parse_rights_block_segmentation_index_and_translation[UNKNOWN] ___
+
+client = <starlette.testclient.TestClient object at 0x7fba7c3286e0>
+parse_right = 'UNKNOWN'
+
+    @pytest.mark.parametrize('parse_right', ['DENY', 'UNKNOWN'])
+    def test_local_parse_rights_block_segmentation_index_and_translation(client, parse_right):
+>       identifier = item(client)['id']
+
+tests/test_library.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c3286e0>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_a213eddc7619436aa2b3c385733012f3","retr...q_a213eddc7619436aa2b3c385733012f3"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_a213eddc7619436aa2b3c385733012f3","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_a213eddc7619436aa2b3c385733012f3"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+____________ test_original_file_corruption_blocks_derived_evidence _____________
+
+client = <starlette.testclient.TestClient object at 0x7fba7c2c3650>
+app = <fastapi.applications.FastAPI object at 0x7fba7c2c3680>
+
+    def test_original_file_corruption_blocks_derived_evidence(client, app):
+>       identifier = item(client)['id']
+
+tests/test_library.py:178: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c2c3650>
+changes = {}
+data = {'abstract': '量化研究方法', 'external_id': 'arxiv:2312.15235v1', 'kind': 'paper', 'license': 'CC-BY-4.0', ...}
+response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c8f38265d69d48caad8252fb23c709c8","retr...q_c8f38265d69d48caad8252fb23c709c8"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def item(client, **changes):
+        data = {'title': '成本与风险控制', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0', 'abstract': '量化研究方法'}
+        data.update(changes)
+        response = post(client, '/research-items/imports', data)
+>       assert response.status_code == 201, response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c8f38265d69d48caad8252fb23c709c8","retryable":false,"resource_scope":"本次资料请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_c8f38265d69d48caad8252fb23c709c8"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_library.py:19: AssertionError
+______ test_parser_queues_then_publishes_a_separate_immutable_derivative _______
+
+client = <starlette.testclient.TestClient object at 0x7fba7c10c140>
+
+    def test_parser_queues_then_publishes_a_separate_immutable_derivative(client):
+>       original = source(client)
+
+tests/test_document_jobs.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c10c140>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_______ test_real_pdf_subprocess_extracts_text_and_preserves_page_anchor _______
+
+client = <starlette.testclient.TestClient object at 0x7fba7ccda390>
+
+    def test_real_pdf_subprocess_extracts_text_and_preserves_page_anchor(client):
+>       original = source(client)
+
+tests/test_document_jobs.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7ccda390>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_____ test_pdf_magic_rejects_html_and_corrupt_wrappers[<html>login</html>] _____
+
+client = <starlette.testclient.TestClient object at 0x7fba7c16e510>
+content = b'<html>login</html>'
+
+    @pytest.mark.parametrize('content', [b'<html>login</html>', b'%PDF-pretend but no EOF', b'PKnotapdf%%EOF'])
+    def test_pdf_magic_rejects_html_and_corrupt_wrappers(client, content):
+>       original = source(client)
+
+tests/test_document_jobs.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c16e510>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+__ test_pdf_magic_rejects_html_and_corrupt_wrappers[%PDF-pretend but no EOF] ___
+
+client = <starlette.testclient.TestClient object at 0x7fba7c163650>
+content = b'%PDF-pretend but no EOF'
+
+    @pytest.mark.parametrize('content', [b'<html>login</html>', b'%PDF-pretend but no EOF', b'PKnotapdf%%EOF'])
+    def test_pdf_magic_rejects_html_and_corrupt_wrappers(client, content):
+>       original = source(client)
+
+tests/test_document_jobs.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c163650>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_______ test_pdf_magic_rejects_html_and_corrupt_wrappers[PKnotapdf%%EOF] _______
+
+client = <starlette.testclient.TestClient object at 0x7fba7cccf890>
+content = b'PKnotapdf%%EOF'
+
+    @pytest.mark.parametrize('content', [b'<html>login</html>', b'%PDF-pretend but no EOF', b'PKnotapdf%%EOF'])
+    def test_pdf_magic_rejects_html_and_corrupt_wrappers(client, content):
+>       original = source(client)
+
+tests/test_document_jobs.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7cccf890>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_ test_pdf_limits_and_encryption_do_not_guess_or_decrypt[kwargs0-PDF_PAGE_LIMIT] _
+
+client = <starlette.testclient.TestClient object at 0x7fba7cdc07d0>
+kwargs = {'pages': 2}, error = 'PDF_PAGE_LIMIT'
+
+    @pytest.mark.parametrize('kwargs,error', [({'pages': 2}, 'PDF_PAGE_LIMIT'), ({'encrypted': True}, 'ENCRYPTED_PDF_UNSUPPORTED')])
+    def test_pdf_limits_and_encryption_do_not_guess_or_decrypt(client, kwargs, error):
+>       original = source(client)
+
+tests/test_document_jobs.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7cdc07d0>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_ test_pdf_limits_and_encryption_do_not_guess_or_decrypt[kwargs1-ENCRYPTED_PDF_UNSUPPORTED] _
+
+client = <starlette.testclient.TestClient object at 0x7fba765a6ae0>
+kwargs = {'encrypted': True}, error = 'ENCRYPTED_PDF_UNSUPPORTED'
+
+    @pytest.mark.parametrize('kwargs,error', [({'pages': 2}, 'PDF_PAGE_LIMIT'), ({'encrypted': True}, 'ENCRYPTED_PDF_UNSUPPORTED')])
+    def test_pdf_limits_and_encryption_do_not_guess_or_decrypt(client, kwargs, error):
+>       original = source(client)
+
+tests/test_document_jobs.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765a6ae0>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_______________ test_scanned_blank_pdf_is_needs_ocr_not_complete _______________
+
+client = <starlette.testclient.TestClient object at 0x7fba765fb650>
+
+    def test_scanned_blank_pdf_is_needs_ocr_not_complete(client):
+>       original = source(client)
+
+tests/test_document_jobs.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765fb650>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+________________ test_parser_timeout_terminates_subprocess_call ________________
+
+client = <starlette.testclient.TestClient object at 0x7fba7c35f1d0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fba7c208d40>
+
+    def test_parser_timeout_terminates_subprocess_call(client, monkeypatch):
+>       original = source(client)
+
+tests/test_document_jobs.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c35f1d0>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+________________ test_parse_unknown_rights_block_before_compute ________________
+
+client = <starlette.testclient.TestClient object at 0x7fba7c208e90>
+
+    def test_parse_unknown_rights_block_before_compute(client):
+>       original = source(client, rights={'local_parse': 'UNKNOWN'})
+
+tests/test_document_jobs.py:163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7c208e90>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.'
+rights = {'local_parse': 'UNKNOWN'}
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+__________ test_staged_output_remains_hidden_after_job_commit_failure __________
+
+client = <starlette.testclient.TestClient object at 0x7fba7661b650>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fba765362d0>
+
+    def test_staged_output_remains_hidden_after_job_commit_failure(client, monkeypatch):
+        from apps.api import jobs
+>       original = source(client)
+
+tests/test_document_jobs.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7661b650>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_ test_async_translation_reserves_budget_and_requires_successful_job_for_publication _
+
+client = <starlette.testclient.TestClient object at 0x7fba765b63c0>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_async_translation_reserves_budget_and_requires_successful_job_for_publication(client, provider):
+>       original, parsed = parsed_source(client)
+
+tests/test_document_jobs.py:282: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_document_jobs.py:54: in parsed_source
+    original = source(client, **source_kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765b63c0>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_________________ test_translation_rights_block_before_request _________________
+
+client = <starlette.testclient.TestClient object at 0x7fba7648b470>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_translation_rights_block_before_request(client, provider):
+>       _, parsed = parsed_source(client, rights={'third_party': 'DENY'})
+
+tests/test_document_jobs.py:300: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_document_jobs.py:54: in parsed_source
+    original = source(client, **source_kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7648b470>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.'
+rights = {'third_party': 'DENY'}
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+_____ test_translation_budget_unconfigured_and_estimated_limit_fail_closed _____
+
+client = <starlette.testclient.TestClient object at 0x7fba7668c620>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_translation_budget_unconfigured_and_estimated_limit_fail_closed(client, provider):
+>       _, parsed = parsed_source(client)
+
+tests/test_document_jobs.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_document_jobs.py:54: in parsed_source
+    original = source(client, **source_kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba7668c620>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+______ test_no_automatic_second_paid_attempt_even_with_valid_reservation _______
+
+client = <starlette.testclient.TestClient object at 0x7fba765c7920>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_no_automatic_second_paid_attempt_even_with_valid_reservation(client, provider):
+>       _, parsed = parsed_source(client)
+
+tests/test_document_jobs.py:314: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_document_jobs.py:54: in parsed_source
+    original = source(client, **source_kwargs)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fba765c7920>
+content = 'Returns are not 10% before costs.\n\nFormula $x=-2$.', rights = None
+
+    def source(client, content='Returns are not 10% before costs.\n\nFormula $x=-2$.', rights=None):
+        imported = write(client, '/research-items/imports', {'title': '文档异步夹具', 'kind': 'paper', 'source_url': 'https://arxiv.org/abs/2312.15235v1', 'external_id': 'arxiv:2312.15235v1', 'license': 'CC-BY-4.0'}).json()
+        body = {'version': 'v1', 'content': content, 'license': 'CC-BY-4.0'}
+        if rights:
+            body.update(rights=rights, rights_evidence='离线测试许可动作矩阵')
+>       response = write(client, '/research-items/' + imported['id'] + '/versions', body)
+E       KeyError: 'id'
+
+tests/test_document_jobs.py:36: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_library.py::test_arxiv_versions_dedup_work_but_preserve_version_and_source_records
+FAILED tests/test_library.py::test_immutable_versions_hashes_and_separate_database
+FAILED tests/test_library.py::test_translation_tracks_manual_origin_alignment_and_cannot_fake_model_success
+FAILED tests/test_library.py::test_translation_bad_number_negation_formula_preserves_failure
+FAILED tests/test_library.py::test_unknown_rights_and_fabricated_source_block_translation
+FAILED tests/test_library.py::test_evidence_links_fixed_version_reviews_append_and_never_promote
+FAILED tests/test_library.py::test_untrusted_prompt_is_stored_as_text_and_does_not_modify_settings
+FAILED tests/test_library.py::test_unknown_anchor_and_cross_paragraph_evidence_are_rejected
+FAILED tests/test_library.py::test_local_parse_rights_block_segmentation_index_and_translation[DENY]
+FAILED tests/test_library.py::test_local_parse_rights_block_segmentation_index_and_translation[UNKNOWN]
+FAILED tests/test_library.py::test_original_file_corruption_blocks_derived_evidence
+FAILED tests/test_document_jobs.py::test_parser_queues_then_publishes_a_separate_immutable_derivative
+FAILED tests/test_document_jobs.py::test_real_pdf_subprocess_extracts_text_and_preserves_page_anchor
+FAILED tests/test_document_jobs.py::test_pdf_magic_rejects_html_and_corrupt_wrappers[<html>login</html>]
+FAILED tests/test_document_jobs.py::test_pdf_magic_rejects_html_and_corrupt_wrappers[%PDF-pretend but no EOF]
+FAILED tests/test_document_jobs.py::test_pdf_magic_rejects_html_and_corrupt_wrappers[PKnotapdf%%EOF]
+FAILED tests/test_document_jobs.py::test_pdf_limits_and_encryption_do_not_guess_or_decrypt[kwargs0-PDF_PAGE_LIMIT]
+FAILED tests/test_document_jobs.py::test_pdf_limits_and_encryption_do_not_guess_or_decrypt[kwargs1-ENCRYPTED_PDF_UNSUPPORTED]
+FAILED tests/test_document_jobs.py::test_scanned_blank_pdf_is_needs_ocr_not_complete
+FAILED tests/test_document_jobs.py::test_parser_timeout_terminates_subprocess_call
+FAILED tests/test_document_jobs.py::test_parse_unknown_rights_block_before_compute
+FAILED tests/test_document_jobs.py::test_staged_output_remains_hidden_after_job_commit_failure
+FAILED tests/test_document_jobs.py::test_async_translation_reserves_budget_and_requires_successful_job_for_publication
+FAILED tests/test_document_jobs.py::test_translation_rights_block_before_request
+FAILED tests/test_document_jobs.py::test_translation_budget_unconfigured_and_estimated_limit_fail_closed
+FAILED tests/test_document_jobs.py::test_no_automatic_second_paid_attempt_even_with_valid_reservation
+26 failed, 64 passed, 1 warning in 4.46s

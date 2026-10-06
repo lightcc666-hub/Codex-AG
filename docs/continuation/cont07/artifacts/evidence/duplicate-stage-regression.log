@@ -1,0 +1,58 @@
+..........................F.......................F..................... [ 80%]
+..................                                                       [100%]
+=================================== FAILURES ===================================
+______ test_parser_queues_then_publishes_a_separate_immutable_derivative _______
+
+client = <starlette.testclient.TestClient object at 0x7ff52c6cbc20>
+
+    def test_parser_queues_then_publishes_a_separate_immutable_derivative(client):
+        original = source(client)
+        queued = write(client, '/document-jobs/parse', {'version_id': original['id']})
+        assert queued.status_code == 202
+        assert queued.json()['status'] == 'QUEUED'
+        job = claim(client)
+        result = docs.execute_parse(job['payload'], client.app.state.var_dir)
+        assert result['segments'][0]['id'] == 'page:1:paragraph:1'
+        assert result['segments'][1]['formula_uncertain'] is True
+        assert result['status'] == 'NEEDS_REVIEW'
+        staged = docs.publish_parse(job['payload'], result, client.app.state.var_dir)
+        assert staged['publication_status'] == 'STAGED'
+        assert client.get('/api/v1/document-jobs/parses/' + result['id']).status_code == 409
+        assert docs.publish_parse(job['payload'], result, client.app.state.var_dir)['id'] == result['id']
+        complete(client, job, result)
+        public = client.get('/api/v1/document-jobs/parses/' + result['id']).json()
+>       assert public['publication_status'] == 'PUBLISHED'
+E       KeyError: 'publication_status'
+
+tests/test_document_jobs.py:100: KeyError
+_ test_async_translation_reserves_budget_and_requires_successful_job_for_publication _
+
+client = <starlette.testclient.TestClient object at 0x7ff526f17e30>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_async_translation_reserves_budget_and_requires_successful_job_for_publication(client, provider):
+        original, parsed = parsed_source(client)
+        assert write(client, '/budgets', {'category': 'translation', 'limit': '1.00'}, method='PUT').status_code == 200
+        queued = write(client, '/document-jobs/translate', {'parse_id': parsed['id'], 'max_cost': '0.20'})
+        assert queued.status_code == 202, queued.text
+        job = claim(client)
+        result = docs.execute_translation(job['payload'], client.app.state.var_dir, transport=httpx.MockTransport(lambda request: httpx.Response(200, json=provider_payload())))
+        staged = docs.publish_translation(job['payload'], result, client.app.state.var_dir)
+        assert staged['publication_status'] == 'STAGED'
+        assert client.get('/api/v1/document-jobs/translations/' + result['id']).status_code == 409
+        complete(client, job, result)
+        saved = client.get('/api/v1/document-jobs/translations/' + result['id']).json()
+>       assert saved['actual_cost'] is None and saved['human_reviewed'] is False
+E       KeyError: 'actual_cost'
+
+tests/test_document_jobs.py:293: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_document_jobs.py::test_parser_queues_then_publishes_a_separate_immutable_derivative
+FAILED tests/test_document_jobs.py::test_async_translation_reserves_budget_and_requires_successful_job_for_publication
+2 failed, 88 passed, 1 warning in 6.83s

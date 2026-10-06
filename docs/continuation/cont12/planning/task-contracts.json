@@ -1,0 +1,196 @@
+[
+  {
+    "id": "CONT12-ENGINE",
+    "requirements": [
+      "RQ-Q05",
+      "RQ-Q19",
+      "RQ-Q20"
+    ],
+    "owner": "/root/diagnostics",
+    "reviewer": "/root/baseline_review",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT11 source freeze",
+      "review/golden-acceptance.md"
+    ],
+    "allowed_paths": [
+      "apps/api/portfolio_engine.py",
+      "apps/api/portfolio_actions.py",
+      "tests/test_portfolio_actions.py",
+      "docs/continuation/cont12/engine"
+    ],
+    "outputs": [
+      "Strict action/flow contracts and event/checkpoint accounting"
+    ],
+    "acceptance": [
+      "Explicit coverage/PIT",
+      "cash/shares/receivables exact replay",
+      "unknown or unsupported blocks",
+      "dividend/grant/split goldens"
+    ],
+    "budget": {
+      "repair_attempts_per_defect": 3,
+      "verification_rounds": 4,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "input identity missing",
+      "unresolved critical accounting or security defect",
+      "real transfer/broker/paid credentials required"
+    ],
+    "dependencies": [
+      "contract freeze",
+      "independent hand goldens"
+    ],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT12-INTEGRATION",
+    "requirements": [
+      "RQ-Q05",
+      "RQ-Q19",
+      "RQ-Q20"
+    ],
+    "owner": "/root",
+    "reviewer": "/root/baseline_review",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT11 source freeze",
+      "review/golden-acceptance.md"
+    ],
+    "allowed_paths": [
+      "apps/api/portfolio_research.py",
+      "apps/api/portfolio_evaluation.py",
+      "apps/api/security.py",
+      "tests/test_portfolio_evaluation.py",
+      "tests/test_portfolio_actions_api.py",
+      "scripts/validate-release.py",
+      "docs/continuation/cont12",
+      "docs/requirements-audit.json",
+      "docs/requirements-audit.csv",
+      "docs/engineering"
+    ],
+    "outputs": [
+      "Independent ledger evaluator",
+      "immutable API+worker result integration",
+      "source patch and current evidence"
+    ],
+    "acceptance": [
+      "TWR/MDD cashflow-neutral",
+      "weekly/monthly compound",
+      "explicit cash-only baseline and missing market benchmark",
+      "publisher rejects forged metrics and withdrawn inputs"
+    ],
+    "budget": {
+      "repair_attempts_per_defect": 3,
+      "verification_rounds": 4,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "input identity missing",
+      "unresolved critical accounting or security defect",
+      "real transfer/broker/paid credentials required"
+    ],
+    "dependencies": [
+      "contract freeze",
+      "independent hand goldens"
+    ],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT12-UI",
+    "requirements": [
+      "RQ-Q05",
+      "RQ-Q19",
+      "RQ-Q20"
+    ],
+    "owner": "/root/reference_ui",
+    "reviewer": "/root/baseline_review",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT11 source freeze",
+      "review/golden-acceptance.md"
+    ],
+    "allowed_paths": [
+      "apps/web/src/PortfolioResearch.tsx",
+      "scripts/browser-actions-test.cjs",
+      "docs/continuation/cont12/ui"
+    ],
+    "outputs": [
+      "Explicit version selection and accounting/evaluation report UI",
+      "actual-worker browser flows"
+    ],
+    "acceptance": [
+      "Legacy coverage limitation visible",
+      "action dates/receivables/TWR/flow and baseline visible",
+      "actual backend/export agreement"
+    ],
+    "budget": {
+      "repair_attempts_per_defect": 3,
+      "verification_rounds": 4,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "input identity missing",
+      "unresolved critical accounting or security defect",
+      "real transfer/broker/paid credentials required"
+    ],
+    "dependencies": [
+      "contract freeze",
+      "independent hand goldens"
+    ],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT12-INDEPENDENT",
+    "requirements": [
+      "RQ-Q05",
+      "RQ-Q19",
+      "RQ-Q20"
+    ],
+    "owner": "/root/baseline_review",
+    "reviewer": "/root",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT11 source freeze",
+      "review/golden-acceptance.md"
+    ],
+    "allowed_paths": [
+      "tests/test_cont12_independent.py",
+      "docs/continuation/cont12/review"
+    ],
+    "outputs": [
+      "Preimplementation hand goldens",
+      "independent tests and final review"
+    ],
+    "acceptance": [
+      "Not author of engine/evaluator",
+      "Finance/permission inputs reviewed",
+      "requirements original-clause assessment"
+    ],
+    "budget": {
+      "repair_attempts_per_defect": 3,
+      "verification_rounds": 4,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "input identity missing",
+      "unresolved critical accounting or security defect",
+      "real transfer/broker/paid credentials required"
+    ],
+    "dependencies": [],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  }
+]

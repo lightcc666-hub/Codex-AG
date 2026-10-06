@@ -1,0 +1,34 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__ test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7ff310074920>
+
+    def test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time(monkeypatch):
+        rows,config,plan,axis=fixture();original=models.feature_rows
+        def incorrect_builder(*args,**kwargs):
+            result=original(*args,**kwargs)
+            for sample in result[0]:
+                from datetime import date,timedelta
+                tomorrow=(date.fromisoformat(sample['date'])+timedelta(days=1)).isoformat()
+                sample['decision_time']=tomorrow+'T23:59:59.999999+08:00'
+                sample['feature_available_at']=tomorrow+'T15:05:00+08:00'
+            return result
+        monkeypatch.setattr(models,'feature_rows',incorrect_builder)
+        result=run_walkforward(rows,config,plan,axis)
+>       assert result['folds'][0]['partitions']['train']['samples']==[]
+E       AssertionError: assert [{'date': '20...8', ...}, ...] == []
+E         
+E         Left contains 60 more items, first extra item: {'date': '2025-01-06', 'date_index': 2, 'decision_time': '2025-01-07T23:59:59.999999+08:00', 'entry_date': '2025-01-07', ...}
+E         Use -v to get more diff
+
+tests/test_walkforward_engine.py:158: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_walkforward_engine.py::test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time
+1 failed, 1 warning in 0.09s

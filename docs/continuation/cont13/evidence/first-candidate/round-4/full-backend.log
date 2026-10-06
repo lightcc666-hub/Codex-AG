@@ -1,0 +1,45 @@
+........................................................................ [  8%]
+........................................................................ [ 16%]
+.........................F.............................................. [ 24%]
+........................................................................ [ 32%]
+........................................................................ [ 40%]
+........................................................................ [ 48%]
+........................................................................ [ 56%]
+........................................................................ [ 65%]
+........................................................................ [ 73%]
+........................................................................ [ 81%]
+........................................................................ [ 89%]
+........................................................................ [ 97%]
+.....................                                                    [100%]
+=================================== FAILURES ===================================
+_ test_model_published_snapshot_does_not_follow_new_defaults_and_rejects_conflicting_inline _
+
+client = <starlette.testclient.TestClient object at 0x7f63742d3a10>
+app = <fastapi.applications.FastAPI object at 0x7f63742d2b10>
+
+    def test_model_published_snapshot_does_not_follow_new_defaults_and_rejects_conflicting_inline(client,app):
+        from apps.api.models import training_limits
+        old=publish_model_config(client);dataset=write(client,'/datasets/demo',{}).json()
+        response=write(client,'/model-experiments',{'name':'Pinned prior configuration','dataset_id':dataset['id'],'configuration_version_id':old['id']})
+        assert response.status_code==201,response.text
+        first=response.json();snapshot=first['configuration_snapshot']
+        assert snapshot['version_id']==old['id'] and snapshot['raw_input']==old['raw_input']
+>       assert snapshot['effective_parameters']==old['parsed']
+E       AssertionError: assert {'candidate_a...back': 5, ...} == {'candidate_a...back': 5, ...}
+E         
+E         Omitting 6 identical items, use -vv to show
+E         Right contains 1 more item:
+E         {'research_view_id': None}
+E         Use -v to get more diff
+
+tests/test_cont08_independent.py:103: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont13/evidence/round4-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_model_published_snapshot_does_not_follow_new_defaults_and_rejects_conflicting_inline
+1 failed, 884 passed, 1 warning in 97.95s (0:01:37)

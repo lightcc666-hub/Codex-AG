@@ -1,0 +1,45 @@
+.................F                                                       [100%]
+=================================== FAILURES ===================================
+_ test_legacy_existing_configuration_does_not_become_unversioned_initial_creation _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-66/test_legacy_existing_configura0')
+
+    def test_legacy_existing_configuration_does_not_become_unversioned_initial_creation(tmp_path):
+        import json
+        from fastapi.testclient import TestClient
+        from apps.api.main import create_app
+        from apps.api.core import database
+        app=create_app(tmp_path/'legacy-config')
+        with database(app.state.var_dir) as conn:
+            conn.execute("INSERT OR REPLACE INTO settings VALUES ('draft',?)",(json.dumps(settings_body('legacy persisted owner value')),))
+            conn.execute('CREATE TABLE IF NOT EXISTS object_versions(scope TEXT PRIMARY KEY,version INTEGER NOT NULL)')
+            conn.execute("DELETE FROM object_versions WHERE scope='settings'")
+        restarted=create_app(app.state.var_dir)
+        with TestClient(restarted) as client:
+            client.headers['Authorization']='Bearer '+restarted.state.tokens['owner']
+            before=client.get('/api/v1/settings').json()
+            response=mutate(client,'/settings',settings_body('unversioned overwrite'),'put')
+>           assert_conflict(response,before['version'],'project_name','legacy persisted owner value')
+
+tests/test_cont06_independent.py:202: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [200 OK]>, current = 0, field = 'project_name'
+latest = 'legacy persisted owner value'
+
+    def assert_conflict(response,current,field=None,latest=None):
+>       assert response.status_code==409,response.text
+E       AssertionError: {"project_name":"unversioned overwrite","timezone":"Asia/Shanghai","mode":"research","onboarding_complete":false,"live_enabled":false,"providers":{"market_data":"NOT_CONFIGURED","llm":"NOT_CONFIGURED","broker":"DISABLED"},"version":1}
+E       assert 200 == 409
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests/test_cont06_independent.py:15: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_legacy_existing_configuration_does_not_become_unversioned_initial_creation
+1 failed, 17 passed, 1 warning in 0.90s

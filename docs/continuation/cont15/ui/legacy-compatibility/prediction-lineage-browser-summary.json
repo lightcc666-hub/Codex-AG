@@ -1,0 +1,1012 @@
+{
+  "status": "PASS",
+  "actual_backend": true,
+  "synthetic": true,
+  "flows": [
+    "normalized-raw-model-worker-ui",
+    "persistent-per-prediction-feature-drilldown-ui",
+    "lineage-authenticated-export-ui",
+    "withdrawal-overlay-preserves-history-ui",
+    "withdrawn-input-blocks-new-prediction-ui"
+  ],
+  "model_id": "mex_8eeee556da444d8995895b4a27755510",
+  "batch_id": "prediction_7b3b1c82d931482db7d3a3326e731c18",
+  "dataset_id": "ds_b5b07c46bdc76ba2049d0fb9",
+  "raw_file_id": "raw_b7a392d5457ad96019161ea5",
+  "normalization_id": "norm_37a3ac02c6be4bf09da4cc94",
+  "lineage_before": {
+    "batch_id": "prediction_7b3b1c82d931482db7d3a3326e731c18",
+    "lineage": {
+      "configuration_sha256": "09550df4acc3c7a85bfcd5c31298143b6dbd07506ccbfc3e1cd8750af73e0ce6",
+      "configuration_snapshot": {
+        "effective_parameters": {
+          "candidate_alphas": [
+            0.1,
+            1,
+            10
+          ],
+          "factors": [
+            "momentum",
+            "volatility"
+          ],
+          "horizon": 1,
+          "lookback": 5,
+          "max_rows": 20000,
+          "max_seconds": 30
+        },
+        "origin": "LEGACY_INLINE_DEFAULTS",
+        "raw_input": null,
+        "scope": "local_model_research_only",
+        "version_id": null,
+        "version_sha256": null
+      },
+      "dataset_branches": {
+        "prediction": {
+          "content_sha256": "b5b07c46bdc76ba2049d0fb9add94211f48500c5320539b8f3d375642fc90da3",
+          "normalization": {
+            "converter_sha256": "36679e7206ffa598aea99a79fcd89a48c2d43cacbc475f2f6d79dca5c3b43045",
+            "converter_version": "daily-units-v1",
+            "factors": {
+              "amount_to_cny": "1",
+              "price_to_cny_per_share": "1",
+              "volume_to_shares": "1"
+            },
+            "id": "norm_37a3ac02c6be4bf09da4cc94",
+            "normalized_rows_sha256": "0c39a07d4054aabc44fe9e881854b0108fea8bce9fb6efc89494448ca245d7d0",
+            "record_sha256": "7c94ad425c4519f60109c03c0c30af554bac369626a8ab28787e4215db169b5d",
+            "status": "VERIFIED",
+            "units": {
+              "amount": "CNY",
+              "price": "CNY_PER_SHARE",
+              "volume": "shares"
+            }
+          },
+          "normalized_records_sha256": "6dfef25c267812a26a4824bfc2d8b52f7e3236f2c6f1c25e900a7cc5a9f65525",
+          "origin": "SYNTHETIC_MANUAL_UPLOAD",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_f615df084c574c3aafe88faf62439789.json",
+            "manifest_sha256": "7b34d573a234661ab52243859177f8caa5924be1090d657ee47b74230de3aeea",
+            "path": "datasets/ds_b5b07c46bdc76ba2049d0fb9.parquet",
+            "publication_id": "pub_f615df084c574c3aafe88faf62439789",
+            "sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e"
+          },
+          "quality_report_sha256": "89b5a1e0bdf72f558e5666cded32d83dc01a833fb19ef371db85f4d69e75471d",
+          "raw_file": {
+            "file_name": "synthetic-prediction-input.json",
+            "id": "raw_b7a392d5457ad96019161ea5",
+            "metadata_sha256": "32450c5c8f990c419d5c1b14d83a350dd121ef10709567d9dccfdc741e82d7b4",
+            "received_at": "2026-10-05T23:51:16.947820+00:00",
+            "sha256": "2d7380baca247c7d73c8345c21caef8d9860c07e6154057681259b37964a3566",
+            "status": "VERIFIED"
+          },
+          "reference_version_id": "ref_c1eccc35c4ce479f3277a0b4",
+          "row_count": 240,
+          "schema_version": "daily-bar-v2",
+          "snapshot_id": "ds_b5b07c46bdc76ba2049d0fb9",
+          "snapshot_sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e",
+          "source": "browser-owned-synthetic-lineage",
+          "synthetic": true
+        },
+        "training": {
+          "content_sha256": "b5b07c46bdc76ba2049d0fb9add94211f48500c5320539b8f3d375642fc90da3",
+          "normalization": {
+            "converter_sha256": "36679e7206ffa598aea99a79fcd89a48c2d43cacbc475f2f6d79dca5c3b43045",
+            "converter_version": "daily-units-v1",
+            "factors": {
+              "amount_to_cny": "1",
+              "price_to_cny_per_share": "1",
+              "volume_to_shares": "1"
+            },
+            "id": "norm_37a3ac02c6be4bf09da4cc94",
+            "normalized_rows_sha256": "0c39a07d4054aabc44fe9e881854b0108fea8bce9fb6efc89494448ca245d7d0",
+            "record_sha256": "7c94ad425c4519f60109c03c0c30af554bac369626a8ab28787e4215db169b5d",
+            "status": "VERIFIED",
+            "units": {
+              "amount": "CNY",
+              "price": "CNY_PER_SHARE",
+              "volume": "shares"
+            }
+          },
+          "normalized_records_sha256": "6dfef25c267812a26a4824bfc2d8b52f7e3236f2c6f1c25e900a7cc5a9f65525",
+          "origin": "SYNTHETIC_MANUAL_UPLOAD",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_f615df084c574c3aafe88faf62439789.json",
+            "manifest_sha256": "7b34d573a234661ab52243859177f8caa5924be1090d657ee47b74230de3aeea",
+            "path": "datasets/ds_b5b07c46bdc76ba2049d0fb9.parquet",
+            "publication_id": "pub_f615df084c574c3aafe88faf62439789",
+            "sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e"
+          },
+          "quality_report_sha256": "89b5a1e0bdf72f558e5666cded32d83dc01a833fb19ef371db85f4d69e75471d",
+          "raw_file": {
+            "file_name": "synthetic-prediction-input.json",
+            "id": "raw_b7a392d5457ad96019161ea5",
+            "metadata_sha256": "32450c5c8f990c419d5c1b14d83a350dd121ef10709567d9dccfdc741e82d7b4",
+            "received_at": "2026-10-05T23:51:16.947820+00:00",
+            "sha256": "2d7380baca247c7d73c8345c21caef8d9860c07e6154057681259b37964a3566",
+            "status": "VERIFIED"
+          },
+          "reference_version_id": "ref_c1eccc35c4ce479f3277a0b4",
+          "row_count": 240,
+          "schema_version": "daily-bar-v2",
+          "snapshot_id": "ds_b5b07c46bdc76ba2049d0fb9",
+          "snapshot_sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e",
+          "source": "browser-owned-synthetic-lineage",
+          "synthetic": true
+        }
+      },
+      "features": [
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "588804996e1a0baa6751ee1491eb52eec012c13cdb2c4010e3e6c58fe08ec526",
+          "instrument_id": "ins_SH_600000",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:0",
+          "raw_values": [
+            0.05903723887375123,
+            0.001274491940545878
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "30c29d54e0c038f5d3af9719b76d7dd66c7710d3bfaf463962a6b3f35614ef6b",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "cf5e0bd06da4c791496445c99561b8a95e998046a9f1b89e8390db440539b761",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "4b2316a6b6ea9536bd501612458f5fdfa6991978b67bf8880803b44a93c8a168",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "81032e84f17440588a3bcf5f7ca9920b6cd0197ee172b55557f3a81003e7aa9e",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "85731e017aba371532bb2cf0fecd21cbb41945b4341fdce14a55d64d0be8642c",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "7dbc47747c67b1051b9d50935ce996d977aee2314f954f239eec71c49d2fa5c2",
+              "symbol": "SH.600000"
+            }
+          ],
+          "symbol": "SH.600000",
+          "transformed_values": [
+            2.104017111297574,
+            -0.17282525027103107
+          ]
+        },
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "7c68ae18f933e8fe72b24dc4edc933b8d63691e3587b6868b58f98af17149e70",
+          "instrument_id": "ins_SH_600036",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:1",
+          "raw_values": [
+            -0.018018018018018056,
+            0.000798646605490582
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "56ab0fcff1e39d063a848752d18f192a68bad959d8c24aa84724d6d47c12d2aa",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "913a46217d2341917fc838629f7e90a33da9fa101df9a46267f719b03591a3d1",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "7be6b733a636aab8c0990bcbc5e4fbfd9519f7f93d2344546d6f20f2850518e4",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "93ba4ad9b3aeffba82e8d2b6f7d6e0270b3e06700474658094f240a0334a3def",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "b715d383330f33243640e5722e33e525fbfb754b317ea22f7f2bd73d8c4bad26",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "939adbfa6c3eed8613dd43d7952aa5587e04045ef7b9056f71161815ccc22dd0",
+              "symbol": "SH.600036"
+            }
+          ],
+          "symbol": "SH.600036",
+          "transformed_values": [
+            -0.8682998681840611,
+            -0.5797115443409181
+          ]
+        },
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "2908593e45292703b7d794e2e037b824b0dfedeb563234cdd6613b9b97f3ae4c",
+          "instrument_id": "ins_SZ_000001",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:2",
+          "raw_values": [
+            0.020265003897116163,
+            0.0002032158897429543
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "8c0059039f63aad27eee6a87531588107150acc072e2419eb9b77c7dc2aa62e4",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "1f5a6d6bf1f119fa8420106e4ab55a92e8ea4398d215d1c452318bf8a017bd96",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "b55e251eccea7b80efd3cd26c9b24e23c40decd0a9d7ebfbea932ce20a310221",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "50eddeb7520fb6dbec0c17465c01a480084f9b5e13addf866bd955b0a950392b",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "271058b805670ff4f1561ce90c43209c5194dc20d36b6378e3996ec709a50c04",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "7f916177950f08bcc855a145d46740d7926853ca6d24af5a19d6acc1674d06a1",
+              "symbol": "SZ.000001"
+            }
+          ],
+          "symbol": "SZ.000001",
+          "transformed_values": [
+            0.6084232089195267,
+            -1.0888530225856907
+          ]
+        }
+      ],
+      "legacy_config_sha256": "f567256b720e8ff086f1c7b7f0684528bd0c2b58d81c723832dff472cc9fd5f9",
+      "limitations": [
+        "本地日线预审因子；供应商请求未接入时不得伪造请求身份",
+        "合成或导入来源不等于独立外部核验"
+      ],
+      "model_artifact": {
+        "format": "json",
+        "immutable": true,
+        "path": "models/model_79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5.json",
+        "sha256": "79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5"
+      },
+      "model_publication_ref": {
+        "manifest_path": "artifact_manifests/pub_4d9a591bb3f743ee8a552bf589056f31.json",
+        "manifest_sha256": "4395545d526d2bdaf3f5d60023dfc7e579d94b3c85e3e5e63f7f5d2eb1c16b99",
+        "path": "models/model_79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5.json",
+        "publication_id": "pub_4d9a591bb3f743ee8a552bf589056f31",
+        "sha256": "79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5"
+      },
+      "prediction_dataset_id": "ds_b5b07c46bdc76ba2049d0fb9",
+      "preprocessor": {
+        "feature_order": [
+          "momentum",
+          "volatility"
+        ],
+        "mean": [
+          0.004492054044915375,
+          0.0014766075937880806
+        ],
+        "scale": [
+          0.025924306668398314,
+          0.0011694798817026865
+        ],
+        "sha256": "5019f37e5f0bdf68c72602e4b64c03b8a3871fc259915537bc9cbf4e406c943e",
+        "training_sample_sha256": "50b8426869fb82d7759370badcb3e6eb2c7f0c41cff33b42e6da77ea5b624e35",
+        "type": "train_only_standard_scaler"
+      },
+      "report": {
+        "experiment_id": "mex_8eeee556da444d8995895b4a27755510",
+        "result_sha256": "e959abce9ab8d1dd8fe2fb1bb3a6e7bf1ae3400b61a7476e6aa33422f7f3a819"
+      },
+      "run_id": "job_a1beaea2be1a411a93219f6c25b69e36",
+      "run_manifest_sha256": "5fe1740e736e1da057f3de6594dfd943e1022759875c7e078bf5ae3d8a178496",
+      "schema_version": "local-model-prediction-lineage-v1",
+      "training_dataset_id": "ds_b5b07c46bdc76ba2049d0fb9"
+    },
+    "publication_ref": {
+      "publication_id": "pub_a11057abd3b240d096d6396abdcf8f90",
+      "path": "artifact_objects/pub_a11057abd3b240d096d6396abdcf8f90/payload.json",
+      "sha256": "6872934c42f5f54fca91fa62baa2a5fc68ebede226258c0b731bb05774446a0d",
+      "manifest_path": "artifact_manifests/pub_a11057abd3b240d096d6396abdcf8f90.json",
+      "manifest_sha256": "72c643afc2655cdcdd72c6fc6d882057c24bf993fc3a8efff55c7f713906f17a"
+    },
+    "integrity_status": "VERIFIED",
+    "reassessment": {
+      "status": "NOT_REQUIRED",
+      "withdrawn_dataset_ids": [],
+      "historically_withdrawn_dataset_ids": [],
+      "events": [],
+      "historical_artifact_preserved": true,
+      "new_runs_allowed": true,
+      "current_eligibility": "ELIGIBLE"
+    }
+  },
+  "lineage_after": {
+    "batch_id": "prediction_7b3b1c82d931482db7d3a3326e731c18",
+    "lineage": {
+      "configuration_sha256": "09550df4acc3c7a85bfcd5c31298143b6dbd07506ccbfc3e1cd8750af73e0ce6",
+      "configuration_snapshot": {
+        "effective_parameters": {
+          "candidate_alphas": [
+            0.1,
+            1,
+            10
+          ],
+          "factors": [
+            "momentum",
+            "volatility"
+          ],
+          "horizon": 1,
+          "lookback": 5,
+          "max_rows": 20000,
+          "max_seconds": 30
+        },
+        "origin": "LEGACY_INLINE_DEFAULTS",
+        "raw_input": null,
+        "scope": "local_model_research_only",
+        "version_id": null,
+        "version_sha256": null
+      },
+      "dataset_branches": {
+        "prediction": {
+          "content_sha256": "b5b07c46bdc76ba2049d0fb9add94211f48500c5320539b8f3d375642fc90da3",
+          "normalization": {
+            "converter_sha256": "36679e7206ffa598aea99a79fcd89a48c2d43cacbc475f2f6d79dca5c3b43045",
+            "converter_version": "daily-units-v1",
+            "factors": {
+              "amount_to_cny": "1",
+              "price_to_cny_per_share": "1",
+              "volume_to_shares": "1"
+            },
+            "id": "norm_37a3ac02c6be4bf09da4cc94",
+            "normalized_rows_sha256": "0c39a07d4054aabc44fe9e881854b0108fea8bce9fb6efc89494448ca245d7d0",
+            "record_sha256": "7c94ad425c4519f60109c03c0c30af554bac369626a8ab28787e4215db169b5d",
+            "status": "VERIFIED",
+            "units": {
+              "amount": "CNY",
+              "price": "CNY_PER_SHARE",
+              "volume": "shares"
+            }
+          },
+          "normalized_records_sha256": "6dfef25c267812a26a4824bfc2d8b52f7e3236f2c6f1c25e900a7cc5a9f65525",
+          "origin": "SYNTHETIC_MANUAL_UPLOAD",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_f615df084c574c3aafe88faf62439789.json",
+            "manifest_sha256": "7b34d573a234661ab52243859177f8caa5924be1090d657ee47b74230de3aeea",
+            "path": "datasets/ds_b5b07c46bdc76ba2049d0fb9.parquet",
+            "publication_id": "pub_f615df084c574c3aafe88faf62439789",
+            "sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e"
+          },
+          "quality_report_sha256": "89b5a1e0bdf72f558e5666cded32d83dc01a833fb19ef371db85f4d69e75471d",
+          "raw_file": {
+            "file_name": "synthetic-prediction-input.json",
+            "id": "raw_b7a392d5457ad96019161ea5",
+            "metadata_sha256": "32450c5c8f990c419d5c1b14d83a350dd121ef10709567d9dccfdc741e82d7b4",
+            "received_at": "2026-10-05T23:51:16.947820+00:00",
+            "sha256": "2d7380baca247c7d73c8345c21caef8d9860c07e6154057681259b37964a3566",
+            "status": "VERIFIED"
+          },
+          "reference_version_id": "ref_c1eccc35c4ce479f3277a0b4",
+          "row_count": 240,
+          "schema_version": "daily-bar-v2",
+          "snapshot_id": "ds_b5b07c46bdc76ba2049d0fb9",
+          "snapshot_sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e",
+          "source": "browser-owned-synthetic-lineage",
+          "synthetic": true
+        },
+        "training": {
+          "content_sha256": "b5b07c46bdc76ba2049d0fb9add94211f48500c5320539b8f3d375642fc90da3",
+          "normalization": {
+            "converter_sha256": "36679e7206ffa598aea99a79fcd89a48c2d43cacbc475f2f6d79dca5c3b43045",
+            "converter_version": "daily-units-v1",
+            "factors": {
+              "amount_to_cny": "1",
+              "price_to_cny_per_share": "1",
+              "volume_to_shares": "1"
+            },
+            "id": "norm_37a3ac02c6be4bf09da4cc94",
+            "normalized_rows_sha256": "0c39a07d4054aabc44fe9e881854b0108fea8bce9fb6efc89494448ca245d7d0",
+            "record_sha256": "7c94ad425c4519f60109c03c0c30af554bac369626a8ab28787e4215db169b5d",
+            "status": "VERIFIED",
+            "units": {
+              "amount": "CNY",
+              "price": "CNY_PER_SHARE",
+              "volume": "shares"
+            }
+          },
+          "normalized_records_sha256": "6dfef25c267812a26a4824bfc2d8b52f7e3236f2c6f1c25e900a7cc5a9f65525",
+          "origin": "SYNTHETIC_MANUAL_UPLOAD",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_f615df084c574c3aafe88faf62439789.json",
+            "manifest_sha256": "7b34d573a234661ab52243859177f8caa5924be1090d657ee47b74230de3aeea",
+            "path": "datasets/ds_b5b07c46bdc76ba2049d0fb9.parquet",
+            "publication_id": "pub_f615df084c574c3aafe88faf62439789",
+            "sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e"
+          },
+          "quality_report_sha256": "89b5a1e0bdf72f558e5666cded32d83dc01a833fb19ef371db85f4d69e75471d",
+          "raw_file": {
+            "file_name": "synthetic-prediction-input.json",
+            "id": "raw_b7a392d5457ad96019161ea5",
+            "metadata_sha256": "32450c5c8f990c419d5c1b14d83a350dd121ef10709567d9dccfdc741e82d7b4",
+            "received_at": "2026-10-05T23:51:16.947820+00:00",
+            "sha256": "2d7380baca247c7d73c8345c21caef8d9860c07e6154057681259b37964a3566",
+            "status": "VERIFIED"
+          },
+          "reference_version_id": "ref_c1eccc35c4ce479f3277a0b4",
+          "row_count": 240,
+          "schema_version": "daily-bar-v2",
+          "snapshot_id": "ds_b5b07c46bdc76ba2049d0fb9",
+          "snapshot_sha256": "b1161fb0cd18a44d0d7dea96ca1f2fc66ecd7a7bdbff1772b38c1b848bb8758e",
+          "source": "browser-owned-synthetic-lineage",
+          "synthetic": true
+        }
+      },
+      "features": [
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "588804996e1a0baa6751ee1491eb52eec012c13cdb2c4010e3e6c58fe08ec526",
+          "instrument_id": "ins_SH_600000",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:0",
+          "raw_values": [
+            0.05903723887375123,
+            0.001274491940545878
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "30c29d54e0c038f5d3af9719b76d7dd66c7710d3bfaf463962a6b3f35614ef6b",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "cf5e0bd06da4c791496445c99561b8a95e998046a9f1b89e8390db440539b761",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "4b2316a6b6ea9536bd501612458f5fdfa6991978b67bf8880803b44a93c8a168",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "81032e84f17440588a3bcf5f7ca9920b6cd0197ee172b55557f3a81003e7aa9e",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "85731e017aba371532bb2cf0fecd21cbb41945b4341fdce14a55d64d0be8642c",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "7dbc47747c67b1051b9d50935ce996d977aee2314f954f239eec71c49d2fa5c2",
+              "symbol": "SH.600000"
+            }
+          ],
+          "symbol": "SH.600000",
+          "transformed_values": [
+            2.104017111297574,
+            -0.17282525027103107
+          ]
+        },
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "7c68ae18f933e8fe72b24dc4edc933b8d63691e3587b6868b58f98af17149e70",
+          "instrument_id": "ins_SH_600036",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:1",
+          "raw_values": [
+            -0.018018018018018056,
+            0.000798646605490582
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "56ab0fcff1e39d063a848752d18f192a68bad959d8c24aa84724d6d47c12d2aa",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "913a46217d2341917fc838629f7e90a33da9fa101df9a46267f719b03591a3d1",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "7be6b733a636aab8c0990bcbc5e4fbfd9519f7f93d2344546d6f20f2850518e4",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "93ba4ad9b3aeffba82e8d2b6f7d6e0270b3e06700474658094f240a0334a3def",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "b715d383330f33243640e5722e33e525fbfb754b317ea22f7f2bd73d8c4bad26",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "939adbfa6c3eed8613dd43d7952aa5587e04045ef7b9056f71161815ccc22dd0",
+              "symbol": "SH.600036"
+            }
+          ],
+          "symbol": "SH.600036",
+          "transformed_values": [
+            -0.8682998681840611,
+            -0.5797115443409181
+          ]
+        },
+        {
+          "date": "2025-04-23",
+          "feature_available_at": "2025-04-23T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "close(t)/close(t-lookback)-1",
+              "row_reference_indices": [
+                0,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(close[j]/close[j-1]), ddof=0)",
+              "row_reference_indices": [
+                0,
+                2,
+                3,
+                4,
+                5,
+                1
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "2908593e45292703b7d794e2e037b824b0dfedeb563234cdd6613b9b97f3ae4c",
+          "instrument_id": "ins_SZ_000001",
+          "prediction_id": "prediction_7b3b1c82d931482db7d3a3326e731c18:2",
+          "raw_values": [
+            0.020265003897116163,
+            0.0002032158897429543
+          ],
+          "row_references": [
+            {
+              "available_at": "2025-04-16T07:05:00+00:00",
+              "date": "2025-04-16",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "8c0059039f63aad27eee6a87531588107150acc072e2419eb9b77c7dc2aa62e4",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-23T07:05:00+00:00",
+              "date": "2025-04-23",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "1f5a6d6bf1f119fa8420106e4ab55a92e8ea4398d215d1c452318bf8a017bd96",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-17T07:05:00+00:00",
+              "date": "2025-04-17",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "b55e251eccea7b80efd3cd26c9b24e23c40decd0a9d7ebfbea932ce20a310221",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-18T07:05:00+00:00",
+              "date": "2025-04-18",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "50eddeb7520fb6dbec0c17465c01a480084f9b5e13addf866bd955b0a950392b",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-21T07:05:00+00:00",
+              "date": "2025-04-21",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "271058b805670ff4f1561ce90c43209c5194dc20d36b6378e3996ec709a50c04",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-22T07:05:00+00:00",
+              "date": "2025-04-22",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "7f916177950f08bcc855a145d46740d7926853ca6d24af5a19d6acc1674d06a1",
+              "symbol": "SZ.000001"
+            }
+          ],
+          "symbol": "SZ.000001",
+          "transformed_values": [
+            0.6084232089195267,
+            -1.0888530225856907
+          ]
+        }
+      ],
+      "legacy_config_sha256": "f567256b720e8ff086f1c7b7f0684528bd0c2b58d81c723832dff472cc9fd5f9",
+      "limitations": [
+        "本地日线预审因子；供应商请求未接入时不得伪造请求身份",
+        "合成或导入来源不等于独立外部核验"
+      ],
+      "model_artifact": {
+        "format": "json",
+        "immutable": true,
+        "path": "models/model_79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5.json",
+        "sha256": "79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5"
+      },
+      "model_publication_ref": {
+        "manifest_path": "artifact_manifests/pub_4d9a591bb3f743ee8a552bf589056f31.json",
+        "manifest_sha256": "4395545d526d2bdaf3f5d60023dfc7e579d94b3c85e3e5e63f7f5d2eb1c16b99",
+        "path": "models/model_79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5.json",
+        "publication_id": "pub_4d9a591bb3f743ee8a552bf589056f31",
+        "sha256": "79b5badbebb082b7c47a11ae66cca5c57523ed90c9939c4b4222143ab2ff26e5"
+      },
+      "prediction_dataset_id": "ds_b5b07c46bdc76ba2049d0fb9",
+      "preprocessor": {
+        "feature_order": [
+          "momentum",
+          "volatility"
+        ],
+        "mean": [
+          0.004492054044915375,
+          0.0014766075937880806
+        ],
+        "scale": [
+          0.025924306668398314,
+          0.0011694798817026865
+        ],
+        "sha256": "5019f37e5f0bdf68c72602e4b64c03b8a3871fc259915537bc9cbf4e406c943e",
+        "training_sample_sha256": "50b8426869fb82d7759370badcb3e6eb2c7f0c41cff33b42e6da77ea5b624e35",
+        "type": "train_only_standard_scaler"
+      },
+      "report": {
+        "experiment_id": "mex_8eeee556da444d8995895b4a27755510",
+        "result_sha256": "e959abce9ab8d1dd8fe2fb1bb3a6e7bf1ae3400b61a7476e6aa33422f7f3a819"
+      },
+      "run_id": "job_a1beaea2be1a411a93219f6c25b69e36",
+      "run_manifest_sha256": "5fe1740e736e1da057f3de6594dfd943e1022759875c7e078bf5ae3d8a178496",
+      "schema_version": "local-model-prediction-lineage-v1",
+      "training_dataset_id": "ds_b5b07c46bdc76ba2049d0fb9"
+    },
+    "publication_ref": {
+      "publication_id": "pub_a11057abd3b240d096d6396abdcf8f90",
+      "path": "artifact_objects/pub_a11057abd3b240d096d6396abdcf8f90/payload.json",
+      "sha256": "6872934c42f5f54fca91fa62baa2a5fc68ebede226258c0b731bb05774446a0d",
+      "manifest_path": "artifact_manifests/pub_a11057abd3b240d096d6396abdcf8f90.json",
+      "manifest_sha256": "72c643afc2655cdcdd72c6fc6d882057c24bf993fc3a8efff55c7f713906f17a"
+    },
+    "integrity_status": "VERIFIED",
+    "reassessment": {
+      "status": "REASSESSMENT_REQUIRED",
+      "withdrawn_dataset_ids": [
+        "ds_b5b07c46bdc76ba2049d0fb9"
+      ],
+      "historically_withdrawn_dataset_ids": [
+        "ds_b5b07c46bdc76ba2049d0fb9"
+      ],
+      "events": [
+        {
+          "dataset_id": "ds_b5b07c46bdc76ba2049d0fb9",
+          "withdrawal_id": "withdrawal_4aa5e89a047245e88d93e6c3d0c9983b",
+          "reason": "合成验收：原始单位声明需重新审查",
+          "created_at": "2026-10-05T23:51:22.841846+00:00",
+          "state": "REVOKED"
+        }
+      ],
+      "historical_artifact_preserved": true,
+      "new_runs_allowed": false,
+      "current_eligibility": "BLOCKED"
+    }
+  },
+  "page_errors": []
+}

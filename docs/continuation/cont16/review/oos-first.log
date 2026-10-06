@@ -1,0 +1,20 @@
+....F                                                                    [100%]
+=================================== FAILURES ===================================
+_____ test_final_inference_model_must_bind_current_plan_and_configuration ______
+
+    def test_final_inference_model_must_bind_current_plan_and_configuration():
+        rows,c,p,axis,fit=prepared()
+        other=c.model_copy(update={'lookback':3})
+>       with pytest.raises(HTTPException):
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont16_independent.py:66: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont16_independent.py::test_final_inference_model_must_bind_current_plan_and_configuration
+1 failed, 4 passed, 1 warning in 0.11s

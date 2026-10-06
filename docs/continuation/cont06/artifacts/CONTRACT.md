@@ -1,0 +1,13 @@
+# CONT06 E006 产物发布协议
+
+当前原文：任务专用临时目录→摘要与结构验证→不可变清单，持久STAGING→VERIFIED→PUBLISHED，重启恢复/隔离，不能把文件存在当成功或覆盖使用中模型。
+
+实现前审查发现：行情先rename再SQLite提交有孤儿；模型检查后replace有覆盖竞态且无记录；文档catalog先STAGED、业务job后SUCCEEDED的跨库可见性保护必须保留。原始文件保留不替代所有派生产物协议。
+
+根代理已同意独立artifact_publication.sqlite记录、core.after_commit(var_dir,callback,name='business.sqlite')外层提交钩子，以及全部模块初始化之后recover_publications。内层savepoint回滚丢弃其回调；真实提交之后回调异常对请求返回未知结果，启动扫描可核对恢复。文件系统与业务SQLite不被描述成一个原子事务。
+
+公开helper：init_artifacts、stage_json、stage_file、bind_after_commit、verify_publication、register_owner、recover_publications。stage输出publication_id/path/sha256/manifest_path/manifest_sha256；domain metadata保存publication_ref。严格JSON禁止非有限值；调用者按领域结构验证。恢复只依赖注册owner的真实已提交域对象及job成功状态，未知owner不发布；仅有文件从不产生PUBLISHED。
+
+publication journal状态STAGING、VERIFIED、PUBLISHED、QUARANTINED；task/owner与固定内容清单保留。扫描协调business/catalog写锁，仍有效job租约不隔离；只移动明确无已提交健康引用的孤儿，已发布文件损坏仅标不可用而不覆盖修补。旧版本数据继续按已提交旧manifest及原有hash检查读取，不扫描任意文件自动认领为成功。
+
+归属：本Agent负责新模块及data/models/document_jobs/jobs和专用tests；root负责core钩子、main启动、backup、library人工解析/译文、其他共享模块。全E006验收需包含人工解析/译文接入，缺失时保持partial。全部验证临时合成目录，无真实行情/提供商/Windows/实盘。

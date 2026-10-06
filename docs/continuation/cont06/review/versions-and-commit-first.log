@@ -1,0 +1,50 @@
+..F.............F                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_if_match_updates_and_disagreement_never_overwrites ____________
+
+client = <starlette.testclient.TestClient object at 0x7efe21b063c0>
+
+    def test_if_match_updates_and_disagreement_never_overwrites(client):
+        assert mutate(client,'/settings',settings_body('initial'),'put').status_code==200
+        updated=mutate(client,'/settings',settings_body('header accepted'),'put',{'If-Match':'"1"'})
+        assert updated.status_code==200 and updated.json()['version']==2,updated.text
+        bad=mutate(client,'/settings',settings_body('disagreement',2),'put',{'If-Match':'"1"'})
+>       assert bad.status_code in (409,422),bad.text
+E       AssertionError: {"error":{"code":"INVALID_VERSION","message":"请求体版本与If-Match不一致","request_id":"req_cba73f8c74a842aba4a54cdfea53d94c","retryable":false,"resource_scope":"本次设置请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_cba73f8c74a842aba4a54cdfea53d94c"}
+E       assert 400 in (409, 422)
+E        +  where 400 = <Response [400 Bad Request]>.status_code
+
+tests/test_cont06_independent.py:48: AssertionError
+_ test_batch_systemic_failure_stops_remaining_items_without_exposing_internal_details _
+
+client = <starlette.testclient.TestClient object at 0x7efe21aaaa80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7efe21b13230>
+
+    def test_batch_systemic_failure_stops_remaining_items_without_exposing_internal_details(client,monkeypatch):
+        from apps.api import library
+        original=library.import_item;count=[]
+        def fail_second(body,request):
+            count.append(body.title)
+            if len(count)==2:raise RuntimeError('/private/batch.sqlite Authorization: Bearer SYNTHETIC_SECRET')
+            return original(body,request)
+        monkeypatch.setattr(library,'import_item',fail_second)
+        rows=[{'title':'Synthetic '+str(i),'source_url':'https://example.org/batch-systemic/'+str(i),'license':'CC-BY-4.0'} for i in range(3)]
+        response=mutate(client,'/research-items/batch-imports',{'items':rows});assert response.status_code in (200,201,207),response.text
+        body=response.json();assert body['status']=='PARTIAL'
+>       assert [r['status'] for r in body['items']]==['SUCCESS','OUTCOME_UNKNOWN','NOT_ATTEMPTED']
+E       AssertionError: assert ['SUCCESS', '...ED', 'FAILED'] == ['SUCCESS', '...OT_ATTEMPTED']
+E         
+E         At index 1 diff: 'FAILED' != 'OUTCOME_UNKNOWN'
+E         Use -v to get more diff
+
+tests/test_cont06_independent.py:180: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_if_match_updates_and_disagreement_never_overwrites
+FAILED tests/test_cont06_independent.py::test_batch_systemic_failure_stops_remaining_items_without_exposing_internal_details
+2 failed, 15 passed, 1 warning in 0.88s

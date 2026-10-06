@@ -1,0 +1,573 @@
+FFFFFFFFFFFFFFFFFFFFFF                                                   [100%]
+=================================== FAILURES ===================================
+___________ test_handler_statuses_have_safe_consistent_contract[400] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f29595cac30>
+status = 400
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 400, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_1d55b8ffe8d441eb8b38dd01a3839de9"}
+E       assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[401] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f295938e3c0>
+status = 401
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 401, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_2a8e70b40a374720b21dc655857df89c"}
+E       assert 404 == 401
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[403] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f29593e0140>
+status = 403
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 403, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_b3654200070746768baa45b1d41cd4dc"}
+E       assert 404 == 403
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[404] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2958292c60>
+status = 404
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 404, retryable = None
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+___________ test_handler_statuses_have_safe_consistent_contract[409] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f295819e3c0>
+status = 409
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 409, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_f72116ab89114e8887fcb5d9e98e777b"}
+E       assert 404 == 409
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[422] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953f02f60>
+status = 422
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 422, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_948d7a3908f040bab212d069b450ae76"}
+E       assert 404 == 422
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[429] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953fe2c60>
+status = 429
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 429, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_e05eb831330d48d9b79ff7e5ded9b3c0"}
+E       assert 404 == 429
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[503] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953e7f5f0>
+status = 503
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_3ead3d389d774f23847515ee5252ce7c"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+__ test_real_security_and_router_failures_use_same_contract[unauthenticated] ___
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953fa52e0>
+error_app = <fastapi.applications.FastAPI object at 0x7f2953fa5640>
+case = 'unauthenticated'
+
+    @pytest.mark.parametrize('case',['unauthenticated','forbidden','missing_key','not_found','method_not_allowed'])
+    def test_real_security_and_router_failures_use_same_contract(error_client,error_app,case):
+        if case=='unauthenticated':
+            error_client.headers.pop('Authorization');response=error_client.get('/api/v1/settings');expected=401
+        elif case=='forbidden':
+            error_client.headers['Authorization']='Bearer '+error_app.state.tokens['viewer'];response=write(error_client,'/probe/input',{'count':1});expected=403
+        elif case=='missing_key':response=error_client.post('/api/v1/probe/input',json={'count':1});expected=400
+        elif case=='not_found':response=error_client.get('/api/v1/nonexistent-resource');expected=404
+        else:response=error_client.put('/api/v1/probe/input',json={'count':1},headers={'Idempotency-Key':str(uuid.uuid4())});expected=405
+>       envelope(response,expected,False)
+
+tests/test_error_contract_review.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [401 Unauthorized]>, status = 401, retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+_____ test_real_security_and_router_failures_use_same_contract[forbidden] ______
+
+error_client = <starlette.testclient.TestClient object at 0x7f29581d75c0>
+error_app = <fastapi.applications.FastAPI object at 0x7f295818bbc0>
+case = 'forbidden'
+
+    @pytest.mark.parametrize('case',['unauthenticated','forbidden','missing_key','not_found','method_not_allowed'])
+    def test_real_security_and_router_failures_use_same_contract(error_client,error_app,case):
+        if case=='unauthenticated':
+            error_client.headers.pop('Authorization');response=error_client.get('/api/v1/settings');expected=401
+        elif case=='forbidden':
+            error_client.headers['Authorization']='Bearer '+error_app.state.tokens['viewer'];response=write(error_client,'/probe/input',{'count':1});expected=403
+        elif case=='missing_key':response=error_client.post('/api/v1/probe/input',json={'count':1});expected=400
+        elif case=='not_found':response=error_client.get('/api/v1/nonexistent-resource');expected=404
+        else:response=error_client.put('/api/v1/probe/input',json={'count':1},headers={'Idempotency-Key':str(uuid.uuid4())});expected=405
+>       envelope(response,expected,False)
+
+tests/test_error_contract_review.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [403 Forbidden]>, status = 403, retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+____ test_real_security_and_router_failures_use_same_contract[missing_key] _____
+
+error_client = <starlette.testclient.TestClient object at 0x7f29582463c0>
+error_app = <fastapi.applications.FastAPI object at 0x7f295810b770>
+case = 'missing_key'
+
+    @pytest.mark.parametrize('case',['unauthenticated','forbidden','missing_key','not_found','method_not_allowed'])
+    def test_real_security_and_router_failures_use_same_contract(error_client,error_app,case):
+        if case=='unauthenticated':
+            error_client.headers.pop('Authorization');response=error_client.get('/api/v1/settings');expected=401
+        elif case=='forbidden':
+            error_client.headers['Authorization']='Bearer '+error_app.state.tokens['viewer'];response=write(error_client,'/probe/input',{'count':1});expected=403
+        elif case=='missing_key':response=error_client.post('/api/v1/probe/input',json={'count':1});expected=400
+        elif case=='not_found':response=error_client.get('/api/v1/nonexistent-resource');expected=404
+        else:response=error_client.put('/api/v1/probe/input',json={'count':1},headers={'Idempotency-Key':str(uuid.uuid4())});expected=405
+>       envelope(response,expected,False)
+
+tests/test_error_contract_review.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [400 Bad Request]>, status = 400, retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+_____ test_real_security_and_router_failures_use_same_contract[not_found] ______
+
+error_client = <starlette.testclient.TestClient object at 0x7f295821baa0>
+error_app = <fastapi.applications.FastAPI object at 0x7f295821b770>
+case = 'not_found'
+
+    @pytest.mark.parametrize('case',['unauthenticated','forbidden','missing_key','not_found','method_not_allowed'])
+    def test_real_security_and_router_failures_use_same_contract(error_client,error_app,case):
+        if case=='unauthenticated':
+            error_client.headers.pop('Authorization');response=error_client.get('/api/v1/settings');expected=401
+        elif case=='forbidden':
+            error_client.headers['Authorization']='Bearer '+error_app.state.tokens['viewer'];response=write(error_client,'/probe/input',{'count':1});expected=403
+        elif case=='missing_key':response=error_client.post('/api/v1/probe/input',json={'count':1});expected=400
+        elif case=='not_found':response=error_client.get('/api/v1/nonexistent-resource');expected=404
+        else:response=error_client.put('/api/v1/probe/input',json={'count':1},headers={'Idempotency-Key':str(uuid.uuid4())});expected=405
+>       envelope(response,expected,False)
+
+tests/test_error_contract_review.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 404, retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+_ test_real_security_and_router_failures_use_same_contract[method_not_allowed] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f29593c2c90>
+error_app = <fastapi.applications.FastAPI object at 0x7f29593754c0>
+case = 'method_not_allowed'
+
+    @pytest.mark.parametrize('case',['unauthenticated','forbidden','missing_key','not_found','method_not_allowed'])
+    def test_real_security_and_router_failures_use_same_contract(error_client,error_app,case):
+        if case=='unauthenticated':
+            error_client.headers.pop('Authorization');response=error_client.get('/api/v1/settings');expected=401
+        elif case=='forbidden':
+            error_client.headers['Authorization']='Bearer '+error_app.state.tokens['viewer'];response=write(error_client,'/probe/input',{'count':1});expected=403
+        elif case=='missing_key':response=error_client.post('/api/v1/probe/input',json={'count':1});expected=400
+        elif case=='not_found':response=error_client.get('/api/v1/nonexistent-resource');expected=404
+        else:response=error_client.put('/api/v1/probe/input',json={'count':1},headers={'Idempotency-Key':str(uuid.uuid4())});expected=405
+>       envelope(response,expected,False)
+
+tests/test_error_contract_review.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [405 Method Not Allowed]>, status = 405, retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+>       body=response.json();error=body['error']
+E       KeyError: 'error'
+
+tests/test_error_contract_review.py:60: KeyError
+__________________ test_malformed_json_is_format400_and_safe ___________________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2959472f00>
+
+    def test_malformed_json_is_format400_and_safe(error_client):
+        response=error_client.post('/api/v1/probe/input',content='{"count":',headers={'Idempotency-Key':str(uuid.uuid4()),'Content-Type':'application/json'})
+>       envelope(response,400,False)
+
+tests/test_error_contract_review.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>, status = 400
+retryable = False
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入格式不正确","details":[{"field":"body.9","message":"JSON decode error"}]}}
+E       assert 422 == 400
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+______________ test_business_validation422_has_safe_field_details ______________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953d338c0>
+
+    def test_business_validation422_has_safe_field_details(error_client):
+>       body=envelope(write(error_client,'/probe/input',{'count':'not-an-integer'}),422,False)
+
+tests/test_error_contract_review.py:98: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>, status = 422
+retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-detail-get-503] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953dded20>
+route = '/probe/unsafe-detail', method = 'get', status = 503
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_d5cc89ffd69042a7937cc3b11795135c"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unexpected-get-500] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953c9b8c0>
+route = '/probe/unexpected', method = 'get', status = 500
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 500, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_744b56d8d52044e38f02ae5e7f84e89b"}
+E       assert 404 == 500
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/storage-get-503] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953c990d0>
+route = '/probe/storage', method = 'get', status = 503
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"REQUEST_REJECTED","message":"接口不存在"},"request_id":"req_0ebce09e9d1b41f7b1fb623ed4260b5e"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-validator-post-422] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953a010a0>
+route = '/probe/unsafe-validator', method = 'post', status = 422
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:104: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>, status = 422, retryable = None
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+______________ test_middleware_sqlite_fault_has_safe503_contract _______________
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953cf8680>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f2953c42f60>
+
+    def test_middleware_sqlite_fault_has_safe503_contract(error_client,monkeypatch):
+        from apps.api import security
+        @contextlib.contextmanager
+        def unavailable(*args,**kwargs):
+            raise sqlite3.OperationalError(PATH+' '+RAW)
+            yield
+        monkeypatch.setattr(security,'database',unavailable)
+>       envelope(write(error_client,'/probe/input',{'count':1}),503)
+
+tests/test_error_contract_review.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [500 Internal Server Error]>, status = 503
+retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: Internal Server Error
+E       assert 500 == 503
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_______ test_replayed_validation_error_has_current_consistent_request_id _______
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953c41f70>
+
+    def test_replayed_validation_error_has_current_consistent_request_id(error_client):
+        key=str(uuid.uuid4())
+>       first=envelope(write(error_client,'/probe/input',{'count':'bad'},key),422,False)
+
+tests/test_error_contract_review.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>, status = 422
+retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+>       assert type(error['retryable']) is bool
+E       KeyError: 'retryable'
+
+tests/test_error_contract_review.py:63: KeyError
+____ test_unknown_mutation_outcome_remains_pending_and_never_replays_effect ____
+
+error_client = <starlette.testclient.TestClient object at 0x7f2953d94470>
+error_app = <fastapi.applications.FastAPI object at 0x7f2953d94c20>
+
+    def test_unknown_mutation_outcome_remains_pending_and_never_replays_effect(error_client,error_app):
+        key=str(uuid.uuid4())
+>       envelope(write(error_client,'/probe/commit-then-error',{},key),500,False)
+
+tests/test_error_contract_review.py:125: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [500 Internal Server Error]>, status = 500
+retryable = False
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+>       assert response.headers.get('content-type','').startswith('application/json'),response.text
+E       AssertionError: Internal Server Error
+E       assert False
+E        +  where False = <built-in method startswith of str object at 0x7f2953f14a30>('application/json')
+E        +    where <built-in method startswith of str object at 0x7f2953f14a30> = 'text/plain; charset=utf-8'.startswith
+E        +      where 'text/plain; charset=utf-8' = get('content-type', '')
+E        +        where get = Headers({'content-length': '21', 'content-type': 'text/plain; charset=utf-8'}).get
+E        +          where Headers({'content-length': '21', 'content-type': 'text/plain; charset=utf-8'}) = <Response [500 Internal Server Error]>.headers
+
+tests/test_error_contract_review.py:59: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[400]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[401]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[403]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[404]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[409]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[422]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[429]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[503]
+FAILED tests/test_error_contract_review.py::test_real_security_and_router_failures_use_same_contract[unauthenticated]
+FAILED tests/test_error_contract_review.py::test_real_security_and_router_failures_use_same_contract[forbidden]
+FAILED tests/test_error_contract_review.py::test_real_security_and_router_failures_use_same_contract[missing_key]
+FAILED tests/test_error_contract_review.py::test_real_security_and_router_failures_use_same_contract[not_found]
+FAILED tests/test_error_contract_review.py::test_real_security_and_router_failures_use_same_contract[method_not_allowed]
+FAILED tests/test_error_contract_review.py::test_malformed_json_is_format400_and_safe
+FAILED tests/test_error_contract_review.py::test_business_validation422_has_safe_field_details
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-detail-get-503]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unexpected-get-500]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/storage-get-503]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-validator-post-422]
+FAILED tests/test_error_contract_review.py::test_middleware_sqlite_fault_has_safe503_contract
+FAILED tests/test_error_contract_review.py::test_replayed_validation_error_has_current_consistent_request_id
+FAILED tests/test_error_contract_review.py::test_unknown_mutation_outcome_remains_pending_and_never_replays_effect
+22 failed, 1 warning in 1.13s

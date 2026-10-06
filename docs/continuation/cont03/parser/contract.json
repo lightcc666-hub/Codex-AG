@@ -1,0 +1,53 @@
+{
+  "id": "CONT03-RAW-PARSER",
+  "requirements": [
+    "RQ-Q02",
+    "RQ-Q03",
+    "RQ-Q06"
+  ],
+  "owner": "/root/diagnostics",
+  "reviewer": "/root/baseline_review",
+  "inputs": [
+    "AGENTS.md",
+    "Plan.md V1.2",
+    "PRD.md V1.0 RQ-Q02/Q03/Q06",
+    "agents/task_contract.schema.json",
+    "apps/api/data.py DailyBar"
+  ],
+  "allowed_paths": [
+    "apps/api/raw_normalization.py",
+    "tests/test_raw_parser.py",
+    "docs/continuation/cont03/parser/"
+  ],
+  "outputs": [
+    "pure normalize_bytes parser",
+    "Units and factors contract",
+    "synthetic golden and malformed-input tests"
+  ],
+  "acceptance": [
+    "two declared units convert exact Decimal values to canonical shares/CNY",
+    "fractional source lots accepted only if exact integral canonical shares",
+    "reject ambiguity, duplicate keys, ragged rows, nonfinite/out-of-range numeric inputs",
+    "server reception replaces source ingestion assertion while source timestamp shape validated",
+    "parser never acquires provider data or persists inputs; root owns raw retention"
+  ],
+  "budget": {
+    "max_fix_attempts": 3,
+    "external_calls": 0
+  },
+  "stop_conditions": [
+    "credential/live/publication actions",
+    "requires edits outside ownership"
+  ],
+  "dependencies": [
+    "root DailyBar.amount_cny field and raw retention/ingestion API"
+  ],
+  "status": "REVIEW",
+  "evidence": [
+    "docs/continuation/cont03/parser/round-1/parser.json"
+  ],
+  "source_sha256": {
+    "apps/api/raw_normalization.py": "999197392a8443bb301d2247035322e7206ee052e022889a816af26aadea562d",
+    "tests/test_raw_parser.py": "850d59af51edb1bb859b186783077ccc77f456479e3b110a14e8ec87d078d23c"
+  }
+}

@@ -1,0 +1,29 @@
+.........F.                                                              [100%]
+=================================== FAILURES ===================================
+_ test_metric_evaluator_rejects_unreconciled_display_nav_or_duplicate_fill_event[nav_value] _
+
+tamper = 'nav_value'
+
+    @pytest.mark.parametrize('tamper',['nav_value','duplicate_fill_event'])
+    def test_metric_evaluator_rejects_unreconciled_display_nav_or_duplicate_fill_event(tamper):
+        from apps.api.comparison_evaluation import arm_metrics
+        args,actions,flows,target,arms=comparison()
+        report=copy.deepcopy(arms[1]['report'])
+        if tamper=='nav_value':
+            report['nav'][1]['nav_cny']='1500000.00'
+        else:
+            report['fills'][1]=copy.deepcopy(report['fills'][0])
+            report['fills'][1]['fill_id']='different-id-same-event'
+>       with pytest.raises(HTTPException):
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont14_independent.py:128: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont14_independent.py::test_metric_evaluator_rejects_unreconciled_display_nav_or_duplicate_fill_event[nav_value]
+1 failed, 10 passed, 1 warning in 0.12s

@@ -1,0 +1,32 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___ test_unbudgeted_legacy_queue_head_does_not_block_unrelated_runnable_job ____
+
+client = <starlette.testclient.TestClient object at 0x7f49bb265e80>
+app = <fastapi.applications.FastAPI object at 0x7f49bb266150>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f49bb1c4dd0>
+
+    def test_unbudgeted_legacy_queue_head_does_not_block_unrelated_runnable_job(client,app,monkeypatch):
+        from apps.api import jobs
+        legacy='job_independent_legacy_head'
+        with database(app.state.var_dir) as conn:
+            conn.execute('INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)',(legacy,'model_train',json.dumps({'experiment_id':'legacy-unbudgeted'}),'QUEUED','2025-01-01T00:00:00+00:00',now()))
+        monkeypatch.setitem(jobs.handlers,'independent_healthy',lambda payload:payload)
+        good=jobs.enqueue(types.SimpleNamespace(app=app),'independent_healthy',{'synthetic':True})
+        client.headers['Authorization']='Bearer '+app.state.tokens['research_worker']
+        response=post(client,'/internal/jobs/claim',{'worker_id':'independent-queue-worker'})
+>       assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"TRAINING_RESERVATION_MISSING","message":"模型任务缺少资源预算预留，禁止执行或结算","request_id":"req_fd46579c5c70487db2e0d687ad98e48e","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_fd46579c5c70487db2e0d687ad98e48e"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont09_independent.py:21: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont09_independent.py::test_unbudgeted_legacy_queue_head_does_not_block_unrelated_runnable_job
+1 failed, 1 warning in 0.10s

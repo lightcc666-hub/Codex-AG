@@ -1,0 +1,56 @@
+....FF                                                                   [100%]
+=================================== FAILURES ===================================
+______ test_final_read_cannot_silently_bypass_another_unreleased_holdout _______
+
+app = <fastapi.applications.FastAPI object at 0x7f4b9c1ab6e0>
+
+    def test_final_read_cannot_silently_bypass_another_unreleased_holdout(app):
+        from apps.api.core import database,now
+        from apps.api.research_access import record_event,bounded_access,read_bounds,state
+        from fastapi import HTTPException
+        var=app.state.var_dir;_,_,_,axis=golden();dataset='ds_'+'a'*24
+        with database(var) as conn:
+            for identifier,dev,first,last in [('early-seal',16,20,29),('late-release',45,50,59)]:
+                conn.execute('INSERT INTO walkforward_registrations VALUES(?,?,?,?,?,?,?,?)',(identifier,dataset,'b'*64,axis[0],axis[dev],axis[first],axis[last],now()))
+        record_event(var,'FINAL_ACCESS_RESERVED',plan_id='late-release',dataset_id=dataset,start_date=axis[50],end_date=axis[59])
+        assert state(var,'early-seal')['api_seal_status']=='SEALED_FOR_SELECTION'
+        metadata={'id':dataset,'start_date':axis[0],'end_date':axis[59]}
+        with bounded_access(var,'late-release','FINAL'):
+            try:bounds=read_bounds(var,metadata)
+            except HTTPException as exc:
+                assert exc.status_code==409
+            else:
+                # A safe implementation may project only final lookback/input rows.
+>               assert bounds['start']>axis[29] or bounds['end']<axis[20], 'FINAL must not read unrelated sealed dates without an exposure reservation'
+E               AssertionError: FINAL must not read unrelated sealed dates without an exposure reservation
+E               assert ('2025-01-01' > '2025-01-30' or '2025-03-01' < '2025-01-21')
+
+tests/test_cont15_independent.py:99: AssertionError
+___ test_existing_final_attempt_cannot_ignore_conflicting_selection_identity ___
+
+client = <starlette.testclient.TestClient object at 0x7f4b8ced5880>
+app = <fastapi.applications.FastAPI object at 0x7f4b8ced6210>
+
+    def test_existing_final_attempt_cannot_ignore_conflicting_selection_identity(client,app):
+        from tests.test_walkforward_research import prepare_plan,development,selection
+        from tests.test_portfolio_research import ok,post
+        plan,*_=prepare_plan(client,app);report,_=development(client,app,plan);chosen=selection(client,plan,report)
+        path='/walk-forward-plans/'+plan['id']+'/final-evaluations'
+        queued=ok(client,path,{'selection_id':chosen['id']})
+        conflict=post(client,path,{'selection_id':'different-frozen-selection'})
+>       assert conflict.status_code==409, 'A new request with the wrong frozen selection must not silently return the prior final job'
+E       AssertionError: A new request with the wrong frozen selection must not silently return the prior final job
+E       assert 202 == 409
+E        +  where 202 = <Response [202 Accepted]>.status_code
+
+tests/test_cont15_independent.py:109: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont15_independent.py::test_final_read_cannot_silently_bypass_another_unreleased_holdout
+FAILED tests/test_cont15_independent.py::test_existing_final_attempt_cannot_ignore_conflicting_selection_identity
+2 failed, 4 passed, 1 warning in 1.10s

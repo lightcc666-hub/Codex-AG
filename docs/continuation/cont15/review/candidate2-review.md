@@ -1,0 +1,9 @@
+# CONT15 候选2独立复核
+
+最终155源文件与planning/final-source.json逐文件一致，SHA256 `20c0e0c56546b9e38f312aaa18d6feb07fe70c1ff67f5f25b5ca6757e26ad30a`。独立verify round4实际10PASS，pytest6.60秒、命令8.869秒；记录/JUnit在review/evidence。旧候选1的9例记录、日志、JUnit、冻结源检查已复制review/candidate-1，不能拿旧源成功当候选2成功。
+
+第三真实产品回归已复现并修复：真实2024-01-02原件→参考版本→单位规范化快照，创建2025计划前as-of读取200，创建日期完全不重叠的计划后原读变409 NORMALIZED_INPUT_UNSUPPORTED。red在disjoint-normalized-first.log。修复仅在无受信scope且完整meta日期区间与所有seal均零交集时返回旧读取路径；不是依据as-of截断范围判断，故不会为读全文件而绕过相关seal。候选2十例全部通过，规范化原件全行摘要校验保留；相关封存规范化输入仍明确未适配。
+
+tests/test_research_batches.py原有限迭代器挂在共享stdlib time.monotonic，会影响TestClient事件循环或其他子系统的时钟读取导致StopIteration。候选2仅把batches模块time变量替成SimpleNamespace(monotonic=原迭代器)，不修改stdlib模块对象；七个值和BUDGET_EXHAUSTED=6、actual_attempts=0、candidates=6断言保持。属于测试夹具隔离修正，不是放宽业务超时预期或新产品能力。最终全量结果另待实际记录。
+
+本文为候选复核，不替代尚未完成的核心/发布签核；产品与测试不再修改，等待聚合、UI、矩阵和工程证据。

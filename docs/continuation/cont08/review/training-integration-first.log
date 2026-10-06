@@ -1,0 +1,25 @@
+...................F                                                     [100%]
+=================================== FAILURES ===================================
+_______ test_old_queued_model_without_resource_reservation_cannot_start ________
+
+client = <starlette.testclient.TestClient object at 0x7f859f0f7290>
+app = <fastapi.applications.FastAPI object at 0x7f859cb760c0>
+
+    def test_old_queued_model_without_resource_reservation_cannot_start(client,app):
+        from apps.api.core import database
+        model=new_model(client,'legacy-no-reservation');run=write(client,'/model-experiments/'+model['id']+'/runs',{});assert run.status_code==202,run.text
+        with database(app.state.var_dir) as conn:
+            row=conn.execute("SELECT id FROM jobs WHERE kind='model_train'").fetchone();jid=row[0]
+>           conn.execute('DELETE FROM training_reservations WHERE job_id=?',(jid,))
+E           sqlite3.IntegrityError: training ledger cannot reset
+
+tests/test_cont08_independent.py:224: IntegrityError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_old_queued_model_without_resource_reservation_cannot_start
+1 failed, 19 passed, 1 warning in 2.35s

@@ -1,0 +1,56 @@
+............................F                                            [100%]
+=================================== FAILURES ===================================
+_ test_recovery_quarantines_corrupt_orphan_manifest_without_blocking_other_recovery _
+
+artifact_context = (PosixPath('/tmp/pytest-of-agent/pytest-72/test_recovery_quarantines_corr0/artifacts'), <module 'apps.api.artifact_pub...rch-build/ashare-research-system/apps/api/artifact_publication.py'>, 'independent_synthetic_owner', {'override': None})
+
+    def test_recovery_quarantines_corrupt_orphan_manifest_without_blocking_other_recovery(artifact_context):
+        from apps.api.core import database
+        root,ap,owner,_=artifact_context
+        bad=ap.stage_json(root,owner,'bad-owner','bad-task',{'bad':1})
+        good=ap.stage_json(root,owner,'good-owner','good-task',{'good':1})
+        with database(root,ap.JOURNAL) as conn:
+            conn.execute('UPDATE artifact_publications SET manifest=? WHERE id=?',('invalid synthetic manifest JSON',bad['publication_id']))
+        with database(root) as conn:conn.execute("INSERT INTO qa_owners VALUES ('good-owner')")
+>       result=ap.recover_publications(root)
+
+tests/test_cont06_independent.py:359: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/artifact_publication.py:294: in recover_publications
+    _quarantine(var_dir, record, 'UNCOMMITTED_ORPHAN')
+apps/api/artifact_publication.py:160: in _quarantine
+    manifest = json.loads(record['manifest'])
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/decoder.py:338: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <json.decoder.JSONDecoder object at 0x7f3cd1958b00>
+s = 'invalid synthetic manifest JSON', idx = 0
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+            obj, end = self.scan_once(s, idx)
+        except StopIteration as err:
+>           raise JSONDecodeError("Expecting value", s, err.value) from None
+E           json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/decoder.py:356: JSONDecodeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_recovery_quarantines_corrupt_orphan_manifest_without_blocking_other_recovery
+1 failed, 28 passed, 1 warning in 1.44s

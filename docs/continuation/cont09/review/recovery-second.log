@@ -1,0 +1,67 @@
+......FF.                                                                [100%]
+=================================== FAILURES ===================================
+_ test_compatible_never_started_adoption_preserves_holdout_and_uses_current_budget _
+
+client = <starlette.testclient.TestClient object at 0x7f2d37b59e20>
+app = <fastapi.applications.FastAPI object at 0x7f2d37909be0>
+
+    def test_compatible_never_started_adoption_preserves_holdout_and_uses_current_budget(client,app):
+>       ds,model,job=_legacy_unstarted(client,app)
+
+tests/test_cont09_independent.py:167: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f2d37b59e20>
+app = <fastapi.applications.FastAPI object at 0x7f2d37909be0>
+
+    def _legacy_unstarted(client,app):
+        ds=post(client,'/datasets/demo').json()
+        model=post(client,'/model-experiments',{'name':'Legacy adoption fixture','dataset_id':ds['id']}).json()
+        run=post(client,f"/model-experiments/{model['id']}/runs");assert run.status_code==202,run.text
+        job=run.json()
+        # Reconstruct old shape before any attempt while preserving real holdout reservation.
+        with database(app.state.var_dir) as conn:
+            metadata=json.loads(conn.execute('SELECT metadata FROM model_experiments WHERE id=?',(model['id'],)).fetchone()[0]);metadata.pop('budget_snapshot')
+            payload=job['payload'];payload.pop('budget_snapshot');payload.pop('training_limits',None)
+>           conn.execute('DELETE FROM training_reservations WHERE job_id=?',(job['id'],))
+E           sqlite3.IntegrityError: training ledger cannot reset
+
+tests/test_cont09_independent.py:160: IntegrityError
+__ test_incompatible_or_started_legacy_cannot_adopt_or_erase_unknown_resource __
+
+client = <starlette.testclient.TestClient object at 0x7f2d363be3c0>
+app = <fastapi.applications.FastAPI object at 0x7f2d37ca21b0>
+
+    def test_incompatible_or_started_legacy_cannot_adopt_or_erase_unknown_resource(client,app):
+        from apps.api.budget_policy import resource_counts
+>       ds,model,job=_legacy_unstarted(client,app)
+
+tests/test_cont09_independent.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f2d363be3c0>
+app = <fastapi.applications.FastAPI object at 0x7f2d37ca21b0>
+
+    def _legacy_unstarted(client,app):
+        ds=post(client,'/datasets/demo').json()
+        model=post(client,'/model-experiments',{'name':'Legacy adoption fixture','dataset_id':ds['id']}).json()
+        run=post(client,f"/model-experiments/{model['id']}/runs");assert run.status_code==202,run.text
+        job=run.json()
+        # Reconstruct old shape before any attempt while preserving real holdout reservation.
+        with database(app.state.var_dir) as conn:
+            metadata=json.loads(conn.execute('SELECT metadata FROM model_experiments WHERE id=?',(model['id'],)).fetchone()[0]);metadata.pop('budget_snapshot')
+            payload=job['payload'];payload.pop('budget_snapshot');payload.pop('training_limits',None)
+>           conn.execute('DELETE FROM training_reservations WHERE job_id=?',(job['id'],))
+E           sqlite3.IntegrityError: training ledger cannot reset
+
+tests/test_cont09_independent.py:160: IntegrityError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont09_independent.py::test_compatible_never_started_adoption_preserves_holdout_and_uses_current_budget
+FAILED tests/test_cont09_independent.py::test_incompatible_or_started_legacy_cannot_adopt_or_erase_unknown_resource
+2 failed, 7 passed, 1 warning in 1.45s

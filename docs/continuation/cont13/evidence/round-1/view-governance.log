@@ -1,0 +1,94 @@
+FF.....F.                                                                [100%]
+=================================== FAILURES ===================================
+______ test_research_view_roundtrip_preserves_raw_rows_and_source_hashes _______
+
+client = <starlette.testclient.TestClient object at 0x7f4a6199f9e0>
+app = <fastapi.applications.FastAPI object at 0x7f4a6199fce0>
+
+    def test_research_view_roundtrip_preserves_raw_rows_and_source_hashes(client,app):
+>       ds,_,source,body=view_fixture(client)
+
+tests/test_research_views_api.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_research_views_api.py:22: in view_fixture
+    source=ok(client,'/portfolio-actions',{'id':'research-actions','version':1,'source_version':'declared-synthetic-v1','synthetic':True,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f4a6199f9e0>
+path = '/portfolio-actions'
+body = {'actions': [{'action_id': 'fixture-dividend', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-02T09:00:...5-04-23', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SZ.000001'}], 'id': 'research-actions', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_f2c77892206d4984bdc1e62792eee550","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body.actions.0.share_ratio","message":"字段值不符合约束","code":"missing"},{"field":"body.actions.0.withholding_rate","message":"字段值不符合约束","code":"missing"}]},"request_id":"req_f2c77892206d4984bdc1e62792eee550"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+____ test_research_source_withdraw_restore_replay_and_backup_keeps_history _____
+
+client = <starlette.testclient.TestClient object at 0x7f4a61787ce0>
+app = <fastapi.applications.FastAPI object at 0x7f4a61787a40>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-204/test_research_source_withdraw_0')
+
+    def test_research_source_withdraw_restore_replay_and_backup_keeps_history(client,app,tmp_path):
+        from apps.api.platform import create_backup,restore_backup
+>       ds,_,source,body=view_fixture(client);view=ok(client,'/research-adjustment-versions',body)
+
+tests/test_research_views_api.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_research_views_api.py:22: in view_fixture
+    source=ok(client,'/portfolio-actions',{'id':'research-actions','version':1,'source_version':'declared-synthetic-v1','synthetic':True,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f4a61787ce0>
+path = '/portfolio-actions'
+body = {'actions': [{'action_id': 'fixture-dividend', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-02T09:00:...5-04-23', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SZ.000001'}], 'id': 'research-actions', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_c96981682be542a08e128e67de6f02fc","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body.actions.0.share_ratio","message":"字段值不符合约束","code":"missing"},{"field":"body.actions.0.withholding_rate","message":"字段值不符合约束","code":"missing"}]},"request_id":"req_c96981682be542a08e128e67de6f02fc"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_____________ test_missing_factor_cannot_fall_back_to_raw_returns ______________
+
+client = <starlette.testclient.TestClient object at 0x7f4a58310710>
+app = <fastapi.applications.FastAPI object at 0x7f4a58443a70>
+
+    def test_missing_factor_cannot_fall_back_to_raw_returns(client,app):
+        from apps.api.research_adjustments import adjusted_window
+>       ds,dates,_,body=view_fixture(client);body['factors']=[]
+
+tests/test_research_views_api.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_research_views_api.py:22: in view_fixture
+    source=ok(client,'/portfolio-actions',{'id':'research-actions','version':1,'source_version':'declared-synthetic-v1','synthetic':True,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f4a58310710>
+path = '/portfolio-actions'
+body = {'actions': [{'action_id': 'fixture-dividend', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-02T09:00:...5-04-23', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SZ.000001'}], 'id': 'research-actions', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_f1234543ac784200bdfcdb474a63a76c","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body.actions.0.share_ratio","message":"字段值不符合约束","code":"missing"},{"field":"body.actions.0.withholding_rate","message":"字段值不符合约束","code":"missing"}]},"request_id":"req_f1234543ac784200bdfcdb474a63a76c"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_research_views_api.py::test_research_view_roundtrip_preserves_raw_rows_and_source_hashes
+FAILED tests/test_research_views_api.py::test_research_source_withdraw_restore_replay_and_backup_keeps_history
+FAILED tests/test_research_views_api.py::test_missing_factor_cannot_fall_back_to_raw_returns
+3 failed, 6 passed, 1 warning in 1.77s

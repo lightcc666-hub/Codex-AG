@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "requirement_id": "RQ-E019",
+  "created_at": "2026-10-05T19:15:00.162140+00:00",
+  "owner": "/root/diagnostics",
+  "purpose": "Explicit disposition of actual historical/current document tensions; not a new product authority source.",
+  "precedence": [
+    "current user authorization and platform permissions",
+    "PRD product scope and acceptance",
+    "Plan dependencies and phases",
+    "AGENTS working method",
+    "ADR approved technical choices"
+  ],
+  "scope_change_policy": {
+    "authority": "appropriate user/platform/approved authority",
+    "action": "If an actual unresolved scope/risk/approval change arises, record both clauses and affected tasks, mark WAITING_AUTHORITY and stop only those tasks. Continue independent authorized work.",
+    "current_unresolved_scope_conflicts": [],
+    "note": "No current unresolved authority conflict is invented; listed matters use already authorized context clarification."
+  },
+  "conflicts": [
+    {
+      "status": "RESOLVED_WITHIN_EXISTING_AUTHORITY",
+      "review_status": "PENDING_INDEPENDENT_REVIEW",
+      "resolved_at": "2026-10-05T19:15:00.162140+00:00",
+      "resolved_by": "/root/diagnostics (delegated documentation clarification)",
+      "authority_change": false,
+      "requires_new_user_approval": false,
+      "id": "DOC-CONT-001",
+      "kind": "historical_context_conflict",
+      "title": "历史空目录描述不能解释为本次从空仓库重建",
+      "source_clauses": [
+        {
+          "path": "AGENTS.md",
+          "line": 83,
+          "clause": "项目从空目录创建，未附既有原型源码。",
+          "file_sha256": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+          "clause_sha256": "eb2e64dc83b2a811321c45af912001ac36082584c3b715491f7571b0cf7233cc",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "docs/decision_log.md",
+          "line": 4,
+          "clause": "没有现有源码、ADR、agent配置。现已新建；不声明复用未提供的资料原型。",
+          "file_sha256": "e2c9d3def1a7e41e64a5639dea7b16423620ec1467279d52a7b0948f70f15d4d",
+          "clause_sha256": "eef914677fd3467fe592f3ccacc5e4508e722cabeb43c50d63394e853a951521",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "Plan.md",
+          "line": 892,
+          "clause": "已从指定 Drive 研究版 ZIP 在新的私有环境恢复，145项发布文件摘要全部匹配；本轮没有从空仓库重建。",
+          "file_sha256": "ed9da6e0daa6e8b732c9546611f9aea7c41c20f5304a1645a1ed44d0a4279a8e",
+          "clause_sha256": "67dd0c61fec9fe28d1ea6878d2a8f51c1a3fc6e1cb372c930f98ce1745952d1a",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        }
+      ],
+      "affected_tasks": [
+        "CONT-01 baseline recovery",
+        "CONT-02/03/04 continuation",
+        "subsequent project initialization/read-context tasks"
+      ],
+      "recommendation": "保留历史原文，明确它属于原始研究构建的执行基线；当前以后续已验证ZIP与增量为真，不因空PUBLIC仓库重建或覆盖。",
+      "authority": {
+        "basis": [
+          "current delegated user instruction: continue delivered build, not from scratch",
+          "PRD RQ-E019",
+          "PRD RQ-E020",
+          "AGENTS section2"
+        ],
+        "scope": "解释历史/当前时间上下文，不改变产品范围、资金、安全或批准条件"
+      },
+      "resolution": "原AGENTS第11节和decision_log初始条目保留为历史基线；当前状态按已核验原ZIP+cont01至cont03增量和后续实际证据。任何需要重建/发布的动作不由本解释授权。",
+      "evidence": [
+        "docs/continuation/evidence/source-verification.json",
+        "docs/continuation/CHECKPOINT.md",
+        "docs/continuation/cont04/decisions/session-boundary.json"
+      ]
+    },
+    {
+      "status": "RESOLVED_WITHIN_EXISTING_AUTHORITY",
+      "review_status": "PENDING_INDEPENDENT_REVIEW",
+      "resolved_at": "2026-10-05T19:15:00.162140+00:00",
+      "resolved_by": "/root/diagnostics (delegated documentation clarification)",
+      "authority_change": false,
+      "requires_new_user_approval": false,
+      "id": "DOC-CONT-002",
+      "kind": "historical_unexecuted_plan_vs_current_capability",
+      "title": "原构建计划集成后初始化Git与当前无Git续开发隔离方式",
+      "source_clauses": [
+        {
+          "path": "AGENTS.md",
+          "line": 85,
+          "clause": "集成后初始化Git并冻结验收版本。",
+          "file_sha256": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+          "clause_sha256": "ffc31bc10d7fce841c99d3467dfe2dcdfed9b2b45db9a6bf21770a6286486a37",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "AGENTS.md",
+          "line": 33,
+          "clause": "并行任务使用独立Git分支和worktree；工具不支持时采用互斥目录所有权。",
+          "file_sha256": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+          "clause_sha256": "29483dfece7c824fcdf1f47a746ee4daa6d55baac55fc1c2523e0f4fd8d204e5",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "PRD.md",
+          "line": 1185,
+          "clause": "RQ-E028｜隔离修改。 有Git仓库时，每个可并行工作包使用独立分支与worktree；无Git或IDE不支持时采用明确目录所有权并禁止同时修改共享文件。",
+          "file_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+          "clause_sha256": "47b345b58d3dd4bace5411955d0497cce567265484b545f0cc824c39ad69021c",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "docs/continuation/CHECKPOINT.md",
+          "line": 24,
+          "clause": "没有Git元数据，采用互斥文件所有权；契约见 `agents/continuation-tasks.json`。",
+          "file_sha256": "2a9faf71a6382c7ef54ac7eaee1dcc601cec865661fbc7b57cd81dbce8be8a6c",
+          "clause_sha256": "0dddf78e7314d01f7fe6a241a381bcf8d30cc294735e3a1b9a5d383547f63047",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        }
+      ],
+      "affected_tasks": [
+        "CONT-04 parallel ownership",
+        "checkpoint/diff/source identity",
+        "future optional local Git initialization"
+      ],
+      "recommendation": "按真实当前无Git采用已写明的互斥目录所有权，源文件摘要、恢复点和diff保留；不把将来时Git计划伪造为历史提交。",
+      "authority": {
+        "basis": [
+          "PRD RQ-E028 explicit no-Git fallback",
+          "AGENTS section4 ownership fallback",
+          "current private-workspace/public-push prohibition"
+        ],
+        "scope": "选择已允许的文件隔离方法；本地Git与公开推送是不同动作，当前没有要求初始化Git，未以禁止推送推导禁止所有本地Git。"
+      },
+      "resolution": "本增量保留无Git私有工作区与指定根代理合并；以实际源摘要和私有恢复点复核。不声称已创建分支/commit/worktree。未来若采用本地Git仍须保留现有文件与边界，且不能据此推送PUBLIC仓库。",
+      "evidence": [
+        "agents/continuation-tasks.json",
+        "docs/continuation/cont04/decisions/workspace-observations.json",
+        "docs/continuation/cont04/decisions/session-boundary.json"
+      ]
+    },
+    {
+      "status": "RESOLVED_WITHIN_EXISTING_AUTHORITY",
+      "review_status": "PENDING_INDEPENDENT_REVIEW",
+      "resolved_at": "2026-10-05T19:15:00.162140+00:00",
+      "resolved_by": "/root/diagnostics (delegated documentation clarification)",
+      "authority_change": false,
+      "requires_new_user_approval": false,
+      "id": "DOC-CONT-003",
+      "kind": "requirement_traceability_mismatch",
+      "title": "E019历史审计gap混入E020/E023/E024义务",
+      "source_clauses": [
+        {
+          "path": "PRD.md",
+          "line": 1142,
+          "clause": "RQ-E019｜文档冲突显式裁决。 当前用户已授权事项及平台权限边界优先于本项目文件；",
+          "file_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+          "clause_sha256": "6d24d0c539e2b71424fbae122961295b6c51974cf1febfcbb31063222696157f",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "docs/requirements-audit.json",
+          "line": 3207,
+          "clause": "完整逐任务读取失败/上下文有效期/提示模板版本改善与全部工具日志未齐备",
+          "file_sha256": "60ce3904d925a6a47ad67383e455a8a183cf426a083f5a40d9935eb679f9c533",
+          "clause_sha256": "b3093b1d9f6ddbc3fec0361afc0016510cae6cb7ce48b7f1692d427337ce4997",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "PRD.md",
+          "line": 1179,
+          "clause": "RQ-E023｜提示词工程。",
+          "file_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+          "clause_sha256": "7335e28a2a96aeb423f21a1ac01ef5c86431e334945d9e524fbecbda809179bf",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        },
+        {
+          "path": "PRD.md",
+          "line": 1180,
+          "clause": "RQ-E024｜上下文工程。",
+          "file_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+          "clause_sha256": "d75a367d6b78b139308ea2a602e282fa62f52751f6123c4cdea84d3cf48dc980",
+          "file_hash_semantics": "captured_baseline_file_sha256; future append does not invalidate unchanged exact clause"
+        }
+      ],
+      "affected_tasks": [
+        "RQ-E019 acceptance review",
+        "RQ-E020/RQ-E023/RQ-E024 independent remaining scope",
+        "234-row priority classification"
+      ],
+      "recommendation": "E019只按文档冲突条款核验；读取/模板/上下文缺口保留在各自行，不用泛化旧gap永久阻塞E019，也不借本澄清关闭其他行。",
+      "authority": {
+        "basis": [
+          "PRD RQ-E019 product scope/acceptance source",
+          "existing matrix says code/doc paths do not automatically prove acceptance"
+        ],
+        "scope": "恢复原文追溯语义；不是删除需求、降低门槛或新增完成声明。"
+      },
+      "resolution": "本代理给出原文映射与冲突登记供独立复核；根代理在实际证据与review满足后决定是否更新E019矩阵。其他行保持原未完成义务，当前无自动状态提升。",
+      "evidence": [
+        "docs/continuation/cont03/review/engineering-closure-targets.md",
+        "docs/continuation/cont04/priority-map.json",
+        "docs/continuation/cont04/decisions/requirement-source-segments.json"
+      ]
+    }
+  ]
+}

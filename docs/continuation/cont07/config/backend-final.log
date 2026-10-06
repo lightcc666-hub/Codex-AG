@@ -1,0 +1,295 @@
+FFFFFFFFFFFFFF                                                           [100%]
+=================================== FAILURES ===================================
+___________ test_raw_parsed_units_preview_and_immutable_publication ____________
+
+client = <starlette.testclient.TestClient object at 0x7fa67c41ea80>
+app = <fastapi.applications.FastAPI object at 0x7fa67c41dbb0>
+
+    def test_raw_parsed_units_preview_and_immutable_publication(client,app):
+>       original=raw();original['commission_rate']='0.000300';item=draft(client,original)
+
+tests/test_research_config.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67c41ea80>
+values = {'annualization_days': '252', 'commission_rate': '0.000300', 'holding_days': '5', 'initial_cash': '100000.00', ...}
+kw = {}, response = <Response [500 Internal Server Error]>, @py_assert1 = 500
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_2f3eaa8798ca481ea2969f7ebfc3f128","retr...q_2f3eaa8798ca481ea2969f7ebfc3f128"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_2f3eaa8798ca481ea2969f7ebfc3f128","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_2f3eaa8798ca481ea2969f7ebfc3f128"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+____________________ test_invalid_no_implicit_zero[change0] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67c351b80>
+change = {'commission_rate': ''}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67c351b80>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change1] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67c266810>
+change = {'lookback': '1.2'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67c266810>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change2] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67b0fd9a0>
+change = {'initial_cash': '0'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67b0fd9a0>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '0', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change3] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67b1bdfd0>
+change = {'train_ratio': 'NaN'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67b1bdfd0>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change4] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67b07ce60>
+change = {'max_participation': '0'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67b07ce60>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change5] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67af62120>
+change = {'minimum_commission': '100000', 'top_n': '100'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67af62120>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+____________________ test_invalid_no_implicit_zero[change6] ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67b1ed130>
+change = {'unknown': '1'}
+
+    @pytest.mark.parametrize('change',[{'commission_rate':''},{'lookback':'1.2'},{'initial_cash':'0'},{'train_ratio':'NaN'},{'max_participation':'0'},{'minimum_commission':'100000','top_n':'100'},{'unknown':'1'}])
+    def test_invalid_no_implicit_zero(client,change):
+        values=raw();values.update(change)
+>       assert post(client,'/api/v1/research-configs/drafts',{'name':'无效','raw_input':values}).status_code==422
+E       AssertionError: assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+E        +    where <Response [500 Internal Server Error]> = post(<starlette.testclient.TestClient object at 0x7fa67b1ed130>, '/api/v1/research-configs/drafts', {'name': '无效', 'raw_input': {'annualization_days': '252', 'commission_rate': '0.0003', 'holding_days': '5', 'initial_cash': '100000.00', ...}})
+
+tests/test_research_config.py:34: AssertionError
+_______ test_draft_cas_stale_preview_and_no_publish_without_correct_diff _______
+
+client = <starlette.testclient.TestClient object at 0x7fa67b12a5a0>
+
+    def test_draft_cas_stale_preview_and_no_publish_without_correct_diff(client):
+>       item=draft(client);path='/api/v1/research-configs/drafts/'+item['id'];preview=client.get(path+'/preview').json()
+
+tests/test_research_config.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67b12a5a0>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_b9c30bed285b4951afea0371c5a9dc6f","retr...q_b9c30bed285b4951afea0371c5a9dc6f"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_b9c30bed285b4951afea0371c5a9dc6f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_b9c30bed285b4951afea0371c5a9dc6f"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+_____ test_rollback_is_new_publication_and_old_experiment_rerun_unchanged ______
+
+client = <starlette.testclient.TestClient object at 0x7fa67c292ba0>
+app = <fastapi.applications.FastAPI object at 0x7fa67c291bb0>
+
+    def test_rollback_is_new_publication_and_old_experiment_rerun_unchanged(client,app):
+>       first=publish(client,draft(client))
+
+tests/test_research_config.py:47: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67c292ba0>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_0c80d82316e74715bfa046e3db00a20e","retr...q_0c80d82316e74715bfa046e3db00a20e"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_0c80d82316e74715bfa046e3db00a20e","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_0c80d82316e74715bfa046e3db00a20e"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+________ test_explicit_inline_override_rejected_legacy_retains_defaults ________
+
+client = <starlette.testclient.TestClient object at 0x7fa67c201d60>
+
+    def test_explicit_inline_override_rejected_legacy_retains_defaults(client):
+>       version=publish(client,draft(client));ds=post(client,'/api/v1/datasets/demo',{}).json()
+
+tests/test_research_config.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67c201d60>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_071be34441154b7aa144de05b8e1cd1e","retr...q_071be34441154b7aa144de05b8e1cd1e"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_071be34441154b7aa144de05b8e1cd1e","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_071be34441154b7aa144de05b8e1cd1e"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+___________________ test_viewer_cannot_publish_configuration ___________________
+
+client = <starlette.testclient.TestClient object at 0x7fa67c4be3c0>
+app = <fastapi.applications.FastAPI object at 0x7fa67c46a600>
+
+    def test_viewer_cannot_publish_configuration(client,app):
+>       item=draft(client);preview=client.get('/api/v1/research-configs/drafts/'+item['id']+'/preview').json()
+
+tests/test_research_config.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67c4be3c0>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_f98a35ae97394df288a4a378992b4ace","retr...q_f98a35ae97394df288a4a378992b4ace"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_f98a35ae97394df288a4a378992b4ace","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_f98a35ae97394df288a4a378992b4ace"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+_ test_hash_valid_incompatible_version_fails_closed[schema_version-future-v2] __
+
+client = <starlette.testclient.TestClient object at 0x7fa67ae111c0>
+app = <fastapi.applications.FastAPI object at 0x7fa67ae11310>
+field = 'schema_version', value = 'future-v2'
+
+    @pytest.mark.parametrize('field,value',[('schema_version','future-v2'),('scope','live')])
+    def test_hash_valid_incompatible_version_fails_closed(client,app,field,value):
+        from apps.api.core import digest
+>       version=publish(client,draft(client));identifier=version.pop('id');version['id']=identifier;version.pop('sha256');version[field]=value
+
+tests/test_research_config.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67ae111c0>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_312b82cdf88e401ebfb27866e80a4780","retr...q_312b82cdf88e401ebfb27866e80a4780"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_312b82cdf88e401ebfb27866e80a4780","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_312b82cdf88e401ebfb27866e80a4780"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+________ test_hash_valid_incompatible_version_fails_closed[scope-live] _________
+
+client = <starlette.testclient.TestClient object at 0x7fa67aeca9c0>
+app = <fastapi.applications.FastAPI object at 0x7fa67aec8770>, field = 'scope'
+value = 'live'
+
+    @pytest.mark.parametrize('field,value',[('schema_version','future-v2'),('scope','live')])
+    def test_hash_valid_incompatible_version_fails_closed(client,app,field,value):
+        from apps.api.core import digest
+>       version=publish(client,draft(client));identifier=version.pop('id');version['id']=identifier;version.pop('sha256');version[field]=value
+
+tests/test_research_config.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa67aeca9c0>
+values = None, kw = {}, response = <Response [500 Internal Server Error]>
+@py_assert1 = 500, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_53afa2e42b144d76891f1e5f290e180f","retr...q_53afa2e42b144d76891f1e5f290e180f"}\n>assert 500\n{500 = <Response [500 Internal Server Error]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_53afa2e42b144d76891f1e5f290e180f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_53afa2e42b144d76891f1e5f290e180f"}
+E       assert 500 == 201
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_research_config.py::test_raw_parsed_units_preview_and_immutable_publication
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change0]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change1]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change2]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change3]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change4]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change5]
+FAILED tests/test_research_config.py::test_invalid_no_implicit_zero[change6]
+FAILED tests/test_research_config.py::test_draft_cas_stale_preview_and_no_publish_without_correct_diff
+FAILED tests/test_research_config.py::test_rollback_is_new_publication_and_old_experiment_rerun_unchanged
+FAILED tests/test_research_config.py::test_explicit_inline_override_rejected_legacy_retains_defaults
+FAILED tests/test_research_config.py::test_viewer_cannot_publish_configuration
+FAILED tests/test_research_config.py::test_hash_valid_incompatible_version_fails_closed[schema_version-future-v2]
+FAILED tests/test_research_config.py::test_hash_valid_incompatible_version_fails_closed[scope-live]
+14 failed, 1 warning in 0.86s

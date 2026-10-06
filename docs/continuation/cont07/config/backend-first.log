@@ -1,0 +1,134 @@
+F.......FFFF                                                             [100%]
+=================================== FAILURES ===================================
+___________ test_raw_parsed_units_preview_and_immutable_publication ____________
+
+client = <starlette.testclient.TestClient object at 0x7fc10ef1d760>
+app = <fastapi.applications.FastAPI object at 0x7fc10ef1d8b0>
+
+    def test_raw_parsed_units_preview_and_immutable_publication(client,app):
+>       original=raw();original['commission_rate']='0.000300';item=draft(client,original)
+
+tests/test_research_config.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc10ef1d760>
+values = {'annualization_days': '252', 'commission_rate': '0.000300', 'holding_days': '5', 'initial_cash': '100000.00', ...}
+kw = {}, response = <Response [503 Service Unavailable]>, @py_assert1 = 503
+@py_assert4 = 201, @py_assert3 = False
+@py_format6 = '503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_3d2bbb6b66a24ee888d328b65bb227c1",...req_3d2bbb6b66a24ee888d328b65bb227c1"}\n>assert 503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_3d2bbb6b66a24ee888d328b65bb227c1","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_3d2bbb6b66a24ee888d328b65bb227c1"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+_______ test_draft_cas_stale_preview_and_no_publish_without_correct_diff _______
+
+client = <starlette.testclient.TestClient object at 0x7fc10dbb08f0>
+
+    def test_draft_cas_stale_preview_and_no_publish_without_correct_diff(client):
+>       item=draft(client);path='/api/v1/research-configs/drafts/'+item['id'];preview=client.get(path+'/preview').json()
+
+tests/test_research_config.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc10dbb08f0>
+values = None, kw = {}, response = <Response [503 Service Unavailable]>
+@py_assert1 = 503, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_01848b24cd964dfbb535c5c6209f7312",...req_01848b24cd964dfbb535c5c6209f7312"}\n>assert 503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_01848b24cd964dfbb535c5c6209f7312","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_01848b24cd964dfbb535c5c6209f7312"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+_____ test_rollback_is_new_publication_and_old_experiment_rerun_unchanged ______
+
+client = <starlette.testclient.TestClient object at 0x7fc10db2e360>
+app = <fastapi.applications.FastAPI object at 0x7fc10db2ed50>
+
+    def test_rollback_is_new_publication_and_old_experiment_rerun_unchanged(client,app):
+>       first=publish(client,draft(client))
+
+tests/test_research_config.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc10db2e360>
+values = None, kw = {}, response = <Response [503 Service Unavailable]>
+@py_assert1 = 503, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_7002faeb665a48a98060860e90bc34a6",...req_7002faeb665a48a98060860e90bc34a6"}\n>assert 503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_7002faeb665a48a98060860e90bc34a6","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_7002faeb665a48a98060860e90bc34a6"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+________ test_explicit_inline_override_rejected_legacy_retains_defaults ________
+
+client = <starlette.testclient.TestClient object at 0x7fc10dbfecf0>
+
+    def test_explicit_inline_override_rejected_legacy_retains_defaults(client):
+>       version=publish(client,draft(client));ds=post(client,'/api/v1/datasets/demo',{}).json()
+
+tests/test_research_config.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc10dbfecf0>
+values = None, kw = {}, response = <Response [503 Service Unavailable]>
+@py_assert1 = 503, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_cc46c47ec9214165ad2503d870d4681b",...req_cc46c47ec9214165ad2503d870d4681b"}\n>assert 503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_cc46c47ec9214165ad2503d870d4681b","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_cc46c47ec9214165ad2503d870d4681b"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+___________________ test_viewer_cannot_publish_configuration ___________________
+
+client = <starlette.testclient.TestClient object at 0x7fc10dd3e3c0>
+app = <fastapi.applications.FastAPI object at 0x7fc10dd86c00>
+
+    def test_viewer_cannot_publish_configuration(client,app):
+>       item=draft(client);preview=client.get('/api/v1/research-configs/drafts/'+item['id']+'/preview').json()
+
+tests/test_research_config.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc10dd3e3c0>
+values = None, kw = {}, response = <Response [503 Service Unavailable]>
+@py_assert1 = 503, @py_assert4 = 201, @py_assert3 = False
+@py_format6 = '503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+@py_format8 = '{"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_d4c0836a4ee440dcbb43225baa06aefd",...req_d4c0836a4ee440dcbb43225baa06aefd"}\n>assert 503\n{503 = <Response [503 Service Unavailable]>.status_code\n} == 201'
+
+    def draft(client,values=None,**kw):
+>       response=post(client,'/api/v1/research-configs/drafts',{'name':'研究配置','raw_input':values or raw(),**kw});assert response.status_code==201,response.text;return response.json()
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_d4c0836a4ee440dcbb43225baa06aefd","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_d4c0836a4ee440dcbb43225baa06aefd"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_research_config.py:15: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_research_config.py::test_raw_parsed_units_preview_and_immutable_publication
+FAILED tests/test_research_config.py::test_draft_cas_stale_preview_and_no_publish_without_correct_diff
+FAILED tests/test_research_config.py::test_rollback_is_new_publication_and_old_experiment_rerun_unchanged
+FAILED tests/test_research_config.py::test_explicit_inline_override_rejected_legacy_retains_defaults
+FAILED tests/test_research_config.py::test_viewer_cannot_publish_configuration
+5 failed, 7 passed, 1 warning in 0.73s

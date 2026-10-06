@@ -1,0 +1,40 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_unexpected_arm_failure_retains_safe_diagnostic_and_other_arms ______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fdeddc179e0>
+
+    def test_unexpected_arm_failure_retains_safe_diagnostic_and_other_arms(monkeypatch):
+        import apps.api.comparison_engine as module
+        args,actions,flows,target=prepared();original=module.simulate_target
+        def injected(*a,**kw):
+            if kw['exit_policy']['kind']=='UNIT_NAV_DRAWDOWN':raise RuntimeError('sensitive fixture internals must not escape')
+            return original(*a,**kw)
+        monkeypatch.setattr(module,'simulate_target',injected)
+>       arms=compare(args,actions,flows,target)
+
+tests/test_comparison_engine.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_engine.py:14: in compare
+    return compare_targets(target,args[0],args[3],args[4],args[5],'2025-01-08',policies(),action_version=actions,flow_version=flows,**kw)
+apps/api/comparison_engine.py:55: in compare_targets
+    arm['report']=simulate_target(chosen,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,exit_policy=exit_spec)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+a = ({'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00'...ull_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}, '2025-01-08')
+kw = {'action_version': {'actions': [{'action_id': 'cash1', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-0...able_at': '2025-01-01T00:00:00+08:00', 'business_time': '2025-01-06T16:00:00+08:00', 'flow_id': 'deposit', ...}], ...}}
+
+    def injected(*a,**kw):
+>       if kw['exit_policy']['kind']=='UNIT_NAV_DRAWDOWN':raise RuntimeError('sensitive fixture internals must not escape')
+E       RuntimeError: sensitive fixture internals must not escape
+
+tests/test_comparison_engine.py:66: RuntimeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_comparison_engine.py::test_unexpected_arm_failure_retains_safe_diagnostic_and_other_arms
+1 failed, 1 warning in 0.05s

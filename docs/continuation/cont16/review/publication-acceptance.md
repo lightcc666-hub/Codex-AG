@@ -1,0 +1,13 @@
+# CONT16 独立发布证据验收
+
+结论PASS：本次私有检查点的源码、核心、矩阵、当前工程索引与实际报告导出一致。仅批准已界定的软件子集证据发布，不提前批准累计安装包或Library替换。
+
+baseline_review实际重新核对161文件，冻结源码SHA256 `34941bfce391ebe681ffcbedfa534643a5ccfe01169bc21b5288dc74364f16ea` 不变；core-acceptance.md SHA256仍 `7abad08c2be8b48e0cfb03432776de1490657d62a89cada94fb8ae5285025227`，没有改写。当前inspect_index实际PASS：234需求、12完成、18条证据、18有效、0问题；JSONL摘要 `43a1e5d0a0709264e8ae0a33f72d0fff57a43bbe8d342fab175f2b4095203b68` 与manifest一致。
+
+最终round4八条root v2逐项check_record PASS。engineering-records-current固定最终matrix、priority、regression、conflicts与core五项输入，字节均匹配；当前62风险/234路由批准范围依核心，不改变历史初稿或失败记录。新增CONT16-OOS-CONTINUOUS-COST-LEDGER映射34个真实JUnit用例，是998总数子集；既有条目和CONT14/15/16黄金引用均保留。机器索引一致性不自动批准全项目。
+
+JSON/CSV逐ID状态一致：12 implemented、176 partial、41 not_implemented、5 blocked，Q15–Q21继续partial。没有把连续OOS成本链完成夸大为全部压力、研究治理或重建能力完成。
+
+读取真实认证Markdown导出，内容PASS、18条/18有效/0问题，与browser summary的12完成一致。实际下载SHA256 `5f051680ccda632db96de66b18353dd621150bd7fa8520154f6cd85a36c9ae74` 与记录一致。当前报告读取/刷新/认证导出三流程PASS，6.01秒，无page_errors或源码变动；不把重复当前报告流程加到核心81场景。生命周期末尾端口关闭、进程记录移除均true。详细独立计算见final-publication-check.json。
+
+未修改产品、绑定文档或core。原Drive包与既有Library CONT11 v3保留；接下来允许准备的累计源码安装包仍须按用户授权进行安全全清单审计、fresh安装与真实运行/恢复，再独立release签核后才能替换Library既有身份。此次没有安装包内容或交付后功能的预先认证，也没有公开仓库推送/部署、真实资金或实盘授权。当前证据发布无阻断；后续交付门仍未完成。

@@ -1,0 +1,43 @@
+..........................................F..........                    [100%]
+=================================== FAILURES ===================================
+__ test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger ___
+
+client = <starlette.testclient.TestClient object at 0x7f74e3877590>
+app = <fastapi.applications.FastAPI object at 0x7f74e3876150>
+
+    def test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger(client, app):
+        demo = post(client, '/datasets/demo', {})
+        assert demo.status_code == 201, demo.text
+        dataset_id = demo.json()['id']
+        payload = {'dataset_id': dataset_id, 'name': '可复现价量研究'}
+        first_response = train_model(client, app, payload)
+        assert first_response.status_code == 200, first_response.text
+        first = first_response.json()
+        assert first['status'] == 'COMPLETED'
+        assert first['data']['synthetic'] is True
+        assert first['evidence']['decision'] == 'INSUFFICIENT_EVIDENCE'
+        assert first['external_calls'] == 0
+        assert first['holdout']['previous_overlapping_accesses'] == 0
+        assert first['holdout']['selection_before_access'] is True
+        assert all('test' not in item for item in first['candidates'])
+        again = train_model(client, app, payload).json()
+        assert again['status'] == 'COMPLETED'
+>       assert again['artifact'] == first['artifact']
+E       AssertionError: assert {'format': 'j...865b307bbfd9'} == {'format': 'j...9f290c09eba8'}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'path': 'models/model_115ae0eb6993c074f6e750fe66a9df36068db5a0df6d352cd6c2865b307bbfd9.json'} != {'path': 'models/model_ef506425902a4e550f1edb3ccac1bc492ece25034c92163f62d49f290c09eba8.json'}
+E         {'sha256': '115ae0eb6993c074f6e750fe66a9df36068db5a0df6d352cd6c2865b307bbfd9'} != {'sha256': 'ef506425902a4e550f1edb3ccac1bc492ece25034c92163f62d49f290c09eba8'}
+E         Use -v to get more diff
+
+tests/test_models.py:169: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_models.py::test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger
+1 failed, 52 passed, 1 warning in 5.19s

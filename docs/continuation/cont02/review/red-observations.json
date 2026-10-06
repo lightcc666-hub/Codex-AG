@@ -1,0 +1,26 @@
+{
+  "kind": "observed_failure_summary",
+  "reviewer": "/root/baseline_review",
+  "limitations": "Summarized actual tool output, not a separately captured full pytest log. Original test file subsequently moved into tests/.",
+  "observations": [
+    {
+      "tool_output_chunk_id": "c92c83",
+      "command": ".venv/bin/python -m pytest docs/continuation/cont02/review/test_ops_independent.py -q",
+      "exit_code": 1,
+      "result": "1 failed, 1 passed in 0.08s",
+      "failure": "CLEANUP_REQUIRED returned LOCAL_SERVICES_HEALTHY; expected DEGRADED",
+      "test": "test_failed_cleanup_cannot_be_reported_as_healthy"
+    },
+    {
+      "tool_output_chunk_id": "abe8c9",
+      "command": ".venv/bin/python -m pytest docs/continuation/cont02/review/test_ops_independent.py -q",
+      "exit_code": 1,
+      "result": "1 failed, 4 passed in 0.11s",
+      "failure": "dependency_locks requirements.lock contained post-command hash instead of pre-command hash",
+      "test": "test_verification_records_dependency_lock_present_at_command_start",
+      "expected_sha256": "cd693de92f5733dfc086d02d271cc6c7bb0f4b305556d96cfcb240350ddfce71",
+      "actual_sha256": "0209370259d64e545c020f1362e5190e39a3ea4ec09ec0885c6aa0b816a5305a"
+    }
+  ],
+  "current_test_path": "tests/test_cont02_ops_independent.py"
+}

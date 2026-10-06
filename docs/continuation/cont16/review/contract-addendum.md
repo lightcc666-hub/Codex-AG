@@ -1,0 +1,14 @@
+# CONT16 已明确契约与新增验收点
+
+本文件记录root在独立金标准之后明确的契约，不修改实现前golden。
+
+- `build_oos_batches`只用当日可用feature，按每个完整test date输出batch/缺失占位；不从诊断label成熟过滤后的samples获取预测集合。尤其分区末horizon+1天即使无本区间可评价label，仍须按实际特征/模型资格生成预测。改变未来开盘价、available_at或缺失的label行，不得通过筛除当前预测改变交易选择。
+- 每条预测含fold、模型hash、模型信息/拟合截止、特征可用时点；不含label。该输出应与另行逐日调用冻结model的预测对齐，不能伪称诊断samples天然满足交易时点需求。
+- 开发期跨fold连续账户；最终评价使用final start EOD登记的独立flat账户，不把development模拟收益当作final本金或持仓。两个阶段的初始账户身份都要在DEV前固定，用户不能看到DEV盈亏后再选择final资金/策略。
+- 调仓周期按有预测会话计，日历/风险/估值按完整session计。gap KEEP_PENDING，跨fold CARRY，权益应收存在时BLOCK_WHILE_RECEIVABLES，陈旧估值BLOCK_REBALANCE，不完整证券池BLOCK_DAY。
+- KEEP_IDENTICAL_CANCEL_CHANGED：相同目标的未成交逻辑订单保留identity和fee_state；目标变化才取消原剩余并生成新的逻辑订单，已成交现金/费用不能回滚。不能仅因换fold/model hash而对相同经济目标重复收最低佣金。
+- 六个版本输入对象加schedule/exit在DEV前冻结；每个阶段输出candidate/EW/cash的真实连续账本及评价/覆盖。EW不能偷换pool、成本、日期、资金流或规则；cash同流而不伪造为零成本指数。
+
+新增负例优先级：test分区最后一天预测不可因未来label跨界而消失；未来label发布延迟或缺失不能抹去此前有资格预测；每date模型信息截止晚于decision拒绝；重复fold日期不可覆盖；最终账户与全部政策哈希在selection之后篡改拒绝；普通job轮询不得泄露最终组合metrics或curve。
+
+当前实现模块尚未落地；本文件不声称以上测试已运行。

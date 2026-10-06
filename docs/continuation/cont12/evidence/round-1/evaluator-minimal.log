@@ -1,0 +1,120 @@
+................FFF...F                                                  [100%]
+=================================== FAILURES ===================================
+____ test_fixed_prediction_target_worker_ledger_and_clean_database_restore _____
+
+client = <starlette.testclient.TestClient object at 0x7f9c987807d0>
+app = <fastapi.applications.FastAPI object at 0x7f9c98782a20>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-198/test_fixed_prediction_target_w0')
+
+    def test_fixed_prediction_target_worker_ledger_and_clean_database_restore(client,app,tmp_path):
+        from apps.api.portfolio_research import execute_portfolio,read_object
+        from apps.api.platform import create_backup,restore_backup
+        target,dataset,dates,body=prepare(client,app)
+        repeat=ok(client,'/portfolios/targets',body);assert repeat['id']==target['id']
+        assert target['content']['inputs']['dataset_id']==dataset['id']
+>       job=claim_run(client,app,target,dates);result=execute_portfolio(job['payload'],app.state.var_dir)
+
+tests/test_portfolio_research.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/portfolio_research.py:179: in execute_portfolio
+    evaluation=evaluate_portfolio(report,flow_version=flows)
+apps/api/portfolio_evaluation.py:42: in evaluate_portfolio
+    invalid('新版评价缺少固定资金流契约')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+message = '新版评价缺少固定资金流契约'
+
+    def invalid(message):
+>       raise HTTPException(422, {'code': 'EVALUATION_LEDGER_INVALID', 'message': message})
+E       fastapi.exceptions.HTTPException: 422: {'code': 'EVALUATION_LEDGER_INVALID', 'message': '新版评价缺少固定资金流契约'}
+
+apps/api/portfolio_evaluation.py:15: HTTPException
+____________ test_fabricated_worker_result_rejected_without_report _____________
+
+client = <starlette.testclient.TestClient object at 0x7f9c9861c7d0>
+app = <fastapi.applications.FastAPI object at 0x7f9c98510ef0>
+
+    def test_fabricated_worker_result_rejected_without_report(client,app):
+        from apps.api.portfolio_research import execute_portfolio
+        target,_,dates,_=prepare(client,app);job=claim_run(client,app,target,dates)
+>       result=execute_portfolio(job['payload'],app.state.var_dir);result['evidence_decision']='PASS'
+
+tests/test_portfolio_research.py:62: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/portfolio_research.py:179: in execute_portfolio
+    evaluation=evaluate_portfolio(report,flow_version=flows)
+apps/api/portfolio_evaluation.py:42: in evaluate_portfolio
+    invalid('新版评价缺少固定资金流契约')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+message = '新版评价缺少固定资金流契约'
+
+    def invalid(message):
+>       raise HTTPException(422, {'code': 'EVALUATION_LEDGER_INVALID', 'message': message})
+E       fastapi.exceptions.HTTPException: 422: {'code': 'EVALUATION_LEDGER_INVALID', 'message': '新版评价缺少固定资金流契约'}
+
+apps/api/portfolio_evaluation.py:15: HTTPException
+_ test_withdraw_between_compute_and_publish_preserves_target_but_blocks_report _
+
+client = <starlette.testclient.TestClient object at 0x7f9c9710fc80>
+app = <fastapi.applications.FastAPI object at 0x7f9c96f338f0>
+
+    def test_withdraw_between_compute_and_publish_preserves_target_but_blocks_report(client,app):
+        from apps.api.portfolio_research import execute_portfolio
+>       target,data,dates,_=prepare(client,app);job=claim_run(client,app,target,dates);result=execute_portfolio(job['payload'],app.state.var_dir)
+
+tests/test_portfolio_research.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/portfolio_research.py:179: in execute_portfolio
+    evaluation=evaluate_portfolio(report,flow_version=flows)
+apps/api/portfolio_evaluation.py:42: in evaluate_portfolio
+    invalid('新版评价缺少固定资金流契约')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+message = '新版评价缺少固定资金流契约'
+
+    def invalid(message):
+>       raise HTTPException(422, {'code': 'EVALUATION_LEDGER_INVALID', 'message': message})
+E       fastapi.exceptions.HTTPException: 422: {'code': 'EVALUATION_LEDGER_INVALID', 'message': '新版评价缺少固定资金流契约'}
+
+apps/api/portfolio_evaluation.py:15: HTTPException
+_ test_report_publication_rolls_back_with_job_and_recovery_cannot_resurrect_it _
+
+client = <starlette.testclient.TestClient object at 0x7f9c9431f9b0>
+app = <fastapi.applications.FastAPI object at 0x7f9c942ee2a0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f9c942fd7c0>
+
+    def test_report_publication_rolls_back_with_job_and_recovery_cannot_resurrect_it(client,app,monkeypatch):
+        import sqlite3
+        from apps.api import jobs,artifact_publication
+        from apps.api.core import database
+        from apps.api.portfolio_research import execute_portfolio
+>       target,_,dates,_=prepare(client,app);job=claim_run(client,app,target,dates);result=execute_portfolio(job['payload'],app.state.var_dir)
+
+tests/test_portfolio_research.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/portfolio_research.py:179: in execute_portfolio
+    evaluation=evaluate_portfolio(report,flow_version=flows)
+apps/api/portfolio_evaluation.py:42: in evaluate_portfolio
+    invalid('新版评价缺少固定资金流契约')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+message = '新版评价缺少固定资金流契约'
+
+    def invalid(message):
+>       raise HTTPException(422, {'code': 'EVALUATION_LEDGER_INVALID', 'message': message})
+E       fastapi.exceptions.HTTPException: 422: {'code': 'EVALUATION_LEDGER_INVALID', 'message': '新版评价缺少固定资金流契约'}
+
+apps/api/portfolio_evaluation.py:15: HTTPException
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_portfolio_research.py::test_fixed_prediction_target_worker_ledger_and_clean_database_restore
+FAILED tests/test_portfolio_research.py::test_fabricated_worker_result_rejected_without_report
+FAILED tests/test_portfolio_research.py::test_withdraw_between_compute_and_publish_preserves_target_but_blocks_report
+FAILED tests/test_portfolio_research.py::test_report_publication_rolls_back_with_job_and_recovery_cannot_resurrect_it
+4 failed, 19 passed, 1 warning in 2.86s

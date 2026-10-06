@@ -1,0 +1,13 @@
+# CONT15 UI 契约与验证边界
+
+所有权 WalkForwardResearch.tsx、ModelResearch.tsx 最末面板嵌入、browser-walkforward-test.cjs、本目录。
+
+登记JSON/快照/研究视图初始空白，不自动填写时间窗口或候选。窗口含端点，开发与最终截止时点分别可见。开发报告只展示预测诊断和模型对照，不称成本后交易收益。工程状态与INCONCLUSIVE分开。
+
+冻结selection前，用户点击核对开发报告，将content_sha256固定到本地selectionHash；后续轮询不会自动替换该摘要，冲突由后台拒绝。不能按测试表现自行选模型，body只有expected_development_report_sha256与理由，后台固定最后折叠验证选定模型。所有POST未知结果冻结原body与幂等键，显式原请求重试。
+
+final-report没有useResource，也不随任务完成自动GET。最终请求按钮只入队，读取按钮是唯一前端直接GET最终报告动作；bundle另为明确点击，文案说明已公开最终报告会被包含。计划切换清除上一个最终报告本地显示。访问状态、全部开发/最终attempt和lineage读取只用于治理信息，不从中推断未公开结果。撤回显示BLOCKED且历史报告保留。API sealed不冒充本地物理隔离。
+
+新浏览器使用实际demo原始快照、手写两折叠EXPANDING范围、明确20会话统计下限、实际worker开发与最终评价。浏览器网络观测断言selection前、finaljob完成后均没有final-report GET；明确读取才取得数据。证据包对齐dev/final内容；同窗口改名污染字段待API精确schema后补硬断言，不能仅保存对象称通过。完整实际预检尚待APIready。
+
+最终schema落实和真实预检已完成，详见HANDOFF：access_state精确字段显示，rename永久污染硬断言通过，最后模型hash与最终评价一致且无重新选择/拟合。此前“待契约/仅构建”文字为历史计划，不能覆盖最终实测或失败记录。

@@ -1,0 +1,65 @@
+{
+  "plan": {
+    "id": "synthetic-walk-forward",
+    "version": 1,
+    "mode": "EXPANDING",
+    "refit_every_sessions": 12,
+    "folds": [
+      {
+        "fold_id": "F1",
+        "train": {
+          "start": "2025-01-02",
+          "end": "2025-02-04"
+        },
+        "validation": {
+          "start": "2025-02-07",
+          "end": "2025-02-20"
+        },
+        "test": {
+          "start": "2025-02-25",
+          "end": "2025-03-10"
+        },
+        "refit_cutoff": "2025-02-24T23:59:59.999999+08:00"
+      },
+      {
+        "fold_id": "F2",
+        "train": {
+          "start": "2025-01-02",
+          "end": "2025-02-20"
+        },
+        "validation": {
+          "start": "2025-02-25",
+          "end": "2025-03-10"
+        },
+        "test": {
+          "start": "2025-03-13",
+          "end": "2025-03-26"
+        },
+        "refit_cutoff": "2025-03-12T23:59:59.999999+08:00"
+      }
+    ],
+    "final_holdout": {
+      "start": "2025-04-04",
+      "end": "2025-04-23"
+    },
+    "evaluation_cutoff": "2025-03-26T23:59:59.999999+08:00",
+    "final_evaluation_cutoff": "2025-04-23T23:59:59.999999+08:00",
+    "embargo": {
+      "label_horizon_sessions": 1,
+      "publish_delay_sessions": 0
+    }
+  },
+  "model": {
+    "factors": [
+      "momentum",
+      "volatility"
+    ],
+    "lookback": 2,
+    "horizon": 1,
+    "candidate_alphas": [
+      1.0,
+      10.0
+    ]
+  },
+  "fixture_note": "Owned synthetic demo calendar, not historical exchange certification"
+}

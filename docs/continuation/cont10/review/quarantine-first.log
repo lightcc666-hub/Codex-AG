@@ -1,0 +1,50 @@
+...FF.                                                                   [100%]
+=================================== FAILURES ===================================
+___ test_parent_restore_reenables_descendant_but_never_clears_review_history ___
+
+client = <starlette.testclient.TestClient object at 0x7fd5e3032990>
+app = <fastapi.applications.FastAPI object at 0x7fd5e3033200>
+
+    def test_parent_restore_reenables_descendant_but_never_clears_review_history(client,app):
+        from apps.api.data import load_rows
+        parent=post(client,'/datasets/demo').json();rows=load_rows(app.state.var_dir,parent['id'])
+        child,_=derive(client,parent,[selector(rows)])
+        grandchild,_=derive(client,child,[selector(rows,day=sorted({r['date'] for r in rows})[22])])
+        withdrawn=revoke(client,parent)
+        blocked=post(client,'/model-experiments',{'name':'Blocked descendant','dataset_id':grandchild['id']});assert blocked.status_code==409,blocked.text
+        restored=restore(client,parent,withdrawn['id'])
+        comparison=client.get(f"/api/v1/data/snapshots/{grandchild['id']}/comparison");assert comparison.status_code==200,comparison.text
+        state=comparison.json()['reassessment'];assert state['current_eligibility']=='ELIGIBLE' and state['status']=='REASSESSMENT_REQUIRED'
+        assert parent['id'] in state['historically_withdrawn_dataset_ids']
+        assert post(client,'/model-experiments',{'name':'Allowed new reviewed descendant','dataset_id':grandchild['id']}).status_code==201
+        impact=client.get(f"/api/v1/data/snapshots/{parent['id']}/withdrawal-impact").json()
+>       assert impact['impact']['status']=='REASSESSMENT_REQUIRED'
+E       AssertionError: assert 'NOT_REQUIRED' == 'REASSESSMENT_REQUIRED'
+E         
+E         - REASSESSMENT_REQUIRED
+E         + NOT_REQUIRED
+
+tests/test_cont10_independent.py:95: AssertionError
+_____ test_old_withdrawal_intent_after_restore_and_second_revoke_is_stale ______
+
+client = <starlette.testclient.TestClient object at 0x7fd5e32ddd00>
+
+    def test_old_withdrawal_intent_after_restore_and_second_revoke_is_stale(client):
+        parent=post(client,'/datasets/demo').json();first=revoke(client,parent);restored=restore(client,parent,first['id']);second=revoke(client,parent,restored['id'])
+        old=post(client,f"/data/snapshots/{parent['id']}/withdraw",{'expected_sha256':parent['sha256'],'reason':first['reason']})
+>       assert old.status_code==409,old.text
+E       AssertionError: {"previous_event_id":"restoration_e0216e469b204dc39f7d604aca68aa31","id":"withdrawal_e78f24428dab407c8a05d8055d2b6827","dataset_id":"ds_4980a8dcd4482e6b550e4f4d","dataset_sha256":"9787ac085fa024c11c66a7c3fc41f6da268b7db3d1b5b40bb015cb2c2f85f49e","dataset_content_sha256":"4980a8dcd4482e6b550e4f4d0c5c5ad97f6de0c78f26ae5b330146c554fa5384","reason":"Independent repeated withdrawal","created_at":"2026-10-05T21:38:05.270736+00:00","actor":"owner","state":"REVOKED","impact_at_withdrawal":{"experiment_ids":[],"model_ids":[],"prediction_ids":[],"status":"REASSESSMENT_REQUIRED"},"historical_bytes_modified":false,"sha256":"4e5ab9a01a5f4f514e1dfcc1fc74e86c100ca5a3825061deab84194ecb731d3f","duplicate":true}
+E       assert 201 == 409
+E        +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_cont10_independent.py:101: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont10_independent.py::test_parent_restore_reenables_descendant_but_never_clears_review_history
+FAILED tests/test_cont10_independent.py::test_old_withdrawal_intent_after_restore_and_second_revoke_is_stale
+2 failed, 4 passed, 1 warning in 1.05s

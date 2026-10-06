@@ -1,0 +1,13 @@
+# CONT15 独立发布证据验收
+
+结论PASS：批准本次私有工作区检查点的最终源码、矩阵、工程索引和实际报告导出一致性。仅为核心已批准软件子集的证据发布验收，不是整个评价器或项目完成，不授权新Library安装包、公共发布或部署。
+
+复核者baseline_review。重新计算155源文件，与冻结SHA256 `20c0e0c56546b9e38f312aaa18d6feb07fe70c1ff67f5f25b5ca6757e26ad30a` 完全一致。core-acceptance.md摘要仍为 `e05b6b2858b479867ce5e7e8fa3a7cde82d2166fcf4af37e5f545b9a6e513256`，未修改。实际inspect_index结果PASS：234需求、12完成、17证据、17有效、0问题；JSONL SHA256 `9759d9d1a737a0264e5ebb2d4448e5686ce3d7ec45fb18096089bebaf145a091` 与manifest一致。
+
+最终round4八份root v2记录均重新check_record PASS。engineering-records-current明确绑定最终matrix、更新后的priority/regression、原conflicts和固定core五项输入，当前字节逐项一致；61风险/234路由的范围批准与core相同，不回写旧候选失败成成功。新walk-forward条目绑定36个实际JUnit用例ID，旧十六组映射和历史golden引用保留；独立十例属于最终964总数，不叠加。新条目包含实际最终浏览器、合同、先验及剩余条款文档，并非仅测试计数。
+
+需求JSON/CSV逐ID状态相同：12 implemented、176 partial、41 not_implemented、5 blocked。Q15–Q21继续partial，没有借新fold/final功能扩大旧入口或完整成本后评价的完成声明。
+
+实际读取当前认证下载Markdown，报告PASS、17条/17有效/0问题；download SHA256 `c64f0f3085d983af59627be27c882a16d0db045b06338e98ce0ec60ada135473` 与browser记录一致。真实后端summary显示12项完成，刷新/读取/认证导出三流程PASS，无page_errors、无source_mutation。该次5.934秒当前报告复查不增加核心76场景计数。生命周期末尾process_record_removed与api_port_closed均true；停止后诊断MISSING/DEGRADED为预期已停状态。
+
+机器明细保存在final-publication-check.json。原候选1失败和旧独立证据仍保留；本次没有重跑或替换旧失败历史。Library仍CONT11 v3，CONT15 source-only ZIP只是私有恢复基线。API级封存不是物理隔离；历史fresh/blind仍false，研究INCONCLUSIVE，实盘禁用。Windows、真实市场、外部供应商、长期前向证据及核心列出的剩余软件条款不由本次索引PASS替代。无当前发布一致性阻断。

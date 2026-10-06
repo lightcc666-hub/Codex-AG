@@ -1,0 +1,39 @@
+...............F                                                         [100%]
+=================================== FAILURES ===================================
+_____ test_budget_unknown_schema_with_consistent_hash_cannot_be_effective ______
+
+client = <starlette.testclient.TestClient object at 0x7fe98d15d010>
+app = <fastapi.applications.FastAPI object at 0x7fe98cecc7d0>
+
+    def test_budget_unknown_schema_with_consistent_hash_cannot_be_effective(client,app):
+        import json
+        from apps.api.core import database,digest
+        version=budget_publish(client,budget_draft(client));assert version.status_code==201,version.text
+        with database(app.state.var_dir) as conn:
+            conn.execute('DROP TRIGGER budget_policy_versions_no_update')
+            value=dict(version.json());value.pop('sha256');value['schema_version']='unsupported-budget-v999'
+            conn.execute('UPDATE budget_policy_versions SET payload=?,sha256=? WHERE id=?',(json.dumps(value),digest(value),value['id']))
+        blocked=write(client,'/budget-reservations',{'category':'experiment','estimate':'1.00'})
+        assert blocked.status_code==409,blocked.text
+>       assert balance(client)['reserved']=='0.00'
+
+tests/test_cont08_independent.py:167: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fe98d15d010>
+category = 'experiment'
+
+    def balance(client,category='experiment'):
+>       return next(x for x in client.get('/api/v1/budgets').json()['items'] if x['category']==category)
+E       KeyError: 'items'
+
+tests/test_cont08_independent.py:12: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_budget_unknown_schema_with_consistent_hash_cannot_be_effective
+1 failed, 15 passed, 1 deselected, 1 warning in 1.56s

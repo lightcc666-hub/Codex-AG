@@ -1,0 +1,58 @@
+..........................F........                                      [100%]
+=================================== FAILURES ===================================
+_ test_chinese_adjacent_path_and_credential_messages_are_sanitized[422-\u8bfb\u53d6\u5931\u8d25/private/synthetic/host/business.sqlite\u8bf7\u8054\u7cfb\u7ba1\u7406\u5458] _
+
+error_app = <fastapi.applications.FastAPI object at 0x7feabd14a2a0>
+detail = '读取失败/private/synthetic/host/business.sqlite请联系管理员', status = 422
+
+    @pytest.mark.parametrize('detail',[
+        '读取失败：/private/synthetic/host/business.sqlite请联系管理员',
+        '读取失败/private/synthetic/host/business.sqlite请联系管理员',
+        '读取失败：C:\\private\\synthetic\\database.sqlite请联系管理员',
+        '供应商返回Authorization:Bearer '+SECRET,
+        '错误api_key='+SECRET,
+    ])
+    @pytest.mark.parametrize('status',[422,503])
+    def test_chinese_adjacent_path_and_credential_messages_are_sanitized(error_app,detail,status):
+        @error_app.get('/api/v1/probe/adjacent-secret')
+        def injected():raise HTTPException(status,{'code':'DEPENDENCY_UNAVAILABLE','message':detail})
+        with TestClient(error_app,raise_server_exceptions=False) as client:
+            client.headers['Authorization']='Bearer '+error_app.state.tokens['owner']
+            response=client.get('/api/v1/probe/adjacent-secret')
+>           envelope(response,status)
+
+tests/test_error_contract_review.py:180: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>, status = 422, retryable = None
+
+    def envelope(response,status,retryable=None):
+        assert response.status_code==status,response.text
+        assert response.headers.get('content-type','').startswith('application/json'),response.text
+        body=response.json();error=body['error']
+        assert isinstance(error['code'],str) and error['code']
+        assert isinstance(error['message'],str) and re.search('[\u4e00-\u9fff]',error['message'])
+        assert type(error['retryable']) is bool
+        if retryable is not None:assert error['retryable'] is retryable
+        assert isinstance(body['request_id'],str) and body['request_id']
+        assert response.headers.get('x-request-id')==body['request_id']==error['request_id']
+        assert isinstance(error['resource_scope'],str) and error['resource_scope']
+        assert isinstance(error['next_action'],str) and re.search('[\u4e00-\u9fff]',error['next_action'])
+        for marker in (SECRET,PATH,RAW,'Traceback','OperationalError','RuntimeError'):
+>           assert marker not in response.text
+E           assert '/private/sy...iness.sqlite' not in '{"error":{"...65fe58bdf8"}'
+E             
+E             '/private/synthetic/host/business.sqlite' is contained here:
+E               age":"读取失败/private/synthetic/host/business.sqlite请联系管理员","request_id":"req_f613854e80824e41a1c34b65fe58bdf8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_f613854e80824e41a1c34b65fe58bdf8"}
+E             ?           +++++++++++++++++++++++++++++++++++++++
+
+tests/test_error_contract_review.py:72: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_error_contract_review.py::test_chinese_adjacent_path_and_credential_messages_are_sanitized[422-\u8bfb\u53d6\u5931\u8d25/private/synthetic/host/business.sqlite\u8bf7\u8054\u7cfb\u7ba1\u7406\u5458]
+1 failed, 34 passed, 1 warning in 1.91s

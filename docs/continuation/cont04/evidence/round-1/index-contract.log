@@ -1,0 +1,26 @@
+....................................F                                    [100%]
+=================================== FAILURES ===================================
+___________ test_nonfinite_publication_cannot_corrupt_previous_index ___________
+
+indexed_fixture = (PosixPath('/tmp/pytest-of-agent/pytest-37/test_nonfinite_publication_can0/project'), {'artifacts': [{'path': 'docs/ru...n': '6c5c2618b87255e07624eab66cd223c34d42ba6e8dd738bddea9f4b52571d150', 'command': ['synthetic-fixture-command'], ...})
+evidence_module = <module 'apps.api.evidence_index' from '/workspace/research-build/ashare-research-system/apps/api/evidence_index.py'>
+
+    def test_nonfinite_publication_cannot_corrupt_previous_index(indexed_fixture,evidence_module):
+        root,entry=indexed_fixture
+        evidence_module.publish_index(root,[entry])
+        index=root/'docs/engineering/evidence_index.jsonl';before=index.read_bytes()
+        entry['environment']['nan']=float('nan')
+>       with pytest.raises(ValueError):evidence_module.publish_index(root,[entry])
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_evidence_index_independent.py:235: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont04/evidence/round-1/index-contract.xml -
+=========================== short test summary info ============================
+FAILED tests/test_evidence_index_independent.py::test_nonfinite_publication_cannot_corrupt_previous_index
+1 failed, 36 passed, 1 warning in 1.71s

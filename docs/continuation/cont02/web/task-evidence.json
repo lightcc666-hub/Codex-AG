@@ -1,0 +1,76 @@
+{
+  "id": "CONT02-WEB-REFERENCE",
+  "requirements": [
+    "RQ-Q02",
+    "RQ-Q04",
+    "RQ-Q06",
+    "RQ-Q07"
+  ],
+  "owner": "/root/reference_ui",
+  "reviewer": "/root",
+  "status": "REVIEW",
+  "inputs": [
+    "AGENTS.md",
+    "Plan.md V1.2",
+    "PRD.md V1.0 chapter 11",
+    "docs/adr/001-framework.md",
+    "docs/api-contract.md",
+    "agents/roles.yaml",
+    "agents/task_contract.schema.json",
+    "agents/workflow.yaml",
+    "apps/api/reference_data.py"
+  ],
+  "allowed_paths": [
+    "apps/web/src/ReferenceData.tsx",
+    "apps/web/src/DataLibrary.tsx",
+    "docs/continuation/cont02/web"
+  ],
+  "outputs": [
+    "reference JSON import/list/details panel",
+    "daily-import reference selector",
+    "snapshot provenance display"
+  ],
+  "acceptance": [
+    "authorized JSON errors surfaced through useMutation",
+    "reference creation refreshes shared selector and selects new ID",
+    "legacy path explicit unverified warning",
+    "synthetic and importer declaration remain distinct and externally unverified",
+    "template validates against actual backend model"
+  ],
+  "budget": {
+    "max_fix_attempts": 3,
+    "actual_code_fix_attempts": 1
+  },
+  "stop_conditions": [
+    "contract incompatibility after three fixes",
+    "unauthorized file modification or provider access required"
+  ],
+  "dependencies": [
+    "root reference_data backend contract"
+  ],
+  "evidence": [
+    "build.log",
+    "unit.log",
+    "template-validation.log",
+    "synthetic-reference-template.json",
+    "build-initial-failure.log"
+  ],
+  "validation": {
+    "final_build_exit": 0,
+    "unit_exit": 0,
+    "existing_unit_tests_passed": 5,
+    "template_model_validation_exit": 0,
+    "new_browser_validation": "root pending",
+    "independent_review": "root pending"
+  },
+  "notes": [
+    "Initial evidence directory created relative to apps/web by mistake; empty directories removed before logs created in authorized root docs path.",
+    "Initial TypeScript ReturnType generic inferred unknown; fixed explicit useResource<Row>.",
+    "No package, lock, style, backend edits. Build generated dist and tsbuildinfo.",
+    "No Git repository present in checkout; parent owns checkpoint/diff preservation."
+  ],
+  "source_sha256": {
+    "apps/web/src/ReferenceData.tsx": "4c3b37e9a818a6a502b0122c4e047a6be39debbddf41561e9d8a453f6a153282",
+    "apps/web/src/DataLibrary.tsx": "70b6ac5ae796ac4241a572afafc1a706cecdac9de5b32b9693c2175f5385ba86"
+  }
+}

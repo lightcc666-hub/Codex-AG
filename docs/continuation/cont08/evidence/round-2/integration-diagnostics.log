@@ -1,0 +1,113 @@
+........................................................................ [ 10%]
+........................................................................ [ 20%]
+................................F....................................... [ 31%]
+........................................................................ [ 41%]
+........................................................................ [ 52%]
+.....................................F.................................. [ 62%]
+..............................................F......................... [ 73%]
+........................................................................ [ 83%]
+........................................................................ [ 94%]
+.........................................                                [100%]
+=================================== FAILURES ===================================
+_______ test_old_queued_model_without_resource_reservation_cannot_start ________
+
+client = <starlette.testclient.TestClient object at 0x7f3861332ba0>
+app = <fastapi.applications.FastAPI object at 0x7f38613f2390>
+
+    def test_old_queued_model_without_resource_reservation_cannot_start(client,app):
+        from apps.api.core import database
+        model=new_model(client,'legacy-no-reservation');run=write(client,'/model-experiments/'+model['id']+'/runs',{});assert run.status_code==202,run.text
+        with database(app.state.var_dir) as conn:
+            row=conn.execute("SELECT id FROM jobs WHERE kind='model_train'").fetchone();jid=row[0]
+>           conn.execute('DELETE FROM training_reservations WHERE job_id=?',(jid,))
+E           sqlite3.IntegrityError: training ledger cannot reset
+
+tests/test_cont08_independent.py:224: IntegrityError
+________________ test_real_http_model_and_bounded_batch_workers ________________
+
+running_system = (<fastapi.applications.FastAPI object at 0x7f385be09310>, <httpx.Client object at 0x7f385bdb91f0>, 54317)
+
+    def test_real_http_model_and_bounded_batch_workers(running_system):
+        app,c,port=running_system
+        ds=post(c,'/datasets/demo',{})
+        env=os.environ.copy();env['ASHARE_VAR_DIR']=str(app.state.var_dir);env['ASHARE_WORKER_TOKEN']=app.state.tokens['research_worker'];env['ASHARE_API_URL']=f'http://127.0.0.1:{port}'
+        def process_one(job):
+            jid=job.get('id') or job.get('job_id') or job['job']['id']
+            run=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=40)
+            assert run.returncode==0,run.stderr
+            final=c.get('/jobs/'+jid).json();assert final['status']=='SUCCEEDED',final
+        model=post(c,'/model-experiments',{'name':'跨进程模型训练','dataset_id':ds['id']})
+>       process_one(post(c,'/model-experiments/'+model['id']+'/runs',{}))
+
+tests/test_integration.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+job = {'attempt': 0, 'cancel_requested': False, 'created_at': '2026-10-05T21:02:55.712073+00:00', 'error': None, ...}
+
+    def process_one(job):
+        jid=job.get('id') or job.get('job_id') or job['job']['id']
+        run=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=40)
+>       assert run.returncode==0,run.stderr
+E       AssertionError: Traceback (most recent call last):
+E           File "<frozen runpy>", line 198, in _run_module_as_main
+E           File "<frozen runpy>", line 88, in _run_code
+E           File "/workspace/research-build/ashare-research-system/services/worker/main.py", line 53, in <module>
+E             if __name__=='__main__':main()
+E                                     ^^^^^^
+E           File "/workspace/research-build/ashare-research-system/services/worker/main.py", line 47, in main
+E             post('/internal/jobs/'+job['id']+'/complete',body)
+E           File "/workspace/research-build/ashare-research-system/services/worker/main.py", line 16, in post
+E             resp=client.post(path,json=payload,headers={'Idempotency-Key':str(uuid.uuid4())});resp.raise_for_status();return resp.json()
+E                                                                                               ^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+E             raise HTTPStatusError(message, request=request, response=self)
+E         httpx.HTTPStatusError: Server error '500 Internal Server Error' for url 'http://127.0.0.1:54317/api/v1/internal/jobs/job_09f8f3ecd878467ebc9f951a0770a2c7/complete'
+E         For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['/workspace/research-build/ashare-research-system/.venv/bin/python', '-m', 'services.worker.mai...9f951a0770a2c7/complete\'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/500\n').returncode
+
+tests/test_integration.py:66: AssertionError
+__ test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger ___
+
+client = <starlette.testclient.TestClient object at 0x7f385baad370>
+app = <fastapi.applications.FastAPI object at 0x7f385baae540>
+
+    def test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger(client, app):
+        demo = post(client, '/datasets/demo', {})
+        assert demo.status_code == 201, demo.text
+        dataset_id = demo.json()['id']
+        payload = {'dataset_id': dataset_id, 'name': '可复现价量研究'}
+        first_response = train_model(client, app, payload)
+        assert first_response.status_code == 200, first_response.text
+        first = first_response.json()
+        assert first['status'] == 'COMPLETED'
+        assert first['data']['synthetic'] is True
+        assert first['evidence']['decision'] == 'INSUFFICIENT_EVIDENCE'
+        assert first['external_calls'] == 0
+        assert first['holdout']['previous_overlapping_accesses'] == 0
+        assert first['holdout']['selection_before_access'] is True
+        assert all('test' not in item for item in first['candidates'])
+        again = train_model(client, app, payload).json()
+        assert again['status'] == 'COMPLETED'
+>       assert again['artifact'] == first['artifact']
+E       AssertionError: assert {'format': 'j...7e2886d1d3c7'} == {'format': 'j...06b66b6b7d0b'}
+E         
+E         Omitting 2 identical items, use -vv to show
+E         Differing items:
+E         {'path': 'models/model_27a416b1d695a2c68a7d9150864f0dd449569ff95e31ba6286ff7e2886d1d3c7.json'} != {'path': 'models/model_a20d3f3e2bd58900e13e044e9678889543f48ce9a1d766b6cdc706b66b6b7d0b.json'}
+E         {'sha256': '27a416b1d695a2c68a7d9150864f0dd449569ff95e31ba6286ff7e2886d1d3c7'} != {'sha256': 'a20d3f3e2bd58900e13e044e9678889543f48ce9a1d766b6cdc706b66b6b7d0b'}
+E         Use -v to get more diff
+
+tests/test_models.py:169: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_old_queued_model_without_resource_reservation_cannot_start
+FAILED tests/test_integration.py::test_real_http_model_and_bounded_batch_workers
+FAILED tests/test_models.py::test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger
+3 failed, 686 passed, 1 warning in 50.07s

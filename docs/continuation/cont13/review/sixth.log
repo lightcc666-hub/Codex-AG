@@ -1,0 +1,40 @@
+...................F                                                     [100%]
+=================================== FAILURES ===================================
+__________ test_prediction_cannot_rehash_away_wrong_factor_dependency __________
+
+client = <starlette.testclient.TestClient object at 0x7fcbd59d8680>
+app = <fastapi.applications.FastAPI object at 0x7fcbd59da3f0>
+
+    def test_prediction_cannot_rehash_away_wrong_factor_dependency(client,app):
+        from tests.test_adjusted_models import adjusted_fixture
+        from tests.test_models import train_model
+        from tests.test_portfolio_research import ok
+        from apps.api.prediction_lineage import read_prediction,_validate
+        dataset,source,view,dates,spec=adjusted_fixture(client)
+        trained=train_model(client,app,{'dataset_id':dataset['id'],'research_view_id':view['id']}).json()
+>       batch=ok(client,f"/model-experiments/{trained['id']}/predict",{'dataset_id':dataset['id'],'research_view_id':view['id'],'as_of':dates[22]+'T23:59:59+08:00'})
+
+tests/test_cont13_independent.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fcbd59d8680>
+path = '/model-experiments/mex_e6f58c99e88b4925a1703646ddbd0bdf/predict'
+body = {'as_of': '2025-02-03T23:59:59+08:00', 'dataset_id': 'ds_9d70ebbee3ed6cc1384d4a5e', 'research_view_id': 'pf_research_view_d03e36914c0d995bfb5e49d6'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"MODEL_NOT_AVAILABLE_AT_DECISION","message":"该推理时点早于训练或验证选参标签的实际可用时间，禁止历史前视推理","request_id":"req_d7b896a515934684837f6d1d13b193f7","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_d7b896a515934684837f6d1d13b193f7"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont13_independent.py::test_prediction_cannot_rehash_away_wrong_factor_dependency
+1 failed, 19 passed, 1 warning in 2.85s

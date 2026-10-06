@@ -1,0 +1,55 @@
+version: 1
+scope: Bounded local research/manual-shadow implementation; full PRD remains partial.
+  DONE means task scope only.
+nodes:
+- id: contracts
+  status: DONE
+- id: platform
+  depends_on:
+  - contracts
+  status: DONE
+- id: data
+  depends_on:
+  - contracts
+  status: DONE
+- id: quant
+  depends_on:
+  - contracts
+  status: DONE
+- id: ledger
+  depends_on:
+  - contracts
+  status: DONE
+- id: models
+  depends_on:
+  - contracts
+  status: DONE
+- id: web
+  depends_on:
+  - contracts
+  status: DONE
+- id: integration
+  depends_on:
+  - platform
+  - data
+  - quant
+  - ledger
+  - models
+  - web
+  status: DONE
+- id: independent_review
+  depends_on:
+  - integration
+  status: DONE
+- id: release
+  depends_on:
+  - independent_review
+  status: DONE
+loops:
+- minimal_chain
+- domain_correctness
+- security_recovery
+- performance_backup
+- release_acceptance
+full_prd_status: PARTIAL
+requirements_audit: docs/requirements-audit.json

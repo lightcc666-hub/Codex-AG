@@ -1,0 +1,80 @@
+{
+  "id": "CONT03-WEB-RAW-UNITS",
+  "requirements": [
+    "RQ-Q02",
+    "RQ-Q06"
+  ],
+  "owner": "/root/reference_ui",
+  "reviewer": "/root",
+  "status": "REVIEW",
+  "inputs": [
+    "AGENTS.md",
+    "PRD.md RQ-Q02/RQ-Q06",
+    "CONT02 DataLibrary.tsx",
+    "root raw-file/normalization API contract"
+  ],
+  "allowed_paths": [
+    "apps/web/src/RawData.tsx",
+    "apps/web/src/DataLibrary.tsx",
+    "docs/continuation/cont03/web",
+    "scripts/browser-raw-test.cjs",
+    "scripts/validate-release.py"
+  ],
+  "outputs": [
+    "exact-byte raw file upload and explicit unit declarations",
+    "retained raw ID + corrected-unit resubmission",
+    "uncertain-write frozen payload retry",
+    "normalization lineage detail, replay, authenticated original download"
+  ],
+  "acceptance": [
+    "No original text transcoding; arrayBuffer plus base64",
+    "No default unit assumptions; lots requires explicit 100-share confirmation",
+    "Existing reference mandatory",
+    "Legacy import preserved",
+    "On normalization success refresh datasets and navigate",
+    "Known conversion failure retains original ID; uncertain result locks inputs and same-payload retry"
+  ],
+  "budget": {
+    "max_fix_attempts": 3,
+    "actual_code_fix_attempts": 1
+  },
+  "stop_conditions": [
+    "three failed fixes",
+    "external credentials or public upload required"
+  ],
+  "dependencies": [
+    "root backend raw file/normalization endpoints"
+  ],
+  "evidence": [
+    "build.log",
+    "unit.log",
+    "browser-preflight.log",
+    "browser-preflight-2.log",
+    "browser-preflight-2/raw-browser-summary.json",
+    "browser-preflight-2/raw-original-download.csv",
+    "browser-preflight-2/raw-bound-report.json",
+    "browser-preflight-2/lifecycle-managed.json"
+  ],
+  "validation": {
+    "production_build_exit": 0,
+    "existing_api_unit_tests": 5,
+    "unit_exit": 0,
+    "browser_new_flow": "PASS real backend + worker; full validate-release exit 0",
+    "independent_review": "root pending"
+  },
+  "source_sha256": {
+    "apps/web/src/RawData.tsx": "7b67fc1eb69d8be59fe0676b323ad151983cc248bad1b883e4baa7ae2b2a7c3a",
+    "apps/web/src/DataLibrary.tsx": "484da24fbf626babbeb7556325686412da85e8f305ed2b6bdca052ece1c7a32b",
+    "scripts/browser-raw-test.cjs": "f389da87d35c7d0643fa8ebf8689deb2b490992bb531a38c335ea0e6f7e50091",
+    "scripts/validate-release.py": "bb89bbfb192591889e2c5c4c08a28cb3db752902c663c73552a87714011b9c3c"
+  },
+  "limits": [
+    "No claim of backend or browser acceptance from build/API-helper unit tests",
+    "No source/provider/PIT truth verification",
+    "No new dependencies or lock/config edits"
+  ],
+  "notes": [
+    "Initial browser attempt failed exact accessible-label selector for shared Field/select. Corrected test locator to prefix; no implementation changes or expected-result weakening.",
+    "Second preflight passed original browser suite, reference suite and new six-step raw sequence, with runtime clean shutdown."
+  ]
+}

@@ -1,0 +1,282 @@
+........................................................................ [ 13%]
+........................................................................ [ 26%]
+......FFFFFFFF.......FFF......F......................................... [ 40%]
+........................................................................ [ 53%]
+........................................................................ [ 67%]
+........................................................................ [ 80%]
+........................................................................ [ 93%]
+.................................                                        [100%]
+=================================== FAILURES ===================================
+___________ test_handler_statuses_have_safe_consistent_contract[400] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb826e390>
+status = 400
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 400, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_b1f3b25f9cf94b0280f35d6b41b1fe84","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_b1f3b25f9cf94b0280f35d6b41b1fe84"}
+E       assert 404 == 400
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[401] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6e9f773c20>
+status = 401
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 401, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_fe9fe62cd0d847c0aa90a6acd212dea4","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_fe9fe62cd0d847c0aa90a6acd212dea4"}
+E       assert 404 == 401
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[403] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb80d2900>
+status = 403
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 403, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_996538e921bc42648d51b54d63bcb2e8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_996538e921bc42648d51b54d63bcb2e8"}
+E       assert 404 == 403
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[404] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb81b63c0>
+status = 404
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+        body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+>       assert body['error'].get('task_id')=='job_probe'
+E       AssertionError: assert None == 'job_probe'
+E        +  where None = <built-in method get of dict object at 0x7f6eb82af100>('task_id')
+E        +    where <built-in method get of dict object at 0x7f6eb82af100> = {'code': 'NOT_FOUND', 'message': '接口不存在', 'next_action': '请刷新当前资源并检查输入；其他资源查询可以继续。', 'request_id': 'req_440cb4c481d64bcfbc86032ab4e6b1a1', ...}.get
+
+tests/test_error_contract_review.py:79: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[409] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb812d250>
+status = 409
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 409, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_a01c717c4b954c05b415c23ba1c70708","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_a01c717c4b954c05b415c23ba1c70708"}
+E       assert 404 == 409
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[422] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb824c050>
+status = 422
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 422, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_757faea23f844f0fa1c874d4e2bdb7f7","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_757faea23f844f0fa1c874d4e2bdb7f7"}
+E       assert 404 == 422
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[429] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6ebb66be30>
+status = 429
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 429, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_1ebd992a23ff4c5cad18307293f10a8d","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_1ebd992a23ff4c5cad18307293f10a8d"}
+E       assert 404 == 429
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+___________ test_handler_statuses_have_safe_consistent_contract[503] ___________
+
+error_client = <starlette.testclient.TestClient object at 0x7f6eb83a9430>
+status = 503
+
+    @pytest.mark.parametrize('status',[400,401,403,404,409,422,429,503])
+    def test_handler_statuses_have_safe_consistent_contract(error_client,status):
+>       body=envelope(error_client.get('/api/v1/probe/status/'+str(status)),status)
+
+tests/test_error_contract_review.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_d5e0b931949247bba6bbf6c8e01d197c","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_d5e0b931949247bba6bbf6c8e01d197c"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-detail-get-503] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f6ebb5cbbc0>
+route = '/probe/unsafe-detail', method = 'get', status = 503
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_62c49124a3bc4db48f3e71be8ae82ff9","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_62c49124a3bc4db48f3e71be8ae82ff9"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unexpected-get-500] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f6ebb7b07d0>
+route = '/probe/unexpected', method = 'get', status = 500
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 500, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_724255182a42435faf5007d97bc38db8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_724255182a42435faf5007d97bc38db8"}
+E       assert 404 == 500
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+_ test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/storage-get-503] _
+
+error_client = <starlette.testclient.TestClient object at 0x7f6ebb7ba030>
+route = '/probe/storage', method = 'get', status = 503
+
+    @pytest.mark.parametrize('route,method,status',[('/probe/unsafe-detail','get',503),('/probe/unexpected','get',500),('/probe/storage','get',503),('/probe/unsafe-validator','post',422)])
+    def test_exception_content_never_exposes_paths_keys_or_raw_headers(error_client,route,method,status):
+        response=error_client.get('/api/v1'+route) if method=='get' else write(error_client,route,{'text':'synthetic'})
+>       envelope(response,status)
+
+tests/test_error_contract_review.py:106: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 503, retryable = None
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_e3836984f3104b999707b5875da1baa8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_e3836984f3104b999707b5875da1baa8"}
+E       assert 404 == 503
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+__________ test_error_headers_do_not_forward_arbitrary_secret_headers __________
+
+error_app = <fastapi.applications.FastAPI object at 0x7f6eb81d56d0>
+
+    def test_error_headers_do_not_forward_arbitrary_secret_headers(error_app):
+        @error_app.get('/api/v1/probe/raw-headers')
+        def raw_headers():
+            raise HTTPException(429,{'code':'RATE_LIMITED','message':'额度暂不可用'},headers={'Retry-After':'9','Authorization':RAW,'X-Provider-Auth':SECRET})
+        with TestClient(error_app,raise_server_exceptions=False) as client:
+            client.headers['Authorization']='Bearer '+error_app.state.tokens['owner']
+            response=client.get('/api/v1/probe/raw-headers')
+>           body=envelope(response,429,True)
+
+tests/test_error_contract_review.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [404 Not Found]>, status = 429, retryable = True
+
+    def envelope(response,status,retryable=None):
+>       assert response.status_code==status,response.text
+E       AssertionError: {"error":{"code":"NOT_FOUND","message":"接口不存在","request_id":"req_97dcb6103a0a4f89b9781f9b1e857db5","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_97dcb6103a0a4f89b9781f9b1e857db5"}
+E       assert 404 == 429
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+tests/test_error_contract_review.py:58: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont05/evidence/round2-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[400]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[401]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[403]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[404]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[409]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[422]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[429]
+FAILED tests/test_error_contract_review.py::test_handler_statuses_have_safe_consistent_contract[503]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unsafe-detail-get-503]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/unexpected-get-500]
+FAILED tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers[/probe/storage-get-503]
+FAILED tests/test_error_contract_review.py::test_error_headers_do_not_forward_arbitrary_secret_headers
+12 failed, 525 passed, 1 warning in 30.00s

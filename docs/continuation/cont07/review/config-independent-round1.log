@@ -1,0 +1,36 @@
+.........F.....F                                                         [100%]
+=================================== FAILURES ===================================
+_______ test_concurrent_config_publication_same_review_is_single_version _______
+
+client = <starlette.testclient.TestClient object at 0x7f3a2d4b8110>
+
+    def test_concurrent_config_publication_same_review_is_single_version(client):
+        from concurrent.futures import ThreadPoolExecutor
+        created=mutate(client,'/research-configs/drafts',{'name':'Independent concurrent review','raw_input':config_raw()})
+>       assert created.status_code==201,created.text
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_c6650ed7778e4583b05915138be4c5a4","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_c6650ed7778e4583b05915138be4c5a4"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont07_independent.py:242: AssertionError
+____ test_configuration_semantically_equal_raw_edit_requires_fresh_preview _____
+
+client = <starlette.testclient.TestClient object at 0x7f3a16781a60>
+
+    def test_configuration_semantically_equal_raw_edit_requires_fresh_preview(client):
+>       raw=config_raw();created=mutate(client,'/research-configs/drafts',{'name':'Raw precision matters','raw_input':raw});assert created.status_code==201,created.text
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_d6f48968703644a29ba64c31284c7688","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_d6f48968703644a29ba64c31284c7688"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont07_independent.py:262: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont07_independent.py::test_concurrent_config_publication_same_review_is_single_version
+FAILED tests/test_cont07_independent.py::test_configuration_semantically_equal_raw_edit_requires_fresh_preview
+2 failed, 14 passed, 1 warning in 1.62s

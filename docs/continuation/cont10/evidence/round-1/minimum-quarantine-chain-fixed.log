@@ -1,0 +1,29 @@
+F...                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window _
+
+    def test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window():
+        rows=[r.model_dump(mode="json") if hasattr(r,'model_dump') else r for r in demo_payload().rows]
+        axis=sorted({r['date'] for r in rows})[:8]
+        removed=axis[3]
+        kept=[r for r in rows if r['date'] in axis and r['date']!=removed]
+        config=ExperimentInput(name='calendar golden',dataset_id='fixture',lookback=2).model_dump()
+        result=simulate(kept,config,session_dates=axis)
+        assert [p['date'] for p in result['equity_curve']]==axis
+        assert not any(t['date']==removed for t in result['trades'])
+        for day in axis[3:6]:
+            assert not any(p['date']==day for p in result['predictions'])
+        assert any(p['date']==axis[6] for p in result['predictions'])
+>       assert any(x['reason']=='QUARANTINED_OR_MISSING_FEATURE_WINDOW' for x in result['blocked_orders'])
+E       KeyError: 'blocked_orders'
+
+tests/test_quarantine_quant.py:18: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_quarantine_quant.py::test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window
+1 failed, 3 passed, 1 warning in 0.06s

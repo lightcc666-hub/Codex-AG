@@ -1,0 +1,80 @@
+from __future__ import annotations
+import asyncio, importlib, os, sqlite3
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse,FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from .errors import ErrorBoundaryMiddleware, error_response
+from .artifact_publication import init_artifacts,recover_publications
+from .core import init_core
+from .jobs import init_jobs, register_handler
+from .platform import init_platform
+from .security import SecurityMiddleware,tokens_for
+
+def create_app(var_dir=None):
+    app=FastAPI(title='衡川量化研究 · A股本地工作台',version='0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
+    app.state.var_dir=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).resolve();app.state.var_dir.mkdir(parents=True,exist_ok=True)
+    init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
+    init_artifacts(app.state.var_dir)
+    app.state.tokens=tokens_for(app.state.var_dir)
+    app.state.mutation_lock=asyncio.Lock()
+    app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs'):
+        module=importlib.import_module('apps.api.'+name)
+        for method in ('init_db','init_storage'):
+            if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+        app.include_router(module.router,prefix='/api/v1')
+        if name=='quant':register_handler('backtest',module.execute_backtest,module.publish_backtest)
+        if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
+        if name=='portfolio_research':register_handler('portfolio_simulation',module.execute_portfolio,module.publish_portfolio)
+        if name=='comparison_research':register_handler('portfolio_comparison',module.execute_comparison,module.publish_comparison)
+        if name=='walkforward_research':
+            register_handler('walkforward_development',module.execute_development,module.publish_development)
+            register_handler('walkforward_final',module.execute_final,module.publish_final)
+        if name=='research_batches':register_handler('research_batch',module.execute_batch,module.publish_batch)
+        if name=='connectors':register_handler('literature_search',module.execute_search,module.publish_search)
+        if name=='document_jobs':
+            register_handler('document_parse',module.execute_parse,module.publish_parse)
+            register_handler('document_translate',module.execute_translation,module.publish_translation)
+    app.state.publication_recovery=recover_publications(app.state.var_dir)
+    def secured_openapi():
+        if app.openapi_schema is None:
+            from fastapi.openapi.utils import get_openapi
+            schema=get_openapi(title=app.title,version=app.version,routes=app.routes)
+            schema.setdefault('components',{}).setdefault('securitySchemes',{}).update({
+                'BearerToken':{'type':'http','scheme':'bearer','description':'本机脚本生成的角色令牌'},
+                'IdempotencyKey':{'type':'apiKey','in':'header','name':'Idempotency-Key','description':'写请求使用唯一稳定UUID；超时重试沿用原键'}})
+            for path,methods in schema['paths'].items():
+                for method,operation in methods.items():
+                    if not isinstance(operation,dict):continue
+                    operation['security']=[] if path.endswith('/health') else [{'BearerToken':[],**({'IdempotencyKey':[]} if method in ('post','put','patch','delete') else {})}]
+            app.openapi_schema=schema
+        return app.openapi_schema
+    app.openapi=secured_openapi
+    app.add_middleware(SecurityMiddleware)
+    app.add_middleware(TrustedHostMiddleware,allowed_hosts=['localhost','127.0.0.1','testserver','[::1]'])
+    app.add_middleware(ErrorBoundaryMiddleware)
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request,exc):
+        return error_response(request,exc.status_code,exc.detail,exc.headers)
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request,exc):
+        malformed=any(e['type']=='json_invalid' for e in exc.errors())
+        details=[{'field':'.'.join(map(str,e['loc'])),'message':'字段值不符合约束','code':e['type']} for e in exc.errors()]
+        return error_response(request,400 if malformed else 422,{'code':'BAD_REQUEST' if malformed else 'VALIDATION_ERROR','message':'JSON请求格式不正确' if malformed else '输入未满足业务约束','details':details})
+    @app.exception_handler(sqlite3.OperationalError)
+    async def sqlite_error(request,exc):
+        return error_response(request,503,{'code':'STORAGE_UNAVAILABLE'})
+    web=Path(__file__).resolve().parents[1]/'web'/'dist'
+    if web.exists():
+        if (web/'assets').exists():app.mount('/assets',StaticFiles(directory=web/'assets'),name='assets')
+        @app.get('/{path:path}',include_in_schema=False)
+        def spa(path:str):
+            if path.startswith('api/'):raise HTTPException(404,'接口不存在')
+            return FileResponse(web/'index.html')
+    return app
+
+app=create_app()

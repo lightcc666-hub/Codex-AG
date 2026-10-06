@@ -1,0 +1,32 @@
+# CONT11 independent golden expectations (before implementation)
+
+Reviewer `/root/baseline_review`. Read the original Q22 clause (PRD897–901) and related Q18/Q19/Q23/Q25 constraints. These are synthetic software contracts, not actual exchange/broker rates. Expectations were sent to root and engine author before the new module existed.
+
+## Fixed fee/quantity assumptions
+
+Explicit supplied rule version: lot100 shares, tick CNY0.01, commission0.0003 with CNY5.00 minimum per logical order accumulated across fills; sell-only tax0.0005; transfer/handling fees and slippage explicitly0 for these fixtures. Money uses integer cents, with rule-declared rounding. Normalized share counts are integers. Prices below avoid ambiguous rounding. Actual tax/fee schedules and rule coverage need separate supplied evidence; no current exchange assumption is implied.
+
+| Case | Input/action | Exact independent result |
+|---|---|---|
+| Equal-weight rounding | CNY10000 cash, three eligible tied-score securities at10/20/30, equal thirds, lot100 | Quantities300/100/100; notionals3000/2000/3000; commissions5 each; totalnotional8000, fees15, cash1985, holdings value8000, NAV9985. Unused cash is explained by lots/fees, not forced into excess concentration. |
+| Stable ranking | Same fixed input, shuffled prediction row order and equal scores | Registered symbol/permanent-ID tie rule yields identical selected names, weights and quantities. No random sampling or dependence on request ordering. |
+| Exact cash including minimum fee | CNY10005 cash, buy1000 at10 | Cash0, shares1000, fee5, NAV10000; no fee double deduction. |
+| Per-order partials | Previous order executes300,400,300 at10 across permitted sessions | Incremental commission5,0,0; cash7000,3000,0; quantity300,700,1000. First fill NAV10000, later unchanged at same price. Each fill must not charge another minimum5. |
+| Subsequent sell | Sell1000 at11 on a legally sellable session after the previous complete buy | Gross11000, commission5, tax5.50, finalcash10989.50. Aggregatebuy+sellfees15.50, absolutePNL984.50 versus starting10005. If the API has one-target simulation only, a separate supplied position/account fixture exercises the sell side; do not claim a two-target integrated journey from it. |
+| Insufficient lot+fee | CNY1000 cash, price10, lot100, commissionminimum5 | Cannot buy100; result must retain1000 cash with explicit reason or fail feasibility. Never cash−5, fractional shares or silently waived fee. |
+| Locked concentration | Position600 shares at10 entirely unsellable, cash4000, NAV10000, cap50% | At least60% remains locked. No reachable compliant target: explicit infeasible unless an already approved constraint-aware fallback is represented honestly. Cannot pretend to sell100 or change cap to60%. |
+| Holiday T+1 | Supplied calendar Fridayopen, Saturday/Sunday/Mondayclosed, Tuesdayopen; Friday purchase | Monday remains unsellable; first sellable session Tuesday. Calendar is deliberately synthetic, not inferred weekday/current exchange history. |
+| Quote changes before execution | Target uses known price10; eligible next-session close rises beyond funded quantity+fees | Execution caps quantity/keeps cash nonnegative and records shortfall. Target weights are intent, not guaranteed fills. It must not execute at old price10 or use a future close while sizing at decision time. |
+| Trading blockage | Supplied limit-up sealed buy, limit-down sell, suspended session, zero volume | No invented fills. Existing holdings remain in NAV under disclosed stale-valuation policy. A rejected sell never deletes the losing position. |
+
+## Contract acceptance before any Q22 status promotion
+
+1. Freeze prediction batch/model/config lineage, decision_time, known risk input or an explicit unavailable condition, allowed pool, account snapshot, supplied rules/calendar and versioned policy. A ranking score is not expected return. Same fixed inputs produce the same result; mutable defaults cannot change it.
+2. TargetPortfolio exposes portfolio_id, strategy_version, decision_time, valid_until, cash_target, weights, constraints, unallocated_cash and reason_codes. Weights are nonnegative and sum≤1. Locked positions are lower bounds, including names absent from selected predictions. Every held security needs a usable valuation and compatible supported rules; unknown values do not become0.
+3. After integer lot sizing, re-evaluate cash including all fees, single-name/industry/total constraints actually supported by the policy, sellability, quantity limits and validity. Fail or use only an explicitly preapproved conservative fallback. Empty/all-missing/all-excluded predictions and missing prices do not choose random securities.
+4. The requested daily-close execution model must be named DAILY_CLOSE_ESTIMATE and can use full-day volume only as a daily estimate. Execution occurs strictly after the decision's known data on the next declared eligible session; no daily volume claim about open liquidity. Tick/rule/date/board coverage and reference calendar completeness gate execution.
+5. Separate intention, order/fill facts and ledger events. Partial fills respect one logical-order fee minimum, stable IDs and actual simulated quantities. NAV derives from initial state+cash/quantity/fee events, not model-uploaded final metrics. Freeze retains cash ownership; no double fee/cash subtraction. External flows/company actions unsupported initially must explicitly reject.
+6. Reject revoked/damaged prediction or dataset dependencies at create, queue, compute and publish, including a withdrawal race. Do not alter earlier immutable reports. Late data cannot enter decision-time prices or historical risk input; calendar holidays do not advance T+1.
+7. Direct API permissions, duplicate keys, conflicting requests, nonfinite/negative/fractional quantities, future/stale prices, fee/cash overflow, missing rule coverage and unsupported company actions need adversarial tests. Post-hoc exclusions remain exploratory and do not restore holdout independence.
+
+Q22 is a possible complete software row only after its whole original contract and golden cases are satisfied. Q18/Q19/Q23/Q25 remain partial unless their much broader original clauses are independently met. This increment alone cannot establish total-return benchmarks, TWR/external-flow handling, comprehensive company actions, real brokerage reconciliation or production safety. The existing live-disabled boundary stays unchanged.

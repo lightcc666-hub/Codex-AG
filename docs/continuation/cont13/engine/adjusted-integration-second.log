@@ -1,0 +1,52 @@
+.F.....................F.........                                        [100%]
+=================================== FAILURES ===================================
+_______ test_adjusted_publisher_rejects_self_consistent_numeric_forgery ________
+
+client = <starlette.testclient.TestClient object at 0x7fb36ff38320>
+app = <fastapi.applications.FastAPI object at 0x7fb36eabb770>
+
+    def test_adjusted_publisher_rejects_self_consistent_numeric_forgery(client,app):
+        dataset,source,view,dates,spec=adjusted_fixture(client)
+        experiment=ok(client,'/model-experiments',{'dataset_id':dataset['id'],'research_view_id':view['id']})
+        ok(client,'/model-experiments/'+experiment['id']+'/runs',{})
+        job=ok(client,'/internal/jobs/claim',{'worker_id':'adjustment-test'},app,'research_worker')['job']
+        computed=models.execute_model(job['payload'],app.state.var_dir)
+        computed['model_artifact']['parameters']['intercept']+=100
+        computed['result_sha256']=digest({k:v for k,v in computed.items() if k!='result_sha256'})
+        response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'adjustment-test','fence':job['fence'],'result':computed})
+        # Owner may invoke completion too; the immutable publisher, not role validation, rejects this forgery.
+>       assert response.status_code==409,response.text
+E       AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_7295c5477e4e47f0bb61d6880056aa9a","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。","task_id":"job_cd37df3523524d93bb3757b6e3fe373a"},"request_id":"req_7295c5477e4e47f0bb61d6880056aa9a"}
+E       assert 403 == 409
+E        +  where 403 = <Response [403 Forbidden]>.status_code
+
+tests/test_adjusted_models.py:67: AssertionError
+____ test_future_revision_does_not_change_old_feature_identity_or_raw_rows _____
+
+    def test_future_revision_does_not_change_old_feature_identity_or_raw_rows():
+        args=fixture();base=window(args);rows,view,sources,axis=args;old=next(iter(sources))
+        newer=copy.deepcopy(sources[old]);newer['id']='later';newer['version']=2
+        action=newer['actions'][0];action.update(cash_per_share='3',available_at='2025-01-08T12:00:00+08:00')
+        sources['later']=newer;view['action_versions'].append({'version_id':'later','version_sha256':digest(newer)})
+        view['factors'].append({**view['factors'][0],'revision':2,'supersedes_revision':1,'known_at':'2025-01-08T12:00:00+08:00','action_version_id':'later','action_sha256':digest(action),'cash_per_old_share':'3'})
+>       assert window(args)==base
+E       AssertionError: assert {'available_a...f4a0b7b', ...} == {'available_a...2308faf', ...}
+E         
+E         Omitting 13 identical items, use -vv to show
+E         Differing items:
+E         {'coverage_dependencies': [{'available_at': '2025-01-01T00:00:00+08:00', 'coverage': {'coverage_end': '2025-01-13', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}, 'source_version_id': 'later'}]} != {'coverage_dependencies': [{'available_at': '2025-01-01T00:00:00+08:00', 'coverage': {'coverage_end': '2025-01-13', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}, 'source_version_id': 'published-actions-1'}]}
+E         {'effective_sha256': 'b9432a54e952aa579d2f02863b...
+E         
+E         ...Full output truncated (2 lines hidden), use '-vv' to show
+
+tests/test_cont13_independent.py:57: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_adjusted_models.py::test_adjusted_publisher_rejects_self_consistent_numeric_forgery
+FAILED tests/test_cont13_independent.py::test_future_revision_does_not_change_old_feature_identity_or_raw_rows
+2 failed, 31 passed, 1 warning in 2.84s

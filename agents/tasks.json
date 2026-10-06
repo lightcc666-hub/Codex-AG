@@ -1,0 +1,382 @@
+[
+  {
+    "id": "platform",
+    "requirements": [
+      "RQ-E001",
+      "RQ-E011",
+      "RQ-E046",
+      "RQ-E052",
+      "RQ-E055"
+    ],
+    "owner": "/root",
+    "reviewer": "/root/independent_review",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/api/core.py",
+      "apps/api/main.py",
+      "apps/api/jobs.py",
+      "apps/api/platform.py",
+      "apps/api/budgets.py",
+      "services/worker/",
+      "scripts/",
+      "tests/test_platform.py",
+      "tests/test_integration.py",
+      "tests/test_operations.py",
+      "tests/test_manage.py"
+    ],
+    "outputs": [
+      "apps/api/core.py",
+      "apps/api/main.py",
+      "apps/api/jobs.py",
+      "apps/api/platform.py",
+      "apps/api/budgets.py",
+      "services/worker/",
+      "scripts/",
+      "tests/test_platform.py",
+      "tests/test_integration.py",
+      "tests/test_operations.py",
+      "tests/test_manage.py"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "本地API、幂等、任务协调、预算、备份与生命周期基础",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "data",
+    "requirements": [
+      "RQ-Q01",
+      "RQ-Q03",
+      "RQ-Q06"
+    ],
+    "owner": "/root/data_library",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/api/data.py",
+      "apps/api/library.py",
+      "apps/api/document_jobs.py",
+      "tests/test_document_jobs.py",
+      "docs/research/",
+      "tests/test_data.py",
+      "tests/test_library.py"
+    ],
+    "outputs": [
+      "apps/api/data.py",
+      "apps/api/library.py",
+      "apps/api/document_jobs.py",
+      "tests/test_document_jobs.py",
+      "docs/research/",
+      "tests/test_data.py",
+      "tests/test_library.py"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "不可变PIT数据及授权文献版本/解析子集",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "quant",
+    "requirements": [
+      "RQ-Q15",
+      "RQ-Q18",
+      "RQ-Q19"
+    ],
+    "owner": "/root/quant_ledger",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/api/quant.py",
+      "apps/api/connectors.py",
+      "tests/test_quant.py",
+      "tests/test_connectors.py"
+    ],
+    "outputs": [
+      "apps/api/quant.py",
+      "apps/api/connectors.py",
+      "tests/test_quant.py",
+      "tests/test_connectors.py"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "受限日线基线与六源离线验证适配器",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "ledger",
+    "requirements": [
+      "RQ-Q23",
+      "RQ-Q25",
+      "RQ-Q26",
+      "RQ-Q27"
+    ],
+    "owner": "/root/quant_ledger/ledger",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/api/ledger.py",
+      "apps/api/research_batches.py",
+      "tests/test_ledger.py",
+      "tests/test_research_batches.py"
+    ],
+    "outputs": [
+      "apps/api/ledger.py",
+      "apps/api/research_batches.py",
+      "tests/test_ledger.py",
+      "tests/test_research_batches.py"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "手工影子账本及最多8候选退出研究",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "web",
+    "requirements": [
+      "RQ-P032",
+      "RQ-P034",
+      "RQ-P049"
+    ],
+    "owner": "/root/web",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/web/"
+    ],
+    "outputs": [
+      "apps/web/"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/frontend-unit.json",
+      "docs/evidence/round-5/frontend-build.json",
+      "docs/evidence/round-5/browser-production.json"
+    ],
+    "scope": "中文九页工作台及防重提交客户端",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "review",
+    "requirements": [
+      "RQ-E029",
+      "RQ-E038"
+    ],
+    "owner": "/root/independent_review",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "tests/test_independent.py",
+      "docs/independent-review.md",
+      "docs/requirements-audit.json",
+      "docs/requirements-audit.csv",
+      "docs/TEST_REPORT.md"
+    ],
+    "outputs": [
+      "tests/test_independent.py",
+      "docs/independent-review.md",
+      "docs/requirements-audit.json",
+      "docs/requirements-audit.csv",
+      "docs/TEST_REPORT.md"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "234项保守需求审计和独立反例审查",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  },
+  {
+    "id": "models",
+    "requirements": [
+      "RQ-Q09",
+      "RQ-Q10",
+      "RQ-Q11",
+      "RQ-Q16"
+    ],
+    "owner": "/root/model_research",
+    "reviewer": "/root",
+    "inputs": {
+      "AGENTS.md": "a79d4c8854df1a767153d57726f5ae63ef0e22db576459c42c6702a18a95843a",
+      "Plan.md": "a22c9f7bab552057958a9a0ef43bb4275b41244460c808a92d3241f9e3b91605",
+      "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+      "docs/api-contract.md": "9bab2a7dc3ec201426f2ec1054181791f8bcfd61554917e69925b0a2ed8f7a28"
+    },
+    "allowed_paths": [
+      "apps/api/models.py",
+      "tests/test_models.py"
+    ],
+    "outputs": [
+      "apps/api/models.py",
+      "tests/test_models.py"
+    ],
+    "acceptance": [
+      "真实执行测试退出码0",
+      "对应反例经独立审查",
+      "保留未实现及外部未验收边界"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_spend": 0
+    },
+    "stop_conditions": [
+      "unauthorized external/live action",
+      "critical unresolved defect"
+    ],
+    "dependencies": [
+      "contracts"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/evidence/round-5/full-backend.json",
+      "docs/independent-review.md"
+    ],
+    "scope": "可信价量因子上的Ridge时间隔离研究",
+    "inputs_note": "inputs保存任务建立时的输入摘要，不表示交付文件当前摘要；最终逐文件摘要见RELEASE.json与审查报告。",
+    "completion_semantics": "仅本任务明确限定的软件子集，不等于所关联RQ完整实现；全量差距见docs/requirements-audit.json。"
+  }
+]

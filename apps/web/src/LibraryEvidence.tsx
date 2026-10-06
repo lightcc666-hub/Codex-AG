@@ -1,0 +1,10 @@
+import { useState } from 'react';
+import { api } from './api';
+import type { Row } from './api';
+import { Field, Submit, useMutation } from './ui';
+export function LibraryEvidence({itemId,versions,onCreated}: {itemId: string; versions: Row[]; onCreated: (id: string) => void}) {
+  const [versionId,setVersionId] = useState(''), [anchor,setAnchor] = useState(''), [claim,setClaim] = useState(''), [kind,setKind] = useState('AUTHOR_CLAIM'), {busy,run} = useMutation();
+  const version = versions.find(v => v.id === versionId) || versions[0], segments: Row[] = version?.segments || [], segment = segments.find(s => s.anchor === anchor) || segments[0];
+  if (!versions.length) return null;
+  return <details className="editor-details"><summary>从原文建立可追溯证据</summary><form onSubmit={e => {e.preventDefault();void run(async () => {if (!segment) throw new Error('该版本没有可用原文段落。');const result = await api(`/research-items/${itemId}/evidence`,'POST',{version_id:version.id,anchor:segment.anchor,quote:segment.original,claim,claim_type:kind});onCreated(result.id);return result;},'证据已绑定原文版本与段落，并填入评审引用。');}}><Field label="证据原文版本"><select value={versionId || version?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据段落"><select value={anchor || segment?.anchor || ''} onChange={e => setAnchor(e.target.value)}>{segments.map(s => <option value={s.anchor} key={s.anchor}>{s.anchor}</option>)}</select></Field><Field label="绑定的精确原文"><textarea value={segment?.original || ''} readOnly rows={3}/></Field><Field label="证据类型"><select value={kind} onChange={e => setKind(e.target.value)}><option value="AUTHOR_CLAIM">作者主张</option><option value="REVIEWER_INFERENCE">评审者推断</option><option value="LIMITATION">局限</option><option value="COUNTEREVIDENCE">反例证据</option></select></Field><Field label="由原文支持的主张"><textarea required value={claim} onChange={e => setClaim(e.target.value)} rows={3}/></Field><Submit busy={busy}>保存证据引用</Submit></form></details>;
+}

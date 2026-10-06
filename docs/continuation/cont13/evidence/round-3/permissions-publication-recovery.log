@@ -1,0 +1,66 @@
+.................................................F...                    [100%]
+=================================== FAILURES ===================================
+_______________ test_actual_worker_uses_frozen_config_and_budget _______________
+
+client = <starlette.testclient.TestClient object at 0x7fcc82dde420>
+app = <fastapi.applications.FastAPI object at 0x7fcc982069c0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fcc82ef86b0>
+
+    def test_actual_worker_uses_frozen_config_and_budget(client,app,monkeypatch):
+        v=publish(client,draft(client,raw(lookback='3',candidate_alphas='1',max_seconds='7')))
+        ds=post(client,'/datasets/demo',{}).json();created=post(client,'/model-experiments',{'name':'versioned','dataset_id':ds['id'],'configuration_version_id':v['id']});assert created.status_code==201,created.text
+        experiment=created.json();job=post(client,'/model-experiments/'+experiment['id']+'/runs',{});assert job.status_code==202,job.text;job=job.json()
+        # Publishing a changed default cannot change the old experiment or queued payload.
+        new=publish(client,draft(client,raw(lookback='8',candidate_alphas='10')))
+        worker={'Authorization':'Bearer '+app.state.tokens['research_worker'],'Idempotency-Key':str(uuid.uuid4())}
+        claim=client.post('/api/v1/internal/jobs/claim',json={'worker_id':'configuration-test'},headers=worker);assert claim.status_code==200,claim.text;claimed=claim.json()['job']
+        seen=[];original=models.feature_rows
+        def features(rows,config,deadline=None):
+            seen.append((config.lookback,config.candidate_alphas,config.max_seconds));return original(rows,config,deadline)
+        monkeypatch.setattr(models,'feature_rows',features)
+>       result=models.execute_model(claimed['payload'],app.state.var_dir)
+
+tests/test_model_config.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+payload = {'budget_snapshot': {'configuration_sha256': '2dc5a534db649558faf715b03e92f61c81d6bac148c15cc2ba6ae0265ace62f4', 'conf...2f4', 'configuration_version_id': 'mcv_d0bcfa9c99be4fdcaf285adf7ec8659d', 'max_candidates': 1, 'max_rows': 20000, ...}}
+var_dir = PosixPath('/tmp/pytest-of-agent/pytest-220/test_actual_worker_uses_frozen0')
+
+    def execute_model(payload, var_dir):
+        """Worker computation: immutable inputs in, serializable result out; no writes."""
+        started = time.monotonic()
+        result = _detail(var_dir, payload["experiment_id"])
+        body = ModelExperiment(**result["config"])
+        from .model_config import PARAMETERS
+        snapshot=result.get('configuration_snapshot')
+        if snapshot and (digest(snapshot)!=result.get('configuration_snapshot_sha256') or snapshot.get('effective_parameters')!={key:getattr(body,key) for key in PARAMETERS}):
+            fail('MODEL_CONFIG_SNAPSHOT_INTEGRITY','实验配置与冻结运行参数不一致，禁止训练',409)
+        if digest(result['config'])!=result['config_sha256']:fail('MODEL_CONFIG_INTEGRITY','实验配置摘要不一致',409)
+        if result["environment"] != _source_identity():
+            raise ValueError("MODEL_ENVIRONMENT_CHANGED: 代码或依赖已改变，请创建新实验")
+        if result.get('budget_snapshot'):
+            from .budgets import verify_training_snapshot
+            verify_training_snapshot(var_dir,result['budget_snapshot'])
+        if result.get('budget_snapshot') != payload.get('budget_snapshot'):
+            fail('MODEL_BUDGET_SNAPSHOT_INTEGRITY','任务预算快照与实验不一致',409)
+        research=_training_view(var_dir,result)
+        rows, metadata = _validated_rows(var_dir, body.dataset_id,max_rows=body.max_rows,adjusted=research is not None)
+        if metadata["sha256"] != result["data"]["sha256"]:
+            raise ValueError("MODEL_DATA_CHANGED: 输入快照摘要不一致")
+        result['run_manifest']={'experiment_id':result['id'],'job_id':result.get('job_id'),
+                                'configuration_snapshot':result.get('configuration_snapshot'),
+                                'budget_snapshot':result.get('budget_snapshot')}
+>       records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
+            session_dates=research['session_dates'] if research else metadata.get('session_dates'),adjustment_context=research['context'] if research else None)
+E       TypeError: test_actual_worker_uses_frozen_config_and_budget.<locals>.features() got an unexpected keyword argument 'session_dates'
+
+apps/api/models.py:486: TypeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_model_config.py::test_actual_worker_uses_frozen_config_and_budget
+1 failed, 52 passed, 1 warning in 14.48s

@@ -1,0 +1,26 @@
+.........F.................                                              [100%]
+=================================== FAILURES ===================================
+_______________ test_actual_worker_uses_frozen_config_and_budget _______________
+
+client = <starlette.testclient.TestClient object at 0x7fc01c3dc410>
+app = <fastapi.applications.FastAPI object at 0x7fc01c317d10>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc01cc6f050>
+
+    def test_actual_worker_uses_frozen_config_and_budget(client,app,monkeypatch):
+        v=publish(client,draft(client,raw(lookback='3',candidate_alphas='1',max_seconds='7')))
+        ds=post(client,'/datasets/demo',{}).json();created=post(client,'/model-experiments',{'name':'versioned','dataset_id':ds['id'],'configuration_version_id':v['id']});assert created.status_code==201,created.text
+>       experiment=created.json();job=post(client,'/model-experiments/'+experiment['id']+'/runs',{});assert job.status_code==202,job.text;job=job.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_1789d0e00a364ceb8a19f642cf8144d5","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_1789d0e00a364ceb8a19f642cf8144d5"}
+E       assert 500 == 202
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_model_config.py:36: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_model_config.py::test_actual_worker_uses_frozen_config_and_budget
+1 failed, 26 passed, 1 warning in 2.95s

@@ -1,0 +1,29 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_new_manual_payload_is_reference_only_but_api_hydrates_original_and_translation _
+
+client = <starlette.testclient.TestClient object at 0x7ff09b92e3c0>
+app = <fastapi.applications.FastAPI object at 0x7ff09babe4b0>
+
+    def test_new_manual_payload_is_reference_only_but_api_hydrates_original_and_translation(client,app):
+        item_id,version,translation,source,translated=manual_pair(client)
+        with database(app.state.var_dir,'research_catalog.sqlite') as conn:
+            raw_version=conn.execute('SELECT data FROM research_version WHERE id=?',(version['id'],)).fetchone()[0]
+            raw_translation=conn.execute('SELECT data FROM translation_job WHERE id=?',(translation['id'],)).fetchone()[0]
+        for raw in (raw_version,raw_translation):
+            value=json.loads(raw)
+>           assert not {'content','segments'} & set(value),value.keys()
+E           AssertionError: dict_keys(['id', 'item_id', 'version', 'content', 'license', 'rights', 'rights_evidence', 'license_verified', 'sha256'...nt_type', 'size_bytes', 'provenance', 'source_identity_verified', 'formula_review_status', 'actor', 'publication_ref'])
+E           assert not ({'content', 'segments'} & {'actor', 'asset_status', 'content', 'content_type', 'created_at', 'formula_review_status', ...})
+E            +  where {'actor', 'asset_status', 'content', 'content_type', 'created_at', 'formula_review_status', ...} = set({'actor': 'owner', 'asset_status': 'MANUAL_TEXT_SAVED', 'content': 'Independent migration paragraph 314159.\n\nA second stable original paragraph.', 'content_type': 'text/plain', ...})
+
+tests/test_cont07_independent.py:34: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont07_independent.py::test_new_manual_payload_is_reference_only_but_api_hydrates_original_and_translation
+1 failed, 1 warning in 0.10s

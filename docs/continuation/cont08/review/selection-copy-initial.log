@@ -1,0 +1,37 @@
+......F                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_translation_selection_references_published_parse_without_copying_original_text _
+
+client = <starlette.testclient.TestClient object at 0x7f496d444080>
+app = <fastapi.applications.FastAPI object at 0x7f496d444d70>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f496d3a3b00>
+
+    def test_translation_selection_references_published_parse_without_copying_original_text(client,app,monkeypatch):
+        import json
+        from apps.api import document_jobs as docs
+        from apps.api.core import database
+        from tests.test_document_jobs import parsed_source
+        content='Independent published source paragraph 141421 must not duplicate in task SQL.'
+        _,parsed=parsed_source(client,content=content)
+        fixture=docs.TranslatorConfig(enabled=True,model='offline-selection-fixture',input_cost_per_million='1',output_cost_per_million='2')
+        monkeypatch.setattr(docs,'translator_config',lambda:fixture)
+        monkeypatch.setattr(docs,'validate_translator',lambda config:None)
+        assert write(client,'/budgets',{'category':'translation','limit':'1.00'},'put').status_code==200
+        queued=write(client,'/document-jobs/translate',{'parse_id':parsed['id'],'max_cost':'0.20'})
+        assert queued.status_code==202,queued.text
+        with database(app.state.var_dir,'research_catalog.sqlite') as conn:
+            rows=list(conn.execute("SELECT data FROM document_task WHERE kind='document_translate'"))
+        assert len(rows)==1
+>       stored=json.loads(rows[0][0]);assert 'segments' not in stored
+E       AssertionError: assert 'segments' not in {'actor': 'owner', 'budget_reservation_id': 'reserve_fe7aae6941184340ae007a0bff4b8706', 'created_at': '2026-10-05T20:58:03.271817+00:00', 'currency': 'CNY', ...}
+
+tests/test_cont08_independent.py:71: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_translation_selection_references_published_parse_without_copying_original_text
+1 failed, 6 passed, 1 warning in 0.74s

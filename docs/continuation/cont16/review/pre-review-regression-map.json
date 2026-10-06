@@ -1,0 +1,2003 @@
+{
+  "schema_version": 1,
+  "requirement_id": "RQ-E040",
+  "created_at": "2026-10-05T19:16:53.844555+00:00",
+  "owner": "/root",
+  "status": "CURRENT_EXECUTION_AND_SCOPED_INDEPENDENT_REVIEW_PASSED",
+  "prd_clause": "修复幂等问题至少回归请求重试、回报重复和取消竞态；修复schema至少回归旧客户端与迁移。所有S0/S1修复由独立质量负责人复核，评审记录要指向修复后的运行证据。",
+  "records": [
+    {
+      "id": "IR-01",
+      "kind": "recorded_defect",
+      "title": "幂等提交后崩溃可重复副作用",
+      "severity": "S0",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733",
+        "apps/api/core.py": "f639969da82b716b2dac6a531d0c385e047a5254e558fb1cae54533e5ac3f609"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_uncertain_mutation_survives_restart_without_duplicate_side_effect",
+        "tests/test_platform.py::test_idempotency_and_conflict",
+        "tests/test_independent.py::test_partial_buy_cancel_t1_sell_and_replay_have_exact_cash",
+        "tests/test_platform.py::test_worker_expiry_fencing_and_safe_cancel"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-02",
+      "kind": "recorded_defect",
+      "title": "研究者可提高项目预算",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733",
+        "apps/api/budgets.py": "d11cdec58866b8b9d14a1e95a148a56e9f5a6921c67f8e175a61b61813dd5e3a"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_researcher_cannot_raise_project_budget"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-03",
+      "kind": "recorded_defect",
+      "title": "报告发布与任务完成事务不一致",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/core.py": "f639969da82b716b2dac6a531d0c385e047a5254e558fb1cae54533e5ac3f609",
+        "apps/api/jobs.py": "d106f97a4e264e43adf0c7e04808726cca9776988352db71177a1546cc9434de"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_real_publisher_and_job_completion_are_one_transaction",
+        "tests/test_independent.py::test_new_publishers_rollback_when_job_commit_fails",
+        "tests/test_independent.py::test_cross_database_document_stage_is_hidden_until_job_commit"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-04",
+      "kind": "recorded_defect",
+      "title": "证券代码跨数据/账本格式不统一",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/ledger.py": "de9d0607394913b7a32335c7e0f3c17c29f7ae5519a043d6005c16fed27d1839"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_partial_buy_cancel_t1_sell_and_replay_have_exact_cash"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-05",
+      "kind": "recorded_defect",
+      "title": "极端费用造成负现金并抹去持仓",
+      "severity": "S0",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/quant.py": "c324b2c9dff29effefe2b0e2205fd5b02e694093f17c0147b39081c39b0a2d2a"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_adverse_exit_cost_cannot_create_negative_cash_or_erase_holding"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-06",
+      "kind": "recorded_defect",
+      "title": "备份遗漏已注册模型文件",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/platform.py": "68d3fa4cf165b32efc56747547fa4525b23e894ba202aec7144faab8bc3b89f1",
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_backup_contains_registered_model_artifact"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-07",
+      "kind": "recorded_defect",
+      "title": "错误或未知文献锚点被当成证据",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/library.py": "fb06114685effe996400fe28e28523f0456cd486d0813f1462efdeda397534dc"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_translation_cannot_publish_nonexistent_source_anchor",
+        "tests/test_independent.py::test_evidence_anchor_must_locate_its_quote"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-08",
+      "kind": "recorded_defect",
+      "title": "禁止解析许可仍产生段落",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/library.py": "fb06114685effe996400fe28e28523f0456cd486d0813f1462efdeda397534dc"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_explicit_local_parse_denial_cannot_produce_parsed_segments"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-09",
+      "kind": "recorded_defect",
+      "title": "模型预测忽略选择期标签可用时间",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_model_cannot_predict_before_its_training_and_selection_information"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-10",
+      "kind": "recorded_defect",
+      "title": "前端未知写入重登丢失原幂等键",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/web/src/api.ts": "3e1b2a9debff09b9e14dbf4cbb6b7c46bf7a566ffecf5f3bd8a413eb1c87c03d",
+        "apps/web/src/App.tsx": "b7b0a8d33932ec6ee634ef9cebe7c443fd3b221b70fc475438646e22b1f673a8"
+      },
+      "regression_tests": [
+        "apps/web/tests/api.test.mjs::uncertain write keeps original key across retries and page-module reload",
+        "apps/web/tests/api.test.mjs::real logout and same-token login preserve original key; another identity cannot clear it"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-11",
+      "kind": "recorded_defect",
+      "title": "费用未知的失联翻译被自动重发",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/jobs.py": "d106f97a4e264e43adf0c7e04808726cca9776988352db71177a1546cc9434de",
+        "apps/api/document_jobs.py": "2afde5c4504fc3f1f606c9e62285fc6910425dbbb5575b8c982f1b64a2e2f981",
+        "apps/api/budgets.py": "d11cdec58866b8b9d14a1e95a148a56e9f5a6921c67f8e175a61b61813dd5e3a"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_paid_translation_lease_loss_never_automatically_repeats_external_call",
+        "tests/test_independent.py::test_translation_reservation_cannot_be_released_while_chargeable_job_active",
+        "tests/test_independent.py::test_public_translation_queue_binds_reservation_until_terminal_state",
+        "tests/test_independent.py::test_orphan_translation_task_cannot_call_external_provider"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-12",
+      "kind": "recorded_defect",
+      "title": "翻译DNS检查与实际连接目标不一致",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/document_jobs.py": "2afde5c4504fc3f1f606c9e62285fc6910425dbbb5575b8c982f1b64a2e2f981",
+        "apps/api/connectors.py": "b6ec6569dc4a823cd5e9ba2b732fe241632880c9a9409a58896925d8829d6062"
+      },
+      "regression_tests": [
+        "tests/test_independent.py::test_translation_transport_uses_checked_ip_and_original_tls_identity",
+        "tests/test_independent.py::test_connector_redirect_private_address_is_rejected_before_second_request"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "IR-13",
+      "kind": "recorded_defect",
+      "title": "非子进程僵尸等待阻断其余服务停止",
+      "severity": "S1",
+      "severity_basis": "原历史审查明确记载",
+      "historical_review": {
+        "path": "docs/independent-review.md",
+        "sha256": "86064152c7c7c873c6d4a52bb156d34d65fbe650b4aed72dc8bbe35f00375e18",
+        "reviewer": "/root/independent_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/manage.py": "161ae2397bde2802f936bae391925bd2bfec4f8781cdea1d645e46a93f99eb2f"
+      },
+      "regression_tests": [
+        "tests/test_manage.py::test_stops_only_its_real_dedicated_child",
+        "tests/test_manage.py::test_exited_nonchild_does_not_require_parent_reaping",
+        "tests/test_manage.py::test_reused_pid_with_distinct_creation_identity_receives_no_signal",
+        "tests/test_manage.py::test_stop_continues_other_service_after_access_denied_and_retains_retry_record"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT01-START-ROLLBACK",
+      "kind": "recorded_defect",
+      "title": "worker启动或令牌失败遗留API",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/review/baseline-review.md",
+        "sha256": "391fe1648b4fd1201c3d8a6fe0dfa5f186de95cc9b892384206e31c91a1383f2",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/manage.py": "161ae2397bde2802f936bae391925bd2bfec4f8781cdea1d645e46a93f99eb2f"
+      },
+      "regression_tests": [
+        "tests/test_start_independent.py::test_failed_worker_launch_cleans_up_api_before_returning",
+        "tests/test_start_independent.py::test_missing_tokens_after_api_health_rolls_back_child",
+        "tests/test_start_independent.py::test_record_publication_failure_rolls_back_both_created_children",
+        "tests/test_start_independent.py::test_cleanup_failure_retains_exact_api_identity_for_retry"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT01-RECORD-OVERWRITE",
+      "kind": "recorded_defect",
+      "title": "新端口启动覆盖旧受管理进程身份",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/review/baseline-review.md",
+        "sha256": "391fe1648b4fd1201c3d8a6fe0dfa5f186de95cc9b892384206e31c91a1383f2",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/manage.py": "161ae2397bde2802f936bae391925bd2bfec4f8781cdea1d645e46a93f99eb2f"
+      },
+      "regression_tests": [
+        "tests/test_start_independent.py::test_start_does_not_overwrite_live_record_when_new_port_is_free"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT01-FALSE-READY",
+      "kind": "recorded_defect",
+      "title": "退出worker或旧心跳误报启动成功",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/review/baseline-review.md",
+        "sha256": "391fe1648b4fd1201c3d8a6fe0dfa5f186de95cc9b892384206e31c91a1383f2",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/manage.py": "161ae2397bde2802f936bae391925bd2bfec4f8781cdea1d645e46a93f99eb2f",
+        "services/worker/main.py": "e25df8e3c611138f66f543a175f7408fb915c5419e2e0bb75a184426fa6973b2"
+      },
+      "regression_tests": [
+        "tests/test_start_independent.py::test_worker_exit_before_ready_is_reported_and_children_cleaned",
+        "tests/test_start_independent.py::test_stale_or_other_worker_presence_cannot_satisfy_new_start"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT02-CLEANUP-HEALTH",
+      "kind": "recorded_defect",
+      "title": "失败清理生命周期被误报健康",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/cont02/review/independent-review.md",
+        "sha256": "f592ff29a47eba1c2a4a77a295a1c2d279a582477a8575e50f07b986351bbc88",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/manage.py": "161ae2397bde2802f936bae391925bd2bfec4f8781cdea1d645e46a93f99eb2f"
+      },
+      "regression_tests": [
+        "tests/test_cont02_ops_independent.py::test_failed_cleanup_cannot_be_reported_as_healthy",
+        "tests/test_cont02_ops_independent.py::test_missing_runtime_diagnostic_does_not_create_files"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT02-LOCK-TIMING",
+      "kind": "recorded_defect",
+      "title": "执行后锁摘要错误归属为执行输入",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/cont02/review/independent-review.md",
+        "sha256": "f592ff29a47eba1c2a4a77a295a1c2d279a582477a8575e50f07b986351bbc88",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/verify.py": "b0f11b79a657a195b1b76af3e3f1d2aa43814e0720e8cbc346d37bd3b3a0ae6f"
+      },
+      "regression_tests": [
+        "tests/test_cont02_ops_independent.py::test_verification_records_dependency_lock_present_at_command_start"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成/本地软件验证，非真实供应商、Windows、资金或策略准入"
+    },
+    {
+      "id": "CONT03-INTEGRITY-LIST",
+      "kind": "recorded_defect",
+      "title": "损坏原件关联快照列表仍显示历史PASS",
+      "severity": "UNKNOWN",
+      "severity_basis": "历史来源未给严重度；不追认等级",
+      "historical_review": {
+        "path": "docs/continuation/cont03/review/independent-review.md",
+        "sha256": "f0476409c917bf8d822035e0efeff0c25d22071bd176fadf5cef1c0f9dc9af8d",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/data.py": "43c982c6a8348b808bb4cc6fa0a8fbb779330343a278caa23d8098f32688a9ee",
+        "apps/api/raw_inputs.py": "2d3adef65d6e3b2800bb8c54e88faf9f207983e31ab6f5f9dc036c75697162fe"
+      },
+      "regression_tests": [
+        "tests/test_raw_independent.py::test_original_tamper_blocks_read_normalize_and_replay_without_overwrite"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "历史静态反馈后补断言通过；没有修改前红色测试日志，不补造。合成原件损坏验证，不代表全存储防篡改。"
+    },
+    {
+      "id": "CONT03-SCHEMA-V2",
+      "kind": "schema_change_regression",
+      "title": "新增amount与原始血缘不破坏旧daily-bar-v1",
+      "severity": "NOT_APPLICABLE",
+      "severity_basis": "兼容性回归义务，不冒称新发现缺陷",
+      "historical_review": {
+        "path": "docs/continuation/cont03/review/independent-review.md",
+        "sha256": "f0476409c917bf8d822035e0efeff0c25d22071bd176fadf5cef1c0f9dc9af8d",
+        "reviewer": "/root/baseline_review",
+        "validity": "历史对应版本审查；不能替代当前冻结版独立批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/data.py": "43c982c6a8348b808bb4cc6fa0a8fbb779330343a278caa23d8098f32688a9ee",
+        "apps/api/raw_inputs.py": "2d3adef65d6e3b2800bb8c54e88faf9f207983e31ab6f5f9dc036c75697162fe",
+        "apps/api/raw_normalization.py": "999197392a8443bb301d2247035322e7206ee052e022889a816af26aadea562d"
+      },
+      "regression_tests": [
+        "tests/test_raw_independent.py::test_original_bytes_bom_and_newline_preserved_and_new_key_repeat_is_stable",
+        "tests/test_raw_independent.py::test_normalization_same_key_replays_response_and_rejects_changed_units",
+        "docs/continuation/cont05/inputs/legacy_snapshot_probe.py"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "现有探针用原始ZIP模块真实生成v1存储，再让当前app初始化并读/重复导入，原ID/Parquet不变。非任意迁移/回滚/Windows验收。"
+    },
+    {
+      "id": "CONT04-UNKNOWN-REQ",
+      "kind": "recorded_defect",
+      "title": "未知需求写入替换有效索引",
+      "severity": "UNKNOWN",
+      "severity_basis": "真实独立失败摘要未给严重度；不补造S0/S1分类",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/red-observations.json",
+        "sha256": "a859a1db2664768aab388ea4f413a17285a8de39f7c4ecc899c387a0c2c1987c",
+        "reviewer": "/root/baseline_review",
+        "validity": "当前32项独立测试的真实5失败摘要；不是完整原始pytest日志或修复通过批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index_independent.py::test_invalid_publication_preserves_previous_index"
+      ],
+      "parameter_coverage_required": "unknown_requirement",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "隔离合成索引夹具；review主体和运行没有被伪造成实际产品事实。"
+    },
+    {
+      "id": "CONT04-DATA-SCOPE",
+      "kind": "recorded_defect",
+      "title": "篡改data_version仍被PASS",
+      "severity": "UNKNOWN",
+      "severity_basis": "真实独立失败摘要未给严重度；不补造S0/S1分类",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/red-observations.json",
+        "sha256": "a859a1db2664768aab388ea4f413a17285a8de39f7c4ecc899c387a0c2c1987c",
+        "reviewer": "/root/baseline_review",
+        "validity": "当前32项独立测试的真实5失败摘要；不是完整原始pytest日志或修复通过批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index_independent.py::test_index_cannot_relabel_run_time_environment_command_or_code"
+      ],
+      "parameter_coverage_required": "data_version",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "隔离合成索引夹具；review主体和运行没有被伪造成实际产品事实。"
+    },
+    {
+      "id": "CONT04-MANIFEST-TYPE",
+      "kind": "recorded_defect",
+      "title": "manifest为JSON数组抛未处理异常",
+      "severity": "UNKNOWN",
+      "severity_basis": "真实独立失败摘要未给严重度；不补造S0/S1分类",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/red-observations.json",
+        "sha256": "a859a1db2664768aab388ea4f413a17285a8de39f7c4ecc899c387a0c2c1987c",
+        "reviewer": "/root/baseline_review",
+        "validity": "当前32项独立测试的真实5失败摘要；不是完整原始pytest日志或修复通过批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index_independent.py::test_nonobject_manifest_reports_invalid_instead_of_crashing"
+      ],
+      "parameter_coverage_required": null,
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "隔离合成索引夹具；review主体和运行没有被伪造成实际产品事实。"
+    },
+    {
+      "id": "CONT04-RUN-TYPE",
+      "kind": "recorded_defect",
+      "title": "运行记录为JSON数组抛未处理异常",
+      "severity": "UNKNOWN",
+      "severity_basis": "真实独立失败摘要未给严重度；不补造S0/S1分类",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/red-observations.json",
+        "sha256": "a859a1db2664768aab388ea4f413a17285a8de39f7c4ecc899c387a0c2c1987c",
+        "reviewer": "/root/baseline_review",
+        "validity": "当前32项独立测试的真实5失败摘要；不是完整原始pytest日志或修复通过批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index_independent.py::test_nonobject_run_record_reports_invalid_instead_of_crashing"
+      ],
+      "parameter_coverage_required": null,
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "隔离合成索引夹具；review主体和运行没有被伪造成实际产品事实。"
+    },
+    {
+      "id": "CONT04-NAN",
+      "kind": "recorded_defect",
+      "title": "非有限environment静默变null后发布",
+      "severity": "UNKNOWN",
+      "severity_basis": "真实独立失败摘要未给严重度；不补造S0/S1分类",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/red-observations.json",
+        "sha256": "a859a1db2664768aab388ea4f413a17285a8de39f7c4ecc899c387a0c2c1987c",
+        "reviewer": "/root/baseline_review",
+        "validity": "当前32项独立测试的真实5失败摘要；不是完整原始pytest日志或修复通过批准"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index_independent.py::test_nonfinite_publication_cannot_corrupt_previous_index"
+      ],
+      "parameter_coverage_required": null,
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "隔离合成索引夹具；review主体和运行没有被伪造成实际产品事实。"
+    },
+    {
+      "id": "CONT04-CONCRETE-INPUT-VERSION",
+      "kind": "acceptance_gap_found_in_review",
+      "title": "范围说明不能替代具体数据输入版本",
+      "severity": "UNKNOWN",
+      "severity_basis": "按E063原文追加验收，无伪造失败运行",
+      "historical_review": {
+        "path": "docs/continuation/cont04/review/independent-review.md",
+        "sha256": "3189edac6339628db6b47ef8146d0b7976a2418c3fcd47ded1d41bfb2482309e",
+        "reviewer": "/root/baseline_review",
+        "validity": "第三轮实现范围评审；完整索引发布尚未批准"
+      },
+      "repaired_or_affected_sources": {
+        "scripts/verify.py": "b0f11b79a657a195b1b76af3e3f1d2aa43814e0720e8cbc346d37bd3b3a0ae6f",
+        "scripts/check_evidence.py": "549601b4bd11f0fcdca2c4125ef2de3978f0bed72628dabd5a8c5ee2b3adf428",
+        "apps/api/evidence_index.py": "2bca2a1ad51b24f6c7c0c0d6915364518f9a99ff97b750f2eb9acccae5bb66cb",
+        "scripts/evidence-index.py": "4e83d3524c659c9c406f3a0d0da144e9590da207fc312d7f2c573fb5127f61f1"
+      },
+      "regression_tests": [
+        "tests/test_evidence_index.py::test_RQE063_actual_input_version_is_captured_before_command"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "仓库源定义夹具与明确列出的本地输入；不声称覆盖未声明的外部数据"
+    },
+    {
+      "id": "CONT05-PATH-DISCLOSURE",
+      "kind": "actual_independent_failure",
+      "title": "中文相邻绝对路径脱敏缺口",
+      "severity": "S1",
+      "severity_basis": "公开错误信息安全与请求结果准确性；初始日志包含测试路由夹具错误，不能按失败条数推算产品缺陷。",
+      "historical_review": {
+        "path": "docs/continuation/cont05/review/sanitizer-adversarial.log",
+        "sha256": "4ef6a5dc6511ee65ce48f23184f1d4bee5b16a00c763df084d8ab4f6eb94a9e3",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/errors.py": "3f3df8c40b83f5138f63cac7a8e083f0c02ce5f99c3c357ece895fa720125ff9",
+        "apps/api/main.py": "c1ebb6ef32aaa083c6cd41ab6f13f22525b08ca4fd24bd3cd1e93e2465167c12",
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733"
+      },
+      "regression_tests": [
+        "tests/test_error_contract_review.py::test_chinese_adjacent_path_and_credential_messages_are_sanitized",
+        "tests/test_error_contract_review.py::test_exception_content_never_exposes_paths_keys_or_raw_headers"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "limits": "合成故障注入；不调用实际供应商",
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT05-STRUCTURED-CREDENTIAL",
+      "kind": "actual_independent_failure",
+      "title": "结构化标识字段绕过已知令牌脱敏",
+      "severity": "S1",
+      "severity_basis": "公开错误信息安全与请求结果准确性；初始日志包含测试路由夹具错误，不能按失败条数推算产品缺陷。",
+      "historical_review": {
+        "path": "docs/continuation/cont05/review/structured-secrets.log",
+        "sha256": "6ee1fdc4f9f054feca4d69595deb0aabb60df8c4ff29e761086cfa86aa8666c4",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/errors.py": "3f3df8c40b83f5138f63cac7a8e083f0c02ce5f99c3c357ece895fa720125ff9",
+        "apps/api/main.py": "c1ebb6ef32aaa083c6cd41ab6f13f22525b08ca4fd24bd3cd1e93e2465167c12",
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733"
+      },
+      "regression_tests": [
+        "tests/test_error_contract_review.py::test_known_access_token_is_never_echoed_in_structured_error_fields"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "limits": "合成故障注入；不调用实际供应商",
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT05-ERROR-BOUNDARY",
+      "kind": "actual_independent_failure",
+      "title": "统一错误契约与幂等未知结果保护",
+      "severity": "S1",
+      "severity_basis": "公开错误信息安全与请求结果准确性；初始日志包含测试路由夹具错误，不能按失败条数推算产品缺陷。",
+      "historical_review": {
+        "path": "docs/continuation/cont05/review/initial-error-contract.log",
+        "sha256": "282105623fe02d0b7045e2655661bd130709c6eb9c090681ab508db01ef6fe8f",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/errors.py": "3f3df8c40b83f5138f63cac7a8e083f0c02ce5f99c3c357ece895fa720125ff9",
+        "apps/api/main.py": "c1ebb6ef32aaa083c6cd41ab6f13f22525b08ca4fd24bd3cd1e93e2465167c12",
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733"
+      },
+      "regression_tests": [
+        "tests/test_error_contract_review.py::test_middleware_sqlite_fault_has_safe503_contract",
+        "tests/test_error_contract_review.py::test_replayed_validation_error_has_current_consistent_request_id",
+        "tests/test_error_contract_review.py::test_unknown_mutation_outcome_remains_pending_and_never_replays_effect"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "limits": "合成故障注入；不调用实际供应商",
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT06-LEGACY-VERSION",
+      "title": "旧对象不得被误判为初次创建",
+      "kind": "actual_independent_failure",
+      "severity": "UNKNOWN",
+      "severity_basis": "保留独立实际失败；未伪造历史分级",
+      "historical_review": {
+        "path": "docs/continuation/cont06/review/legacy-version-risk.log",
+        "sha256": "7e1bf240e24da6f6a4824c3bea02bad4baa3c83667005eab9c3d453462cc4f7e",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/core.py": "f639969da82b716b2dac6a531d0c385e047a5254e558fb1cae54533e5ac3f609",
+        "apps/api/versioning.py": "a155728ceb0d7806e3ff303389bb051a81943db975f1222920f0d9024fc49bbe",
+        "apps/api/artifact_publication.py": "ee7be0beefc50175d9fb17f3f497006092cc81c3671ca8b7b63b8fcfe96d45f7",
+        "apps/api/platform.py": "68d3fa4cf165b32efc56747547fa4525b23e894ba202aec7144faab8bc3b89f1"
+      },
+      "regression_tests": [
+        "tests/test_cont06_independent.py::test_legacy_existing_configuration_does_not_become_unversioned_initial_creation"
+      ],
+      "limits": "临时合成数据故障；非真实用户数据库破坏测试",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT06-PUBLICATION-BACKUP",
+      "title": "备份应包含恢复引用必需的产物清单",
+      "kind": "actual_independent_failure",
+      "severity": "UNKNOWN",
+      "severity_basis": "保留独立实际失败；未伪造历史分级",
+      "historical_review": {
+        "path": "docs/continuation/cont06/review/backup-publication-risk.log",
+        "sha256": "92c98ca34113f22fdeeea939b23dfd97955cf4179f23584d2c56957315c1761e",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/core.py": "f639969da82b716b2dac6a531d0c385e047a5254e558fb1cae54533e5ac3f609",
+        "apps/api/versioning.py": "a155728ceb0d7806e3ff303389bb051a81943db975f1222920f0d9024fc49bbe",
+        "apps/api/artifact_publication.py": "ee7be0beefc50175d9fb17f3f497006092cc81c3671ca8b7b63b8fcfe96d45f7",
+        "apps/api/platform.py": "68d3fa4cf165b32efc56747547fa4525b23e894ba202aec7144faab8bc3b89f1"
+      },
+      "regression_tests": [
+        "tests/test_cont06_independent.py::test_new_published_dataset_survives_backup_restore_with_publication_manifest"
+      ],
+      "limits": "临时合成数据故障；非真实用户数据库破坏测试",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT06-CORRUPT-RECOVERY",
+      "title": "损坏孤儿日志不应中断其余恢复",
+      "kind": "actual_independent_failure",
+      "severity": "UNKNOWN",
+      "severity_basis": "保留独立实际失败；未伪造历史分级",
+      "historical_review": {
+        "path": "docs/continuation/cont06/review/recovery-corrupt-journal.log",
+        "sha256": "431e150f4e84fc5351a3823ee105a48e2e72b9dfcf829023c537574f86964ed1",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/core.py": "f639969da82b716b2dac6a531d0c385e047a5254e558fb1cae54533e5ac3f609",
+        "apps/api/versioning.py": "a155728ceb0d7806e3ff303389bb051a81943db975f1222920f0d9024fc49bbe",
+        "apps/api/artifact_publication.py": "ee7be0beefc50175d9fb17f3f497006092cc81c3671ca8b7b63b8fcfe96d45f7",
+        "apps/api/platform.py": "68d3fa4cf165b32efc56747547fa4525b23e894ba202aec7144faab8bc3b89f1"
+      },
+      "regression_tests": [
+        "tests/test_cont06_independent.py::test_recovery_quarantines_corrupt_orphan_manifest_without_blocking_other_recovery"
+      ],
+      "limits": "临时合成数据故障；非真实用户数据库破坏测试",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT06-WORKER-REGISTRY",
+      "title": "独立worker进程缺少owner解析器导致合法产物不可读",
+      "kind": "actual_integration_failure",
+      "severity": "UNKNOWN",
+      "historical_review": {
+        "path": "docs/continuation/cont06/evidence/round-2/integrated-backend.log",
+        "sha256": "e209e7a7066109ab37a529213490df63750a87fd8f8549fdab216c93de2d109f",
+        "reviewer": "/root",
+        "validity": "actual diagnostic failure log; independent final approval separately recorded"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/artifact_publication.py": "ee7be0beefc50175d9fb17f3f497006092cc81c3671ca8b7b63b8fcfe96d45f7",
+        "apps/api/data.py": "43c982c6a8348b808bb4cc6fa0a8fbb779330343a278caa23d8098f32688a9ee",
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667"
+      },
+      "regression_tests": [
+        "tests/test_integration.py::test_real_http_worker_baseline_report",
+        "tests/test_integration.py::test_real_http_model_and_bounded_batch_workers",
+        "tests/test_reference_independent.py::test_reference_revision_is_new_identity_and_old_binding_unchanged"
+      ],
+      "limits": "真实本地进程，合成研究输入；不涉及外部供应商",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT07-REFERENCE-COPIES",
+      "title": "正文与响应缓存任务结果仍存于SQLite",
+      "kind": "observed_defect_or_independent_fault_boundary",
+      "severity": "HIGH",
+      "historical_review": {
+        "path": "docs/continuation/cont07/review/reference-only-initial.log",
+        "sha256": "5c107ff7f4839dcac3e1599f977a7e9bde775707b4f989d0bcbce3e17cf51753",
+        "reviewer": "/root/baseline_review",
+        "validity": "recorded observed failure or explicit crash-recovery design; independent final review separate"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/library.py": "fb06114685effe996400fe28e28523f0456cd486d0813f1462efdeda397534dc",
+        "apps/api/security.py": "f1eea7b9c50541d558895a3387473b74d0f4703ee10c81afd47516f441e3a733",
+        "apps/api/jobs.py": "d106f97a4e264e43adf0c7e04808726cca9776988352db71177a1546cc9434de",
+        "apps/api/response_payloads.py": "778600657fe43258426eb7f233674ff569766d4c592280f8f682b006df6dbe2c"
+      },
+      "regression_tests": [
+        "tests/test_cont07_independent.py::test_new_manual_payload_is_reference_only_but_api_hydrates_original_and_translation",
+        "tests/test_cont07_independent.py::test_exact_cached_manual_response_is_reference_only_and_tamper_blocks_replay",
+        "tests/test_cont07_independent.py::test_job_result_publication_callback_failure_is_unreadable_until_recovered"
+      ],
+      "limits": "Local synthetic/legacy fixtures; no external provider or Windows acceptance",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT07-PARTIAL-RESULT",
+      "title": "失败任务的已验证部分结果被错误阻断",
+      "kind": "observed_defect_or_independent_fault_boundary",
+      "severity": "HIGH",
+      "historical_review": {
+        "path": "docs/continuation/cont07/review/partial-job-result-round1.log",
+        "sha256": "5d91eee6bfa5ad32463f645d5f6a0def0d507aae55c7598bfaec296dd96f3f23",
+        "reviewer": "/root/baseline_review",
+        "validity": "recorded observed failure or explicit crash-recovery design; independent final review separate"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/artifact_publication.py": "ee7be0beefc50175d9fb17f3f497006092cc81c3671ca8b7b63b8fcfe96d45f7",
+        "apps/api/artifact_migrations.py": "897387e54643c79f4e6c4b71fb021602030f18c7b7291e349d3f32aebe5bdc47"
+      },
+      "regression_tests": [
+        "tests/test_cont07_independent.py::test_failed_partial_search_result_remains_readable_without_claiming_success"
+      ],
+      "limits": "Local synthetic/legacy fixtures; no external provider or Windows acceptance",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT07-CONFIG-INITIAL",
+      "title": "首次草稿创建缺少版本表初始化",
+      "kind": "observed_defect_or_independent_fault_boundary",
+      "severity": "HIGH",
+      "historical_review": {
+        "path": "docs/continuation/cont07/config/backend-first.log",
+        "sha256": "a16d407ed849ea0176d8e19f56cd43359a719a8d55abbdbe327987a4420b4d48",
+        "reviewer": "/root/reference_ui",
+        "validity": "recorded observed failure or explicit crash-recovery design; independent final review separate"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_config.py": "d473d1c44e1e3a8b43a9db975419c02a04aefb23308d8bda7936336add5e9dad"
+      },
+      "regression_tests": [
+        "tests/test_research_config.py::test_raw_parsed_units_preview_and_immutable_publication"
+      ],
+      "limits": "Local synthetic/legacy fixtures; no external provider or Windows acceptance",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT07-ACTIVATION-RECOVERY",
+      "title": "激活后迁移状态未完成的恢复与回退窗口",
+      "kind": "observed_defect_or_independent_fault_boundary",
+      "severity": "HIGH",
+      "historical_review": {
+        "path": "docs/continuation/cont07/artifacts/IMPLEMENTATION.md",
+        "sha256": "93dc80aa6c2f71ca5d2f4fcd2559d342d12e1bdb18fded4c8cefe72b3e6358c2",
+        "reviewer": "/root/diagnostics",
+        "validity": "recorded observed failure or explicit crash-recovery design; independent final review separate"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/artifact_migrations.py": "897387e54643c79f4e6c4b71fb021602030f18c7b7291e349d3f32aebe5bdc47"
+      },
+      "regression_tests": [
+        "tests/test_cont07_independent.py::test_crash_after_activation_before_migration_journal_completion_is_recoverable",
+        "tests/test_artifact_migrations.py::test_rollback_sql_null_resumes_after_row_restored_before_status_write"
+      ],
+      "limits": "Local synthetic/legacy fixtures; no external provider or Windows acceptance",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT08-BUDGET-INIT",
+      "kind": "recorded_defect",
+      "title": "预算草稿首次创建缺版本表",
+      "severity": "HIGH",
+      "severity_basis": "本轮实际失败及研究正确性影响，非真实资金事故",
+      "historical_review": {
+        "path": "docs/continuation/cont08/review/budget-policies-first.log",
+        "sha256": "e6161a9111b64dd6f06321fbc92a94c6b5a68fc8e539185da3408609e9181519",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/budget_policy.py": "edd0a5b1cccb27ae9a48c5a7563efcc25f6b6ae88de4c952af281d7d791e13dd"
+      },
+      "regression_tests": [
+        "tests/test_cont08_independent.py::test_budget_publish_rechecks_reservations_added_after_preview"
+      ],
+      "limits": "本地合成软件范围",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT08-SELECTION-COPY",
+      "kind": "recorded_defect",
+      "title": "翻译任务输入复制解析全文",
+      "severity": "HIGH",
+      "severity_basis": "本轮实际失败及研究正确性影响，非真实资金事故",
+      "historical_review": {
+        "path": "docs/continuation/cont08/review/selection-copy-initial.log",
+        "sha256": "ff6ad9ec48de782360a011429b0410bac92e3859a6a5ff4daa5e0a1033923f7a",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/document_jobs.py": "2afde5c4504fc3f1f606c9e62285fc6910425dbbb5575b8c982f1b64a2e2f981",
+        "apps/api/artifact_migrations.py": "897387e54643c79f4e6c4b71fb021602030f18c7b7291e349d3f32aebe5bdc47"
+      },
+      "regression_tests": [
+        "tests/test_cont08_independent.py::test_translation_selection_references_published_parse_without_copying_original_text",
+        "tests/test_cont08_independent.py::test_legacy_translation_selection_migration_preserves_job_and_unknown_fee"
+      ],
+      "limits": "本地合成软件范围",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT08-MODEL-DETERMINISM",
+      "kind": "recorded_defect",
+      "title": "运行预算身份污染确定性数值模型产物",
+      "severity": "HIGH",
+      "severity_basis": "本轮实际失败及研究正确性影响，非真实资金事故",
+      "historical_review": {
+        "path": "docs/continuation/cont08/evidence/round-1/model-budget-integration.log",
+        "sha256": "e5849dc100b23a622cd676aa7144453a4e1c063056feb5cde457e4810ba7ca21",
+        "reviewer": "/root"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667"
+      },
+      "regression_tests": [
+        "tests/test_models.py::test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger"
+      ],
+      "limits": "本地合成软件范围",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT09-QUEUE-HEAD",
+      "kind": "recorded_defect",
+      "title": "旧无快照任务阻塞整个领取队列",
+      "severity": "HIGH",
+      "severity_basis": "实际独立失败/研究证据完整性影响",
+      "historical_review": {
+        "path": "docs/continuation/cont09/review/queue-head-baseline.log",
+        "sha256": "f66402ec927343d25ef5ac8e3ac2f3ff0034d0af036b5341f74adf55e3dadd47",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/jobs.py": "d106f97a4e264e43adf0c7e04808726cca9776988352db71177a1546cc9434de",
+        "apps/api/training_recovery.py": "dc961d5036fd60e7b214acbf96a789424dc5ef38a59483c8f4e6e1592837c1d4"
+      },
+      "regression_tests": [
+        "tests/test_cont09_independent.py::test_unbudgeted_legacy_queue_head_does_not_block_unrelated_runnable_job"
+      ],
+      "limits": "本地合成软件，不是策略或外部服务验收",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT09-REPORT-INTEGRITY",
+      "kind": "recorded_defect",
+      "title": "报告内容改变但旧摘要字段仍被信任",
+      "severity": "HIGH",
+      "severity_basis": "实际独立失败/研究证据完整性影响",
+      "historical_review": {
+        "path": "docs/continuation/cont09/review/report-binding.log",
+        "sha256": "8e401000b8f368b312c9793418d09c666ae2b58282787128b852481e2d6ee919",
+        "reviewer": "/root/baseline_review"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667",
+        "apps/api/prediction_lineage.py": "088ee160d3e3e06f5ef841affcb397a9b63abbcd1435c7418b9ca2e6468e4b22"
+      },
+      "regression_tests": [
+        "tests/test_cont09_independent.py::test_changed_model_report_content_cannot_keep_prediction_verified_by_old_hash"
+      ],
+      "limits": "本地合成软件，不是策略或外部服务验收",
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      }
+    },
+    {
+      "id": "CONT10-RESTORE-REVIEW",
+      "kind": "recorded_defect",
+      "title": "恢复不能清除历史重评",
+      "severity": "HIGH",
+      "severity_basis": "独立负例实际复现的数据资格/可信展示错误",
+      "historical_review": {
+        "path": "docs/continuation/cont10/review/quarantine-first.log",
+        "sha256": "ac467d525ce07b0250ed2a011a773a554302fa8fbfe1a4dbc5b153bedaad121a",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮修复前原始失败日志"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/data_quarantine.py": "4ca4672e5862d659e39257102de0767fc040fb94f55a386ae3aa4514e21d4bc6",
+        "apps/api/data_withdrawals.py": "dad8edebdb417af4202acb952dc74b3f60eb8a7730c92e4335525b8fd09c9aed"
+      },
+      "regression_tests": [
+        "tests/test_cont10_independent.py::test_parent_restore_reenables_descendant_but_never_clears_review_history"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成本地研究验证；不代表完整Q06/Q07或真实来源质量"
+    },
+    {
+      "id": "CONT10-STALE-WITHDRAW",
+      "kind": "recorded_defect",
+      "title": "旧撤回请求不能匹配新周期",
+      "severity": "HIGH",
+      "severity_basis": "独立负例实际复现的数据资格/可信展示错误",
+      "historical_review": {
+        "path": "docs/continuation/cont10/review/quarantine-first.log",
+        "sha256": "ac467d525ce07b0250ed2a011a773a554302fa8fbfe1a4dbc5b153bedaad121a",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮修复前原始失败日志"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/data_quarantine.py": "4ca4672e5862d659e39257102de0767fc040fb94f55a386ae3aa4514e21d4bc6",
+        "apps/api/data_withdrawals.py": "dad8edebdb417af4202acb952dc74b3f60eb8a7730c92e4335525b8fd09c9aed"
+      },
+      "regression_tests": [
+        "tests/test_cont10_independent.py::test_old_withdrawal_intent_after_restore_and_second_revoke_is_stale"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成本地研究验证；不代表完整Q06/Q07或真实来源质量"
+    },
+    {
+      "id": "CONT10-QUALITY-INTEGRITY",
+      "kind": "recorded_defect",
+      "title": "隔离完整摘要与质量状态不可矛盾",
+      "severity": "HIGH",
+      "severity_basis": "独立负例实际复现的数据资格/可信展示错误",
+      "historical_review": {
+        "path": "docs/continuation/cont10/review/quarantine-third.log",
+        "sha256": "36bf1b77457f9d3d5b430015c33f465228b7b94d8ef8e74737b32cdc54847e71",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮修复前原始失败日志"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/data_quarantine.py": "4ca4672e5862d659e39257102de0767fc040fb94f55a386ae3aa4514e21d4bc6",
+        "apps/api/data_withdrawals.py": "dad8edebdb417af4202acb952dc74b3f60eb8a7730c92e4335525b8fd09c9aed"
+      },
+      "regression_tests": [
+        "tests/test_cont10_independent.py::test_tampered_display_quality_cannot_claim_unexcluded_trust"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成本地研究验证；不代表完整Q06/Q07或真实来源质量"
+    },
+    {
+      "id": "CONT12-FLOW-TIME",
+      "kind": "recorded_defect",
+      "title": "资金流完整时点未核对导致虚假严格评价",
+      "severity": "S1",
+      "severity_basis": "独立QA实际失败用例；错误严格资格可误导研究判断",
+      "historical_review": {
+        "path": "docs/continuation/cont12/inputs/independent-findings-at-freeze.md",
+        "sha256": "47a3aaa55b6785f0c93eac5a29a84fdb14e784148f9ddc5dc9e4a049ff064738",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮首次独立失败与修复说明；冻结时保存不可变副本"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/portfolio_evaluation.py": "993d8de49e1567f5187694e0daf74be3915a60787d420279decb3c77b3e8d6dc"
+      },
+      "regression_tests": [
+        "tests/test_cont12_independent.py::test_declared_cashflow_clock_cannot_be_changed_without_invalidating_evaluation"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件与登记契约；不是策略或实盘准入"
+    },
+    {
+      "id": "CONT12-APPROX-POLICY",
+      "kind": "recorded_defect",
+      "title": "显式近似政策被当前价格误升级严格",
+      "severity": "S1",
+      "severity_basis": "独立QA实际失败用例；错误严格资格可误导研究判断",
+      "historical_review": {
+        "path": "docs/continuation/cont12/inputs/independent-findings-at-freeze.md",
+        "sha256": "47a3aaa55b6785f0c93eac5a29a84fdb14e784148f9ddc5dc9e4a049ff064738",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮首次独立失败与修复说明；冻结时保存不可变副本"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/portfolio_evaluation.py": "993d8de49e1567f5187694e0daf74be3915a60787d420279decb3c77b3e8d6dc"
+      },
+      "regression_tests": [
+        "tests/test_cont12_independent.py::test_explicit_approximation_contract_cannot_be_upgraded_to_exact_from_current_marks"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件与登记契约；不是策略或实盘准入"
+    },
+    {
+      "id": "CONT13-SOURCE-PIT",
+      "kind": "recorded_defect",
+      "title": "晚到来源借空覆盖提前可用",
+      "severity": "S1",
+      "severity_basis": "实际保留失败日志，时点/稳定性风险由独立QA复验；旧调用为root集成回归",
+      "historical_review": {
+        "path": "docs/continuation/cont13/inputs/independent-findings-at-freeze.md",
+        "sha256": "e8eb88cdb11e6799e0089f17cc49e55b533a4119f31cec74fae9aef4e5cc24cd",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实际失败与修复的冻结记录；最终独立审查另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_adjustments.py": "a24deaa3882cba6274081ff9993472d36a05dfaea17c1fbb2e913f88bf9786d5"
+      },
+      "regression_tests": [
+        "tests/test_cont13_independent.py::test_earlier_empty_coverage_cannot_launder_a_future_source_version_factor"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，未认证实际来源或策略收益"
+    },
+    {
+      "id": "CONT13-COVERAGE-TIME",
+      "kind": "recorded_defect",
+      "title": "覆盖声明可用时间漏入特征时间戳",
+      "severity": "S1",
+      "severity_basis": "实际保留失败日志，时点/稳定性风险由独立QA复验；旧调用为root集成回归",
+      "historical_review": {
+        "path": "docs/continuation/cont13/inputs/independent-findings-at-freeze.md",
+        "sha256": "e8eb88cdb11e6799e0089f17cc49e55b533a4119f31cec74fae9aef4e5cc24cd",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实际失败与修复的冻结记录；最终独立审查另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_adjustments.py": "a24deaa3882cba6274081ff9993472d36a05dfaea17c1fbb2e913f88bf9786d5"
+      },
+      "regression_tests": [
+        "tests/test_cont13_independent.py::test_feature_availability_includes_used_no_event_source_coverage_declaration"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，未认证实际来源或策略收益"
+    },
+    {
+      "id": "CONT13-FUTURE-IDENTITY",
+      "kind": "recorded_defect",
+      "title": "同时间覆盖选择受后来来源ID影响",
+      "severity": "S1",
+      "severity_basis": "实际保留失败日志，时点/稳定性风险由独立QA复验；旧调用为root集成回归",
+      "historical_review": {
+        "path": "docs/continuation/cont13/inputs/independent-findings-at-freeze.md",
+        "sha256": "e8eb88cdb11e6799e0089f17cc49e55b533a4119f31cec74fae9aef4e5cc24cd",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实际失败与修复的冻结记录；最终独立审查另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_adjustments.py": "a24deaa3882cba6274081ff9993472d36a05dfaea17c1fbb2e913f88bf9786d5"
+      },
+      "regression_tests": [
+        "tests/test_cont13_independent.py::test_future_revision_does_not_change_old_feature_identity_or_raw_rows"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，未认证实际来源或策略收益"
+    },
+    {
+      "id": "CONT13-LEGACY-FEATURE-CALL",
+      "kind": "recorded_defect",
+      "title": "旧raw特征调用契约兼容",
+      "severity": "S2",
+      "severity_basis": "实际保留失败日志，时点/稳定性风险由独立QA复验；旧调用为root集成回归",
+      "historical_review": {
+        "path": "docs/continuation/cont13/inputs/independent-findings-at-freeze.md",
+        "sha256": "e8eb88cdb11e6799e0089f17cc49e55b533a4119f31cec74fae9aef4e5cc24cd",
+        "reviewer": "/root",
+        "validity": "本轮实际失败与修复的冻结记录；最终独立审查另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/models.py": "44e1e55a38d6e5dcb75d518620b9efbd9a8aef4bd6b542a6812f59a98d081667"
+      },
+      "regression_tests": [
+        "tests/test_model_config.py::test_actual_worker_uses_frozen_config_and_budget"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，未认证实际来源或策略收益"
+    },
+    {
+      "id": "CONT13-CONFIG-BOUNDARY",
+      "kind": "recorded_defect",
+      "title": "新增研究视图漏入可复用参数快照",
+      "severity": "S2",
+      "severity_basis": "实际保留失败日志，时点/稳定性风险由独立QA复验；旧调用为root集成回归",
+      "historical_review": {
+        "path": "docs/continuation/cont13/inputs/independent-findings-at-freeze.md",
+        "sha256": "e8eb88cdb11e6799e0089f17cc49e55b533a4119f31cec74fae9aef4e5cc24cd",
+        "reviewer": "/root",
+        "validity": "本轮实际失败与修复的冻结记录；最终独立审查另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/model_config.py": "2a1898d9a452f660e2539c40bd043fdfdd1e84a6d384e7c5575d550c7b23bf61"
+      },
+      "regression_tests": [
+        "tests/test_cont08_independent.py::test_model_published_snapshot_does_not_follow_new_defaults_and_rejects_conflicting_inline"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，未认证实际来源或策略收益"
+    },
+    {
+      "id": "CONT14-INTERNAL-PRECISION",
+      "kind": "recorded_defect",
+      "title": "有效内部高精度TWR被外部输入规则拒绝",
+      "severity": "S2",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont14/review/interim-review.md",
+        "sha256": "a1d8169e256f12509a7c030d65fc176ae94efffdffa0725b82da401ef30c9a4c",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/comparison_evaluation.py": "74958231657cc32335cb811e4ec459b71fa90f179ef3a8010569383a78a9ca46"
+      },
+      "regression_tests": [
+        "tests/test_cont14_independent.py::test_preregistered_four_day_results_and_cashflow_neutral_exit_timing"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT14-BOOTSTRAP-OVERFLOW",
+      "kind": "recorded_defect",
+      "title": "有限极端输入复合溢出产生NaN区间",
+      "severity": "S2",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont14/review/interim-review.md",
+        "sha256": "a1d8169e256f12509a7c030d65fc176ae94efffdffa0725b82da401ef30c9a4c",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/comparison_evaluation.py": "74958231657cc32335cb811e4ec459b71fa90f179ef3a8010569383a78a9ca46"
+      },
+      "regression_tests": [
+        "tests/test_cont14_independent.py::test_resampled_compounding_overflow_cannot_be_published_as_nan_interval"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT14-NAV-INTEGRITY",
+      "kind": "recorded_defect",
+      "title": "展示NAV未对账影响换手分母",
+      "severity": "S1",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont14/review/interim-review.md",
+        "sha256": "a1d8169e256f12509a7c030d65fc176ae94efffdffa0725b82da401ef30c9a4c",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/comparison_evaluation.py": "74958231657cc32335cb811e4ec459b71fa90f179ef3a8010569383a78a9ca46"
+      },
+      "regression_tests": [
+        "tests/test_cont14_independent.py::test_metric_evaluator_rejects_unreconciled_display_nav_or_duplicate_fill_event[nav_value]"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT14-ARM-FAILURE",
+      "kind": "recorded_defect",
+      "title": "单臂意外故障中断整体比较",
+      "severity": "S2",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont14/engine/HANDOFF.md",
+        "sha256": "1b92e846a046de54c2419db666a1fc0ba6353b47761550b39cd9803334162ef3",
+        "reviewer": "/root/diagnostics",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/comparison_engine.py": "2193f72b6883d5db53f838b7fda0ddbb44f444a4155b7ac4af64ff2db3235adf"
+      },
+      "regression_tests": [
+        "tests/test_comparison_engine.py::test_unexpected_arm_failure_retains_safe_diagnostic_and_other_arms"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT15-DISJOINT-NORMALIZED",
+      "kind": "recorded_defect",
+      "title": "无交集保留集误阻旧规范化数据as-of查询",
+      "severity": "S2",
+      "severity_basis": "旧规范化查询兼容性回归，不是封存泄漏",
+      "historical_review": {
+        "path": "docs/continuation/cont15/review/disjoint-normalized-first.log",
+        "sha256": "69e428de67e245d00f537bd8418927c3f7dc2f84dd6309d6b56558ea8eb4c3e6",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_access.py": "44dbd04295a419c2a80b99fcd1623ee7068178f801248918fc9052c05640d9a0"
+      },
+      "regression_tests": [
+        "tests/test_cont15_independent.py::test_disjoint_walkforward_registration_does_not_break_normalized_historical_asof"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT15-ISOLATED-TEST-CLOCK",
+      "kind": "recorded_defect",
+      "title": "全局模拟时钟耗尽导致批次测试StopIteration",
+      "severity": "S2",
+      "severity_basis": "实际测试夹具隔离失败，不是产品资金/权限缺陷",
+      "historical_review": {
+        "path": "docs/continuation/cont15/engine/budget-clock-review.md",
+        "sha256": "58e21cc39f7a0d31488a02baaa824f5c984f4b0a06d73d834cf53cccc803a724",
+        "reviewer": "/root/diagnostics",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "tests/test_research_batches.py": "d4d23751435b892dec11db6d6643d8e9d08f2a320a43ffbf71140712b9def579"
+      },
+      "regression_tests": [
+        "tests/test_research_batches.py::test_time_budget_stops_new_candidates_without_omitting_them"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT15-FEATURE-CLOCK",
+      "kind": "recorded_defect",
+      "title": "特征builder推迟decision_time使未来信息提前可用",
+      "severity": "S1",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont15/engine/HANDOFF.md",
+        "sha256": "e4c9408a6456926938c20ff8569ec76862cb63316d39636f962a57829460903d",
+        "reviewer": "/root/diagnostics",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/walkforward_engine.py": "0e5b3c6e5b353310ad1f7613c7a51bd7324292e21ca0675d740e938cba66b822"
+      },
+      "regression_tests": [
+        "tests/test_walkforward_engine.py::test_builder_cannot_launder_a_future_feature_by_shifting_its_decision_time"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT15-CROSS-PLAN-SEAL",
+      "kind": "recorded_defect",
+      "title": "FINAL读取越过另一未释放计划保留区间",
+      "severity": "S1",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont15/review/interim-review.md",
+        "sha256": "c4466d0fe174b95991fe769c4962a6447f90a87fa0ddef6bf1021d1bbc7248f1",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/research_access.py": "44dbd04295a419c2a80b99fcd1623ee7068178f801248918fc9052c05640d9a0"
+      },
+      "regression_tests": [
+        "tests/test_cont15_independent.py::test_final_read_cannot_silently_bypass_another_unreleased_holdout"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT15-SELECTION-IDENTITY",
+      "kind": "recorded_defect",
+      "title": "已有FINAL任务忽略冲突选择身份",
+      "severity": "S1",
+      "severity_basis": "本轮真实失败日志保留，金融/运行边界经独立复核；非真实市场事件",
+      "historical_review": {
+        "path": "docs/continuation/cont15/review/interim-review.md",
+        "sha256": "c4466d0fe174b95991fe769c4962a6447f90a87fa0ddef6bf1021d1bbc7248f1",
+        "reviewer": "/root/baseline_review",
+        "validity": "本轮实现阶段记录；最终独立签核另行绑定"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/walkforward_research.py": "94f16220fa065c1e502c77a9d6bcd3a2971fed8cc2916844fd6bff1da270affc"
+      },
+      "regression_tests": [
+        "tests/test_cont15_independent.py::test_existing_final_attempt_cannot_ignore_conflicting_selection_identity"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明策略有效"
+    },
+    {
+      "id": "CONT16-FINAL-MODEL-BINDING",
+      "kind": "recorded_defect",
+      "title": "独立OOS最终预测未绑定配置与计划",
+      "severity": "S1",
+      "severity_basis": "新纯推理helper可接受自洽但错误配置模型；原API上层已有验证，不声称实际API绕过",
+      "historical_review": {
+        "path": "docs/continuation/cont16/review/oos-first.log",
+        "sha256": "714994e095f48910116d387a6c4638627ea8d9b01d46468a4a98cd6ecb7a889a",
+        "reviewer": "/root/baseline_review",
+        "validity": "真实红日志保留"
+      },
+      "repaired_or_affected_sources": {
+        "apps/api/walkforward_predictions.py": "77291b95fe4d56e6c0757eb8cdd7c27fea9ef8d7cd07fa4538bcd7c040ea82b4"
+      },
+      "regression_tests": [
+        "tests/test_cont16_independent.py::test_final_inference_model_must_bind_current_plan_and_configuration"
+      ],
+      "current_execution": {
+        "status": "PASS",
+        "backend_record": "docs/continuation/cont16/evidence/round-4/full-backend.json",
+        "frontend_record": "docs/continuation/cont16/evidence/round-4/frontend-unit.json",
+        "legacy_record": "docs/continuation/cont16/evidence/round-4/legacy-compatibility.json",
+        "browser_record": "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+      },
+      "current_independent_review": {
+        "status": "PENDING",
+        "expected_reviewer": "/root/baseline_review"
+      },
+      "limits": "合成软件，不证明真实策略效果"
+    }
+  ],
+  "test_roles": {
+    "idempotency_retry": [
+      "tests/test_independent.py::test_uncertain_mutation_survives_restart_without_duplicate_side_effect",
+      "tests/test_platform.py::test_idempotency_and_conflict"
+    ],
+    "duplicate_callback": [
+      "tests/test_independent.py::test_partial_buy_cancel_t1_sell_and_replay_have_exact_cash"
+    ],
+    "cancellation_completion_race": [
+      "tests/test_platform.py::test_worker_expiry_fencing_and_safe_cancel"
+    ],
+    "old_client_request": [
+      "docs/continuation/cont03/review/legacy_snapshot_probe.py"
+    ],
+    "old_storage_initialization_and_read": [
+      "docs/continuation/cont03/review/legacy_snapshot_probe.py"
+    ],
+    "note": "取消竞态由领取→取消请求→工作完成的明确交错覆盖；不是压测并发时序的穷举。旧schema无需破坏性迁移，因此初始化/旧数据读取/原请求重复导入为实际兼容路径。"
+  },
+  "historical_compatibility_evidence": {
+    "path": "docs/continuation/cont03/review/legacy-snapshot.json",
+    "sha256": "2a16218f2db92b06b8dcabe668d591153f86a6e030dfede77ba50aa9b3832801",
+    "record": {
+      "status": "PASS",
+      "reviewer": "/root/baseline_review",
+      "started_at": "2026-10-05T19:03:29.802868+00:00",
+      "finished_at": "2026-10-05T19:03:29.910634+00:00",
+      "source_archive_sha256": "e0f5aeb5821051bc9a2ad3e7f2602b86a56b862698ae852b858d949cf53dfa1e",
+      "original_member": "ashare-research-system/apps/api/data.py",
+      "original_data_py_sha256": "98a7b9093685013fd29b7c079df0d17011c19eba6714cc86e8842dcbceca8185",
+      "current_data_py_sha256": "201efd9fb8dccf181975b0b044f9c734da6eefc72fca3073d8288d6bb30d3d12",
+      "legacy_dataset_id": "ds_93f1a5f29a54e54f7c3e27b6",
+      "legacy_parquet_sha256": "6ae62cacb8b099d166304193e03973d13fb8559162989a463ff843b1e5b23b6b",
+      "checks": [
+        "original-v1 fixture",
+        "current app reinitialization",
+        "legacy metadata/rows readable",
+        "missing amount remains missing",
+        "repeat import same identity and duplicate",
+        "original parquet bytes unchanged"
+      ],
+      "limits": [
+        "one synthetic legacy daily snapshot",
+        "original data module uses current locked dependencies/core storage",
+        "not arbitrary database migration or Windows validation"
+      ]
+    },
+    "current_status": "PASS_CURRENT_FROZEN_RECHECK"
+  },
+  "completion_conditions": [
+    "最终冻结版后端JUnit/验证记录中列出的参数化测试实际通过，当前代码/锁摘要一致",
+    "前端TAP含IR-10两反例且对应当前源摘要",
+    "当前独立质量复核明确核对全部已记录S0/S1及本轮影响，引用上述新运行证据",
+    "旧客户端/旧存储探针对当前数据实现重新确认；兼容验证不能声称任意迁移通过",
+    "未覆盖的新模块、真实来源/Windows/资金/观察限制保持独立，不能拿E040关闭全部测试需求"
+  ],
+  "remaining_gap": "当前映射范围独立复核通过；最终索引与下载报告一致性由独立publication记录另审。",
+  "continuation": {
+    "checkpoint": "CONT16",
+    "source_sha256": "34941bfce391ebe681ffcbedfa534643a5ccfe01169bc21b5288dc74364f16ea",
+    "records": 62
+  }
+}

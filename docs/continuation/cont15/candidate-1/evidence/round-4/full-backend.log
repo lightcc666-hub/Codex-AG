@@ -1,0 +1,47 @@
+........................................................................ [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 22%]
+........................................................................ [ 29%]
+........................................................................ [ 37%]
+........................................................................ [ 44%]
+........................................................................ [ 52%]
+........................................................................ [ 59%]
+........................................................................ [ 67%]
+........................................................................ [ 74%]
+........................................................................ [ 82%]
+........................................................................ [ 89%]
+..............................F......................................... [ 97%]
+...........................                                              [100%]
+=================================== FAILURES ===================================
+_________ test_time_budget_stops_new_candidates_without_omitting_them __________
+
+batch_client = <starlette.testclient.TestClient object at 0x7f7798301130>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f776bbfa840>
+
+    def test_time_budget_stops_new_candidates_without_omitting_them(batch_client, monkeypatch):
+        batch, _, _ = create_batch(batch_client)
+        job = run(batch_client, batch)
+        moments = iter([0, 31, 32, 33, 34, 35, 36])
+        monkeypatch.setattr(batches.time, 'monotonic', lambda: next(moments))
+>       result = batches.execute_batch(job['payload'], batch_client.app.state.var_dir)
+
+tests/test_research_batches.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/research_batches.py:302: in execute_batch
+    elif time.monotonic() - started > MAX_SECONDS:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   monkeypatch.setattr(batches.time, 'monotonic', lambda: next(moments))
+E   StopIteration
+
+tests/test_research_batches.py:197: StopIteration
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont15/evidence/round4-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_research_batches.py::test_time_budget_stops_new_candidates_without_omitting_them
+1 failed, 962 passed, 1 warning in 134.23s (0:02:14)

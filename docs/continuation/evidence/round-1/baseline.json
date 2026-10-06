@@ -1,0 +1,50 @@
+{
+  "purpose": "原交付身份校验与干净安装/基线复现",
+  "source": "docs/continuation/evidence/source-verification.json",
+  "start_time": null,
+  "time_note": "这些早期命令未记录开始时间；不以此清单生成时间代替测试时间",
+  "recorded_at": "2026-10-05T18:27:56.260220+00:00",
+  "commands": [
+    {
+      "command": "bash scripts/install.sh",
+      "exit_code": 1,
+      "log": "../install.log",
+      "result": "Corepack默认缓存目录不可写"
+    },
+    {
+      "command": "COREPACK_HOME=/workspace/.cache/corepack bash scripts/install.sh",
+      "exit_code": 254,
+      "log": "../install-retry.log",
+      "result": "pnpm默认数据目录不可写"
+    },
+    {
+      "command": "COREPACK_HOME=/workspace/.cache/corepack XDG_DATA_HOME=/workspace/.local/share XDG_CACHE_HOME=/workspace/.cache bash scripts/install.sh",
+      "exit_code": 0,
+      "log": "../install-writable-cache.log",
+      "result": "冻结依赖安装及前端构建成功"
+    },
+    {
+      "command": ".venv/bin/python -m pytest -q --junitxml=docs/continuation/evidence/baseline-pytest.xml",
+      "exit_code": 0,
+      "log": "../baseline-pytest.log",
+      "result": "280 passed, 1 warning, 15.48s"
+    },
+    {
+      "command": "npm test --prefix apps/web",
+      "exit_code": 0,
+      "log": "../frontend-unit.log",
+      "result": "5 passed"
+    }
+  ],
+  "environment": {
+    "python": "3.12.14",
+    "node": "24.19.0",
+    "pnpm": "11.19.0",
+    "os": "Linux"
+  },
+  "limits": [
+    "synthetic/offline fixtures",
+    "Windows not tested",
+    "no live trading or provider credentials"
+  ]
+}

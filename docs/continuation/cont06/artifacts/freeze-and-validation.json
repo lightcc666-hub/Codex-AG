@@ -1,0 +1,59 @@
+{
+  "captured_at": "2026-10-05T20:13:25.348066+00:00",
+  "owner": "/root/diagnostics",
+  "status": "REVIEW",
+  "implementation_frozen": true,
+  "owned_source_sha256": {
+    "apps/api/artifact_publication.py": "8a3d178ff482c7808ca734063d80a0ae1eaab3a2ba46d4974c4796bc0fe76d59",
+    "apps/api/data.py": "69aeac4add5b117d348f5ee331b36b885488fcadc67e450d1dc7f32d033f911a",
+    "apps/api/models.py": "08f7fd68e846df5bbc5c1364c116bab1dcccbb5860efed7bd7291fe0264d6c44",
+    "apps/api/document_jobs.py": "014d28ffc844f4e5caa4f32bbfef4b55c352ca6dff05ca1b432276c04317c4ba",
+    "apps/api/jobs.py": "97be7a5ef98f04248a8d8f3b0c50d8e32d52d43680b2436609618fb14077ff3e",
+    "tests/test_artifact_publication.py": "2f393746c6ab30c4d2cabcefbb2b46b588c38ca90813e40e7375aa3a999a20ba"
+  },
+  "requirement_status_recommendation": {
+    "RQ-E006": "partial",
+    "reason": "New artifacts use durable staged lifecycle and guarded recovery. Existing validated legacy domain refs are not adopted into new journal; root manual derived rows still retain full payload alongside reference. Full ref-only migration and safe legacy adoption require next bounded increment."
+  },
+  "actual_targeted_run_summaries": [
+    {
+      "tool_chunk": "c881de",
+      "result": "5 failed,134 passed in11.29s",
+      "exit_code": 1,
+      "scope": "firstdata/models/documentjobs/rawindependent/independent subset",
+      "failures": "2 compatibility errorcode changes, repeated model artifact identity change,2 backup integration dependencies then fixed"
+    },
+    {
+      "tool_chunk": "025a84",
+      "result": "148 passed in13.15s",
+      "exit_code": 0,
+      "scope": "artifacthelper+data/models/documentjobs/rawindependent/independent aftercompatibility and rootbackup integration"
+    },
+    {
+      "tool_chunk": "fc08ef",
+      "result": "80 passed in11.42s",
+      "exit_code": 0,
+      "scope": "artifacthelper+realworker integration+rawinputs/reference/data/models with static read-only ownerregistration"
+    },
+    {
+      "tool_chunk": "20c443",
+      "result": "68 passed in3.25s",
+      "exit_code": 0,
+      "scope": "latest artifacthelper+CONT06 independentQA+models aftercursor/publicmodel projection"
+    }
+  ],
+  "evidence_limit": "Tool output summaries of actual runs, not reconstructed full logs; final source hashes above are freeze observations, not retrospectively claimed per-run source bindings. Root final frozen verify.py/JUnit and current independent review provide final exact-version evidence. Known Starlette/AnyIO deprecation warning retained.",
+  "root_integrations": [
+    "core.after_commit outermost hook and rollback scoping",
+    "main startup init/recover after schemas",
+    "platform backup new directories and journal",
+    "library manual parse/translation publication/read gates"
+  ],
+  "remaining_limits": [
+    "synthetic/private Linux scope only; no real provider/Windows/live evidence",
+    "legacy adoption and ref-only migration not completed",
+    "hardlink no-replace install requires supported local filesystem; no unsafe overwrite fallback",
+    "unknown owners/active jobs defer with explicit report; bounded cursor continues scans across calls",
+    "source/domain corruption is blocked or quarantined, not repaired by overwriting committed artifacts"
+  ]
+}

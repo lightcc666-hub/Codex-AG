@@ -1,0 +1,11 @@
+# CONT14 界面实现与验证契约
+
+所有权 ComparisonResearch.tsx、新 browser-comparison-test.cjs、PortfolioResearch.tsx 仅import与末尾面板嵌入、本目录。比较表单初始target/name/hypothesis/date/method_known_at/exit_policies/uncertainty皆空；主指标和POST_HOC_TRANSFER为明确固定契约，不自动假装历史盲测。退出阈值和bootstrap种子等由用户填写后冻结，不自动调参。基准初始MISSING，可显式JSON发布合成总收益指数后另选。
+
+创建、run、reproduce、benchmark POST均通过原api持久幂等键；结果未知冻结原body和表单，通过原请求明确重试。run和reproduce分开按钮；detail全部attempts和scope_attempts保留读取。所有者/研究角色授权以后端为准，前端不扩权。
+
+报告分开模型诊断、工程状态和INCONCLUSIVE研究结论；每个arm包括失败/error、收益/MDD、换手/成本、成交比例/最大参与率、集中度/现金比例、覆盖与陈旧日期，原始订单/成交/账本保持可展开。bootstrap状态与最低会话缺口直接可见，market benchmark MISSING保留。日线容量明确不是开盘流动性认证。认证bundle由GET直接读取后导出，不由UI拼凑，更不打包未授权原行情。
+
+脚本将使用真正训练预测/显式actions+flows/纯现金target，UI预登记两种退出政策，实际worker计算5arms；核验实际现金ledger、持有期退出SELL、5会话不足20最低样本时interval=null、固定manifest复现新的attempt仍同金融数值，以及证据bundle raw_data_exported=false。该脚本不伪造FAILED分支，也不声称成功fixture已覆盖全部故障分支，故障留存由后台独立负例与UI全量返回展示共同验证。现build及10unit通过，待APIready实跑。
+
+作者预检完成：first保留真实RED（同页新建target后比较选择列表无刷新），一次修复为只读列表5秒刷新，不替换已选参数。target-refresh-build PASS；browser-second 5流程PASS，真实5arms均COMPLETED，2个attempt保留，金融/统计arms及comparison逐字段复现一致，5个bootstrap结果均INSUFFICIENT_SAMPLE且interval=null；认证bundle与报告/清单逐字段一致、raw_data_exported=false。原portfolio-compatibility 5流程PASS。所有生命周期清理PASS。现有10单元PASS。source-sha256记录最终文件，独立最终聚合归root。

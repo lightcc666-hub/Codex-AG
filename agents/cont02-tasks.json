@@ -1,0 +1,219 @@
+[
+  {
+    "id": "CONT-02-DATA",
+    "owner": "/root",
+    "reviewer": "/root/baseline_review",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q04",
+      "RQ-Q06"
+    ],
+    "inputs": [
+      "CONT-01 private verified research build",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "apps/api/reference_data.py",
+      "apps/api/data.py",
+      "apps/api/main.py",
+      "apps/api/models.py",
+      "apps/api/quant.py",
+      "tests/test_reference_data.py"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "published immutable references preserve PIT/provenance",
+      "bound data-to-worker-report chain passes",
+      "diagnosis cannot claim healthy on stale/invalid identity",
+      "evidence checker rejects stale source/dependencies/logs",
+      "no full-requirement promotion without complete acceptance"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont02",
+      "docs/continuation/cont02/final-integrity-check.json",
+      "docs/continuation/cont02/evidence/round-3/full-backend.json",
+      "docs/continuation/cont02/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成"
+  },
+  {
+    "id": "CONT-02-OPS",
+    "owner": "/root/diagnostics",
+    "reviewer": "/root/baseline_review",
+    "requirements": [
+      "RQ-E051",
+      "RQ-E052",
+      "RQ-E058",
+      "RQ-E063"
+    ],
+    "inputs": [
+      "CONT-01 private verified research build",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "scripts/manage.py",
+      "scripts/check_evidence.py",
+      "tests/test_diagnostics.py",
+      "tests/test_evidence.py"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "published immutable references preserve PIT/provenance",
+      "bound data-to-worker-report chain passes",
+      "diagnosis cannot claim healthy on stale/invalid identity",
+      "evidence checker rejects stale source/dependencies/logs",
+      "no full-requirement promotion without complete acceptance"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont02",
+      "docs/continuation/cont02/final-integrity-check.json",
+      "docs/continuation/cont02/evidence/round-3/full-backend.json",
+      "docs/continuation/cont02/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成"
+  },
+  {
+    "id": "CONT-02-WEB",
+    "owner": "/root/reference_ui",
+    "reviewer": "/root",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q06"
+    ],
+    "inputs": [
+      "CONT-01 private verified research build",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "apps/web/src/ReferenceData.tsx",
+      "apps/web/src/DataLibrary.tsx"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "published immutable references preserve PIT/provenance",
+      "bound data-to-worker-report chain passes",
+      "diagnosis cannot claim healthy on stale/invalid identity",
+      "evidence checker rejects stale source/dependencies/logs",
+      "no full-requirement promotion without complete acceptance"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [
+      "CONT-02-DATA"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont02",
+      "docs/continuation/cont02/final-integrity-check.json",
+      "docs/continuation/cont02/evidence/round-3/full-backend.json",
+      "docs/continuation/cont02/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成"
+  },
+  {
+    "id": "CONT-02-REVIEW",
+    "owner": "/root/baseline_review",
+    "reviewer": "/root",
+    "requirements": [
+      "RQ-Q02",
+      "RQ-Q03",
+      "RQ-Q04",
+      "RQ-Q06",
+      "RQ-E051",
+      "RQ-E052",
+      "RQ-E058",
+      "RQ-E063"
+    ],
+    "inputs": [
+      "CONT-01 private verified research build",
+      "PRD.md V1.0",
+      "Plan.md V1.2",
+      "AGENTS.md"
+    ],
+    "allowed_paths": [
+      "tests/test_reference_independent.py",
+      "tests/test_cont02_ops_independent.py",
+      "docs/continuation/cont02/review"
+    ],
+    "outputs": [
+      "implementation or independent review",
+      "test evidence",
+      "remaining limitations"
+    ],
+    "acceptance": [
+      "published immutable references preserve PIT/provenance",
+      "bound data-to-worker-report chain passes",
+      "diagnosis cannot claim healthy on stale/invalid identity",
+      "evidence checker rejects stale source/dependencies/logs",
+      "no full-requirement promotion without complete acceptance"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "paid_calls": 0
+    },
+    "stop_conditions": [
+      "external data/credentials or Windows needed",
+      "unresolved severe failure after bounded repair"
+    ],
+    "dependencies": [
+      "CONT-02-DATA"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont02",
+      "docs/continuation/cont02/final-integrity-check.json",
+      "docs/continuation/cont02/evidence/round-3/full-backend.json",
+      "docs/continuation/cont02/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅本工作包限定切片，不是完整需求完成"
+  }
+]

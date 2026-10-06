@@ -1,0 +1,32 @@
+.....F                                                                   [100%]
+=================================== FAILURES ===================================
+____________ test_portfolio_cannot_be_added_or_changed_at_run_time _____________
+
+client = <starlette.testclient.TestClient object at 0x7f0e65b99040>
+app = <fastapi.applications.FastAPI object at 0x7f0e65b9ab40>
+
+    def test_portfolio_cannot_be_added_or_changed_at_run_time(client,app):
+        plan,body,*_=prepare_portfolio_plan(client,app)
+        # Reject late policy injection instead of silently ignoring user intent.
+        payload={'portfolio':{**body['portfolio'],'exit_policy':{'id':'late-change','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':1}}}
+        response=post(client,'/walk-forward-plans/'+plan['id']+'/development-runs',payload)
+        assert response.status_code==422
+        stored=client.get('/api/v1/walk-forward-plans/'+plan['id']).json()
+>       assert stored['content']['config']['portfolio']==body['portfolio']
+E       AssertionError: assert {'action_vers...4a1692a', ...} == {'action_vers...4a1692a', ...}
+E         
+E         Omitting 7 identical items, use -vv to show
+E         Differing items:
+E         {'exit_policy': {'drawdown_threshold': None, 'execution': 'NEXT_DECLARED_SESSION_DAILY_CLOSE', 'id': 'fixed-none', 'kind': 'NONE', ...}} != {'exit_policy': {'id': 'fixed-none', 'kind': 'NONE', 'version': 1}}
+E         Use -v to get more diff
+
+tests/test_walkforward_portfolio_research.py:90: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_walkforward_portfolio_research.py::test_portfolio_cannot_be_added_or_changed_at_run_time
+1 failed, 5 passed, 1 warning in 6.35s

@@ -1,0 +1,62 @@
+.........................................FF                              [100%]
+=================================== FAILURES ===================================
+_ test_manual_artifact_database_tamper_cannot_bypass_published_bytes[manual_parse] _
+
+client = <starlette.testclient.TestClient object at 0x7f7dc79a8bc0>
+target = 'manual_parse'
+
+    @pytest.mark.parametrize('target',['manual_parse','manual_translation'])
+    def test_manual_artifact_database_tamper_cannot_bypass_published_bytes(client,target):
+        import json
+        from apps.api.core import database
+        item=mutate(client,'/research-items/imports',{'title':'Independent manual artifact','source_url':'https://example.org/manual-artifact','license':'CC-BY-4.0'}).json()
+        version_response=mutate(client,'/research-items/'+item['id']+'/versions',{'version':'v1','content':'The fixture contains 5 samples.','license':'CC-BY-4.0'})
+        assert version_response.status_code==201,version_response.text
+        version=version_response.json();assert version.get('publication_ref')
+        translation_response=mutate(client,'/research-versions/'+version['id']+'/translations',{'segments':[{'anchor':'paragraph:1','original':'The fixture contains 5 samples.','translation':'该夹具有5个样本。'}]})
+        assert translation_response.status_code==201,translation_response.text
+        translation=translation_response.json();assert translation.get('publication_ref')
+        assert client.get('/api/v1/research-items/'+item['id']).status_code==200
+        table,identifier=('research_version',version['id']) if target=='manual_parse' else ('translation_job',translation['id'])
+        with database(client.app.state.var_dir,'research_catalog.sqlite') as conn:
+            value=json.loads(conn.execute('SELECT data FROM '+table+' WHERE id=?',(identifier,)).fetchone()[0])
+>           if target=='manual_parse':value['segments'][0]['original']='Tampered database-only paragraph.'
+E           KeyError: 'segments'
+
+tests/test_cont06_independent.py:387: KeyError
+_ test_manual_artifact_database_tamper_cannot_bypass_published_bytes[manual_translation] _
+
+client = <starlette.testclient.TestClient object at 0x7f7dd53cf890>
+target = 'manual_translation'
+
+    @pytest.mark.parametrize('target',['manual_parse','manual_translation'])
+    def test_manual_artifact_database_tamper_cannot_bypass_published_bytes(client,target):
+        import json
+        from apps.api.core import database
+        item=mutate(client,'/research-items/imports',{'title':'Independent manual artifact','source_url':'https://example.org/manual-artifact','license':'CC-BY-4.0'}).json()
+        version_response=mutate(client,'/research-items/'+item['id']+'/versions',{'version':'v1','content':'The fixture contains 5 samples.','license':'CC-BY-4.0'})
+        assert version_response.status_code==201,version_response.text
+        version=version_response.json();assert version.get('publication_ref')
+        translation_response=mutate(client,'/research-versions/'+version['id']+'/translations',{'segments':[{'anchor':'paragraph:1','original':'The fixture contains 5 samples.','translation':'该夹具有5个样本。'}]})
+        assert translation_response.status_code==201,translation_response.text
+        translation=translation_response.json();assert translation.get('publication_ref')
+        assert client.get('/api/v1/research-items/'+item['id']).status_code==200
+        table,identifier=('research_version',version['id']) if target=='manual_parse' else ('translation_job',translation['id'])
+        with database(client.app.state.var_dir,'research_catalog.sqlite') as conn:
+            value=json.loads(conn.execute('SELECT data FROM '+table+' WHERE id=?',(identifier,)).fetchone()[0])
+            if target=='manual_parse':value['segments'][0]['original']='Tampered database-only paragraph.'
+>           else:value['segments'][0]['translation']='被篡改的数据库译文。'
+E           KeyError: 'segments'
+
+tests/test_cont06_independent.py:388: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont07/evidence/round1-storage.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_manual_artifact_database_tamper_cannot_bypass_published_bytes[manual_parse]
+FAILED tests/test_cont06_independent.py::test_manual_artifact_database_tamper_cannot_bypass_published_bytes[manual_translation]
+2 failed, 41 passed, 1 warning in 2.32s

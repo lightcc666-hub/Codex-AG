@@ -1,0 +1,96 @@
+{
+  "id": "CONT04-WEB-EVIDENCE",
+  "owner": "/root/reference_ui",
+  "reviewer": "/root",
+  "status": "REVIEW",
+  "requirements": [
+    "RQ-E063",
+    "RQ-E042"
+  ],
+  "inputs": [
+    "root frozen GET engineering/evidence/report contract",
+    "AGENTS.md",
+    "existing Operations settings/audit UI",
+    "PRD RQ-E063 and RQ-E042"
+  ],
+  "allowed_paths": [
+    "apps/web/src/EvidenceReport.tsx",
+    "apps/web/src/Operations.tsx",
+    "scripts/browser-evidence-test.cjs",
+    "scripts/validate-release.py",
+    "docs/continuation/cont04/web"
+  ],
+  "outputs": [
+    "current read-only evidence panel",
+    "fresh authenticated Markdown download",
+    "real browser evidence regression"
+  ],
+  "acceptance": [
+    "zero evidence never shown as verified pass",
+    "issues and summary match server",
+    "provider, Windows and observation boundaries explicit",
+    "downloaded Markdown heading/status/exact summary counts/all current issue codes match API semantics; fresh timestamp may differ",
+    "existing browser flows retained"
+  ],
+  "budget": {
+    "max_fix_attempts": 3,
+    "actual_fix_attempts": 3
+  },
+  "stop_conditions": [
+    "backend unavailable",
+    "three unresolved fixes"
+  ],
+  "dependencies": [
+    "root current report backend"
+  ],
+  "evidence": [
+    "build.log",
+    "unit.log",
+    "browser-preflight.log",
+    "browser-preflight-2.log",
+    "browser-preflight-3.log",
+    "browser-preflight-3/evidence-browser-summary.json",
+    "browser-preflight-3/current-evidence-report.md",
+    "browser-preflight-3/current-evidence-panel.png",
+    "browser-preflight-3/lifecycle-managed.json"
+  ],
+  "validation": {
+    "build_exit": 0,
+    "existing_unit_tests_passed": 5,
+    "unit_exit": 0,
+    "browser": "PASS full real release lifecycle/browser preflight-3, exit 0; 11+4+6 existing flows and 3 new evidence checks"
+  },
+  "source_sha256": {
+    "apps/web/src/EvidenceReport.tsx": "e4481dc40d923b469e1d9b819898e3fabf42367545bf4b951a7cf709653d71fb",
+    "apps/web/src/Operations.tsx": "bd1d4e4c373487d8ebd9a371063c6c05cb867d5ba7eaa79c4c5b32484e39d8d1",
+    "scripts/browser-evidence-test.cjs": "48896ed27fcced08d2a489e1246f3bb48f68312c00791f6f9195c36fe5b05bd0",
+    "scripts/validate-release.py": "6a83b9da2b81648e26ece41fe6f0111a834061625ed396c9934285ee688415c5"
+  },
+  "requirement_mapping": "Root owns requirement row mapping; no status upgrade by UI task",
+  "notes": [
+    "Preserve backend FAIL even for zero evidence; only contradictory empty PASS downgraded to UNVERIFIABLE.",
+    "Initial actual browser test expected literal FAIL; shared Badge displays localized 未通过. Corrected test label without changing expected backend status.",
+    "Initial extra response/download byte equality failed; actual downloaded Markdown had expected current report. Per root contract, final test validates downloaded bytes by exact report heading and semantic status/counts/all issue codes; reports recompute timestamps."
+  ],
+  "observed_current_report": {
+    "status": "PASS",
+    "actual_backend": true,
+    "report_status": "FAIL",
+    "summary": {
+      "requirements_total": 234,
+      "completed_requirements": 5,
+      "evidence_total": 0,
+      "valid_evidence": 0,
+      "issue_count": 6
+    },
+    "checked_at": "2026-10-05T19:14:48.487255+00:00",
+    "download_sha256": "ff2302d9e4c7803ea6bd9dbc3234667a05cadf23a5c121bae629571df2bb3b5c",
+    "flows": [
+      "current-evidence-read-ui",
+      "current-evidence-refresh-ui",
+      "authenticated-current-markdown-export-ui"
+    ],
+    "source_mutation": false,
+    "page_errors": []
+  }
+}

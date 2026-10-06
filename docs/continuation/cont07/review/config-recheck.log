@@ -1,0 +1,33 @@
+......F                                                                  [100%]
+=================================== FAILURES ===================================
+____ test_configuration_semantically_equal_raw_edit_requires_fresh_preview _____
+
+client = <starlette.testclient.TestClient object at 0x7f911bf263c0>
+
+    def test_configuration_semantically_equal_raw_edit_requires_fresh_preview(client):
+        raw=config_raw();created=mutate(client,'/research-configs/drafts',{'name':'Raw precision matters','raw_input':raw});assert created.status_code==201,created.text
+        path='/research-configs/drafts/'+created.json()['id'];before=client.get('/api/v1'+path+'/preview').json()
+        raw['commission_rate']='0.0003'
+        changed=client.put('/api/v1'+path,json={'name':'Raw precision matters','raw_input':raw,'expected_version':created.json()['version']},headers={'Idempotency-Key':str(uuid.uuid4())})
+        assert changed.status_code==200,changed.text
+        stale=mutate(client,path+'/publish',{'expected_version':changed.json()['version'],'preview_sha256':before['preview_sha256']})
+        assert stale.status_code==409 and stale.json()['error']['code']=='CONFIG_PREVIEW_STALE',stale.text
+        after=client.get('/api/v1'+path+'/preview').json();assert before['preview_sha256']!=after['preview_sha256']
+>       assert before['draft']['parsed']==after['draft']['parsed']
+E       AssertionError: assert {'annualizati...0000.00', ...} == {'annualizati...0000.00', ...}
+E         
+E         Omitting 12 identical items, use -vv to show
+E         Differing items:
+E         {'commission_rate': '0.000300'} != {'commission_rate': '0.0003'}
+E         Use -v to get more diff
+
+tests/test_cont07_independent.py:270: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont07_independent.py::test_configuration_semantically_equal_raw_edit_requires_fresh_preview
+1 failed, 6 passed, 9 deselected, 1 warning in 0.50s

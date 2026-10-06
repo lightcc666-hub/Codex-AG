@@ -1,0 +1,82 @@
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+________ test_budget_publish_rechecks_reservations_added_after_preview _________
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f8120f0>
+
+    def test_budget_publish_rechecks_reservations_added_after_preview(client):
+>       first=budget_publish(client,budget_draft(client));assert first.status_code==201,first.text
+
+tests/test_cont08_independent.py:137: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f8120f0>
+limit = '10.00', base = None
+
+    def budget_draft(client,limit='10.00',base=None):
+        body={'name':'Independent money policy','kind':'money','category':'experiment','raw_input':{'limit':limit,'soft_threshold_percent':'80'}}
+        if base:body['base_version_id']=base
+>       r=write(client,'/budgets/drafts',body);assert r.status_code==201,r.text
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_c98e36d01f62464681314a2aced3a6b3","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_c98e36d01f62464681314a2aced3a6b3"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont08_independent.py:122: AssertionError
+___ test_budget_rollback_new_version_preserves_spent_and_pending_obligations ___
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f828290>
+
+    def test_budget_rollback_new_version_preserves_spent_and_pending_obligations(client):
+>       first=budget_publish(client,budget_draft(client));assert first.status_code==201,first.text
+
+tests/test_cont08_independent.py:146: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f828290>
+limit = '10.00', base = None
+
+    def budget_draft(client,limit='10.00',base=None):
+        body={'name':'Independent money policy','kind':'money','category':'experiment','raw_input':{'limit':limit,'soft_threshold_percent':'80'}}
+        if base:body['base_version_id']=base
+>       r=write(client,'/budgets/drafts',body);assert r.status_code==201,r.text
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_1a72800651d34db299227afec27520fb","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_1a72800651d34db299227afec27520fb"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont08_independent.py:122: AssertionError
+_____ test_budget_unknown_schema_with_consistent_hash_cannot_be_effective ______
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f6c20f0>
+app = <fastapi.applications.FastAPI object at 0x7f1e9f692810>
+
+    def test_budget_unknown_schema_with_consistent_hash_cannot_be_effective(client,app):
+        import json
+        from apps.api.core import database,digest
+>       version=budget_publish(client,budget_draft(client));assert version.status_code==201,version.text
+
+tests/test_cont08_independent.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1e9f6c20f0>
+limit = '10.00', base = None
+
+    def budget_draft(client,limit='10.00',base=None):
+        body={'name':'Independent money policy','kind':'money','category':'experiment','raw_input':{'limit':limit,'soft_threshold_percent':'80'}}
+        if base:body['base_version_id']=base
+>       r=write(client,'/budgets/drafts',body);assert r.status_code==201,r.text
+E       AssertionError: {"error":{"code":"STORAGE_UNAVAILABLE","message":"依赖暂不可用，结果尚未确认","request_id":"req_9b5546f9c8d64706b55bdd1c0e748c6f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_9b5546f9c8d64706b55bdd1c0e748c6f"}
+E       assert 503 == 201
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont08_independent.py:122: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont08_independent.py::test_budget_publish_rechecks_reservations_added_after_preview
+FAILED tests/test_cont08_independent.py::test_budget_rollback_new_version_preserves_spent_and_pending_obligations
+FAILED tests/test_cont08_independent.py::test_budget_unknown_schema_with_consistent_hash_cannot_be_effective
+3 failed, 14 deselected, 1 warning in 0.25s

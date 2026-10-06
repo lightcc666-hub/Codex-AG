@@ -1,0 +1,45 @@
+...........................F                                             [100%]
+=================================== FAILURES ===================================
+_ test_new_published_dataset_survives_backup_restore_with_publication_manifest _
+
+client = <starlette.testclient.TestClient object at 0x7fc73b502960>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-71/test_new_published_dataset_sur0')
+
+    def test_new_published_dataset_survives_backup_restore_with_publication_manifest(client,tmp_path):
+        from apps.api.platform import create_backup,restore_backup
+        from apps.api.main import create_app
+        from apps.api.data import load_rows,get_dataset_manifest
+        response=mutate(client,'/datasets/demo',{});assert response.status_code==201,response.text
+        dataset=response.json();assert dataset.get('publication_ref')
+        before=load_rows(client.app.state.var_dir,dataset['id'])
+        backup=create_backup(client.app.state.var_dir);restored=tmp_path/'restored-publication'
+        restore_backup(client.app.state.var_dir/'backups'/backup['id'],restored)
+        create_app(restored)
+>       assert get_dataset_manifest(restored,dataset['id'])['publication_status']=='PUBLISHED'
+
+tests/test_cont06_independent.py:347: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/data.py:287: in get_dataset_manifest
+    verify_publication(var_dir, result["publication_ref"])
+apps/api/artifact_publication.py:262: in verify_publication
+    manifest = _manifest(var_dir, record)
+apps/api/artifact_publication.py:128: in _manifest
+    fail('ARTIFACT_MANIFEST_INTEGRITY', '产物清单文件缺失或损坏')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'ARTIFACT_MANIFEST_INTEGRITY', message = '产物清单文件缺失或损坏'
+
+    def fail(code, message):
+>       raise HTTPException(409, {'code': code, 'message': message})
+E       fastapi.exceptions.HTTPException: 409: {'code': 'ARTIFACT_MANIFEST_INTEGRITY', 'message': '产物清单文件缺失或损坏'}
+
+apps/api/artifact_publication.py:19: HTTPException
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_new_published_dataset_survives_backup_restore_with_publication_manifest
+1 failed, 27 passed, 1 warning in 2.57s

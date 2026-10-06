@@ -1,0 +1,112 @@
+[
+  {
+    "id": "CONT-01",
+    "requirements": [
+      "RQ-E058",
+      "RQ-E052",
+      "RQ-E029",
+      "RQ-E038"
+    ],
+    "owner": "/root",
+    "reviewer": "/root/baseline_review",
+    "inputs": {
+      "archive_sha256": "e0f5aeb5821051bc9a2ad3e7f2602b86a56b862698ae852b858d949cf53dfa1e",
+      "PRD": "V1.0",
+      "Plan": "V1.2",
+      "manifest_check": "145/145 match"
+    },
+    "allowed_paths": [
+      "scripts/manage.py",
+      "scripts/verify.py",
+      "scripts/validate-release.py",
+      "scripts/browser-test.cjs",
+      "services/worker/main.py",
+      "tests/test_manage.py",
+      "docs/continuation",
+      "docs/operations.md",
+      "docs/requirements-audit.json",
+      "docs/requirements-audit.csv",
+      "agents/continuation-tasks.json",
+      "Plan.md"
+    ],
+    "outputs": [
+      "bounded lifecycle fix",
+      "independent failure/regression tests",
+      "three verification loop evidence",
+      "private patch/change record"
+    ],
+    "acceptance": [
+      "startup failure rolls back owned children",
+      "existing process records preserved",
+      "worker readiness verified before success",
+      "baseline suites and real managed browser pass",
+      "original archive and prior evidence preserved"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "verification_loops": 3,
+      "external_paid_calls": 0,
+      "scope": "first substantive checkpoint"
+    },
+    "stop_conditions": [
+      "unavailable authoritative archive",
+      "unresolved critical lifecycle defect after bounded repair attempts",
+      "required external credentials/Windows access"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/evidence/source-verification.json",
+      "docs/continuation/evidence/baseline-pytest.log",
+      "docs/continuation/review/independent-start-tests.json",
+      "docs/continuation/evidence/round-3/full-backend.json",
+      "docs/continuation/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅CONT-01启动器切片，不是完整PRD验收"
+  },
+  {
+    "id": "CONT-01-REVIEW",
+    "requirements": [
+      "RQ-E029",
+      "RQ-E058"
+    ],
+    "owner": "/root/baseline_review",
+    "reviewer": "/root",
+    "inputs": [
+      "AGENTS.md",
+      "PRD.md",
+      "Plan.md",
+      "scripts/manage.py"
+    ],
+    "allowed_paths": [
+      "tests/test_start_independent.py",
+      "docs/continuation/review"
+    ],
+    "outputs": [
+      "independent reproductions",
+      "review verdict"
+    ],
+    "acceptance": [
+      "reproduce original defects",
+      "review exact final changes and tests"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_calls": 0
+    },
+    "stop_conditions": [
+      "shared-file conflict",
+      "external permissions needed"
+    ],
+    "dependencies": [
+      "CONT-01"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/review/independent-start-tests.json",
+      "docs/continuation/evidence/round-3/full-backend.json",
+      "docs/continuation/evidence/round-3/managed-browser.json"
+    ],
+    "completion_scope": "仅CONT-01启动器切片，不是完整PRD验收"
+  }
+]

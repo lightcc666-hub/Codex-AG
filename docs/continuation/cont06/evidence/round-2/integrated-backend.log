@@ -1,0 +1,243 @@
+........................................................................ [ 12%]
+........................................................................ [ 24%]
+........................................................................ [ 37%]
+........................................................................ [ 49%]
+............F......F..........F.F...................................F... [ 61%]
+........................................................................ [ 74%]
+.......................................F................................ [ 86%]
+...........................F........F................................... [ 99%]
+.....                                                                    [100%]
+=================================== FAILURES ===================================
+_________ test_backup_restores_dataset_references_without_credentials __________
+
+client = <starlette.testclient.TestClient object at 0x7fad2cf8e3c0>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-70/test_backup_restores_dataset_r0')
+
+    def test_backup_restores_dataset_references_without_credentials(client, tmp_path):
+        dataset = write(client, '/datasets/demo').json()
+        aid = write(client, '/accounts', {'name': 'backup fixture', 'initial_cash': '1234.56'}).json()['id']
+        manifest = create_backup(client.app.state.var_dir)
+        target = tmp_path/'restored-reference-tree'
+        restore_backup(client.app.state.var_dir/'backups'/manifest['id'], target)
+        assert not (target/'auth_tokens.json').exists()
+        restored = create_app(target)
+        with TestClient(restored) as c:
+            c.headers['Authorization'] = 'Bearer '+restored.state.tokens['owner']
+            rows = c.get('/api/v1/datasets/'+dataset['id']+'/rows')
+>           assert rows.status_code == 200 and rows.json()['total'] == dataset['row_count']
+E           assert (409 == 200)
+E            +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_independent.py:157: AssertionError
+________________ test_backup_contains_registered_model_artifact ________________
+
+client = <starlette.testclient.TestClient object at 0x7fad2ff6e060>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-70/test_backup_contains_registere0')
+
+    def test_backup_contains_registered_model_artifact(client, tmp_path):
+        """Train/publish a real local model, then recover every referenced byte."""
+        from apps.api.models import execute_model, load_model
+        dataset = write(client, '/datasets/demo').json()
+        experiment = write(client, '/model-experiments', {'dataset_id': dataset['id']}).json()
+        queued = write(client, '/model-experiments/'+experiment['id']+'/runs')
+        assert queued.status_code == 202
+        claimed = write(client, '/internal/jobs/claim', {'worker_id': 'model-backup-qa'}, role='research_worker').json()['job']
+        assert claimed['kind'] == 'model_train'
+        result = execute_model(claimed['payload'], client.app.state.var_dir)
+        completed = write(client, '/internal/jobs/'+claimed['id']+'/complete',
+                          {'worker_id': 'model-backup-qa', 'fence': claimed['fence'], 'result': result}, role='research_worker')
+        assert completed.status_code == 200 and completed.json()['status'] == 'SUCCEEDED'
+        registered = client.get('/api/v1/model-experiments/'+experiment['id']).json()
+        artifact = registered['artifact']
+        original = load_model(client.app.state.var_dir, artifact)
+        manifest = create_backup(client.app.state.var_dir)
+        target = tmp_path/'restore-model-reference'
+        restore_backup(client.app.state.var_dir/'backups'/manifest['id'], target)
+>       restored = load_model(target, artifact)
+
+tests/test_independent.py:264: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/models.py:294: in load_model
+    verify_registered_path(var_dir, artifact["path"], artifact["sha256"])
+apps/api/artifact_publication.py:84: in verify_registered_path
+    checked = _manifest(var_dir, record)
+apps/api/artifact_publication.py:128: in _manifest
+    fail('ARTIFACT_MANIFEST_INTEGRITY', '产物清单文件缺失或损坏')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'ARTIFACT_MANIFEST_INTEGRITY', message = '产物清单文件缺失或损坏'
+
+    def fail(code, message):
+>       raise HTTPException(409, {'code': code, 'message': message})
+E       fastapi.exceptions.HTTPException: 409: {'code': 'ARTIFACT_MANIFEST_INTEGRITY', 'message': '产物清单文件缺失或损坏'}
+
+apps/api/artifact_publication.py:19: HTTPException
+____________________ test_real_http_worker_baseline_report _____________________
+
+running_system = (<fastapi.applications.FastAPI object at 0x7fad2fd15610>, <httpx.Client object at 0x7fad2feadd60>, 56037)
+
+    def test_real_http_worker_baseline_report(running_system):
+        app,c,port=running_system
+        ds=post(c,'/datasets/demo',{})
+        assert ds['synthetic'] is True and ds['status']=='PASS'
+        exp=post(c,'/experiments',{'name':'跨进程基线验证','dataset_id':ds['id'],'strategy':'momentum'})
+        job=post(c,'/experiments/'+exp['id']+'/runs',{})
+        jid=job.get('id') or job.get('job_id') or job['job']['id']
+        env=os.environ.copy();env['ASHARE_VAR_DIR']=str(app.state.var_dir);env['ASHARE_WORKER_TOKEN']=app.state.tokens['research_worker'];env['ASHARE_API_URL']=f'http://127.0.0.1:{port}'
+        run=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=40)
+        assert run.returncode==0,run.stderr
+        final=c.get('/jobs/'+jid).json()
+>       assert final['status']=='SUCCEEDED',final
+E       AssertionError: {'attempt': 1, 'cancel_requested': False, 'created_at': '2026-10-05T20:08:16.102531+00:00', 'error': "HTTPException: 409: {'code': 'ARTIFACT_NOT_PUBLISHED', 'message': '产物尚未通过已提交发布门禁'}", ...}
+E       assert 'FAILED' == 'SUCCEEDED'
+E         
+E         - SUCCEEDED
+E         + FAILED
+
+tests/test_integration.py:37: AssertionError
+________________ test_real_http_model_and_bounded_batch_workers ________________
+
+running_system = (<fastapi.applications.FastAPI object at 0x7fad2fc15df0>, <httpx.Client object at 0x7fad2fdd0530>, 34237)
+
+    def test_real_http_model_and_bounded_batch_workers(running_system):
+        app,c,port=running_system
+        ds=post(c,'/datasets/demo',{})
+        env=os.environ.copy();env['ASHARE_VAR_DIR']=str(app.state.var_dir);env['ASHARE_WORKER_TOKEN']=app.state.tokens['research_worker'];env['ASHARE_API_URL']=f'http://127.0.0.1:{port}'
+        def process_one(job):
+            jid=job.get('id') or job.get('job_id') or job['job']['id']
+            run=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=40)
+            assert run.returncode==0,run.stderr
+            final=c.get('/jobs/'+jid).json();assert final['status']=='SUCCEEDED',final
+        model=post(c,'/model-experiments',{'name':'跨进程模型训练','dataset_id':ds['id']})
+>       process_one(post(c,'/model-experiments/'+model['id']+'/runs',{}))
+
+tests/test_integration.py:69: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+job = {'attempt': 0, 'cancel_requested': False, 'created_at': '2026-10-05T20:08:17.059785+00:00', 'error': None, ...}
+
+    def process_one(job):
+        jid=job.get('id') or job.get('job_id') or job['job']['id']
+        run=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,cwd=Path(__file__).resolve().parents[1],capture_output=True,text=True,timeout=40)
+        assert run.returncode==0,run.stderr
+>       final=c.get('/jobs/'+jid).json();assert final['status']=='SUCCEEDED',final
+E       AssertionError: {'attempt': 1, 'cancel_requested': False, 'created_at': '2026-10-05T20:08:17.059785+00:00', 'error': "HTTPException: 409: {'code': 'ARTIFACT_NOT_PUBLISHED', 'message': '产物尚未通过已提交发布门禁'}", ...}
+E       assert 'FAILED' == 'SUCCEEDED'
+E         
+E         - SUCCEEDED
+E         + FAILED
+
+tests/test_integration.py:67: AssertionError
+______ test_evidence_links_fixed_version_reviews_append_and_never_promote ______
+
+client = <starlette.testclient.TestClient object at 0x7fad2fc49b50>
+
+    def test_evidence_links_fixed_version_reviews_append_and_never_promote(client):
+        identifier = item(client)['id']
+        original = version(client, identifier)
+        evidence = post(client, f'/research-items/{identifier}/evidence', {'version_id': original['id'], 'anchor': 'paragraph:1', 'quote': original['content'], 'claim': '成本前收益亦需谨慎解释。'}).json()
+        assert evidence['source_sha256'] == original['sha256']
+        for decision in ['ACCEPT', 'REJECT']:
+            response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本'})
+>           assert response.status_code == 201, response.text
+E           AssertionError: {"error":{"code":"VERSION_CONFLICT","message":"对象已被其他请求修改；请核对最新值后明确重新提交，不能自动覆盖","request_id":"req_0f46ee41b9204ee3b1b7604716c2818e","retryable":false,"resource_scope":"本次资料请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","conflict":{"resource_type":"research_review","current_version":1,"submitted_version":null,"fields":[{"field":"status","latest_value":"UNDER_REVIEW"}]}},"request_id":"req_0f46ee41b9204ee3b1b7604716c2818e"}
+E           assert 409 == 201
+E            +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_library.py:130: AssertionError
+_______ test_original_conversion_real_worker_report_and_restored_replay ________
+
+running_system = (<fastapi.applications.FastAPI object at 0x7fad2fdd0bc0>, <httpx.Client object at 0x7fad2fe35cd0>, 55069)
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-70/test_original_conversion_real_0')
+
+    def test_original_conversion_real_worker_report_and_restored_replay(running_system,tmp_path):
+        app,c,port = running_system
+        original,raw,spec = prepared(c)
+        normalized = send(c,'/data/normalization-runs',spec)
+        snapshot = c.get('/datasets/'+normalized['dataset_id']).json()
+        assert snapshot['schema_version']=='daily-bar-v2'
+        assert snapshot['normalization_lineage']==normalized['lineage']
+        rows=load_rows(app.state.var_dir,snapshot['id'])
+        assert len(rows)==240 and rows[0]['volume']==1000000
+        assert Decimal(rows[0]['amount_cny'])==Decimal('10000000')
+        experiment=send(c,'/experiments',{'name':'原件到报告','dataset_id':snapshot['id']})
+        job=send(c,'/experiments/'+experiment['id']+'/runs',{})
+        env=os.environ.copy();env.update(ASHARE_VAR_DIR=str(app.state.var_dir),ASHARE_WORKER_TOKEN=app.state.tokens['research_worker'],ASHARE_API_URL=f'http://127.0.0.1:{port}')
+        worker=subprocess.run([sys.executable,'-m','services.worker.main','--once'],env=env,capture_output=True,text=True,timeout=40)
+        assert worker.returncode==0,worker.stderr
+>       assert c.get('/jobs/'+job['id']).json()['status']=='SUCCEEDED'
+E       AssertionError: assert 'FAILED' == 'SUCCEEDED'
+E         
+E         - SUCCEEDED
+E         + FAILED
+
+tests/test_raw_inputs.py:51: AssertionError
+______________ test_bound_snapshot_real_worker_report_and_restore ______________
+
+running_system = (<fastapi.applications.FastAPI object at 0x7fad2ff4daf0>, <httpx.Client object at 0x7fad3c053bf0>, 51673)
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-70/test_bound_snapshot_real_worke0')
+
+    def test_bound_snapshot_real_worker_report_and_restore(running_system, tmp_path):
+        app, client, port = running_system
+        data = demo_payload().model_dump(mode='json')
+        ref = send(client, '/data/reference-versions', reference_payload(data))
+        data['reference_version_id'] = ref['id']
+        snapshot = send(client, '/datasets/import', data)
+        assert snapshot['manifest']['calendar_version'] == ref['calendar_version']
+        assert snapshot['reference_provenance']['provider_verified'] is False
+        assert send(client, '/datasets/import', data)['duplicate'] is True
+        experiment = send(client, '/experiments', {'name': '绑定日历真实worker', 'dataset_id': snapshot['id']})
+        job = send(client, '/experiments/' + experiment['id'] + '/runs', {})
+        env = os.environ.copy()
+        env.update(ASHARE_VAR_DIR=str(app.state.var_dir), ASHARE_WORKER_TOKEN=app.state.tokens['research_worker'],
+                   ASHARE_API_URL=f'http://127.0.0.1:{port}')
+        worker = subprocess.run([sys.executable, '-m', 'services.worker.main', '--once'], env=env,
+                                capture_output=True, text=True, timeout=40)
+        assert worker.returncode == 0, worker.stderr
+>       assert client.get('/jobs/' + job['id']).json()['status'] == 'SUCCEEDED'
+E       AssertionError: assert 'FAILED' == 'SUCCEEDED'
+E         
+E         - SUCCEEDED
+E         + FAILED
+
+tests/test_reference_data.py:63: AssertionError
+______ test_reference_revision_is_new_identity_and_old_binding_unchanged _______
+
+client = <starlette.testclient.TestClient object at 0x7fad2cf7e360>
+
+    def test_reference_revision_is_new_identity_and_old_binding_unchanged(client):
+        first=reference(client)
+        data1=post(client,'/datasets/import',bars(first['id']));assert data1.status_code==201,data1.text
+        revised=bundle();revised['source_version']='v2';revised['instruments'][0]['name_history'][0]['name']='Corrected fixture label'
+        second=reference(client,revised)
+        assert first['id']!=second['id']
+        data2=post(client,'/datasets/import',bars(second['id']));assert data2.status_code==201,data2.text
+        assert data1.json()['id']!=data2.json()['id']
+        old=client.get('/api/v1/datasets/'+data1.json()['id']).json()
+>       assert old=={k:v for k,v in data1.json().items() if k not in ['duplicate','ingestion_run_id']}
+E       AssertionError: assert {'contains_re...5-01-03', ...} == {'contains_re...5-01-03', ...}
+E         
+E         Omitting 21 identical items, use -vv to show
+E         Left contains 2 more items:
+E         {'publication_protocol': 'artifact-publication-v1',
+E          'publication_status': 'PUBLISHED'}
+E         Use -v to get more diff
+
+tests/test_reference_independent.py:100: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont06/evidence/round2-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_independent.py::test_backup_restores_dataset_references_without_credentials
+FAILED tests/test_independent.py::test_backup_contains_registered_model_artifact
+FAILED tests/test_integration.py::test_real_http_worker_baseline_report - Ass...
+FAILED tests/test_integration.py::test_real_http_model_and_bounded_batch_workers
+FAILED tests/test_library.py::test_evidence_links_fixed_version_reviews_append_and_never_promote
+FAILED tests/test_raw_inputs.py::test_original_conversion_real_worker_report_and_restored_replay
+FAILED tests/test_reference_data.py::test_bound_snapshot_real_worker_report_and_restore
+FAILED tests/test_reference_independent.py::test_reference_revision_is_new_identity_and_old_binding_unchanged
+8 failed, 573 passed, 1 warning in 32.12s

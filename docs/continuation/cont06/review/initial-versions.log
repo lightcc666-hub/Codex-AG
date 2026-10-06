@@ -1,0 +1,148 @@
+FFFFFFFFFFF                                                              [100%]
+=================================== FAILURES ===================================
+_______ test_settings_missing_and_stale_version_cannot_overwrite_latest ________
+
+client = <starlette.testclient.TestClient object at 0x7f9d401d9a90>
+
+    def test_settings_missing_and_stale_version_cannot_overwrite_latest(client):
+>       initial=client.get('/api/v1/settings').json();assert initial['version']==0
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:27: KeyError
+________ test_concurrent_settings_same_version_have_exactly_one_winner _________
+
+client = <starlette.testclient.TestClient object at 0x7f9d4007bc20>
+
+    def test_concurrent_settings_same_version_have_exactly_one_winner(client):
+>       assert mutate(client,'/settings',settings_body('initial',0),'put').status_code==200
+E       AssertionError: assert 422 == 200
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+E        +    where <Response [422 Unprocessable Entity]> = mutate(<starlette.testclient.TestClient object at 0x7f9d4007bc20>, '/settings', {'expected_version': 0, 'mode': 'research', 'onboarding_complete': False, 'project_name': 'initial', ...}, 'put')
+E        +      where {'expected_version': 0, 'mode': 'research', 'onboarding_complete': False, 'project_name': 'initial', ...} = settings_body('initial', 0)
+
+tests/test_cont06_independent.py:35: AssertionError
+___________ test_if_match_updates_and_disagreement_never_overwrites ____________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2fe6e3c0>
+
+    def test_if_match_updates_and_disagreement_never_overwrites(client):
+        assert mutate(client,'/settings',settings_body('initial'),'put').status_code==200
+        updated=mutate(client,'/settings',settings_body('header accepted'),'put',{'If-Match':'"1"'})
+>       assert updated.status_code==200 and updated.json()['version']==2,updated.text
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:46: KeyError
+_______________ test_version_is_strict_nonnegative_integer[True] _______________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2fe8bbc0>
+version = True
+
+    @pytest.mark.parametrize('version',[True,-1,1.5,'1'])
+    def test_version_is_strict_nonnegative_integer(client,version):
+        response=mutate(client,'/settings',settings_body('invalid',version),'put')
+        assert response.status_code in (400,409,422),response.text
+>       assert client.get('/api/v1/settings').json()['version']==0
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:55: KeyError
+________________ test_version_is_strict_nonnegative_integer[-1] ________________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2ed137a0>
+version = -1
+
+    @pytest.mark.parametrize('version',[True,-1,1.5,'1'])
+    def test_version_is_strict_nonnegative_integer(client,version):
+        response=mutate(client,'/settings',settings_body('invalid',version),'put')
+        assert response.status_code in (400,409,422),response.text
+>       assert client.get('/api/v1/settings').json()['version']==0
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:55: KeyError
+_______________ test_version_is_strict_nonnegative_integer[1.5] ________________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2edbb410>
+version = 1.5
+
+    @pytest.mark.parametrize('version',[True,-1,1.5,'1'])
+    def test_version_is_strict_nonnegative_integer(client,version):
+        response=mutate(client,'/settings',settings_body('invalid',version),'put')
+        assert response.status_code in (400,409,422),response.text
+>       assert client.get('/api/v1/settings').json()['version']==0
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:55: KeyError
+________________ test_version_is_strict_nonnegative_integer[1] _________________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2ec7c200>
+version = '1'
+
+    @pytest.mark.parametrize('version',[True,-1,1.5,'1'])
+    def test_version_is_strict_nonnegative_integer(client,version):
+        response=mutate(client,'/settings',settings_body('invalid',version),'put')
+        assert response.status_code in (400,409,422),response.text
+>       assert client.get('/api/v1/settings').json()['version']==0
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:55: KeyError
+_______ test_budget_stale_update_preserves_current_limit_and_reservation _______
+
+client = <starlette.testclient.TestClient object at 0x7f9d2eb17ad0>
+
+    def test_budget_stale_update_preserves_current_limit_and_reservation(client):
+        assert mutate(client,'/budgets',{'category':'experiment','limit':'10.00','expected_version':0},'put').status_code==200
+        reservation=mutate(client,'/budget-reservations',{'category':'experiment','estimate':'3.00'});assert reservation.status_code==201
+        current=next(v for v in client.get('/api/v1/budgets').json()['items'] if v['category']=='experiment')
+>       updated=mutate(client,'/budgets',{'category':'experiment','limit':'20.00','expected_version':current['version']},'put');assert updated.status_code==200,updated.text
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:61: KeyError
+____ test_emergency_stop_is_unconditional_but_stale_resume_cannot_clear_it _____
+
+client = <starlette.testclient.TestClient object at 0x7f9d2ed663c0>
+
+    def test_emergency_stop_is_unconditional_but_stale_resume_cannot_clear_it(client):
+        before=client.get('/api/v1/runtime-controls').json()
+        stopped=mutate(client,'/runtime-controls/stop',{'reason':'independent safety stop'});assert stopped.status_code==200
+>       current=stopped.json();assert current['stopped'] is True and current['version']>before['version']
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:69: KeyError
+____ test_live_and_role_permissions_are_not_overridden_by_matching_version _____
+
+client = <starlette.testclient.TestClient object at 0x7f9d2ed01130>
+app = <fastapi.applications.FastAPI object at 0x7f9d2ed01cd0>
+
+    def test_live_and_role_permissions_are_not_overridden_by_matching_version(client,app):
+>       current=client.get('/api/v1/settings').json()['version']
+E       KeyError: 'version'
+
+tests/test_cont06_independent.py:77: KeyError
+____________ test_review_stale_append_cannot_reverse_rejected_item _____________
+
+client = <starlette.testclient.TestClient object at 0x7f9d2fe76ff0>
+
+    def test_review_stale_append_cannot_reverse_rejected_item(client):
+        imported=mutate(client,'/research-items/imports',{'title':'Synthetic independent item','source_url':'https://example.org/cont06','license':'CC-BY-4.0'});assert imported.status_code==201
+>       item=imported.json();iid=item['id'];version=client.get('/api/v1/research-items/'+iid).json()['review_version']
+E       KeyError: 'review_version'
+
+tests/test_cont06_independent.py:87: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont06_independent.py::test_settings_missing_and_stale_version_cannot_overwrite_latest
+FAILED tests/test_cont06_independent.py::test_concurrent_settings_same_version_have_exactly_one_winner
+FAILED tests/test_cont06_independent.py::test_if_match_updates_and_disagreement_never_overwrites
+FAILED tests/test_cont06_independent.py::test_version_is_strict_nonnegative_integer[True]
+FAILED tests/test_cont06_independent.py::test_version_is_strict_nonnegative_integer[-1]
+FAILED tests/test_cont06_independent.py::test_version_is_strict_nonnegative_integer[1.5]
+FAILED tests/test_cont06_independent.py::test_version_is_strict_nonnegative_integer[1]
+FAILED tests/test_cont06_independent.py::test_budget_stale_update_preserves_current_limit_and_reservation
+FAILED tests/test_cont06_independent.py::test_emergency_stop_is_unconditional_but_stale_resume_cannot_clear_it
+FAILED tests/test_cont06_independent.py::test_live_and_role_permissions_are_not_overridden_by_matching_version
+FAILED tests/test_cont06_independent.py::test_review_stale_append_cannot_reverse_rejected_item
+11 failed, 1 warning in 0.67s

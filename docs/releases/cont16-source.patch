@@ -1,0 +1,1080 @@
+--- a/apps/api/portfolio_engine.py
++++ b/apps/api/portfolio_engine.py
+@@ -225,7 +225,7 @@
+         else:hi=mid-1
+     return lo*lot
+ 
+-def build_target(batch,policy,account,rows,reference,rules,*,action_version=None,flow_version=None):
++def build_target(batch,policy,account,rows,reference,rules,*,action_version=None,flow_version=None,_pending_fee_states=None,_continuous_state=False):
+     from .portfolio_actions import versions,validate_versions,validate_markers
+     actions,flows=versions(action_version,flow_version)
+     policy=_parse(PortfolioPolicy,policy);account=_parse(AccountSnapshot,account)
+@@ -250,7 +250,7 @@
+     if len(universe)>100:fail('RESOURCE_LIMIT','组合最多100个证券')
+     if actions is not None:
+         validate_markers(rows,actions)
+-        validate_versions(actions,flows,start=day,end=policy.valid_until.astimezone(TZ).date(),symbols=universe,instruments=instruments,calendar=calendar,decision=decision,policy=policy)
++        if not _continuous_state:validate_versions(actions,flows,start=day,end=policy.valid_until.astimezone(TZ).date(),symbols=universe,instruments=instruments,calendar=calendar,decision=decision,policy=policy)
+     quotes={};first_session={};selected_rules={};excluded=sorted(set(scores)-permitted)
+     for symbol in sorted(universe):
+         rule_for(symbol,day.isoformat())
+@@ -271,7 +271,7 @@
+     for lot in account.lots:
+         if lot.acquired_date>day:fail('INVALID_LOT_TIME','持仓取得日不能在决策之后')
+         if not calendar(lot.symbol,lot.acquired_date.isoformat()):fail('INVALID_LOT_TIME','持仓取得日不是已声明开市日')
+-        if lot.acquired_date==day and lot.sellable_quantity:fail('TPLUS_ONE_VIOLATION','当日买入不得声明可卖')
++        if lot.acquired_date==day and lot.sellable_quantity and not _continuous_state:fail('TPLUS_ONE_VIOLATION','当日买入不得声明可卖')
+         current[lot.symbol]+=lot.quantity;sellable[lot.symbol]+=lot.sellable_quantity
+     nav=cash+sum(current[s]*quotes[s] for s in universe)
+     if nav<=0:fail('EMPTY_ACCOUNT','账户净资产必须大于零')
+@@ -297,12 +297,13 @@
+             qty=max(0,delta if side=='BUY' else -delta)
+             if not qty:continue
+             rule=selected_rules[symbol];price=quotes[symbol]
++            fee_state=(_pending_fee_states or {}).get((symbol,side))
+             if side=='BUY':
+-                allowed=_max_lots(qty,rule.buy_lot_size,lambda q:q*price+_fee_total(q*price,rule,side)<=available-max(0,int(Decimal(nav)*dec(policy.cash_buffer))-frozen))
++                allowed=_max_lots(qty,rule.buy_lot_size,lambda q:q*price+_fee_total(q*price,rule,side,fee_state)<=available-max(0,int(Decimal(nav)*dec(policy.cash_buffer))-frozen))
+                 if allowed<qty:reasons.append('CASH_AND_FEES_LIMITED')
+                 qty=allowed;desired[symbol]=current[symbol]+qty
+             if not qty:continue
+-            fee=_fee_total(qty*price,rule,side);estimated_fees+=fee
++            fee=_fee_total(qty*price,rule,side,fee_state);estimated_fees+=fee
+             available+=qty*price-fee if side=='SELL' else -qty*price-fee
+             if available<0:fail('INSUFFICIENT_CASH_FOR_FEES','卖出或买入费用导致现金不足')
+             orders.append({'symbol':symbol,'side':side,'quantity':qty,'reference_price_cny':money(price),'estimated_fee_cny':money(fee),'earliest_session':first_session[symbol],'rule_id':rule.rule_id})
+@@ -320,7 +321,7 @@
+     for i,order in enumerate(result['orders']):order['order_id']=identifier+f'_order_{i+1}'
+     return result
+ 
+-def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None):
++def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None):
+     """Replay a fixed target over at most 60 declared sessions, settling only exact cents."""
+     import copy
+     from .portfolio_actions import versions,validate_versions,ActionState,validate_markers
+@@ -448,6 +449,61 @@
+                 orders.append({'order_id':identifier,'symbol':symbol,'side':'SELL','quantity':additional,'remaining_quantity':additional,'filled_quantity':0,'status':'PENDING','fee_cny':'0.00','blocks':[],
+                                'earliest_session':day,'reference_price_cny':money(marks[symbol]),'estimated_fee_cny':None,'rule_id':rule_for(symbol,day).rule_id,'exit_intent_id':exit_trigger['exit_id']+':'+symbol})
+                 fee_states[identifier]=_fee_state()
++    rebalance_events=[]
++    schedule_by_day={b['date']:b for b in rebalance_schedule['batches']} if rebalance_schedule else {}
++    forecast_indices={b['date']:i for i,b in enumerate(rebalance_schedule['batches'])} if rebalance_schedule else {}
++    def rebalance(day,stale=()):
++        if rebalance_schedule is None:return
++        from .walkforward_portfolio_engine import construct_rebalance
++        batch=schedule_by_day.get(day)
++        record={'date':day,'status':'GAP_KEEP_PENDING','fold_id':batch.get('fold_id') if batch else None,
++                'batch_id':batch.get('batch_id') if batch else None,'cash_cents':cash,'quantities':quantities(),
++                'ledger_event_count':len(events),'retained_order_ids':[],'cancelled_order_ids':[],'new_order_ids':[]}
++        rebalance_events.append(record)
++        if batch is None:return
++        if forecast_indices[day]%rebalance_schedule['policy']['rebalance_every_forecast_sessions']:
++            record['status']='INTERVAL_KEEP_PENDING';return
++        if exit_trigger:
++            record.update(status='BLOCKED',reason_code='TERMINAL_EXIT_NO_REENTRY');return
++        if any(quantities()[s] or (action_state and action_state.shares().get(s,0)) for s in stale):
++            record.update(status='BLOCKED',reason_code='STALE_HOLDING_VALUATION');return
++        if action_state and (action_state.cash() or any(action_state.shares().values())):
++            record.update(status='BLOCKED',reason_code='BLOCK_WHILE_RECEIVABLES');return
++        runtime_lots=[]
++        for lot in lots:
++            if not lot['remaining']:continue
++            can_sell=0
++            if lot.get('sellable_from'):
++                if day>=lot['sellable_from'] and calendar(lot['symbol'],day):can_sell=lot['remaining']-lot['permanent_lock']
++            elif lot['acquired_date']<day and any(calendar(lot['symbol'],d) for d in _dates(date.fromisoformat(lot['acquired_date'])+timedelta(days=1),date.fromisoformat(day))):
++                can_sell=lot['remaining']-lot['permanent_lock']
++            runtime_lots.append({'lot_id':'runtime_'+digest(lot['lot_id'])[:24],'symbol':lot['symbol'],'quantity':lot['remaining'],
++                'sellable_quantity':max(0,can_sell),'frozen_quantity':min(lot['remaining'],lot.get('frozen_quantity',0)),
++                'acquired_date':lot['acquired_date'],'reference_cost_cny':lot['reference_cost_cny']})
++        runtime_account={'id':'continuous_'+digest({'initial':account.id,'batch':batch['batch_id']})[:24],
++            'version':1,'as_of':batch['decision_time'],'cash_cny':money(cash),'frozen_cash_cny':money(frozen),'lots':runtime_lots}
++        pending=[o for o in orders if o['remaining_quantity'] and not o['status'].startswith('CANCELLED') and o['status']!='EXPIRED']
++        try:
++            proposal=construct_rebalance(batch,policy,runtime_account,rows,reference,rules,actions,flows,pending,fee_states,rebalance_schedule['control_mode'])
++        except HTTPException as exc:
++            record.update(status='BLOCKED',reason_code=exc.detail.get('code','REBALANCE_BLOCKED'));return
++        if proposal is None:
++            record['status']='CASH_CONTROL';return
++        record.update(status='REBALANCED',target=proposal)
++        desired={(o['symbol'],o['side']):o for o in proposal['orders']}
++        retained=set()
++        for order in pending:
++            key=(order['symbol'],order['side']);new=desired.get(key)
++            if new and order['remaining_quantity']==new['quantity'] and key not in retained:
++                retained.add(key);record['retained_order_ids'].append(order['order_id']);continue
++            order.update(cancelled_quantity=order['remaining_quantity'],remaining_quantity=0,status='CANCELLED_REBALANCE')
++            order['blocks'].append({'date':day,'reason_code':'CHANGED_TARGET_CANCEL_REPLACE'})
++            record['cancelled_order_ids'].append(order['order_id'])
++        for key,new in desired.items():
++            if key in retained:continue
++            new=copy.deepcopy(new);new.update(filled_quantity=0,remaining_quantity=new['quantity'],status='PENDING',fee_cny='0.00',blocks=[])
++            orders.append(new);fee_states[new['order_id']]=_fee_state();record['new_order_ids'].append(new['order_id'])
++    rebalance(start.isoformat())
+     for session_index,day in enumerate(sessions):
+         cutoff=datetime.combine(date.fromisoformat(day),time.fromisoformat(policy.data_cutoff_time),TZ)
+         close=datetime.combine(date.fromisoformat(day),time.fromisoformat(policy.session_close_time),TZ)
+@@ -491,7 +547,7 @@
+                 order['blocks'].append({'date':day,'reason_code':'QUOTED_RANGE_BOUND'});order['status']='PARTIALLY_FILLED' if order['filled_quantity'] else 'BLOCKED';continue
+             lot_size=rule.buy_lot_size if side=='BUY' else rule.sell_lot_size
+             capacity=int(Decimal(row['volume'])*dec(policy.max_participation))
+-            if exit_spec is not None:capacity=max(0,capacity-capacity_used[symbol])
++            if exit_spec is not None or rebalance_schedule is not None:capacity=max(0,capacity-capacity_used[symbol])
+             qty=min(order['remaining_quantity'],capacity)
+             if side=='SELL':qty=min(qty,available(symbol,day))
+             odd_exit=side=='SELL' and rule.allow_odd_lot_full_exit and qty==quantities()[symbol] and qty==order['remaining_quantity']
+@@ -535,6 +591,7 @@
+                 checkpoint('FLOW_POST',day,cutoff,stale,flow.flow_id,amount)
+         assert_replay();end_checkpoint=checkpoint('SESSION_END',day,cutoff,stale);qty=quantities();nav=end_checkpoint['nav_cents']
+         exit_observation(day,cutoff,before_flow,end_checkpoint,session_index)
++        rebalance(day,stale)
+         if nav<0:fail('NAV_INVARIANT','净资产不能为负')
+         peak=max(peak,Decimal(nav));drawdown=1-Decimal(nav)/peak if peak else Decimal(0);max_drawdown=max(max_drawdown,drawdown)
+         daily_return=Decimal(nav)/previous-1 if previous else Decimal(0);previous=Decimal(nav)
+@@ -565,4 +622,8 @@
+             'no_reentry':True,'capacity_scope':'AGGREGATE_SYMBOL_SESSION','unit_nav_method':'CASHFLOW_NEUTRAL_SHARES_WITH_RECEIVABLES',
+             'stale_policy':'STICKY_SIGNAL_INELIGIBLE','holding_count':'PORTFOLIO_SESSIONS_INCLUSIVE_FIRST_ACTUAL_BUY',
+             'waiting_sessions':len(sessions)-sessions.index(exit_trigger['date'])-1 if exit_trigger else 0}
++    if rebalance_schedule is not None:
++        result['rebalance_events']=rebalance_events
++        result['schedule_policy']=rebalance_schedule['policy']
++        result['continuous_state']='SINGLE_CASH_LOTS_FEES_ACTIONS_EXIT_STATE'
+     return result
+--- /dev/null
++++ b/apps/api/walkforward_portfolio_engine.py
+@@ -0,0 +1,143 @@
++"""One continuous raw-price ledger for preregistered, label-free OOS forecasts."""
++from __future__ import annotations
++import copy
++import time
++from datetime import date,datetime,time as clock_time
++from typing import Literal
++from pydantic import Field,StrictInt
++from .core import digest
++from .portfolio_engine import (Strict,PortfolioPolicy,AccountSnapshot,ExitPolicy,RuleSet,
++    build_target,simulate_target,aware,TZ,cents,money,fail,_context,_index_rows)
++from .portfolio_actions import versions
++from .portfolio_evaluation import evaluate_portfolio
++
++VERSION='walkforward-portfolio-v1'
++class SchedulePolicy(Strict):
++    id:str=Field(min_length=1,max_length=100)
++    version:StrictInt=Field(ge=1)
++    rebalance_every_forecast_sessions:StrictInt=Field(default=1,ge=1,le=60)
++    gap_policy:Literal['KEEP_PENDING']='KEEP_PENDING'
++    cross_fold_policy:Literal['CARRY']='CARRY'
++    receivable_policy:Literal['BLOCK_WHILE_RECEIVABLES']='BLOCK_WHILE_RECEIVABLES'
++    stale_policy:Literal['BLOCK_REBALANCE']='BLOCK_REBALANCE'
++    partial_universe_policy:Literal['BLOCK_DAY']='BLOCK_DAY'
++    order_replace_policy:Literal['KEEP_IDENTICAL_CANCEL_CHANGED']='KEEP_IDENTICAL_CANCEL_CHANGED'
++
++
++def construct_rebalance(batch,policy,account,rows,reference,rules,actions,flows,pending,fee_states,control_mode):
++    """Internal: actual engine state only, never a caller-supplied account reset."""
++    if control_mode=='CASH':return None
++    signals=batch['rows'];symbols=[r['symbol'] for r in signals]
++    if set(symbols)!=set(policy.allowed_symbols):fail('INCOMPLETE_FORECAST_UNIVERSE','缺预测日期保留旧挂单，不缩小预登记池')
++    chosen=copy.deepcopy(batch);spec=policy.model_dump(mode='json')
++    if control_mode=='EQUAL_WEIGHT':
++        spec['top_n']=len(policy.allowed_symbols)
++        for signal in chosen['rows']:signal['score']=0
++    by_key={}
++    for order in pending:
++        key=(order['symbol'],order['side'])
++        if key in by_key:fail('MULTIPLE_PENDING_REBALANCE_ORDERS','同证券方向存在多个待执行单，不能合并佣金身份')
++        by_key[key]=order
++    credits={key:fee_states[o['order_id']] for key,o in by_key.items()}
++    # A paid minimum can be reused only when the exact old outstanding order survives.
++    # Changed orders lose that credit and are re-estimated before committing any change.
++    for _ in range(len(credits)+1):
++        proposal=build_target(chosen,spec,account,rows,reference,rules,
++            action_version=actions.model_dump(mode='json'),flow_version=flows.model_dump(mode='json'),
++            _pending_fee_states=credits,_continuous_state=True)
++        quantities={(o['symbol'],o['side']):o['quantity'] for o in proposal['orders']}
++        invalid=[key for key in credits if quantities.get(key)!=by_key[key]['remaining_quantity']]
++        if not invalid:return proposal
++        for key in invalid:credits.pop(key)
++    fail('REBALANCE_FEE_ESTIMATE_UNSTABLE','挂单费用估计未能稳定')
++
++
++def _initial_cash_target(batch,policy,account,rows,reference,rules,actions,flows):
++    """Real cash initialization; no substitute/fabricated model scores are generated."""
++    decision=aware(batch['decision_time']);day=decision.astimezone(TZ).date().isoformat()
++    _,parsed_rules,_,rule_for,calendar=_context(reference,rules,decision)
++    index=_index_rows(rows,allow_actions=True);positions=[]
++    for symbol in sorted(policy.allowed_symbols):
++        if not calendar(symbol,day):fail('INITIAL_SESSION_CLOSED','初始登记日期不是完整共同股票池的会话')
++        rule_for(symbol,day);row=index.get((symbol,day))
++        if row is None or aware(row['available_at'])>decision:fail('INITIAL_MARK_UNAVAILABLE','初始估值缺少决策前可用原始价格')
++        mark=cents(str(row['close']))
++        if mark<=0:fail('INITIAL_MARK_UNAVAILABLE','初始价格必须为正')
++        positions.append({'symbol':symbol,'current_quantity':0,'target_quantity':0,'locked_quantity':0,'reference_price_cny':money(mark)})
++    result={'schema_version':'portfolio-cents-v2','status':'READY','mode':'HISTORICAL_RESEARCH',
++        'strategy_version':policy.strategy_version,'decision_time':decision.isoformat(),'valid_until':policy.valid_until.isoformat(),
++        'prediction_batch_id':batch['batch_id'],'input_hashes':{'prediction':digest(batch),'policy':digest(policy.model_dump(mode='json')),
++        'account':digest(account.model_dump(mode='json')),'rows':digest(rows),'reference':digest(reference),'rules':digest(parsed_rules.model_dump(mode='json')),
++        'actions':digest(actions.model_dump(mode='json')),'flows':digest(flows.model_dump(mode='json'))},
++        'policy':policy.model_dump(mode='json'),'account':account.model_dump(mode='json'),'initial_nav_cny':account.cash_cny,
++        'cash_target':'1','unallocated_cash':account.cash_cny,'estimated_fees_cny':'0.00','weights':{},'positions':positions,'orders':[],
++        'constraints':{'initialization':'FLAT_CASH_ONLY','external_cashflows':flows.valuation_policy},
++        'reason_codes':['EXPLICIT_CASH_INITIALIZATION_NOT_A_MODEL_FORECAST'],'excluded_symbols':[],
++        'action_version':actions.model_dump(mode='json'),'flow_version':flows.model_dump(mode='json'),'action_coverage':'EXPLICIT_COMPLETE'}
++    result['portfolio_id']='target_'+digest(result)[:24]
++    return result
++
++
++def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,end_date,*,
++        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None):
++    """Consume label-free registered batches (including empty first-session placeholders).
++
++    No folds are simulated separately: original order fees, actual lots, action record
++    eligibility, cashflows and terminal exit clock all live in one simulate_target call.
++    """
++    if deadline is not None and time.monotonic()>deadline:fail('WALKFORWARD_PORTFOLIO_TIMEOUT','组合计算超过预登记资源时限')
++    policy=PortfolioPolicy.model_validate(policy);account=AccountSnapshot.model_validate(account)
++    schedule=SchedulePolicy.model_validate(schedule_policy);exit_spec=ExitPolicy.model_validate(exit_policy)
++    if control_mode not in ('CANDIDATE','EQUAL_WEIGHT','CASH'):fail('INVALID_CONTROL_MODE','仅支持固定候选、等权和现金对照')
++    if account.lots or cents(account.frozen_cash_cny) or cents(account.cash_cny)<=0:fail('WALKFORWARD_FLAT_ACCOUNT_REQUIRED','每个独立阶段必须从明确无冻结的正现金账户开始')
++    actions,flows=versions(action_version,flow_version)
++    if actions is None or flows.completeness!='COMPLETE' or flows.valuation_policy!='EXACT_SESSION_CLOSE':fail('WALKFORWARD_EXPLICIT_COVERAGE_REQUIRED','连续评价需要完整公司行为和精确资金流版本')
++    if not isinstance(batches,list) or not 1<=len(batches)<=60:fail('FORECAST_SCHEDULE_LIMIT','必须提供1至60个预登记会话批次')
++    batches=copy.deepcopy(batches);previous=None;identities=set();model_by_fold={}
++    for batch in batches:
++        if not isinstance(batch,dict):fail('INVALID_FORECAST_BATCH','预测批次格式无效')
++        required=('batch_id','date','fold_id','decision_time','model_information_available_at','refit_cutoff','rows')
++        if any(k not in batch for k in required):fail('INVALID_FORECAST_BATCH','预测批次缺少身份或信息时点')
++        decision=aware(batch['decision_time']);day=decision.astimezone(TZ).date().isoformat()
++        if decision<datetime.combine(date.fromisoformat(day),clock_time.fromisoformat(policy.data_cutoff_time),TZ):fail('FORECAST_BEFORE_SETTLEMENT_CUTOFF','收盘结算后再平衡不能使用结算之前的预测时点')
++        if batch['date']!=day or previous is not None and day<=previous or day>str(end_date):fail('FORECAST_SCHEDULE_ORDER','预测日期必须严格递增且在模拟范围内')
++        if batch['batch_id'] in identities:fail('DUPLICATE_FORECAST_BATCH','预测身份不能重复')
++        identities.add(batch['batch_id']);previous=day
++        if batch.get('synthetic') is not True:fail('SYNTHETIC_SCOPE_REQUIRED','连续组合仅允许明确合成研究预测')
++        modelhash=batch.get('modelhash',batch.get('model_sha256'))
++        if not isinstance(modelhash,str) or not modelhash:fail('FORECAST_MODEL_IDENTITY_MISSING','预测必须绑定冻结模型摘要')
++        refit=aware(batch['refit_cutoff']);info_value=batch['model_information_available_at']
++        unfitted=info_value is None and batch['rows']==[] and any(e.get('reason_code')=='NO_FITTED_TRAIN_VALIDATION_MODEL' for e in batch.get('exclusions',[]))
++        if info_value is None and not unfitted:fail('FORECAST_MODEL_INFORMATION_MISSING','模型信息时点缺失，且不是明确未拟合的空预测批次')
++        info=aware(info_value) if info_value is not None else None
++        if (info is not None and info>refit) or refit>decision:fail('FORECAST_MODEL_FUTURE_INFORMATION','冻结模型不能包含决策之后的信息')
++        signature=(modelhash,info.isoformat() if info else None,refit.isoformat())
++        if batch['fold_id'] in model_by_fold and model_by_fold[batch['fold_id']]!=signature:fail('FOLD_MODEL_CHANGED','同一预登记折不能更换模型或信息截止')
++        model_by_fold[batch['fold_id']]=signature
++        symbols=[]
++        if not isinstance(batch['rows'],list):fail('INVALID_FORECAST_BATCH','预测rows必须为列表')
++        for row in batch['rows']:
++            if not isinstance(row,dict) or 'symbol' not in row or 'feature_available_at' not in row:fail('FORECAST_FEATURE_IDENTITY_MISSING','预测缺少证券或特征可用时点')
++            if aware(row['feature_available_at'])>decision:fail('FORECAST_FEATURE_FUTURE_INFORMATION','特征尚未在决策时可用')
++            symbols.append(row['symbol'])
++        if len(symbols)!=len(set(symbols)) or not set(symbols)<=set(policy.allowed_symbols):fail('FORECAST_UNIVERSE_MISMATCH','预测不能重复证券或超出共同股票池')
++    if account.as_of!=aware(batches[0]['decision_time']):fail('ACCOUNT_ASOF_MISMATCH','初始现金账户必须绑定首个注册测试会话，即使该日无预测')
++    if account.as_of>=policy.valid_until:fail('POLICY_VALIDITY','策略有效期必须晚于初始决策')
++    _,_,_,_,calendar=_context(reference,rules,account.as_of)
++    for batch in batches:
++        if not all(calendar(s,batch['date']) for s in policy.allowed_symbols):fail('FORECAST_SESSION_CLOSED','注册预测日期不是共同池声明会话')
++    target=_initial_cash_target(batches[0],policy,account,rows,reference,rules,actions,flows)
++    report=simulate_target(target,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,
++        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode})
++    if deadline is not None and time.monotonic()>deadline:fail('WALKFORWARD_PORTFOLIO_TIMEOUT','组合计算超过预登记资源时限')
++    evaluation=evaluate_portfolio(report,flow_version=flow_version)
++    boundaries=report['rebalance_events'];blocked=[b for b in boundaries if b['status']=='BLOCKED']
++    return {'schema_version':VERSION,'status':'COMPLETED','research_conclusion':'INCONCLUSIVE','control_mode':control_mode,
++        'report':report,'evaluation':evaluation,'boundaries':boundaries,
++        'coverage':{'registered_forecast_sessions':len(batches),'complete_forecast_sessions':sum(set(r['symbol'] for r in b['rows'])==set(policy.allowed_symbols) for b in batches),
++            'blocked_rebalances':len(blocked),'gap_sessions':sum(b['status']=='GAP_KEEP_PENDING' for b in boundaries),
++            'labels_used_for_trading_schedule':False,'cross_fold_state':'CARRY','final_phase':'SEPARATE_EXPLICIT_ACCOUNT'},
++        'input_hashes':{'batches':digest(batches),'policy':digest(policy.model_dump(mode='json')),'account':digest(account.model_dump(mode='json')),
++            'schedule_policy':digest(schedule.model_dump(mode='json')),'exit_policy':digest(exit_spec.model_dump(mode='json')),
++            'rows':digest(rows),'reference':digest(reference),'rules':digest(rules),'actions':digest(action_version),'flows':digest(flow_version)},
++        'warnings':['SYNTHETIC_RESEARCH_ONLY','FORECASTS_ARE_LABEL_FREE','NO_PROFITABILITY_OR_FORWARD_VALIDATION_CLAIM','REBALANCE_BLOCKED_WHILE_RECEIVABLES']}
+--- /dev/null
++++ b/apps/api/walkforward_predictions.py
+@@ -0,0 +1,83 @@
++"""Date-complete OOS inference; never condition trade eligibility on future labels."""
++from fastapi import HTTPException
++from . import models
++from .core import digest
++from .data import aware
++from .walkforward_engine import _end,_reference_context,_reference_window,_validate
++
++VERSION='walkforward-oos-batches-v1'
++
++def build_oos_batches(rows,config,plan,session_dates,calculated,phase,*,final_model=None,adjustment_context=None,reference=None,deadline=None):
++    """Use each predeclared test date, including dates without mature labels.
++
++    Every date has a batch, including explicit missing-feature/model exclusions.
++    The portfolio policy, not future outcomes, decides whether to rebalance.
++    """
++    _validate(config,plan,session_dates)
++    if phase not in ('DEVELOPMENT','FINAL'):raise ValueError('unknown research phase')
++    index={}
++    for row in rows:
++        key=(row['symbol'],row['date'])
++        if key in index:models.fail('WALKFORWARD_ROW_REVISION','预测输入存在重复修订')
++        if row.get('price_type','raw')!='raw':models.fail('WALKFORWARD_PRICE_PURPOSE','预测只接受固定原始价')
++        index[key]=row
++    ref=_reference_context(reference)
++    symbols=sorted({r['symbol'] for r in rows})
++    specs=[]
++    if phase=='DEVELOPMENT':
++        byid={f['fold_id']:f for f in calculated['folds']}
++        if len(byid)!=len(plan.folds):models.fail('OOS_FOLD_IDENTITY','预测缺折或重复折')
++        for fold in plan.folds:
++            fit=byid.get(fold.fold_id)
++            if not fit or fit['definition']!=fold.model_dump(mode='json'):models.fail('OOS_FOLD_IDENTITY','折定义与预登记不一致')
++            info={'fold_id':fold.fold_id,'parameters':fit['parameters'],'training_info_cutoff':fit['training_info_cutoff'],
++                  'model_information_available_at':fit.get('information_available_at'),'refit_cutoff':fold.refit_cutoff.isoformat(),
++                  'train_samples_sha256':fit['partitions']['train']['samples_sha256'],'validation_samples_sha256':fit['partitions']['validation']['samples_sha256']}
++            specs.append((fold.test,info,digest(info)))
++    else:
++        if not final_model or final_model['model_sha256']!=digest({k:v for k,v in final_model.items() if k!='model_sha256'}):models.fail('OOS_FINAL_MODEL','最终预测模型身份不一致')
++        if (final_model.get('plan_sha256')!=digest(plan.model_dump(mode='json')) or
++            final_model.get('config_sha256')!=digest(config.model_dump(mode='json')) or
++            final_model.get('fold_id')!=plan.folds[-1].fold_id or final_model.get('fit_partition')!='train' or
++            final_model.get('selection')!='LAST_PREREGISTERED_FOLD_NOT_BEST_TEST'):
++            models.fail('OOS_FINAL_MODEL','最终预测模型未绑定当前计划、特征配置和固定最后折')
++        info={**final_model,'model_information_available_at':final_model['information_available_at']}
++        specs=[(plan.final_holdout,info,final_model['model_sha256'])]
++    batches=[];seen=set()
++    for interval,info,modelhash in specs:
++        for i,day in enumerate(session_dates):
++            if not str(interval.start)<=day<=str(interval.end):continue
++            if day in seen:models.fail('OOS_OVERLAPPING_DATE','同一日期不能由多个折发布预测')
++            seen.add(day);decision=_end(day);outputs=[];excluded=[];feature_evidence=[]
++            params=info['parameters']
++            if params is not None and (aware(info['model_information_available_at'])>decision or aware(info['refit_cutoff'])>=decision or aware(info['training_info_cutoff'])>=decision):models.fail('OOS_MODEL_FUTURE','模型训练或选择时点晚于预测')
++            for symbol in symbols:
++                models._deadline(deadline)
++                if params is None:excluded.append({'symbol':symbol,'reason_code':'NO_FITTED_TRAIN_VALIDATION_MODEL'});continue
++                if i<config.lookback:excluded.append({'symbol':symbol,'reason_code':'FEATURE_WINDOW_INSUFFICIENT'});continue
++                window=[index.get((symbol,d)) for d in session_dates[i-config.lookback:i+1]]
++                if any(r is None for r in window):excluded.append({'symbol':symbol,'reason_code':'FEATURE_WINDOW_MISSING'});continue
++                if adjustment_context is None and any(r.get('company_action','NONE')!='NONE' for r in window):excluded.append({'symbol':symbol,'reason_code':'WALKFORWARD_ACTION_VIEW_REQUIRED'});continue
++                try:
++                    dependencies,ref_time=_reference_window(window,ref,decision)
++                    features,_,_,counts=models.feature_rows(window,config,deadline,session_dates=session_dates[i-config.lookback:i+1],adjustment_context=adjustment_context)
++                    feature=next((r for r in features if r['date']==day),None)
++                    if feature is None:excluded.append({'symbol':symbol,'reason_code':'FEATURE_LATE_MISSING_OR_NONTRADING','counts':counts});continue
++                    if aware(feature['decision_time'])!=decision:models.fail('OOS_FEATURE_CLOCK','特征不可推迟决策时点')
++                    available=max([aware(feature['feature_available_at'])]+[aware(r['available_at']) for r in window]+([ref_time] if ref_time else []))
++                    if available>decision:models.fail('OOS_FEATURE_FUTURE','特征晚于决策时点')
++                    score=float(models.predict_values(params,[feature['x']])[0])
++                    evidence={'symbol':symbol,'date':day,'feature_time':decision.isoformat(),'feature_available_at':available.isoformat(),
++                              'feature_values':feature['x'],'raw_rows':[{'date':r['date'],'sha256':digest(r),'available_at':r['available_at']} for r in window],
++                              'reference_dependencies':dependencies,'feature_order':config.factors}
++                    feature_evidence.append(evidence);outputs.append({'symbol':symbol,'score':score,'feature_available_at':available.isoformat(),'feature_evidence_sha256':digest(evidence)})
++                except HTTPException as exc:
++                    detail=exc.detail if isinstance(exc.detail,dict) else {}
++                    if detail.get('code')=='MODEL_BUDGET_EXCEEDED':raise
++                    excluded.append({'symbol':symbol,'reason_code':detail.get('code','FEATURE_CONTRACT_BLOCKED')})
++            value={'schema_version':VERSION,'date':day,'fold_id':info['fold_id'],'phase':phase,'decision_time':decision.isoformat(),'synthetic':True,
++                   'rows':outputs,'exclusions':excluded,'feature_evidence':feature_evidence,'model_sha256':modelhash,'model_parameters_sha256':digest(params),
++                   'model_information_available_at':info.get('model_information_available_at'),'training_info_cutoff':info['training_info_cutoff'],'refit_cutoff':info['refit_cutoff'],
++                   'oos_range':interval.model_dump(mode='json'),'labels_used_for_inference':False,'training_or_validation_rows_in_batch':False}
++            batches.append({**value,'batch_id':'wfp_'+digest(value)[:24]})
++    return batches
+--- a/apps/api/walkforward_research.py
++++ b/apps/api/walkforward_research.py
+@@ -18,7 +18,7 @@
+ 
+ def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+ def code_identity():
+-    names=('walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
++    names=('walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
+     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
+ def environment():
+     import platform
+@@ -67,7 +67,30 @@
+         if self.kind=='PAPER' and self.paper_version_date is None:raise ValueError('论文方法必须声明版本日期')
+         if self.kind=='LLM' and not all([self.llm_provider,self.llm_model,self.prompt_version,self.retrieval_cutoff]):raise ValueError('LLM提案必须记录模型、提示版本及检索截止；不是知识隔离证明')
+         return self
++class PortfolioSchedule(Strict):
++    id:str=Field(min_length=1,max_length=100)
++    version:int=Field(strict=True,ge=1)
++    rebalance_every_forecast_sessions:int=Field(strict=True,ge=1,le=60)
++    gap_policy:Literal['KEEP_PENDING']
++    cross_fold_policy:Literal['CARRY']
++    receivable_policy:Literal['BLOCK_WHILE_RECEIVABLES']
++    stale_policy:Literal['BLOCK_REBALANCE']
++    partial_universe_policy:Literal['BLOCK_DAY']
++    order_replace_policy:Literal['KEEP_IDENTICAL_CANCEL_CHANGED']
++
++from .portfolio_engine import ExitPolicy,PortfolioPolicy,AccountSnapshot,Rules
++class PortfolioProtocol(Strict):
++    policy_id:str
++    rules_id:str
++    development_account_id:str
++    final_account_id:str
++    action_version_id:str
++    flow_version_id:str
++    exit_policy:ExitPolicy
++    schedule:PortfolioSchedule
++
+ class PlanInput(Strict):
++    portfolio:PortfolioProtocol|None=None
+     name:str=Field(min_length=1,max_length=120)
+     question:str=Field(min_length=1,max_length=2000)
+     hypothesis:str=Field(min_length=1,max_length=2000)
+@@ -111,6 +134,33 @@
+         _sources(var,AdjustmentView.model_validate(content['spec']))
+     return meta,ref,axis,model,view
+ 
++def _portfolio_protocol(var,body,meta,view):
++    if body.portfolio is None:return None
++    from .walkforward_engine import _end
++    from .research_views import assert_action_source_active
++    spec=body.portfolio
++    assert_action_source_active(var,spec.action_version_id)
++    ids={'policy':(spec.policy_id,'policy'),'rules':(spec.rules_id,'rules'),
++         'development_account':(spec.development_account_id,'account'),'final_account':(spec.final_account_id,'account'),
++         'actions':(spec.action_version_id,'actions'),'flows':(spec.flow_version_id,'flows')}
++    objects={key:read_object(var,identifier,kind) for key,(identifier,kind) in ids.items()}
++    policy=PortfolioPolicy.model_validate(objects['policy']['content'])
++    Rules.model_validate(objects['rules']['content'])
++    if set(policy.allowed_symbols)!=set(meta['symbols']):fail('WALKFORWARD_PORTFOLIO_UNIVERSE','组合允许池必须与预登记历史证券池完全一致',422)
++    for name,day in [('development_account',body.plan.folds[0].test.start),('final_account',body.plan.final_holdout.start)]:
++        account=AccountSnapshot.model_validate(objects[name]['content'])
++        if account.lots or account.frozen_cash_cny!='0.00' or account.as_of!=_end(day):fail('WALKFORWARD_PORTFOLIO_ACCOUNT','开发/最终账户须独立事前登记：对应首测试日末精确时间、无初始持仓/冻结资金',422)
++    actions=objects['actions']['content'];flows=objects['flows']['content']
++    if not actions['synthetic'] or not flows['synthetic'] or flows['completeness']!='COMPLETE' or flows['valuation_policy']!='EXACT_SESSION_CLOSE':fail('WALKFORWARD_PORTFOLIO_COVERAGE','组合评价须声明完整合成公司行为及精确资金流覆盖',422)
++    if view:
++        versions=view['content']['spec']['action_versions']
++        if {v['version_id'] for v in versions}!={spec.action_version_id}:fail('WALKFORWARD_PORTFOLIO_ACTION_VIEW','组合执行仅接受同一研究视图的单一公司行为版本；多修订适配尚未完成',422)
++        hashes={a['action_id']:digest(a) for a in actions['actions']}
++        if any(hashes.get(f['action_id'])!=f['action_sha256'] for f in view['content']['spec']['factors']):fail('WALKFORWARD_PORTFOLIO_ACTION_VIEW','研究调整与账本权益条款不一致',422)
++    value={'spec':spec.model_dump(mode='json'),'objects':objects,'final_account_policy':'INDEPENDENT_PREREGISTERED_ACCOUNT',
++           'controls':['CANDIDATE','EQUAL_WEIGHT','CASH'],'frozen_before_development':True,'scope':'SYNTHETIC_DECLARED_RULES_NOT_EMPIRICAL_ACCEPTANCE'}
++    return {**value,'protocol_sha256':digest(value)}
++
+ def _identities(meta,ref,view):return {'dataset_id':meta['id'],'dataset_content':meta['content_sha256'],'dataset_file':meta['sha256'],'reference':ref['content_sha256'],'research_view':view['content_sha256'] if view else None}
+ def _current(var,identifier):
+     obj=read_object(var,identifier,'wf_plan');body=PlanInput.model_validate(obj['content']['config'])
+@@ -118,12 +168,17 @@
+     resolved=_metadata(var,body)
+     if _identities(resolved[0],resolved[1],resolved[4])!=obj['content']['input_hashes']:fail('WALKFORWARD_INPUT_CHANGED','固定输入摘要已改变，禁止覆盖原研究')
+     state(var,identifier)
++    protocol=_portfolio_protocol(var,body,resolved[0],resolved[4])
++    if protocol!=obj['content'].get('portfolio_protocol'):fail('WALKFORWARD_PORTFOLIO_IDENTITY','组合协议或固定对象摘要发生变化')
+     return obj,body,resolved
+ 
+ def _overlay(var,obj,manifest):
+     from .data_withdrawals import impact_overlay
+     from .research_views import research_source_overlay
+     body=manifest['content']['config'];value=impact_overlay(var,obj,[body['dataset_id']])
++    if body.get('portfolio'):
++        from .portfolio_research import action_review_overlay
++        value=action_review_overlay(var,value,{'action_version_id':body['portfolio']['action_version_id']})
+     if body['research_view_id']:
+         v=read_object(var,body['research_view_id'],'research_view')
+         value=research_source_overlay(var,value,[{'action_versions':v['content']['spec']['action_versions']}])
+@@ -134,7 +189,8 @@
+     var=request.app.state.var_dir;require_running(var)
+     if body.method_known_at>aware(now()) or body.research_source.known_at>aware(now()):fail('WALKFORWARD_METHOD_TIME','方法已知时间不能在未来',422)
+     meta,ref,axis,model,view=_metadata(var,body)
+-    content={'schema_version':VERSION,'config':body.model_dump(mode='json'),'model_config':model.model_dump(mode='json'),'input_hashes':_identities(meta,ref,view),'session_dates':axis,
++    protocol=_portfolio_protocol(var,body,meta,view)
++    content={'schema_version':VERSION,'portfolio_protocol':protocol,'config':body.model_dump(mode='json'),'model_config':model.model_dump(mode='json'),'input_hashes':_identities(meta,ref,view),'session_dates':axis,
+              'universe':sorted(meta['symbols']),'market':'CN_A_SYNTHETIC','frequency':'1d','code_identity':code_identity(),'environment':environment(),
+              'created_at':now(),'research_source_authority':'USER_DECLARED_NOT_EXTERNALLY_VERIFIED','selection_rule':'LAST_FOLD_VALIDATION_SELECTED_MODEL',
+              'evaluator_version':VERSION,'benchmark':'TRAIN_MEAN_SAME_TEST_SAMPLES_NOT_TRADABLE_PORTFOLIO',
+@@ -221,7 +277,7 @@
+         c.execute('INSERT INTO walkforward_runs VALUES(?,?,?,?)',(identifier,phase,job['id'],stamp))
+     return {**job,'job_id':job['id']}
+ @router.post('/walk-forward-plans/{identifier}/development-runs',status_code=202)
+-def run(identifier:str,request:Request):return _queue(identifier,request,'DEVELOPMENT')
++def run(identifier:str,request:Request,body:Strict=Strict()):return _queue(identifier,request,'DEVELOPMENT')
+ @router.post('/walk-forward-plans/{identifier}/final-evaluations',status_code=202)
+ def evaluate(identifier:str,body:FinalInput,request:Request):return _queue(identifier,request,'FINAL',body.selection_id)
+ 
+@@ -276,6 +332,28 @@
+         if not selection or selection['id']!=payload['selection_id']:fail('WALKFORWARD_SELECTION_REQUIRED','任务冻结选择不存在')
+         calculated=evaluate_final_holdout(rows,model,body.plan,axis,selection['content']['model'],evaluation_cutoff=body.plan.final_evaluation_cutoff,adjustment_context=context,deadline=deadline,reference=ref)
+         calculated['selection_id']=selection['id'];calculated['uncertainty']=_uncertainty(calculated['predictions'],selection['content']['model']['parameters']['intercept'],body.uncertainty)
++    if body.portfolio is not None:
++        from .walkforward_predictions import build_oos_batches
++        from .walkforward_portfolio_engine import simulate_walkforward_portfolio
++        protocol=obj['content']['portfolio_protocol'];objects=protocol['objects']
++        batches=build_oos_batches(rows,model,body.plan,axis,calculated,phase,
++                  final_model=selection['content']['model'] if phase=='FINAL' else None,adjustment_context=context,reference=ref,deadline=deadline)
++        account=objects['final_account' if phase=='FINAL' else 'development_account']['content']
++        end=str(body.plan.final_holdout.end if phase=='FINAL' else body.plan.folds[-1].test.end)
++        arms={}
++        for name,mode in [('candidate','CANDIDATE'),('equal_weight','EQUAL_WEIGHT'),('cash','CASH')]:
++            if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','组合计算超过固定预算')
++            arms[name]=simulate_walkforward_portfolio(batches,objects['policy']['content'],account,rows,ref,objects['rules']['content'],end,
++                action_version=objects['actions']['content'],flow_version=objects['flows']['content'],
++                schedule_policy=body.portfolio.schedule.model_dump(mode='json'),exit_policy=body.portfolio.exit_policy.model_dump(mode='json'),control_mode=mode,deadline=deadline)
++        prediction_set={'plan_id':obj['id'],'phase':phase,'protocol_sha256':protocol['protocol_sha256'],'batches':batches,
++                        'labels_used_for_inference':False,'scope':'DECLARED_OOS_DATES_ONLY','final_account_policy':'INDEPENDENT_PREREGISTERED_ACCOUNT'}
++        calculated['portfolio']={'phase':phase,'protocol_sha256':protocol['protocol_sha256'],'prediction_set':prediction_set,
++             'prediction_set_id':'pf_wf_prediction_set_'+digest(prediction_set)[:24],'prediction_batches':batches,'arms':arms,
++             'final_account_policy':'INDEPENDENT_PREREGISTERED_ACCOUNT','comparison':{'status':'AFTER_COST_INDEPENDENT_LEDGER_EVALUATION','selection_performed':False,
++               'arms':{name:{'evaluation':arm['evaluation'],'total_fees_cny':arm['report']['metrics']['total_fees_cny']} for name,arm in arms.items()},
++               'market_total_return':{'status':'MISSING','total_return':None},'decision':'INCONCLUSIVE','scope':'SYNTHETIC_SOFTWARE_NOT_PROFITABILITY'}}
++        if phase=='DEVELOPMENT':calculated['comparison']['tradable_comparison']={'status':'COMPLETED','report_field':'portfolio','protocol_sha256':protocol['protocol_sha256']}
+     if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','计算超过预登记预算，不能发表部分成功')
+     return {'plan_id':obj['id'],'run_id':attempt['job_id'],'phase':phase,'manifest_hash':obj['content_sha256'],'data_hash':meta['content_sha256'],'evaluator_version':VERSION,'generated_at':payload['requested_at'],
+             **calculated,'access_reservation':{'sequence':payload['reservation_sequence'],'sha256':payload['reservation_sha256'],'prior_state':payload['access_state_before_reservation']},
+@@ -291,6 +369,9 @@
+     with database(var) as c:
+         job=c.execute('SELECT status,payload FROM jobs WHERE id=?',(result['run_id'],)).fetchone()
+         if not job or job['status']!='RUNNING' or json.loads(job['payload'])!=payload:fail('WALKFORWARD_JOB_REQUIRED','仅允许当前围栏任务发布')
++        if expected.get('portfolio'):
++            prediction=store_object(var,'wf_prediction_set',expected['portfolio']['prediction_set'],result['run_id'])
++            if prediction['id']!=expected['portfolio']['prediction_set_id']:fail('WALKFORWARD_PREDICTION_IDENTITY','预测产物身份不一致')
+         stored=store_object(var,'wf_report',expected,result['run_id']);c.execute('INSERT INTO walkforward_reports VALUES(?,?,?,?)',(payload['plan_id'],phase,result['run_id'],stored['id']))
+         record_event(var,'DEVELOPMENT_REPORT_PUBLISHED' if phase=='DEVELOPMENT' else 'FINAL_REPORT_PUBLISHED',plan_id=payload['plan_id'],details={'report_sha256':stored['content_sha256'],'job_id':result['run_id']})
+     return stored
+@@ -302,3 +383,11 @@
+     var=request.app.state.var_dir;obj=read_object(var,identifier,'wf_plan');dev=_report(var,identifier,'DEVELOPMENT');final=_report(var,identifier,'FINAL',False)
+     if final:record_event(var,'FINAL_BUNDLE_READ',plan_id=identifier,dataset_id=obj['content']['config']['dataset_id'],start_date=obj['content']['config']['plan']['final_holdout']['start'],end_date=obj['content']['config']['plan']['final_holdout']['end'],actor=request.state.actor,details={'report_sha256':final['content_sha256']})
+     return {'manifest':_overlay(var,obj,obj),'development_report':_overlay(var,dev,obj),'selection':_selection(var,identifier),'final_report':_overlay(var,final,obj) if final else None,'access_state':state(var,identifier),'lineage':lineage(var,identifier),'raw_data_exported':False,'fully_reproducible':False,'limits':['API-level trusted components, not OS isolation','source inputs remain owner-held historical data','clean bundle reconstruction not yet verified','no strategy profitability claim']}
++
++@router.get('/walk-forward-plans/{identifier}/predictions')
++def portfolio_predictions(identifier:str,request:Request,phase:Literal['DEVELOPMENT','FINAL']='DEVELOPMENT'):
++    var=request.app.state.var_dir;manifest=read_object(var,identifier,'wf_plan');report=_report(var,identifier,phase)
++    value=report['content'].get('portfolio')
++    if not value:fail('WALKFORWARD_PORTFOLIO_NOT_REGISTERED','该计划未预登记成本后组合协议',404)
++    if phase=='FINAL':record_event(var,'FINAL_PREDICTIONS_READ',plan_id=identifier,dataset_id=manifest['content']['config']['dataset_id'],start_date=manifest['content']['config']['plan']['final_holdout']['start'],end_date=manifest['content']['config']['plan']['final_holdout']['end'],actor=request.state.actor,details={'report_sha256':report['content_sha256']})
++    return _overlay(var,read_object(var,value['prediction_set_id'],'wf_prediction_set'),manifest)
+--- a/apps/web/src/WalkForwardResearch.tsx
++++ b/apps/web/src/WalkForwardResearch.tsx
+@@ -3,16 +3,21 @@
+ import type { Row } from './api';
+ import { ResearchViewSelect, ResearchSourceReview } from './ResearchViews';
+ import { Reassessment } from './PredictionLineage';
+-import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++import { Badge, Curve, Field, Info, JsonDetails, Panel, ResourceState, Submit, Table, useMutation } from './ui';
+ export function WalkForwardResearch(){
++ const [portfolioEnabled,setPortfolioEnabled]=useState(false),[portfolioInputs,setPortfolioInputs]=useState<Row>({}),[exitText,setExitText]=useState(''),[scheduleText,setScheduleText]=useState('');
++ const policies=useResource('/portfolio-policies'),rules=useResource('/portfolio-rules'),accounts=useResource('/research-account-snapshots'),actions=useResource('/portfolio-actions'),flows=useResource('/portfolio-flows');
++ const versionFields=[['policy_id','滚动组合政策版本',policies],['rules_id','滚动费用规则版本',rules],['development_account_id','开发期独立初始账户',accounts],['final_account_id','最终期独立初始账户',accounts],['action_version_id','滚动公司行为覆盖版本',actions],['flow_version_id','滚动模拟资金流版本',flows]] as const;
+  const datasets=useResource('/datasets'),plans=useResource('/walk-forward-plans',5000);
+  const [dataset,setDataset]=useState(''),[view,setView]=useState(''),[bodyText,setBodyText]=useState(''),[selected,setSelected]=useState(''),[reason,setReason]=useState(''),[selectionHash,setSelectionHash]=useState(''),[jobId,setJobId]=useState(''),[finalReport,setFinalReport]=useState<Row|null>(null),[pending,setPending]=useState<Row|null>(null),{busy,run}=useMutation();
+  const detail=useResource(selected?'/walk-forward-plans/'+selected:null,3000),development=useResource(selected?'/walk-forward-plans/'+selected+'/development-report':null,3000),lineage=useResource(selected?'/walk-forward-plans/'+selected+'/lineage':null,3000),job=useResource(jobId?'/jobs/'+jobId:null,2000);
+  async function write(request:Row){try{const value=await api(request.path,'POST',request.body);setPending(null);if(request.action==='create'){setSelected(value.id);setSelectionHash('');setFinalReport(null);setJobId('');plans.refresh();}else if(value.job_id||request.action==='development'||request.action==='final'){setJobId(value.job_id||value.id);}detail.refresh();development.refresh();lineage.refresh();return value;}catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPending(request);throw error;}}
+  const frozen=busy||Boolean(pending),d=detail.data,dev=development.data?.content;
+- return <><Panel title="按时间滚动开发与最终保留集" subtitle="登记计划 → 开发折叠 → 冻结验证选择 → 独立最终评价"><Info warning>仅合成探索性研究。SEALED 是可信 API 切分，不是本地文件物理隔离。最终区间不会被页面自动读取；已访问或旧入口重叠的窗口不能通过改名恢复未触碰状态。</Info><ResourceState resource={datasets}/><form onSubmit={e=>{e.preventDefault();void run(()=>write({action:'create',path:'/walk-forward-plans',body:{...JSON.parse(bodyText),dataset_id:dataset,research_view_id:view||null}}),'时间计划已登记，尚未启动任何开发或最终评价。');}}><Field label="滚动研究原始快照"><select required disabled={frozen} value={dataset} onChange={e=>{setDataset(e.target.value);setView('');}}><option value="">明确选择原始数据快照</option>{items(datasets.data).map(v=><option key={v.id} value={v.id}>{v.name} · {v.id}</option>)}</select></Field><ResearchViewSelect label="滚动研究调整视图版本" dataset={dataset} value={view} onChange={setView} disabled={frozen}/><Field label="滚动研究计划 JSON 文件"><input type="file" accept="application/json,.json" disabled={frozen} onChange={async e=>{const file=e.target.files?.[0];if(file)setBodyText(await file.text());}}/></Field><Field label="滚动研究计划 JSON" hint="显式填写name/question/hypothesis/model/plan/uncertainty/method_known_at/historical_claim/research_source/max_seconds。train/validation/test与final_holdout边界均包含端点；不自动填写窗口、候选或阈值。"><textarea required rows={10} disabled={frozen} value={bodyText} onChange={e=>setBodyText(e.target.value)}/></Field><Submit busy={frozen}>登记不可变滚动研究计划</Submit></form></Panel>
++ return <><Panel title="按时间滚动开发与最终保留集" subtitle="登记计划 → 开发折叠 → 冻结验证选择 → 独立最终评价"><Info warning>仅合成探索性研究。SEALED 是可信 API 切分，不是本地文件物理隔离。最终区间不会被页面自动读取；已访问或旧入口重叠的窗口不能通过改名恢复未触碰状态。</Info><ResourceState resource={datasets}/><form onSubmit={e=>{e.preventDefault();void run(()=>write({action:'create',path:'/walk-forward-plans',body:{...JSON.parse(bodyText),dataset_id:dataset,research_view_id:view||null,portfolio:portfolioEnabled?{...portfolioInputs,exit_policy:JSON.parse(exitText),schedule:JSON.parse(scheduleText)}:null}}),'时间计划已登记，尚未启动任何开发或最终评价。');}}><Field label="滚动研究原始快照"><select required disabled={frozen} value={dataset} onChange={e=>{setDataset(e.target.value);setView('');}}><option value="">明确选择原始数据快照</option>{items(datasets.data).map(v=><option key={v.id} value={v.id}>{v.name} · {v.id}</option>)}</select></Field><ResearchViewSelect label="滚动研究调整视图版本" dataset={dataset} value={view} onChange={setView} disabled={frozen}/><Field label="滚动研究计划 JSON 文件"><input type="file" accept="application/json,.json" disabled={frozen} onChange={async e=>{const file=e.target.files?.[0];if(file)setBodyText(await file.text());}}/></Field><Field label="滚动研究计划 JSON" hint="显式填写name/question/hypothesis/model/plan/uncertainty/method_known_at/historical_claim/research_source/max_seconds。train/validation/test与final_holdout边界均包含端点；不自动填写窗口、候选或阈值。"><textarea required rows={10} disabled={frozen} value={bodyText} onChange={e=>setBodyText(e.target.value)}/></Field><Field label="绑定成本后连续组合协议"><input type="checkbox" checked={portfolioEnabled} disabled={frozen} onChange={e=>setPortfolioEnabled(e.target.checked)}/></Field>{portfolioEnabled?<><Info warning>协议与全部输入在开发前冻结。开发跨折及空档保留现金、持仓和待执行订单；最终期使用另一份预登记空仓账户，不继承开发盈亏。账户 as_of 必须等于对应首个测试日的上海 23:59:59.999999。版本可在预测组合研究页面发布，本页不会自动创建费用假设。</Info>{versionFields.map(([key,label,resource])=><div key={key}><ResourceState resource={resource}/><Field label={label}><select required disabled={frozen} value={portfolioInputs[key]||''} onChange={e=>setPortfolioInputs({...portfolioInputs,[key]:e.target.value})}><option value="">明确选择不可变版本</option>{items(resource.data).map(v=><option key={v.id} value={v.id}>{v.content?.name||v.content?.id||v.id} · {v.id}</option>)}</select></Field><JsonDetails title={label+'参数'} value={items(resource.data).find(v=>v.id===portfolioInputs[key])}/></div>)}<Field label="滚动退出政策 JSON" hint="显式填写 id/version/kind；NONE 无阈值，MAX_HOLDING_SESSIONS 指定 max_holding_sessions，UNIT_NAV_DRAWDOWN 指定 drawdown_threshold。"><textarea required rows={4} disabled={frozen} value={exitText} onChange={e=>setExitText(e.target.value)}/></Field><Field label="滚动调仓协议 JSON" hint="填写 id/version/rebalance_every_forecast_sessions(1—60)，gap_policy=KEEP_PENDING、cross_fold_policy=CARRY、receivable_policy=BLOCK_WHILE_RECEIVABLES、stale_policy=BLOCK_REBALANCE、partial_universe_policy=BLOCK_DAY、order_replace_policy=KEEP_IDENTICAL_CANCEL_CHANGED。"><textarea required rows={5} disabled={frozen} value={scheduleText} onChange={e=>setScheduleText(e.target.value)}/></Field></>:<Info warning>当前仅预测诊断，不生成连续组合收益；计划 JSON 内的 portfolio 不会替代此处显式选择。</Info>}<Submit busy={frozen}>登记不可变滚动研究计划</Submit></form></Panel>
+  {pending&&<Info warning>写入结果未知，保留原body和幂等键。<button disabled={busy} onClick={()=>void run(()=>write(pending),'原滚动研究请求已确认。')}>按原滚动研究请求重试</button></Info>}
+- <Panel title="滚动计划与开发证据" subtitle="旧实验、失败、最终访问与选择谱系不覆盖"><ResourceState resource={plans}/><Table headers={['计划','名称','状态']} rows={items(plans.data).map(v=>[<button className="text-button" disabled={frozen} onClick={()=>{setSelected(v.id);setSelectionHash('');setJobId('');setFinalReport(null);setReason('');}}>{v.id}</button>,v.content?.config?.name||v.content?.name,v.status||'已登记'])}/>{selected&&<><ResourceState resource={detail}/>{d?.reassessment?.new_runs_allowed===false&&<Info warning>BLOCKED：依赖已撤回，禁止新的开发或最终评价；历史报告保留。</Info>}<Reassessment value={d?.reassessment}/><ResearchSourceReview value={d?.action_source_review}/><Info warning>当前最终访问状态：{d?.access_state?.api_seal_status||'等待状态'}；重叠最终预留 {d?.access_state?.overlapping_final_reservations??'未知'} 次；旧入口重叠 {d?.access_state?.legacy_overlapping_reservations??'未知'} 次；其他读取 {d?.access_state?.other_recorded_exposures??'未知'} 次；评价 {d?.access_state?.assessment||'未知'}。此记录独立于计划名称，不因复制或重新命名清零。</Info><JsonDetails title="冻结计划、方法时点与研究来源" value={d?.content}/><WindowTable value={d?.content?.config?.plan||d?.content?.plan}/><button className="button primary" disabled={frozen} onClick={()=>void run(()=>write({action:'development',path:'/walk-forward-plans/'+selected+'/development-runs',body:{}}),'开发折叠已入队；最终保留集仍未读取。')}>运行开发折叠</button><ResourceState resource={job}/>{job.data&&<><Badge value={job.data.status}/><JsonDetails title="任务状态与失败原因" value={job.data}/></>}<JsonDetails title="全部开发尝试" value={d?.development_attempts}/><ResourceState resource={development} allow404/>{dev&&<><h3>开发折叠实际报告</h3><Info warning>研究结论 {dev.comparison?.decision||'INCONCLUSIVE'}；最终保留集 {dev.final_holdout?.status||'未知'}。仅按最后折叠验证选择冻结，不允许挑测试赢家。此处是预测诊断与模型对照，不是成本后交易收益。</Info><Table headers={['折叠','状态','失败 / 覆盖']} rows={(dev.folds||[]).map((v:Row)=>[v.fold_id,v.status,JSON.stringify(v.error||v.coverage||{})])}/><Table headers={['折叠 / 分区','有效样本 / 排除','模型MSE / 训练均值MSE','模型MAE / 相关性']} rows={(dev.folds||[]).flatMap((v:Row)=>['train','validation','test'].map(part=>[v.fold_id+' / '+part,String(v.partitions?.[part]?.count??0)+' / '+String(v.partitions?.[part]?.exclusions?.length??0),String(v.diagnostics?.model?.[part]?.mse??'不可计算')+' / '+String(v.diagnostics?.train_mean?.metrics?.[part]?.mse??'不可计算'),String(v.diagnostics?.model?.[part]?.mae??'不可计算')+' / '+String(v.diagnostics?.model?.[part]?.correlation??'不可计算')]))}/>{(dev.folds||[]).map((v:Row)=><JsonDetails key={v.fold_id} title={v.fold_id+'：训练、验证、测试与对照诊断'} value={v}/>)}<JsonDetails title="开发对照、统计缺口与总覆盖" value={{comparison:dev.comparison,coverage:dev.coverage,warnings:dev.warnings}}/><form onSubmit={e=>{e.preventDefault();void run(()=>write({action:'selection',path:'/walk-forward-plans/'+selected+'/selections',body:{expected_development_report_sha256:selectionHash,reason}}),'最后折叠验证选定模型已冻结；未自动访问最终区间。');}}><button type="button" disabled={frozen||Boolean(d?.selection)} onClick={()=>setSelectionHash(development.data?.content_sha256||'')}>核对本次开发报告并准备冻结</button><Info>本次明确核对的开发报告摘要：{selectionHash||'尚未选择'}。后续报告变化不会自动替换此摘要。</Info><Field label="冻结验证选择的理由"><textarea required disabled={frozen} value={reason} onChange={e=>setReason(e.target.value)}/></Field><button className="button primary" type="submit" disabled={frozen||!selectionHash||Boolean(d?.selection)}>{d?.selection?'验证选择已冻结':'冻结最后折叠验证选择'}</button></form></>}
+- <JsonDetails title="冻结选择身份" value={d?.selection}/><Info warning>最终评价会记录访问，之后相关区间不再视为未触碰。仅所有者/评价器角色可执行；不会自动调整候选或生成盈利结论。</Info><button className="button primary" disabled={frozen||!d?.selection?.id} onClick={()=>void run(()=>write({action:'final',path:'/walk-forward-plans/'+selected+'/final-evaluations',body:{selection_id:d?.selection?.id}}),'最终评价已显式请求；请等待任务完成后明确读取报告。')}>明确请求最终保留集评价</button><button className="button secondary" disabled={frozen} onClick={()=>void run(async()=>{const value=await api('/walk-forward-plans/'+selected+'/final-report');setFinalReport(value);detail.refresh();lineage.refresh();return value;},'已显式读取最终报告；访问历史保持记录。')}>读取已公开最终报告</button><JsonDetails title="全部最终评价尝试" value={d?.final_attempts}/>{finalReport&&<><h3>显式读取的最终报告</h3><Info warning>最终结果不是新盲测证明。研究结论 {finalReport.content?.research_decision||'INCONCLUSIVE'}；当前污染状态以访问谱系为准。</Info><Reassessment value={finalReport.reassessment}/><ResearchSourceReview value={finalReport.action_source_review}/><Table headers={['最终有效样本','模型MSE / 训练均值MSE','模型MAE / 相关性','重新拟合 / 重新选择']} rows={[[finalReport.content?.partition?.count,String(finalReport.content?.model_metrics?.mse??'不可计算')+' / '+String(finalReport.content?.train_mean_metrics?.mse??'不可计算'),String(finalReport.content?.model_metrics?.mae??'不可计算')+' / '+String(finalReport.content?.model_metrics?.correlation??'不可计算'),String(finalReport.content?.refit_performed)+' / '+String(finalReport.content?.selection_performed)]]}/><JsonDetails title="最终样本、模型诊断、覆盖与限制" value={finalReport.content}/></>}<ResourceState resource={lineage}/><JsonDetails title="追加式访问与选择污染谱系" value={lineage.data}/><button className="button secondary" disabled={frozen} onClick={()=>void run(async()=>{const value=await api('/walk-forward-plans/'+selected+'/bundle');download(selected+'-walkforward-bundle.json',JSON.stringify(value,null,2));return value;},'已显式读取认证证据包；若最终报告已公开，包中保留该访问事实。')}>显式下载滚动研究证据包</button></>}</Panel></>;
++ <Panel title="滚动计划与开发证据" subtitle="旧实验、失败、最终访问与选择谱系不覆盖"><ResourceState resource={plans}/><Table headers={['计划','名称','状态']} rows={items(plans.data).map(v=>[<button className="text-button" disabled={frozen} onClick={()=>{setSelected(v.id);setSelectionHash('');setJobId('');setFinalReport(null);setReason('');}}>{v.id}</button>,v.content?.config?.name||v.content?.name,v.status||'已登记'])}/>{selected&&<><ResourceState resource={detail}/>{d?.reassessment?.new_runs_allowed===false&&<Info warning>BLOCKED：依赖已撤回，禁止新的开发或最终评价；历史报告保留。</Info>}<Reassessment value={d?.reassessment}/><ResearchSourceReview value={d?.action_source_review}/><Info warning>当前最终访问状态：{d?.access_state?.api_seal_status||'等待状态'}；重叠最终预留 {d?.access_state?.overlapping_final_reservations??'未知'} 次；旧入口重叠 {d?.access_state?.legacy_overlapping_reservations??'未知'} 次；其他读取 {d?.access_state?.other_recorded_exposures??'未知'} 次；评价 {d?.access_state?.assessment||'未知'}。此记录独立于计划名称，不因复制或重新命名清零。</Info><JsonDetails title="冻结计划、方法时点与研究来源" value={d?.content}/><JsonDetails title="预登记组合协议与输入摘要" value={d?.content?.portfolio_protocol}/><WindowTable value={d?.content?.config?.plan||d?.content?.plan}/><button className="button primary" disabled={frozen} onClick={()=>void run(()=>write({action:'development',path:'/walk-forward-plans/'+selected+'/development-runs',body:{}}),'开发折叠已入队；最终保留集仍未读取。')}>运行开发折叠</button><ResourceState resource={job}/>{job.data&&<><Badge value={job.data.status}/><JsonDetails title="任务状态与失败原因" value={job.data}/></>}<JsonDetails title="全部开发尝试" value={d?.development_attempts}/><ResourceState resource={development} allow404/>{dev&&<><h3>开发折叠实际报告</h3><Info warning>研究结论 {dev.comparison?.decision||'INCONCLUSIVE'}；最终保留集 {dev.final_holdout?.status||'未知'}。仅按最后折叠验证选择冻结，不允许挑测试赢家。此处是预测诊断与模型对照，不是成本后交易收益。</Info><Table headers={['折叠','状态','失败 / 覆盖']} rows={(dev.folds||[]).map((v:Row)=>[v.fold_id,v.status,JSON.stringify(v.error||v.coverage||{})])}/><Table headers={['折叠 / 分区','有效样本 / 排除','模型MSE / 训练均值MSE','模型MAE / 相关性']} rows={(dev.folds||[]).flatMap((v:Row)=>['train','validation','test'].map(part=>[v.fold_id+' / '+part,String(v.partitions?.[part]?.count??0)+' / '+String(v.partitions?.[part]?.exclusions?.length??0),String(v.diagnostics?.model?.[part]?.mse??'不可计算')+' / '+String(v.diagnostics?.train_mean?.metrics?.[part]?.mse??'不可计算'),String(v.diagnostics?.model?.[part]?.mae??'不可计算')+' / '+String(v.diagnostics?.model?.[part]?.correlation??'不可计算')]))}/>{(dev.folds||[]).map((v:Row)=><JsonDetails key={v.fold_id} title={v.fold_id+'：训练、验证、测试与对照诊断'} value={v}/>)}<JsonDetails title="开发对照、统计缺口与总覆盖" value={{comparison:dev.comparison,coverage:dev.coverage,warnings:dev.warnings}}/><WalkForwardPortfolio value={dev.portfolio}/><form onSubmit={e=>{e.preventDefault();void run(()=>write({action:'selection',path:'/walk-forward-plans/'+selected+'/selections',body:{expected_development_report_sha256:selectionHash,reason}}),'最后折叠验证选定模型已冻结；未自动访问最终区间。');}}><button type="button" disabled={frozen||Boolean(d?.selection)} onClick={()=>setSelectionHash(development.data?.content_sha256||'')}>核对本次开发报告并准备冻结</button><Info>本次明确核对的开发报告摘要：{selectionHash||'尚未选择'}。后续报告变化不会自动替换此摘要。</Info><Field label="冻结验证选择的理由"><textarea required disabled={frozen} value={reason} onChange={e=>setReason(e.target.value)}/></Field><button className="button primary" type="submit" disabled={frozen||!selectionHash||Boolean(d?.selection)}>{d?.selection?'验证选择已冻结':'冻结最后折叠验证选择'}</button></form></>}
++ <JsonDetails title="冻结选择身份" value={d?.selection}/><Info warning>最终评价会记录访问，之后相关区间不再视为未触碰。仅所有者/评价器角色可执行；不会自动调整候选或生成盈利结论。</Info><button className="button primary" disabled={frozen||!d?.selection?.id} onClick={()=>void run(()=>write({action:'final',path:'/walk-forward-plans/'+selected+'/final-evaluations',body:{selection_id:d?.selection?.id}}),'最终评价已显式请求；请等待任务完成后明确读取报告。')}>明确请求最终保留集评价</button><button className="button secondary" disabled={frozen} onClick={()=>void run(async()=>{const value=await api('/walk-forward-plans/'+selected+'/final-report');setFinalReport(value);detail.refresh();lineage.refresh();return value;},'已显式读取最终报告；访问历史保持记录。')}>读取已公开最终报告</button><JsonDetails title="全部最终评价尝试" value={d?.final_attempts}/>{finalReport&&<><h3>显式读取的最终报告</h3><Info warning>最终结果不是新盲测证明。研究结论 {finalReport.content?.research_decision||'INCONCLUSIVE'}；当前污染状态以访问谱系为准。</Info><Reassessment value={finalReport.reassessment}/><ResearchSourceReview value={finalReport.action_source_review}/><Table headers={['最终有效样本','模型MSE / 训练均值MSE','模型MAE / 相关性','重新拟合 / 重新选择']} rows={[[finalReport.content?.partition?.count,String(finalReport.content?.model_metrics?.mse??'不可计算')+' / '+String(finalReport.content?.train_mean_metrics?.mse??'不可计算'),String(finalReport.content?.model_metrics?.mae??'不可计算')+' / '+String(finalReport.content?.model_metrics?.correlation??'不可计算'),String(finalReport.content?.refit_performed)+' / '+String(finalReport.content?.selection_performed)]]}/><WalkForwardPortfolio value={finalReport.content?.portfolio}/><JsonDetails title="最终样本、模型诊断、覆盖与限制" value={finalReport.content}/></>}<ResourceState resource={lineage}/><JsonDetails title="追加式访问与选择污染谱系" value={lineage.data}/><button className="button secondary" disabled={frozen} onClick={()=>void run(async()=>{const value=await api('/walk-forward-plans/'+selected+'/bundle');download(selected+'-walkforward-bundle.json',JSON.stringify(value,null,2));return value;},'已显式读取认证证据包；若最终报告已公开，包中保留该访问事实。')}>显式下载滚动研究证据包</button></>}</Panel></>;
+ }
+ function WindowTable({value:p}:{value?:Row}){if(!p)return null;return <><Table headers={['折叠','训练含端点','验证含端点','开发测试含端点','重拟合截止']} rows={(p.folds||[]).map((v:Row)=>[v.fold_id,v.train.start+' — '+v.train.end,v.validation.start+' — '+v.validation.end,v.test.start+' — '+v.test.end,v.refit_cutoff])}/><Info>最终保留区间：{p.final_holdout?.start} — {p.final_holdout?.end}；开发评价截止 {p.evaluation_cutoff}；最终评价截止 {p.final_evaluation_cutoff}。</Info></>;}
++
++function WalkForwardPortfolio({value:p}:{value?:Row}){if(!p)return null;return <><h3>连续成本后组合与独立评价</h3><Info warning>阶段 {p.phase}；协议摘要 {p.protocol_sha256}；最终账户政策 {p.final_account_policy}。开发跨折不重置；最终账户独立。预测误差与交易收益分开，研究结论 INCONCLUSIVE。</Info><JsonDetails title="逐日无标签 OOS 预测身份与缺失" value={p.prediction_batches}/>{Object.entries(p.arms||{}).map(([name,value])=>{const a=value as Row,e=a.evaluation,r=a.report;return <div key={name}><h4>{name==='candidate'?'候选连续组合':name==='equal_weight'?'可交易等权对照':'现金对照'}</h4><Info>评价状态 {e?.status||'UNAVAILABLE'}；资金流中性收益（比例） {e?.total_return??'不可计算'}；单位净值最大回撤（比例） {e?.max_drawdown??'不可计算'}；交易费用 / 元 {r?.metrics?.total_fees_cny??'未知'}。</Info>{e?.unit_nav_points?.length>0&&<Curve rows={e.unit_nav_points}/>}<Table headers={['日期','证券','方向','成交股数','成交价 / 元','交易费用 / 元']} rows={(r?.fills||[]).map((f:Row)=>[f.date,f.symbol,f.side,f.quantity,f.price_cny,f.fee_cny])}/><Table headers={['日期','现金 / 元','净资产 / 元','估值状态','持仓']} rows={(r?.nav||[]).map((n:Row)=>[n.date,n.cash_cny,n.nav_cny,n.valuation_status,JSON.stringify(n.positions)])}/><Table headers={['日期 / 折叠','调仓状态 / 原因','结算后现金 / 分','结算后股数','账本前缀条数']} rows={(a.boundaries||[]).map((b:Row)=>[b.date+' / '+(b.fold_id||'折间空档'),b.status+' / '+(b.reason_code||'—'),b.cash_cents,JSON.stringify(b.quantities),b.ledger_event_count])}/><JsonDetails title={name+'跨折边界与连续账户'} value={a.boundaries}/><JsonDetails title={name+'订单、账本、覆盖与独立评价'} value={a}/></div>;})}<JsonDetails title="组合对照、统计限制与结论" value={p.comparison}/></>;}
+--- /dev/null
++++ b/scripts/browser-walkforward-portfolio-test.cjs
+@@ -0,0 +1,74 @@
++// Actual chronological worker, frozen validation selection, explicit final access.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {isDeepStrictEqual:equal}=require('util');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
++ const token=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))).owner;
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[],finalReads=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/final-report'))finalReads.push(r.url());});
++ const headers={Authorization:'Bearer '+token};
++ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix){const w=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await w;if(!r.ok())throw Error(await r.text());return r.json();}
++ async function finished(job){await expect.poll(async()=> (await get('/jobs/'+(job.job_id||job.id))).status,{timeout:60000}).toBe('SUCCEEDED');}
++ try{
++  const demo=await post('/datasets/demo',{});
++  if(!demo)throw Error('Missing explicitly synthetic demo fixture');
++  const raw=await (await page.request.get(base+'/api/v1/datasets/'+demo.id+'/rows',{headers})).json();
++  const allowed=['symbol','date','open','high','low','close','volume','available_at','event_time','revision','trade_status','limit_up_price','limit_down_price','price_type','currency','volume_unit','company_action'];
++  const rows=raw.items.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]])));
++  const dates=[...new Set(rows.map(r=>r.date))].sort();
++  for(const row of rows){row.limit_up_price=Number((row.high*1.2).toFixed(2));row.limit_down_price=Number((row.low*0.8).toFixed(2));row.volume=1000000;}
++  const calendar=[];
++  for(let d=new Date(demo.start_date+'T00:00:00Z');d<=new Date(demo.end_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1)){
++   for(const exchange of ['SH','SZ'])calendar.push({exchange,date:d.toISOString().slice(0,10),is_open:d.getUTCDay()!==0&&d.getUTCDay()!==6,available_at:'2024-01-01T00:00:00Z',reason:'Synthetic weekday calendar; not exchange evidence'});
++  }
++  const reference={name:'浏览器合成主数据日历',source:'browser-owned-synthetic-fixture',source_version:'cont02-v1',source_document:'fixture://browser-reference',license:'SELF-AUTHORED',synthetic:true,provenance:'synthetic_fixture',coverage_start:demo.start_date,coverage_end:demo.end_date,calendar,instruments:demo.symbols.map(symbol=>({instrument_id:'ins_'+symbol.replace('.','_'),exchange:symbol.slice(0,2),local_code:symbol.slice(3),listed_at:'2000-01-01',name_history:[{name:'合成证券'+symbol,effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}],status_history:[{status:'TRADING',effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}]}))};
++  const refRequest=await page.request.post(base+'/api/v1/data/reference-versions',{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:reference});
++  if(refRequest.status()!==201)throw Error(await refRequest.text());const ref=await refRequest.json();
++  const dataset=await post('/datasets/import',{name:'滚动研究合成完整日历',source:'browser-owned-synthetic-fixture',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows});
++  const end=d=>d+'T23:59:59.999999+08:00',span=(a,b)=>({start:dates[a],end:dates[b]});
++  const body={name:'真实时间折叠浏览器验收',question:'仅用过去训练和验证信息是否产生可追溯的开发与最终诊断',hypothesis:'严格按预登记时间窗口，不通过最终测试挑选候选',model:{factors:['momentum','volatility'],lookback:3,horizon:1,candidate_alphas:[0.1,1]},plan:{id:'synthetic-ui-folds',version:1,mode:'EXPANDING',refit_every_sessions:10,folds:[{fold_id:'fold-one',train:span(0,19),validation:span(22,29),test:span(32,39),refit_cutoff:end(dates[31])},{fold_id:'fold-two',train:span(0,29),validation:span(32,39),test:span(42,49),refit_cutoff:end(dates[41])}],final_holdout:span(60,69),evaluation_cutoff:end(dates[52]),final_evaluation_cutoff:end(dates[69]),embargo:{label_horizon_sessions:1,publish_delay_sessions:0}},uncertainty:{method:'PAIRED_CIRCULAR_MOVING_BLOCK',block_length:2,repetitions:50,seed:15,confidence:'0.95',minimum_sessions:20},method_known_at:new Date().toISOString(),historical_claim:'POST_HOC_TRANSFER',research_source:{kind:'USER_PROPOSAL',id:'synthetic-walkforward-ui',version:'1',known_at:new Date().toISOString()},max_seconds:30};
++  const sample=JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/continuation/cont11/engine/synthetic-example.json')));
++  const policy=await post('/portfolio-policies',{...sample.policy,id:'cont16-synthetic-policy',allowed_symbols:dataset.symbols,top_n:2,cash_buffer:'0.10',max_weight:'0.60',max_participation:'0.10',slippage_bps:'2',valid_until:end(dates[79]),data_cutoff_time:'23:59'});
++  const rules=await post('/portfolio-rules',{...sample.rules,id:'cont16-synthetic-fees',rules:[{...sample.rules.rules[0],symbols:dataset.symbols,effective_from:dates[0],effective_to:dates[79],available_at:'2024-01-01T00:00:00+08:00'}]});
++  const account=await post('/research-account-snapshots',{...sample.account,id:'cont16-development-account',as_of:end(dates[32]),cash_cny:'100000.00'});
++  const finalAccount=await post('/research-account-snapshots',{...sample.account,id:'cont16-final-account',as_of:end(dates[60]),cash_cny:'120000.00'});
++  const actions=await post('/portfolio-actions',{id:'cont16-synthetic-empty-actions',version:1,source_version:'self-authored-cont16',synthetic:true,available_at:'2024-01-01T00:00:00+08:00',coverage:dataset.symbols.map(symbol=>({symbol,coverage_start:dates[0],coverage_end:dates[79],status:'COMPLETE'})),actions:[]});
++  const flows=await post('/portfolio-flows',{id:'cont16-synthetic-empty-flows',version:1,synthetic:true,coverage_start:dates[0],coverage_end:dates[79],completeness:'COMPLETE',valuation_policy:'EXACT_SESSION_CLOSE',flows:[]});
++  const exit={id:'cont16-explicit-no-exit',version:1,kind:'NONE',max_holding_sessions:null,drawdown_threshold:null,signal_time:'SESSION_END_AFTER_FLOWS',execution:'NEXT_DECLARED_SESSION_DAILY_CLOSE',reentry:'FORBIDDEN'},schedule={id:'cont16-schedule',version:1,rebalance_every_forecast_sessions:2,gap_policy:'KEEP_PENDING',cross_fold_policy:'CARRY',receivable_policy:'BLOCK_WHILE_RECEIVABLES',stale_policy:'BLOCK_REBALANCE',partial_universe_policy:'BLOCK_DAY',order_replace_policy:'KEEP_IDENTICAL_CANCEL_CHANGED'};
++  const portfolio={policy_id:policy.id,rules_id:rules.id,development_account_id:account.id,final_account_id:finalAccount.id,action_version_id:actions.id,flow_version_id:flows.id,exit_policy:exit,schedule};
++  await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(token);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.getByRole('link',{name:'AI 研究',exact:true}).click();
++  await page.getByLabel(/^滚动研究原始快照/).selectOption(dataset.id);await page.getByRole('textbox',{name:/^滚动研究计划 JSON/}).fill(JSON.stringify(body));
++  await page.getByLabel('绑定成本后连续组合协议',{exact:true}).check();
++  for(const [label,value] of [['滚动组合政策版本',policy.id],['滚动费用规则版本',rules.id],['开发期独立初始账户',account.id],['最终期独立初始账户',finalAccount.id],['滚动公司行为覆盖版本',actions.id],['滚动模拟资金流版本',flows.id]])await page.getByLabel(new RegExp('^'+label)).selectOption(value);
++  await page.getByLabel('滚动退出政策 JSON',{exact:false}).fill(JSON.stringify(exit));await page.getByLabel('滚动调仓协议 JSON',{exact:false}).fill(JSON.stringify(schedule));
++  const plan=await click('登记不可变滚动研究计划','/walk-forward-plans');const development=await click('运行开发折叠','/walk-forward-plans/'+plan.id+'/development-runs');await finished(development);
++  const dev=await get('/walk-forward-plans/'+plan.id+'/development-report');if(dev.content.folds?.length!==2||dev.content.folds.some(f=>f.status!=='COMPLETED')||dev.content.final_holdout.status!=='SEALED_FOR_SELECTION'||dev.content.coverage.final_labels_read!==false)throw Error('Actual chronological folds or sealed holdout contract missing');
++  if(!equal(plan.content.config.portfolio,portfolio))throw Error('Frozen portfolio protocol differs from explicitly chosen inputs');
++  const dp=dev.content.portfolio;if(!dp?.protocol_sha256||!dp.prediction_batches?.length)throw Error('Missing real OOS portfolio chain');
++  for(const arm of ['candidate','equal_weight','cash'])if(!dp.arms[arm]?.evaluation)throw Error('Missing independent arm evaluation: '+arm);
++  const dr=dp.arms.candidate.report;if(!dr.fills?.length||!dr.nav.some(n=>n.positions?.some(p=>p.total_qty>0))||Number(dr.metrics.total_fees_cny)<=0)throw Error('Expected actual positions, fills and nonzero explicitly assumed fees');
++  if(dr.ledger.filter(e=>e.event_type==='INITIAL_CASH').length!==1)throw Error('Continuous development ledger reset initial cash');
++  if(!dp.arms.candidate.boundaries?.length)throw Error('Missing cross-fold account boundary evidence');
++  const crossing=dp.arms.candidate.boundaries.find(b=>b.fold_id==='fold-two');if(!crossing||!Object.values(crossing.quantities).some(q=>q>0))throw Error('No actual positions carried into second fold');
++  const prefix=dr.ledger.slice(0,crossing.ledger_event_count),cashCents=prefix.reduce((sum,e)=>sum+e.cash_delta_cents,0);if(cashCents!==crossing.cash_cents)throw Error('Cross-fold boundary cash does not reconcile with one continuous ledger');
++  for(const [symbol,quantity] of Object.entries(crossing.quantities)){const actual=prefix.filter(e=>e.symbol===symbol).reduce((sum,e)=>sum+e.quantity_delta,0);if(actual!==quantity)throw Error('Cross-fold shares do not reconcile for '+symbol);}
++  if(!dp.arms.candidate.boundaries.some(b=>b.status==='GAP_KEEP_PENDING'))throw Error('Expected honest gap carry evidence');
++  await expect(page.getByText('连续成本后组合与独立评价',{exact:true})).toBeVisible();
++  const policyAfter=await get('/portfolio-policies/'+policy.id);if(!equal(policyAfter.content,policy.content))throw Error('Development mutated frozen policy');
++  if(finalReads.length)throw Error('UI prefetched final report before explicit release');
++  await expect(page.getByText('开发折叠实际报告',{exact:true})).toBeVisible({timeout:12000});await page.getByRole('button',{name:'核对本次开发报告并准备冻结',exact:true}).click();await page.getByLabel('冻结验证选择的理由',{exact:true}).fill('仅冻结最后折叠验证选择，不依测试赢家改选');
++  const selection=await click('冻结最后折叠验证选择','/walk-forward-plans/'+plan.id+'/selections');if(finalReads.length)throw Error('Selection silently read final report');
++  await expect(page.getByRole('button',{name:'明确请求最终保留集评价',exact:true})).toBeEnabled({timeout:10000});const finalJob=await click('明确请求最终保留集评价','/walk-forward-plans/'+plan.id+'/final-evaluations');await finished(finalJob);const finalJobPublic=await get('/jobs/'+(finalJob.job_id||finalJob.id));if(finalJobPublic.result?.heldout_metrics!=='EXPLICIT_FINAL_REPORT_REQUIRED'||'predictions' in finalJobPublic.result)throw Error('Generic job leaked final metrics');if(finalReads.length)throw Error('Final job completion silently fetched final metrics');
++  const requested=page.waitForResponse(r=>r.url().endsWith('/walk-forward-plans/'+plan.id+'/final-report')&&r.request().method()==='GET');await page.getByRole('button',{name:'读取已公开最终报告',exact:true}).click();const response=await requested;if(!response.ok())throw Error(await response.text());const finalReport=await response.json();if(finalReport.content.model_sha256!==selection.content.model_sha256||finalReport.content.refit_performed!==false||finalReport.content.selection_performed!==false)throw Error('Final evaluation refit/reselected or changed frozen model');await expect(page.getByText('显式读取的最终报告',{exact:true})).toBeVisible();
++  const fp=finalReport.content.portfolio;if(!fp?.arms?.candidate?.evaluation||fp.protocol_sha256!==dp.protocol_sha256||fp.final_account_policy!=='INDEPENDENT_PREREGISTERED_ACCOUNT')throw Error('Final portfolio does not bind fixed protocol and separate account');
++  if(Number(fp.arms.candidate.report.metrics.initial_nav_cny)!==120000)throw Error('Final account inherited development wealth');
++  const detail=await get('/walk-forward-plans/'+plan.id),lineage=await get('/walk-forward-plans/'+plan.id+'/lineage');
++  const renamed=await post('/walk-forward-plans',{...body,name:'同窗口改名不能洗白',plan:{...body.plan,id:'synthetic-renamed-ui'},dataset_id:dataset.id,research_view_id:null,portfolio});const renamedDetail=await get('/walk-forward-plans/'+renamed.id);if(renamedDetail.access_state.overlapping_final_reservations<1||renamedDetail.access_state.assessment!=='PREVIOUSLY_EXPOSED_EXPLORATORY'||renamedDetail.access_state.fresh_unbiased_evidence!==false)throw Error('Renaming laundered exposed holdout');
++  const download=page.waitForEvent('download');await page.getByRole('button',{name:'显式下载滚动研究证据包',exact:true}).click();const filename=path.join(out,'walkforward-portfolio-bundle.json');await(await download).saveAs(filename);const bundle=JSON.parse(fs.readFileSync(filename));if(bundle.raw_data_exported!==false||!equal(bundle.final_report.content,finalReport.content)||!equal(bundle.development_report.content,dev.content))throw Error('Bundle differs from actual immutable reports');
++  await post('/data/snapshots/'+dataset.id+'/withdraw',{reason:'滚动研究合成撤回验证',expected_sha256:dataset.sha256});await expect(page.getByText('BLOCKED：依赖已撤回，禁止新的开发或最终评价',{exact:false})).toBeVisible({timeout:12000});const after=await get('/walk-forward-plans/'+plan.id+'/final-report');if(!equal(after.content,finalReport.content))throw Error('Withdrawal rewrote historical final result');
++  if(errors.length)throw Error(errors.join(';'));
++  fs.writeFileSync(path.join(out,'walkforward-portfolio-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,synthetic:true,flows:['explicit-immutable-portfolio-protocol-ui','real-oos-continuous-ledger-and-independent-controls','selection-and-explicit-final-separate-account-ui','renamed-window-contamination-api','immutable-download-and-withdrawal-ui'],plan,development_report:dev,selection,final_report:finalReport,detail,lineage,renamed_detail:renamedDetail,withdrawn_final:after,ui_final_reads:finalReads,page_errors:errors},null,2));console.log('PASS walkforward portfolio: five real flows');
++ }catch(e){await page.screenshot({path:path.join(out,'walkforward-portfolio-browser-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -32,6 +32,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-adjustments-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-comparison-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-walkforward-test.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-walkforward-portfolio-test.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- /dev/null
++++ b/tests/test_cont16_independent.py
+@@ -0,0 +1,173 @@
++"""Independent label-free OOS and continuous account acceptance probes."""
++import copy
++import pytest
++from fastapi import HTTPException
++from tests.test_cont15_independent import golden
++from apps.api.walkforward_engine import run_walkforward,WalkForwardPlan
++from apps.api.walkforward_predictions import build_oos_batches
++
++
++def prepared():
++    rows,config,plan,axis=golden()
++    calculated=run_walkforward(rows,config,plan,axis)
++    return rows,config,WalkForwardPlan.model_validate(plan),axis,calculated
++
++
++def test_every_test_session_includes_last_unlabelled_dates_and_no_labels():
++    rows,c,p,axis,fit=prepared()
++    batches=build_oos_batches(rows,c,p,axis,fit,'DEVELOPMENT')
++    assert [b['date'] for b in batches]==axis[24:30]+axis[40:46]
++    assert all(len(b['rows'])==2 for b in batches)
++    assert len(fit['folds'][0]['predictions'])==8
++    assert len([r for b in batches[:6] for r in b['rows']])==12
++    for batch in batches:
++        assert batch['labels_used_for_inference'] is False
++        assert all('label' not in r and 'label_end' not in r for r in batch['rows'])
++    assert batches[5]['date']==axis[29] and batches[-1]['date']==axis[45]
++
++
++def test_future_label_prices_availability_or_missing_row_cannot_remove_prior_prediction():
++    rows,c,p,axis,fit=prepared()
++    original=build_oos_batches(rows,c,p,axis,fit,'DEVELOPMENT')
++    changed=copy.deepcopy(rows)
++    # D24 label needs D25,D26: neither is a legal D24 feature dependency.
++    for r in changed:
++        if r['date']==axis[25]:
++            r['available_at']='2030-01-01T16:00:00+08:00'
++            for key in ('open','close','high','low'):r[key]=str(float(r[key])*100)
++    changed=[r for r in changed if r['date']!=axis[26]]
++    altered=build_oos_batches(changed,c,p,axis,fit,'DEVELOPMENT')
++    assert altered[0]==original[0]
++    assert [b['date'] for b in altered]==[b['date'] for b in original]
++    assert not altered[2]['rows'] and altered[2]['exclusions']
++
++
++def test_late_current_feature_keeps_empty_day_placeholder_not_future_backfill():
++    rows,c,p,axis,fit=prepared()
++    for r in rows:
++        if r['date']==axis[24]:r['available_at']=axis[25]+'T16:00:00+08:00'
++    batches=build_oos_batches(rows,c,p,axis,fit,'DEVELOPMENT')
++    assert batches[0]['date']==axis[24] and batches[0]['rows']==[]
++    assert len(batches[0]['exclusions'])==2
++    assert len(batches)==12
++
++
++def test_future_model_information_cutoff_rejects_not_silent_date_pruning():
++    rows,c,p,axis,fit=prepared()
++    fit['folds'][0]['information_available_at']=axis[25]+'T16:00:00+08:00'
++    with pytest.raises(HTTPException) as error:
++        build_oos_batches(rows,c,p,axis,fit,'DEVELOPMENT')
++    assert error.value.detail['code']=='OOS_MODEL_FUTURE'
++
++
++def test_final_inference_model_must_bind_current_plan_and_configuration():
++    rows,c,p,axis,fit=prepared()
++    other=c.model_copy(update={'lookback':3})
++    with pytest.raises(HTTPException):
++        build_oos_batches(rows,other,p,axis,fit,'FINAL',final_model=fit['final_model'])
++
++
++def continuous_golden():
++    from tests.test_portfolio_exits import golden as exit_golden
++    args,actions,flows=exit_golden()
++    end='2025-01-09';args[1]['valid_until']=end+'T16:00:00+08:00'
++    args[4]['coverage_end']=end
++    for exchange in ('SH','SZ'):
++        args[4]['calendar'].append({'exchange':exchange,'date':end,'is_open':True,'available_at':'2025-01-01T00:00:00+08:00','reason':'synthetic independent golden'})
++    for rule in args[5]['rules']:
++        rule.update(effective_to='2025-01-10',commission_rate_buy='0',commission_rate_sell='0')
++    args[3].append({**args[3][-1],'date':end,'available_at':end+'T15:05:00+08:00'})
++    for row in args[3]:
++        price='10' if row['date']<='2025-01-06' else '9'
++        row.update(open=price,close=price,high='11',low='8',limit_up_price='12',limit_down_price='7',volume=500)
++    actions['coverage'][0]['coverage_end']=end
++    actions['actions'][0].update(record_date='2025-01-06',ex_date='2025-01-07',pay_date='2025-01-08')
++    flows['coverage_end']=end;flows['flows'][0]['business_time']='2025-01-07T16:00:00+08:00'
++    batches=[]
++    for i,day in enumerate(['2025-01-02','2025-01-03','2025-01-06']):
++        batches.append({'batch_id':'independent-'+day,'date':day,'fold_id':'F1' if i==0 else 'F2','modelhash':'M1' if i==0 else 'M2',
++            'model_information_available_at':'2025-01-01T00:00:00+08:00','refit_cutoff':'2025-01-01T00:00:00+08:00',
++            'decision_time':day+'T16:00:00+08:00','synthetic':True,'rows':[{'symbol':'SH.600000','score':'1','feature_available_at':day+'T15:05:00+08:00'}]})
++    return args,actions,flows,batches
++
++
++def test_continuous_five_day_preimplementation_partial_dividend_flow_golden():
++    from decimal import Decimal
++    from apps.api.walkforward_portfolio_engine import simulate_walkforward_portfolio
++    args,actions,flows,batches=continuous_golden()
++    value=simulate_walkforward_portfolio(batches,args[1],args[2],args[3],args[4],args[5],'2025-01-09',action_version=actions,flow_version=flows,schedule_policy={'id':'fixed-daily','version':1},exit_policy={'id':'hold-three','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':3})
++    report=value['report'];fills=report['fills']
++    assert [(f['side'],f['quantity'],f['fee_cny']) for f in fills]==[('BUY',500,'5.00'),('BUY',500,'0.00'),('SELL',500,'7.25'),('SELL',500,'2.25')]
++    assert fills[0]['order_id']==fills[1]['order_id'] and fills[2]['order_id']==fills[3]['order_id']
++    assert report['metrics']['final_nav_cny']=='14990.50' and report['metrics']['total_fees_cny']=='14.50'
++    assert report['exit_state']['first_trigger_time']=='2025-01-07T16:00:00+08:00'
++    assert sum(e['event_type']=='INITIAL_CASH' for e in report['ledger'])==1
++    for kind in ('ACTION_EX_CASH','ACTION_PAY','EXTERNAL_FLOW'):
++        assert sum(e['event_type']==kind for e in report['ledger'])==1
++    expected=Decimal(10000)/10005*Decimal('14990.50')/15000-1
++    assert abs(Decimal(value['evaluation']['total_return'])-expected)<Decimal('1e-25')
++    assert any(b['date']=='2025-01-07' and b['status']=='GAP_KEEP_PENDING' for b in value['boundaries'])
++
++
++@pytest.mark.parametrize('mode,nav,fees',[('CANDIDATE','15000.00','5.00'),('CASH','15005.00','0.00')])
++def test_same_schedule_no_exit_and_cash_controls_have_actual_hand_ledger(mode,nav,fees):
++    from apps.api.walkforward_portfolio_engine import simulate_walkforward_portfolio
++    args,actions,flows,batches=continuous_golden()
++    value=simulate_walkforward_portfolio(batches,args[1],args[2],args[3],args[4],args[5],'2025-01-09',action_version=actions,flow_version=flows,schedule_policy={'id':'fixed-daily','version':1},exit_policy={'id':'none','version':1,'kind':'NONE'},control_mode=mode)
++    assert value['report']['metrics']['final_nav_cny']==nav
++    assert value['report']['metrics']['total_fees_cny']==fees
++    assert sum(e['event_type']=='INITIAL_CASH' for e in value['report']['ledger'])==1
++    assert sum(e['event_type']=='EXTERNAL_FLOW' for e in value['report']['ledger'])==1
++    if mode=='CASH':assert value['report']['fills']==[]
++
++
++def test_final_portfolio_fixed_protocol_and_cash_are_not_leaked_in_job_poll(client,app):
++    from tests.test_walkforward_portfolio_research import prepare_portfolio_plan
++    from tests.test_walkforward_research import development,selection,claim,complete
++    from apps.api.walkforward_research import execute_final
++    plan,body,*_=prepare_portfolio_plan(client,app)
++    report,dev=development(client,app,plan)
++    chosen=selection(client,plan,report);job=claim(client,app,plan,'FINAL',chosen)
++    final=execute_final(job['payload'],app.state.var_dir)
++    assert final['portfolio']['protocol_sha256']==dev['portfolio']['protocol_sha256']
++    assert dev['portfolio']['arms']['candidate']['evaluation']['initial_nav_cny']=='100000.00'
++    assert final['portfolio']['arms']['candidate']['evaluation']['initial_nav_cny']=='120000.00'
++    response=complete(client,app,job,final);assert response.status_code==200,response.text
++    polled=client.get('/api/v1/jobs/'+job['id']).json()['result']
++    assert polled['heldout_metrics']=='EXPLICIT_FINAL_REPORT_REQUIRED'
++    assert 'portfolio' not in polled and 'predictions' not in polled
++    assert all('label' not in row for batch in final['portfolio']['prediction_batches'] for row in batch['rows'])
++
++
++def test_final_portfolio_self_consistent_forged_cash_cannot_publish(client,app):
++    from tests.test_walkforward_portfolio_research import prepare_portfolio_plan
++    from tests.test_walkforward_research import development,selection,claim,complete
++    from apps.api.walkforward_research import execute_final
++    from apps.api.core import digest
++    plan,*_=prepare_portfolio_plan(client,app);report,_=development(client,app,plan)
++    chosen=selection(client,plan,report);job=claim(client,app,plan,'FINAL',chosen)
++    final=execute_final(job['payload'],app.state.var_dir)
++    final['portfolio']['arms']['candidate']['report']['ledger'][0]['cash_delta_cents']+=100
++    final['economic_or_model_sha256']=digest(final['portfolio'])
++    result=complete(client,app,job,final)
++    assert result.status_code==409 and 'WALKFORWARD_RESULT_MISMATCH' in result.text
++    path='/api/v1/walk-forward-plans/'+plan['id']
++    assert client.get(path+'/final-report').status_code==409
++    assert client.get(path).json()['access_state']['overlapping_final_reservations']==1
++
++
++def test_crossfold_bonus_pending_equity_credit_keeps_nav_and_entitlement_once():
++    from apps.api.walkforward_portfolio_engine import simulate_walkforward_portfolio
++    args,actions,flows,batches=continuous_golden()
++    bonus={**actions['actions'][0],'action_id':'bonus-independent','action_type':'BONUS','record_date':'2025-01-07','ex_date':'2025-01-08','pay_date':None,'share_credit_date':'2025-01-09','tradable_date':'2025-01-09','cash_per_share':'0','share_ratio':'0.25'}
++    actions['actions'].append(bonus)
++    for row in args[3]:
++        if row['date']>='2025-01-08':row.update(open='7.20',close='7.20',high='8',low='7',limit_down_price='6',limit_up_price='9')
++    value=simulate_walkforward_portfolio(batches,args[1],args[2],args[3],args[4],args[5],'2025-01-09',action_version=actions,flow_version=flows,schedule_policy={'id':'fixed-daily','version':1},exit_policy={'id':'none','version':1,'kind':'NONE'})
++    report=value['report'];points=[p for p in report['valuation_checkpoints'] if p['checkpoint_type']=='SESSION_END']
++    ex=next(p for p in points if p['date']=='2025-01-08');credit=points[-1]
++    assert ex['receivable_shares']=={'SH.600000':250}
++    assert ex['nav_cents']==credit['nav_cents']==1500000
++    assert sum(p['quantity'] for p in credit['positions'])==1250
++    assert not credit['receivable_shares'] or sum(credit['receivable_shares'].values())==0
++    assert report['metrics']['total_fees_cny']=='5.00'
+--- /dev/null
++++ b/tests/test_walkforward_portfolio_engine.py
+@@ -0,0 +1,133 @@
++"""Actual continuous ledger assertions, not concatenated per-fold NAV curves."""
++import copy
++import pytest
++from fastapi import HTTPException
++from apps.api.walkforward_portfolio_engine import simulate_walkforward_portfolio,SchedulePolicy
++from tests.test_portfolio_exits import golden
++
++NONE={'id':'no-exit','version':1,'kind':'NONE'}
++SCHEDULE={'id':'daily-forecast','version':1}
++
++def setup():
++    args,actions,flows=golden();actions['actions']=[];flows['flows']=[]
++    for row in args[3]:
++        row.update(open='10',close='10',high='11',low='9',limit_up_price='12',limit_down_price='8',volume=500)
++    batches=[]
++    for i,day in enumerate(['2025-01-02','2025-01-03','2025-01-06','2025-01-07']):
++        batches.append({'batch_id':'batch-'+day,'date':day,'fold_id':'fold-'+str(i//2),'modelhash':'model-'+str(i//2),
++            'model_information_available_at':'2025-01-01T00:00:00+08:00','refit_cutoff':'2025-01-01T00:00:00+08:00',
++            'decision_time':day+'T16:00:00+08:00','synthetic':True,
++            'rows':[{'symbol':args[1]['allowed_symbols'][0],'score':'1','feature_available_at':day+'T15:05:00+08:00'}]})
++    return args,actions,flows,batches
++
++def run(args,actions,flows,batches,**kwargs):
++    return simulate_walkforward_portfolio(batches,args[1],args[2],args[3],args[4],args[5],'2025-01-08',
++        action_version=actions,flow_version=flows,schedule_policy=SCHEDULE,exit_policy=kwargs.pop('exit_policy',NONE),**kwargs)
++
++def test_identical_partial_crossfold_preserves_order_identity_and_minimum_fee():
++    args,actions,flows,batches=setup();result=run(args,actions,flows,batches);report=result['report']
++    assert [f['quantity'] for f in report['fills']]==[500,500]
++    assert [f['fee_cny'] for f in report['fills']]==['5.00','0.00']
++    assert len({f['order_id'] for f in report['fills']})==1
++    assert report['metrics']['final_nav_cny']=='10000.00'
++    assert sum(e['event_type']=='INITIAL_CASH' for e in report['ledger'])==1
++    assert result['boundaries'][1]['retained_order_ids']==[report['fills'][0]['order_id']]
++    assert result['boundaries'][2]['quantities'][args[1]['allowed_symbols'][0]]==1000
++
++def test_gap_and_missing_forecast_keep_pending_without_changing_start():
++    args,actions,flows,batches=setup();batches[0]['rows']=[];batches=batches[:2]+batches[3:]
++    result=run(args,actions,flows,batches)
++    assert result['boundaries'][0]['reason_code']=='INCOMPLETE_FORECAST_UNIVERSE'
++    assert result['report']['fills'][0]['date']=='2025-01-06'
++    assert result['boundaries'][2]['status']=='GAP_KEEP_PENDING'
++    assert result['report']['valuation_checkpoints'][0]['date']=='2025-01-02'
++    assert result['coverage']['labels_used_for_trading_schedule'] is False
++
++def test_exit_is_terminal_and_holding_clock_survives_fold_boundary():
++    args,actions,flows,batches=setup()
++    result=run(args,actions,flows,batches,exit_policy={'id':'hold','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':2})
++    report=result['report']
++    assert report['exit_state']['first_trigger_time']=='2025-01-06T16:00:00+08:00'
++    assert [(f['side'],f['quantity']) for f in report['fills']]==[('BUY',500),('BUY',500),('SELL',500),('SELL',500)]
++    assert report['metrics']['total_fees_cny']=='15.00'
++    assert report['metrics']['final_nav_cny']=='9990.00'
++    assert result['boundaries'][2]['reason_code']=='TERMINAL_EXIT_NO_REENTRY'
++
++def test_receivables_block_rebalance_but_do_not_reset_action_or_cashflow_state():
++    args,actions,flows=golden();_,_,_,batches=setup()
++    result=run(args,actions,flows,batches)
++    blocked=next(b for b in result['boundaries'] if b['date']=='2025-01-06')
++    assert blocked['reason_code']=='BLOCK_WHILE_RECEIVABLES'
++    ledger=result['report']['ledger']
++    assert sum(e['event_type']=='ACTION_EX_CASH' for e in ledger)==1
++    assert sum(e['event_type']=='ACTION_PAY' for e in ledger)==1
++    assert sum(e['event_type']=='EXTERNAL_FLOW' for e in ledger)==1
++    assert result['evaluation']['ledger_replay']=='EXACT_CENTS_INTEGER_SHARES_AND_RECEIVABLES'
++
++def test_cash_control_is_actual_cash_ledger_same_flows():
++    args,actions,flows=golden();_,_,_,batches=setup();result=run(args,actions,flows,batches,control_mode='CASH')
++    assert result['report']['fills']==[]
++    assert result['report']['metrics']['final_nav_cny']=='15005.00'
++
++@pytest.mark.parametrize('change,code',[
++    ('duplicate','FORECAST_SCHEDULE_ORDER'),('future_model','FORECAST_MODEL_FUTURE_INFORMATION'),
++    ('future_feature','FORECAST_FEATURE_FUTURE_INFORMATION'),('model_changed','FOLD_MODEL_CHANGED'),
++    ('universe','FORECAST_UNIVERSE_MISMATCH')])
++def test_invalid_forecast_identity_fails_closed(change,code):
++    args,actions,flows,batches=setup()
++    if change=='duplicate':batches.insert(1,copy.deepcopy(batches[0]))
++    if change=='future_model':batches[0]['refit_cutoff']='2025-01-03T00:00:00+08:00'
++    if change=='future_feature':batches[0]['rows'][0]['feature_available_at']='2025-01-03T00:00:00+08:00'
++    if change=='model_changed':batches[1]['modelhash']='different'
++    if change=='universe':batches[0]['rows'].append(copy.deepcopy(batches[0]['rows'][0]))
++    with pytest.raises(HTTPException) as exc:run(args,actions,flows,batches)
++    assert exc.value.detail['code']==code
++
++def test_schedule_rejects_user_tunable_control_and_unknown_gap_policy():
++    with pytest.raises(Exception):SchedulePolicy.model_validate({**SCHEDULE,'control_mode':'CASH'})
++    with pytest.raises(Exception):SchedulePolicy.model_validate({**SCHEDULE,'gap_policy':'RESET'})
++
++
++def test_changed_rank_cancels_pending_before_new_side_orders():
++    from tests.test_portfolio_engine import fixture,SYMBOLS
++    args=list(fixture('10005.00',SYMBOLS[:2],['10.00','10.00']));args[1]['top_n']=1
++    _,actions,flows,batches=setup()
++    actions['coverage'].append({**actions['coverage'][0],'symbol':SYMBOLS[1]})
++    for row in args[3]:row['volume']=300
++    batches=batches[:2]
++    for i,batch in enumerate(batches):
++        batch['rows']=[{'symbol':symbol,'score':str(2 if j==i else 1),'feature_available_at':batch['date']+'T15:05:00+08:00'} for j,symbol in enumerate(SYMBOLS[:2])]
++    result=run(args,actions,flows,batches);report=result['report']
++    assert report['orders'][0]['status']=='CANCELLED_REBALANCE'
++    assert report['orders'][0]['cancelled_quantity']==700
++    assert result['boundaries'][1]['cancelled_order_ids']==[report['orders'][0]['order_id']]
++    assert all(f['symbol']==SYMBOLS[1] for f in report['fills'][1:])
++    assert report['nav'][-1]['positions'][0]['total_qty']==300 # same-day buys were locked at signal
++    assert sum(e['event_type']=='INITIAL_CASH' for e in report['ledger'])==1
++
++
++def test_preclose_forecast_cannot_observe_already_settled_daily_state():
++    args,actions,flows,batches=setup();batches[1]['decision_time']='2025-01-03T15:30:00+08:00'
++    with pytest.raises(HTTPException) as exc:run(args,actions,flows,batches)
++    assert exc.value.detail['code']=='FORECAST_BEFORE_SETTLEMENT_CUTOFF'
++
++
++def test_interval_counts_registered_forecast_sessions_and_cash_control_keeps_same_axis():
++    args,actions,flows,batches=setup()
++    result=simulate_walkforward_portfolio(batches,args[1],args[2],args[3],args[4],args[5],'2025-01-08',
++        action_version=actions,flow_version=flows,schedule_policy={**SCHEDULE,'rebalance_every_forecast_sessions':2},exit_policy=NONE)
++    assert result['boundaries'][1]['status']=='INTERVAL_KEEP_PENDING'
++    assert result['boundaries'][3]['status']=='INTERVAL_KEEP_PENDING'
++    cash=run(args,actions,flows,batches,control_mode='CASH')
++    assert [p['date'] for p in cash['report']['nav']]==[p['date'] for p in result['report']['nav']]
++
++
++def test_unfitted_fold_empty_placeholders_retain_cash_without_inventing_information_time():
++    args,actions,flows,batches=setup()
++    for batch in batches[:2]:
++        batch['rows']=[];batch['model_information_available_at']=None
++        batch['exclusions']=[{'symbol':args[1]['allowed_symbols'][0],'reason_code':'NO_FITTED_TRAIN_VALIDATION_MODEL'}]
++    result=run(args,actions,flows,batches)
++    assert result['boundaries'][0]['reason_code']=='INCOMPLETE_FORECAST_UNIVERSE'
++    assert result['report']['fills'][0]['date']=='2025-01-07'
++    assert result['report']['valuation_checkpoints'][0]['cash_cents']==1000500
+--- /dev/null
++++ b/tests/test_walkforward_portfolio_research.py
+@@ -0,0 +1,112 @@
++"""Predeclared OOS inference to real after-cost ledger and fenced publication."""
++import copy
++from datetime import date,timedelta
++from decimal import Decimal
++import pytest
++from apps.api.data import demo_payload
++from apps.api.core import digest
++from apps.api.walkforward_research import execute_development,execute_final
++from test_reference_data import reference_payload
++from test_portfolio_research import ok,post
++from test_walkforward_research import claim,complete,development
++
++def prepare_portfolio_plan(client,app,*,change=None,register=True):
++    raw=demo_payload().model_dump(mode='json')
++    for row in raw['rows']:
++        row['limit_up_price']=str((Decimal(row['high'])*Decimal('1.2')).quantize(Decimal('.01')))
++        row['limit_down_price']=str((Decimal(row['low'])*Decimal('.8')).quantize(Decimal('.01')))
++    ref=ok(client,'/data/reference-versions',reference_payload(raw));raw['reference_version_id']=ref['id']
++    data=ok(client,'/datasets/import',raw);dates=sorted({r['date'] for r in raw['rows']});symbols=data['symbols'];end=lambda d:d+'T23:59:59.999999+08:00'
++    rng=lambda a,b:{'start':dates[a],'end':dates[b]}
++    policy=ok(client,'/portfolio-policies',{'id':'wf-pf-policy','version':1,'strategy_version':'wf-fixed-v1','top_n':2,'allowed_symbols':symbols,'max_weight':'0.6','cash_buffer':'0.05','max_participation':'0.01','slippage_bps':'5','valid_until':end(dates[-1]),'session_close_time':'15:00','data_cutoff_time':'16:00'})
++    account=lambda label,day,cash:ok(client,'/research-account-snapshots',{'id':label,'version':1,'as_of':end(day),'cash_cny':cash,'frozen_cash_cny':'0.00','lots':[]})
++    dev=account('wf-dev-account',dates[37],'100000.00');final=account('wf-final-account',dates[62],'120000.00')
++    rule={'rule_id':'synthetic-mainboard','symbols':symbols,'board':'MAINBOARD','effective_from':dates[0],'effective_to':(date.fromisoformat(dates[-1])+timedelta(days=1)).isoformat(),'available_at':'2024-01-01T00:00:00+08:00','tplus_sessions':1,'buy_lot_size':100,'sell_lot_size':100,'allow_odd_lot_full_exit':True,'tick_size':'0.01','commission_rate_buy':'0.0003','commission_rate_sell':'0.0003','min_commission_cny_buy':'5.00','min_commission_cny_sell':'5.00','stamp_rate_buy':'0','stamp_rate_sell':'0.0005','transfer_rate_buy':'0','transfer_rate_sell':'0','account_agreement':'synthetic software fixture only'}
++    rules=ok(client,'/portfolio-rules',{'id':'wf-rules','version':1,'provenance':'SYNTHETIC_ASSUMPTION','rules':[rule]})
++    actions=ok(client,'/portfolio-actions',{'id':'wf-actions','version':1,'source_version':'synthetic-v1','synthetic':True,'available_at':'2024-01-01T00:00:00+08:00','coverage':[{'symbol':s,'coverage_start':dates[0],'coverage_end':dates[-1],'status':'COMPLETE'} for s in symbols],'actions':[]})
++    flows=ok(client,'/portfolio-flows',{'id':'wf-flows','version':1,'synthetic':True,'coverage_start':dates[0],'coverage_end':dates[-1],'completeness':'COMPLETE','valuation_policy':'EXACT_SESSION_CLOSE','flows':[]})
++    portfolio={'policy_id':policy['id'],'rules_id':rules['id'],'development_account_id':dev['id'],'final_account_id':final['id'],'action_version_id':actions['id'],'flow_version_id':flows['id'],
++       'exit_policy':{'id':'fixed-none','version':1,'kind':'NONE'},'schedule':{'id':'daily-oos','version':1,'rebalance_every_forecast_sessions':1,'gap_policy':'KEEP_PENDING','cross_fold_policy':'CARRY','receivable_policy':'BLOCK_WHILE_RECEIVABLES','stale_policy':'BLOCK_REBALANCE','partial_universe_policy':'BLOCK_DAY','order_replace_policy':'KEEP_IDENTICAL_CANCEL_CHANGED'}}
++    body={'name':'Continuous predeclared OOS','question':'Can OOS forecasts carry exact account state across folds?','hypothesis':'No fold reset or future-label selection','dataset_id':data['id'],'research_view_id':None,
++       'model':{'factors':['momentum','volume_ratio'],'lookback':2,'horizon':1,'candidate_alphas':[.1,1.]},
++       'plan':{'id':'two-expanding','version':1,'mode':'EXPANDING','refit_every_sessions':13,'folds':[
++         {'fold_id':'F1','train':rng(0,24),'validation':rng(27,34),'test':rng(37,45),'refit_cutoff':end(dates[34])},
++         {'fold_id':'F2','train':rng(0,37),'validation':rng(40,47),'test':rng(50,58),'refit_cutoff':end(dates[47])}],
++         'final_holdout':rng(62,79),'evaluation_cutoff':end(dates[61]),'final_evaluation_cutoff':end(dates[79]),'embargo':{'label_horizon_sessions':1,'publish_delay_sessions':0}},
++       'uncertainty':{'method':'PAIRED_CIRCULAR_MOVING_BLOCK','block_length':2,'repetitions':50,'seed':7,'confidence':'0.95','minimum_sessions':20},
++       'method_known_at':'2024-01-01T00:00:00+08:00','historical_claim':'POST_HOC_TRANSFER','research_source':{'kind':'USER_PROPOSAL','id':'synthetic-fixed','version':'1','known_at':'2024-01-01T00:00:00+08:00'},'max_seconds':60,'portfolio':portfolio}
++    if change:change(body)
++    return (ok(client,'/walk-forward-plans',body) if register else None),body,data,dates
++
++def test_real_oos_ledger_chain_final_seal_prediction_artifact_and_restore(client,app,tmp_path):
++    plan,body,data,dates=prepare_portfolio_plan(client,app)
++    envelope,result=development(client,app,plan);pf=result['portfolio'];candidate=pf['arms']['candidate']
++    assert result['coverage']['maximum_semantically_read_date']==dates[58]
++    assert [b['date'] for b in pf['prediction_batches']]==dates[37:46]+dates[50:59]
++    assert all(not b['labels_used_for_inference'] and b['rows'] for b in pf['prediction_batches'])
++    assert sum(e['event_type']=='INITIAL_CASH' for e in candidate['report']['ledger'])==1
++    assert candidate['report']['fills'] and Decimal(candidate['report']['metrics']['total_fees_cny'])>0
++    assert candidate['evaluation']['status']=='EXACT'
++    assert not pf['arms']['cash']['report']['fills']
++    saved=client.get('/api/v1/walk-forward-plans/'+plan['id']+'/predictions').json()
++    assert saved['id']==pf['prediction_set_id'] and saved['content']==pf['prediction_set']
++    assert client.get('/api/v1/walk-forward-plans/'+plan['id']+'/predictions',params={'phase':'FINAL'}).status_code==409
++    assert client.get('/api/v1/datasets/'+data['id']+'/rows').status_code==409
++    selection=ok(client,'/walk-forward-plans/'+plan['id']+'/selections',{'expected_development_report_sha256':envelope['content_sha256'],'reason':'Fixed before final; no changes to portfolio policy'})
++    job=claim(client,app,plan,'FINAL',selection);final=execute_final(job['payload'],app.state.var_dir)
++    response=complete(client,app,job,final);assert response.status_code==200,response.text
++    assert response.json()['result']['heldout_metrics']=='EXPLICIT_FINAL_REPORT_REQUIRED'
++    assert final['portfolio']['arms']['candidate']['evaluation']['initial_nav_cny']=='120000.00'
++    assert final['portfolio']['protocol_sha256']==pf['protocol_sha256']
++    assert final['portfolio']['prediction_batches'][0]['model_sha256']==selection['content']['model']['model_sha256']
++    assert client.get('/api/v1/walk-forward-plans/'+plan['id']+'/predictions?phase=FINAL').status_code==200
++    bundle=client.get('/api/v1/walk-forward-plans/'+plan['id']+'/bundle').json();assert bundle['final_report']['content']==final
++    from apps.api.platform import create_backup,restore_backup
++    from apps.api.portfolio_research import read_object
++    backup=create_backup(app.state.var_dir);restored=tmp_path/'restored';restore_backup(app.state.var_dir/'backups'/backup['id'],restored)
++    assert read_object(restored,pf['prediction_set_id'],'wf_prediction_set')['content']==pf['prediction_set']
++
++@pytest.mark.parametrize('mutation',['prediction','ledger','fees'])
++def test_forged_cost_or_prediction_self_hash_cannot_publish(client,app,mutation):
++    plan,*_=prepare_portfolio_plan(client,app);job=claim(client,app,plan);value=execute_development(job['payload'],app.state.var_dir)
++    if mutation=='prediction':value['portfolio']['prediction_batches'][0]['rows'][0]['score']=999
++    elif mutation=='ledger':value['portfolio']['arms']['candidate']['report']['ledger'][0]['cash_delta_cents']+=1
++    else:value['portfolio']['arms']['candidate']['report']['metrics']['total_fees_cny']='0.00'
++    value['economic_or_model_sha256']=digest(value['portfolio'])
++    response=complete(client,app,job,value);assert response.status_code==409 and 'WALKFORWARD_RESULT_MISMATCH' in response.text
++    assert client.get('/api/v1/walk-forward-plans/'+plan['id']+'/predictions').status_code==409
++
++def test_wrong_final_account_rejected_before_registration(client,app):
++    _,body,_,_=prepare_portfolio_plan(client,app,register=False);body['portfolio']['final_account_id']=body['portfolio']['development_account_id']
++    response=post(client,'/walk-forward-plans',body);assert response.status_code==422 and 'WALKFORWARD_PORTFOLIO_ACCOUNT' in response.text
++
++def test_portfolio_cannot_be_added_or_changed_at_run_time(client,app):
++    plan,body,*_=prepare_portfolio_plan(client,app)
++    # Reject late policy injection instead of silently ignoring user intent.
++    payload={'portfolio':{**body['portfolio'],'exit_policy':{'id':'late-change','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':1}}}
++    response=post(client,'/walk-forward-plans/'+plan['id']+'/development-runs',payload)
++    assert response.status_code==422
++    stored=client.get('/api/v1/walk-forward-plans/'+plan['id']).json()
++    assert stored['content']['config']['portfolio']==plan['content']['config']['portfolio']
++
++def test_unfitted_first_fold_preserves_date_and_account_origin(client,app):
++    plan,_,_,dates=prepare_portfolio_plan(client,app,change=lambda b:b['model'].update(lookback=20))
++    envelope,result=development(client,app,plan)
++    batches=result['portfolio']['prediction_batches']
++    assert batches[0]['date']==dates[37] and not batches[0]['rows']
++    assert any(x['reason_code']=='NO_FITTED_TRAIN_VALIDATION_MODEL' for x in batches[0]['exclusions'])
++    report=result['portfolio']['arms']['candidate']['report']
++    assert report['ledger'][0]['date']==dates[37]
++    assert sum(e['event_type']=='INITIAL_CASH' for e in report['ledger'])==1
++    assert result['portfolio']['arms']['candidate']['coverage']['blocked_rebalances']>=9
++
++def test_action_withdrawal_before_publication_blocks_all_new_outputs(client,app):
++    plan,body,*_=prepare_portfolio_plan(client,app);job=claim(client,app,plan);result=execute_development(job['payload'],app.state.var_dir)
++    action=plan['content']['portfolio_protocol']['objects']['actions']
++    ok(client,'/portfolio-actions/'+action['id']+'/withdraw',{'expected_sha256':action['content_sha256'],'expected_version':0,'reason':'synthetic withdrawal race'})
++    response=complete(client,app,job,result)
++    assert response.status_code==409 or response.status_code==200 and response.json()['status']=='FAILED'
++    assert client.get('/api/v1/walk-forward-plans/'+plan['id']+'/development-report').status_code==409
++    from apps.api.core import database
++    with database(app.state.var_dir) as c:
++        assert c.execute("SELECT count(*) FROM portfolio_objects WHERE kind='wf_prediction_set'").fetchone()[0]==0

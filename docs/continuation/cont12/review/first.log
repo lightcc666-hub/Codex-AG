@@ -1,0 +1,32 @@
+..F.F.                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_declared_cashflow_clock_cannot_be_changed_without_invalidating_evaluation _
+
+    def test_declared_cashflow_clock_cannot_be_changed_without_invalidating_evaluation():
+        report, flows = five_days()
+        # Keep amount/date/id unchanged: a date-only dictionary comparison misses this.
+        flows['flows'][0]['business_time'] = '2024-01-04T12:00:00+08:00'
+>       with pytest.raises(HTTPException):
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont12_independent.py:45: Failed
+_ test_explicit_approximation_contract_cannot_be_upgraded_to_exact_from_current_marks _
+
+    def test_explicit_approximation_contract_cannot_be_upgraded_to_exact_from_current_marks():
+        report, flows = five_days()
+        flows['valuation_policy'] = 'APPROXIMATE_PREVIOUS_CLOSE'
+        result = evaluate_portfolio(report, flow_version=flows)
+>       assert result['status'] != 'EXACT'
+E       AssertionError: assert 'EXACT' != 'EXACT'
+
+tests/test_cont12_independent.py:61: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont12_independent.py::test_declared_cashflow_clock_cannot_be_changed_without_invalidating_evaluation
+FAILED tests/test_cont12_independent.py::test_explicit_approximation_contract_cannot_be_upgraded_to_exact_from_current_marks
+2 failed, 4 passed, 1 warning in 0.05s

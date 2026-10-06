@@ -1,0 +1,32 @@
+.F.                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_adjusted_publisher_rejects_self_consistent_numeric_forgery ________
+
+client = <starlette.testclient.TestClient object at 0x7ff7ed980530>
+app = <fastapi.applications.FastAPI object at 0x7ff7ed9888c0>
+
+    def test_adjusted_publisher_rejects_self_consistent_numeric_forgery(client,app):
+        dataset,source,view,dates,spec=adjusted_fixture(client)
+        experiment=ok(client,'/model-experiments',{'dataset_id':dataset['id'],'research_view_id':view['id']})
+        ok(client,'/model-experiments/'+experiment['id']+'/runs',{})
+        job=ok(client,'/internal/jobs/claim',{'worker_id':'adjustment-test'},app,'research_worker')['job']
+        computed=models.execute_model(job['payload'],app.state.var_dir)
+        computed['model_artifact']['parameters']['intercept']+=100
+        computed['result_sha256']=digest({k:v for k,v in computed.items() if k!='result_sha256'})
+        response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'adjustment-test','fence':job['fence'],'result':computed})
+        # Owner may invoke completion too; the immutable publisher, not role validation, rejects this forgery.
+>       assert response.status_code==409,response.text
+E       AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_ecd8ecafdf804afd822909f449a557ac","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。","task_id":"job_4ad68859f1144d2daddab1e5abb4f554"},"request_id":"req_ecd8ecafdf804afd822909f449a557ac"}
+E       assert 403 == 409
+E        +  where 403 = <Response [403 Forbidden]>.status_code
+
+tests/test_adjusted_models.py:67: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_adjusted_models.py::test_adjusted_publisher_rejects_self_consistent_numeric_forgery
+1 failed, 2 passed, 1 warning in 2.09s

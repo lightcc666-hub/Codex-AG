@@ -1,0 +1,25 @@
+........F                                                                [100%]
+=================================== FAILURES ===================================
+__ test_earlier_empty_coverage_cannot_launder_a_future_source_version_factor ___
+
+    def test_earlier_empty_coverage_cannot_launder_a_future_source_version_factor():
+        rows,view,sources,axis=fixture();key=next(iter(sources))
+        early=copy.deepcopy(sources[key]);early['id']='earlier-coverage';early['actions']=[]
+        sources['earlier-coverage']=early
+        view['action_versions'].append({'version_id':'earlier-coverage','version_sha256':digest(early)})
+        # Even though individual event timestamps are early, this source version is unavailable.
+        sources[key]['available_at']='2025-01-08T12:00:00+08:00'
+        view['action_versions'][0]['version_sha256']=digest(sources[key])
+>       with pytest.raises(HTTPException):window((rows,view,sources,axis))
+E       Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+tests/test_cont13_independent.py:69: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont13_independent.py::test_earlier_empty_coverage_cannot_launder_a_future_source_version_factor
+1 failed, 8 passed, 1 warning in 0.05s

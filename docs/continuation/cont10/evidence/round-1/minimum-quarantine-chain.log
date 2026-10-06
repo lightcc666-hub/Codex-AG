@@ -1,0 +1,129 @@
+F...                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window _
+
+    def test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window():
+        rows=[r.model_dump() if hasattr(r,'model_dump') else r for r in demo_payload().rows]
+        axis=sorted({r['date'] for r in rows})[:8]
+        removed=axis[3]
+        kept=[r for r in rows if r['date'] in axis and r['date']!=removed]
+        config=ExperimentInput(name='calendar golden',dataset_id='fixture',lookback=2).model_dump()
+>       result=simulate(kept,config,session_dates=axis)
+
+tests/test_quarantine_quant.py:12: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'amount_cny': None, 'available_at': datetime.datetime(2025, 1, 2, 7, 5, tzinfo=datetime.timezone.utc), 'close': Deci...tetime(2025, 1, 3, 7, 5, tzinfo=datetime.timezone.utc), 'close': Decimal('24.11'), 'company_action': 'NONE', ...}, ...]
+config = {'annualization_days': 252, 'commission_rate': '0.0003', 'configuration_version_id': None, 'dataset_id': 'fixture', ...}
+synthetic = True
+session_dates = [datetime.date(2025, 1, 2), datetime.date(2025, 1, 3), datetime.date(2025, 1, 6), datetime.date(2025, 1, 7), datetime.date(2025, 1, 8), datetime.date(2025, 1, 9), ...]
+
+    def simulate(rows, config, synthetic=True, session_dates=None):
+        """Pure simulator: decisions only inspect available revisions; next-bar execution is explicit."""
+        if len(rows) > 200000:
+            raise ValueError('数据行数超出单任务预算')
+        if any(r.get('company_action', 'NONE') not in ('NONE', None) for r in rows):
+            raise ValueError('COMPANY_ACTION_UNSUPPORTED: 公司行为账务尚未实现，相关实验不能运行')
+        if any(r.get('price_type', 'raw') != 'raw' for r in rows):
+            raise ValueError('PRICE_BASIS: 撮合与估值仅接受原始价格')
+        rows = sorted(rows, key=lambda r: (r['date'], r['symbol'], _timestamp(r['available_at']), r.get('revision', 0)))
+        if not rows:
+            raise ValueError('数据快照为空')
+        observed_dates=sorted({r['date'] for r in rows})
+        dates = session_dates if session_dates is not None else observed_dates
+        if dates!=sorted(set(dates)) or not set(observed_dates).issubset(dates):
+            raise ValueError('SESSION_AXIS_INVALID: 隔离快照交易日轴缺失或不一致')
+        if len(dates) > 5000:
+            raise ValueError('交易日数超出单任务预算')
+        originals = {}
+        for r in rows:
+            originals.setdefault((r['date'], r['symbol']), r)
+        arrivals = sorted(rows, key=lambda r: (_timestamp(r['available_at']), r['date'], r['symbol'], r.get('revision', 0)))
+        arrival_index = 0
+        known = defaultdict(dict)
+        cash, positions, pending, prices = D(config['initial_cash']), {}, {}, {}
+        trades, blocked, curve, predictions, targets = [], [], [], [], []
+        commission_rate, minimum, stamp = (D(config[k]) for k in ('commission_rate', 'minimum_commission', 'stamp_tax'))
+        slip = D(config['slippage_bps']) / 10000
+        participation = D(config.get('max_participation', '0.01'))
+        for day_index, day in enumerate(dates):
+            # Submitted after preceding close. Sells execute before buys; never same-day signal execution.
+            new_pending = {}
+            for symbol, intent in sorted(pending.items(), key=lambda kv: (kv[1]['side'] == 'BUY', kv[0])):
+                side = intent['side']
+                bar = originals.get((day, symbol))
+                reason = None
+                if bar is None:
+                    reason = 'MISSING_BAR'
+                elif bar.get('trade_status', 'NORMAL') not in (('NORMAL', 'TRADING', 'ACTIVE', 'RISK_WARNING') if side == 'SELL' else ('NORMAL', 'TRADING', 'ACTIVE')) or int(bar['volume']) == 0:
+                    reason = 'SUSPENDED_OR_NO_VOLUME'
+                elif not synthetic and (not bar.get('limit_up_price') or not bar.get('limit_down_price')):
+                    reason = 'UNVERIFIED_PRICE_LIMIT_RULES'
+                if bar is not None and reason is None:
+                    price = (D(bar['open']) * (1 + slip if side == 'BUY' else 1 - slip)).quantize(CENT, rounding=ROUND_HALF_UP)
+                    bound = bar.get('limit_up_price' if side == 'BUY' else 'limit_down_price')
+                    if bound and (price >= D(bound) if side == 'BUY' else price <= D(bound)):
+                        reason = 'LIMIT_UP' if side == 'BUY' else 'LIMIT_DOWN'
+                    if price <= 0:
+                        reason = 'INVALID_EXECUTION_PRICE'
+                if reason:
+                    blocked.append({'date': day, 'symbol': symbol, 'side': side, 'reason': reason, 'requested_quantity': intent['quantity'], 'decision_date': intent['decision_date']})
+                    if side == 'SELL':
+                        new_pending[symbol] = intent
+                    continue
+                cap = int((D(bar['volume']) * participation / 100).to_integral_value(rounding=ROUND_DOWN)) * 100
+                quantity = min(intent['quantity'], cap)
+                if side == 'SELL':
+                    held = positions.get(symbol)
+                    quantity = min(quantity, held['quantity'] if held and held['entry_date'] < day else 0)
+                if side == 'BUY':
+                    affordable = min((cash - minimum) / price, cash / (price * (1 + commission_rate)))
+                    quantity = min(quantity, max(0, int((affordable / 100).to_integral_value(rounding=ROUND_DOWN)) * 100))
+                    while quantity > 0:
+                        notional = price * quantity
+                        fee = max(minimum, notional * commission_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+                        if notional + fee <= cash:
+                            break
+                        quantity -= 100
+                if quantity <= 0:
+                    blocked.append({'date': day, 'symbol': symbol, 'side': side, 'reason': 'VOLUME_CASH_OR_T1', 'requested_quantity': intent['quantity'], 'decision_date': intent['decision_date']})
+                    if side == 'SELL':
+                        new_pending[symbol] = intent
+                    continue
+                notional = (price * quantity).quantize(CENT)
+                commission = max(minimum, notional * commission_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+                tax = (notional * stamp).quantize(CENT, rounding=ROUND_HALF_UP) if side == 'SELL' else D(0)
+                fee = commission + tax
+                if side == 'SELL' and cash + notional < fee:
+                    blocked.append({'date': day, 'symbol': symbol, 'side': side,
+                                    'reason': 'INSUFFICIENT_CASH_FOR_SELL_COST',
+                                    'requested_quantity': intent['quantity'], 'decision_date': intent['decision_date']})
+                    new_pending[symbol] = intent
+                    continue
+                if side == 'BUY':
+                    cash -= notional + fee
+                    positions[symbol] = {'quantity': quantity, 'entry_date': day, 'entry_index': day_index, 'cost': (notional + fee) / quantity}
+                else:
+                    cash += notional - fee
+                    positions[symbol]['quantity'] -= quantity
+                    if positions[symbol]['quantity'] == 0:
+                        del positions[symbol]
+                    if quantity < intent['quantity']:
+                        new_pending[symbol] = {**intent, 'quantity': intent['quantity'] - quantity}
+                trades.append({'date': day, 'decision_date': intent['decision_date'], 'symbol': symbol, 'side': side, 'quantity': quantity, 'price': money(price), 'notional': money(notional), 'commission': money(commission), 'stamp_tax': money(tax), 'fee': money(fee), 'cash_after': money(cash), 'reason': intent['reason']})
+                if quantity < intent['quantity']:
+                    blocked.append({'date': day, 'symbol': symbol, 'side': side, 'reason': 'PARTIAL_FILL_RESIDUAL', 'requested_quantity': intent['quantity'], 'filled_quantity': quantity})
+            pending = new_pending
+>           cutoff = datetime.combine(datetime.fromisoformat(day).date(), time(18), SHANGHAI)
+E           TypeError: fromisoformat: argument must be str
+
+apps/api/quant.py:354: TypeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_quarantine_quant.py::test_whole_market_quarantine_keeps_curve_days_and_does_not_bridge_momentum_window
+1 failed, 3 passed, 1 warning in 0.07s
