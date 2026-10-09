@@ -12,13 +12,14 @@ from .portfolio_research import read_object,store_object,_list
 from .models import ModelExperiment,Factor
 from .walkforward_engine import WalkForwardPlan,run_walkforward,evaluate_final_holdout,_validate,VERSION
 from .comparison_evaluation import BootstrapSpec
+from .research_metrics import MetricsSpec,evaluate_research_metrics
 from .research_access import bounded_access,record_event,state,lineage
 from .portfolio_engine import aware
 router=APIRouter()
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
+    names=('research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment():
     import platform
@@ -91,6 +92,7 @@ class PortfolioProtocol(Strict):
 
 class PlanInput(Strict):
     portfolio:PortfolioProtocol|None=None
+    metrics:MetricsSpec|None=None
     name:str=Field(min_length=1,max_length=120)
     question:str=Field(min_length=1,max_length=2000)
     hypothesis:str=Field(min_length=1,max_length=2000)
@@ -106,6 +108,11 @@ class PlanInput(Strict):
     @field_validator('method_known_at')
     @classmethod
     def zoned(cls,v):return aware(v)
+    @model_validator(mode='after')
+    def metrics_require_ledger(self):
+        if self.metrics is not None and self.portfolio is None:
+            raise ValueError('绩效指标协议必须绑定事前组合账户与成本后账本')
+        return self
 
 def _model(body):
     return ModelExperiment(name=body.name,dataset_id=body.dataset_id,research_view_id=body.research_view_id,**body.model.model_dump(),max_seconds=min(body.max_seconds,30),max_rows=20000)
@@ -353,6 +360,16 @@ def _execute(payload,var,phase):
              'final_account_policy':'INDEPENDENT_PREREGISTERED_ACCOUNT','comparison':{'status':'AFTER_COST_INDEPENDENT_LEDGER_EVALUATION','selection_performed':False,
                'arms':{name:{'evaluation':arm['evaluation'],'total_fees_cny':arm['report']['metrics']['total_fees_cny']} for name,arm in arms.items()},
                'market_total_return':{'status':'MISSING','total_return':None},'decision':'INCONCLUSIVE','scope':'SYNTHETIC_SOFTWARE_NOT_PROFITABILITY'}}
+        # These inputs are independently replayed ledger returns, never uploaded metrics.
+        control=arms['equal_weight']['evaluation']
+        control_points=control['unit_nav_points'] if control['status']=='EXACT' else None
+        calculated['portfolio']['comparison']['metrics_by_arm']={
+            name:{**evaluate_research_metrics(arm['evaluation'],body.metrics,control_points),
+                  'benchmark_kind':'TRADABLE_SAME_UNIVERSE_EQUAL_WEIGHT_AFTER_COST',
+                  'benchmark_status':control['status'],
+                  'market_index_information_ratio':None,
+                  'market_index_reason':'NO_FIXED_AUTHORIZED_TOTAL_RETURN_BENCHMARK'}
+            for name,arm in arms.items()}
         if phase=='DEVELOPMENT':calculated['comparison']['tradable_comparison']={'status':'COMPLETED','report_field':'portfolio','protocol_sha256':protocol['protocol_sha256']}
     if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','计算超过预登记预算，不能发表部分成功')
     return {'plan_id':obj['id'],'run_id':attempt['job_id'],'phase':phase,'manifest_hash':obj['content_sha256'],'data_hash':meta['content_sha256'],'evaluator_version':VERSION,'generated_at':payload['requested_at'],

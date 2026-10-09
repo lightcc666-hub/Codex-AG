@@ -23,13 +23,15 @@ def evidence_module():
 def indexed_fixture(tmp_path):
     root=tmp_path/'project';root.mkdir()
     paths={'fixtures/input.json':'{"synthetic":true,"sample":[1,2]}\n','apps/api/fixture.py':'pass\n','requirements.lock':'fixture python lock\n','apps/web/pnpm-lock.yaml':'fixture web lock\n',
+        'tests/test_fixture.py':'# Synthetic named-test source fixture.\n',
+        'tests/test_sample.py':'# Synthetic named-test source fixture.\n',
         'docs/review.md':'Synthetic reviewer fixture; not a real independent endorsement.\n',
         'docs/runs/result.log':'Synthetic unit-test run artifact; no external market evidence.\n'}
     for name,text in paths.items():
         path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(text)
     audit=root/'docs/requirements-audit.json'
     audit.write_text(json.dumps({'requirements':[{'requirement_id':'RQ-E063','status':'implemented'}, {'requirement_id':'RQ-E019','status':'partial'}]}))
-    files={'apps/api/fixture.py':sha(root/'apps/api/fixture.py')}
+    files={name:sha(root/name) for name in paths if name.endswith('.py')}
     source_sha=hashlib.sha256(json.dumps(files,sort_keys=True).encode()).hexdigest()
     data_inputs={'fixtures/input.json':sha(root/'fixtures/input.json')}
     data_version='repo-input-v1:'+hashlib.sha256(json.dumps({'source_defined_fixtures':files,'explicit_files':data_inputs},sort_keys=True).encode()).hexdigest()

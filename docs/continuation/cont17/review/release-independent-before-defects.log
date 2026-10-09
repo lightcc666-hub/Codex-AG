@@ -1,0 +1,32 @@
+test_browser_failure_still_cleans_owned_runtime (test_cont17_release_independent.ReleaseOwnershipTests.test_browser_failure_still_cleans_owned_runtime) ... ok
+test_existing_user_runtime_is_never_started_or_stopped (test_cont17_release_independent.ReleaseOwnershipTests.test_existing_user_runtime_is_never_started_or_stopped) ... FAIL
+test_stale_process_record_fails_release_even_with_closed_port (test_cont17_release_independent.ReleaseOwnershipTests.test_stale_process_record_fails_release_even_with_closed_port) ... FAIL
+test_success_checks_all_browser_scripts_and_redacts_token (test_cont17_release_independent.ReleaseOwnershipTests.test_success_checks_all_browser_scripts_and_redacts_token) ... ok
+
+======================================================================
+FAIL: test_existing_user_runtime_is_never_started_or_stopped (test_cont17_release_independent.ReleaseOwnershipTests.test_existing_user_runtime_is_never_started_or_stopped)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/research-build/ashare-research-system/tests/test_cont17_release_independent.py", line 71, in test_existing_user_runtime_is_never_started_or_stopped
+    self.assertEqual(result['actions'], [], 'validator must reject user runtime before lifecycle commands')
+AssertionError: Lists differ: ['start', 'stop', 'diagnose'] != []
+
+First list contains 3 additional elements.
+First extra element 0:
+'start'
+
+- ['start', 'stop', 'diagnose']
++ [] : validator must reject user runtime before lifecycle commands
+
+======================================================================
+FAIL: test_stale_process_record_fails_release_even_with_closed_port (test_cont17_release_independent.ReleaseOwnershipTests.test_stale_process_record_fails_release_even_with_closed_port)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/research-build/ashare-research-system/tests/test_cont17_release_independent.py", line 76, in test_stale_process_record_fails_release_even_with_closed_port
+    self.assertNotEqual(result['exit'], 0, 'closed port does not prove recorded worker cleanup')
+AssertionError: 0 == 0 : closed port does not prove recorded worker cleanup
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.013s
+
+FAILED (failures=2)

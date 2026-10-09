@@ -1,0 +1,158 @@
+[
+  {
+    "id": "CONT17-integration",
+    "requirements": [
+      "RQ-Q19",
+      "RQ-E040"
+    ],
+    "owner": "root",
+    "reviewer": "resume_release_audit",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT16 frozen source"
+    ],
+    "allowed_paths": [
+      "apps/api/walkforward_research.py",
+      "scripts/validate-release.py",
+      "tests/test_cont17_metrics_integration.py",
+      "docs/continuation/cont17",
+      "docs/requirements-audit.json",
+      "docs/requirements-audit.csv",
+      "scripts/check_evidence.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py",
+      "tests/test_evidence_index_independent.py"
+    ],
+    "outputs": [
+      "code/tests/review evidence"
+    ],
+    "acceptance": [
+      "explicit bounded scope, real tests, preserved baseline behavior"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unrecoverable financial/security defect",
+      "missing external authorization"
+    ],
+    "dependencies": [
+      "metrics"
+    ],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT17-metrics",
+    "requirements": [
+      "RQ-Q19"
+    ],
+    "owner": "metric_contract",
+    "reviewer": "resume_release_audit",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT16 frozen source"
+    ],
+    "allowed_paths": [
+      "apps/api/research_metrics.py",
+      "tests/test_research_metrics.py"
+    ],
+    "outputs": [
+      "code/tests/review evidence"
+    ],
+    "acceptance": [
+      "explicit bounded scope, real tests, preserved baseline behavior"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unrecoverable financial/security defect",
+      "missing external authorization"
+    ],
+    "dependencies": [],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT17-ui",
+    "requirements": [
+      "RQ-Q19"
+    ],
+    "owner": "metrics_ui",
+    "reviewer": "resume_release_audit",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT16 frozen source"
+    ],
+    "allowed_paths": [
+      "apps/web/src/WalkForwardResearch.tsx",
+      "scripts/browser-metrics-test.cjs"
+    ],
+    "outputs": [
+      "code/tests/review evidence"
+    ],
+    "acceptance": [
+      "explicit bounded scope, real tests, preserved baseline behavior"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unrecoverable financial/security defect",
+      "missing external authorization"
+    ],
+    "dependencies": [
+      "metrics"
+    ],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  },
+  {
+    "id": "CONT17-independent",
+    "requirements": [
+      "RQ-Q19",
+      "RQ-E040"
+    ],
+    "owner": "resume_release_audit",
+    "reviewer": "root",
+    "inputs": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "CONT16 frozen source"
+    ],
+    "allowed_paths": [
+      "tests/test_cont17_release_independent.py",
+      "tests/test_cont17_metrics_independent.py",
+      "docs/continuation/cont17/review",
+      "tests/test_cont17_evidence_classes.py"
+    ],
+    "outputs": [
+      "code/tests/review evidence"
+    ],
+    "acceptance": [
+      "explicit bounded scope, real tests, preserved baseline behavior"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unrecoverable financial/security defect",
+      "missing external authorization"
+    ],
+    "dependencies": [],
+    "status": "IN_PROGRESS",
+    "evidence": []
+  }
+]

@@ -3,7 +3,7 @@ import argparse,json,re,sys,xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from scripts.check_evidence import check_record,safe_path,sha
+from scripts.check_evidence import check_record,safe_path,sha,junit_node_id
 
 
 def inspect(root,backend_record,frontend_record,legacy_record,priority_map='docs/continuation/cont04/priority-map.json',regression_map='docs/continuation/cont04/decisions/regression-map.json'):
@@ -39,7 +39,7 @@ def inspect(root,backend_record,frontend_record,legacy_record,priority_map='docs
     cases={}
     if xmlarg:
         for case in ET.parse(safe_path(root,xmlarg)).iter('testcase'):
-            node=case.attrib['classname'].replace('.','/')+'.py::'+case.attrib['name']
+            node=junit_node_id(case.attrib['classname'],case.attrib['name'],root)
             cases[node]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
     webpath=safe_path(root,str(Path(frontend_record).parent/records[frontend_record]['log']))
     weblog=webpath.read_text()

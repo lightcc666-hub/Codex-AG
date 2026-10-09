@@ -1,0 +1,2919 @@
+{
+  "status": "PASS",
+  "actual_backend": true,
+  "synthetic": true,
+  "flows": [
+    "explicit-research-view-publication-ui",
+    "actual-adjusted-model-worker-prediction-ui",
+    "raw-action-feature-lineage-ui",
+    "missing-factor-unknown-source-block-api",
+    "raw-price-portfolio-no-double-dividend-worker-ui"
+  ],
+  "model_id": "mex_16d8979f63694d8f8e5ee2c9abe4be8d",
+  "batch_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88",
+  "dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+  "view": {
+    "id": "pf_research_view_c2c4e07ad7cd460abd2a64a9",
+    "kind": "research_view",
+    "content_sha256": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+    "content": {
+      "spec": {
+        "id": "explicit-synthetic-research-view",
+        "version": 1,
+        "synthetic": true,
+        "method": "CAUSAL_TOTAL_RETURN_V1",
+        "coverage_available_at": "2025-01-02T00:00:00+08:00",
+        "coverage": [
+          {
+            "symbol": "SH.600000",
+            "coverage_start": "2025-01-02",
+            "coverage_end": "2025-04-23",
+            "status": "COMPLETE"
+          },
+          {
+            "symbol": "SH.600036",
+            "coverage_start": "2025-01-02",
+            "coverage_end": "2025-04-23",
+            "status": "COMPLETE"
+          },
+          {
+            "symbol": "SZ.000001",
+            "coverage_start": "2025-01-02",
+            "coverage_end": "2025-04-23",
+            "status": "COMPLETE"
+          }
+        ],
+        "action_versions": [
+          {
+            "version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "version_sha256": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de"
+          }
+        ],
+        "factors": [
+          {
+            "action_id": "synthetic-historical-dividend",
+            "revision": 1,
+            "known_at": "2025-03-27T09:00:00+08:00",
+            "action_version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "action_sha256": "812a9e928e602f2eee5f67a6fa7c961434080eacb8d4a4acfc27fba8d3caeec5",
+            "supersedes_revision": null,
+            "share_multiplier": "1",
+            "cash_per_old_share": "0.50"
+          },
+          {
+            "action_id": "synthetic-dividend",
+            "revision": 1,
+            "known_at": "2025-03-27T09:00:00+08:00",
+            "action_version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "action_sha256": "c3cb119777c5f711086de4bda637bf33ac5ca944dbb2ab52c307dc24c6daa755",
+            "supersedes_revision": null,
+            "share_multiplier": "1",
+            "cash_per_old_share": "0.50"
+          },
+          {
+            "action_id": "synthetic-bonus",
+            "revision": 1,
+            "known_at": "2025-03-27T09:00:00+08:00",
+            "action_version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "action_sha256": "ec636f07390dae6f79c6ea3f254764d8a288fac5c35ffb1a89de374f72196844",
+            "supersedes_revision": null,
+            "share_multiplier": "1.10",
+            "cash_per_old_share": "0"
+          }
+        ]
+      },
+      "dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+      "dataset_sha256": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+      "reference_id": "ref_cd9884f7d7927cbfde455581",
+      "reference_sha256": "cd9884f7d7927cbfde455581f0dcbabe579d7ad16fcc255bdff9a5f01510a42b",
+      "transform_sha256": "27fa5dd41774e9740e32d653cc45f23725f7354a3a082b3810605dc42b68e580"
+    },
+    "publication_ref": {
+      "publication_id": "pub_75437f5c824e4314be6cd0ccabb7fee7",
+      "path": "artifact_objects/pub_75437f5c824e4314be6cd0ccabb7fee7/payload.json",
+      "sha256": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+      "manifest_path": "artifact_manifests/pub_75437f5c824e4314be6cd0ccabb7fee7.json",
+      "manifest_sha256": "8119272a4632aefd6b5544e4aa523c9dc3765f3a08292a33e51a07e85f4c456f"
+    }
+  },
+  "lineage": {
+    "batch_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88",
+    "lineage": {
+      "configuration_sha256": "09550df4acc3c7a85bfcd5c31298143b6dbd07506ccbfc3e1cd8750af73e0ce6",
+      "configuration_snapshot": {
+        "effective_parameters": {
+          "candidate_alphas": [
+            0.1,
+            1,
+            10
+          ],
+          "factors": [
+            "momentum",
+            "volatility"
+          ],
+          "horizon": 1,
+          "lookback": 5,
+          "max_rows": 20000,
+          "max_seconds": 30
+        },
+        "origin": "LEGACY_INLINE_DEFAULTS",
+        "raw_input": null,
+        "scope": "local_model_research_only",
+        "version_id": null,
+        "version_sha256": null
+      },
+      "dataset_branches": {
+        "prediction": {
+          "content_sha256": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+          "normalization": {
+            "id": null,
+            "status": "INLINE_VALIDATED_NO_RETAINED_NORMALIZATION_RUN"
+          },
+          "normalized_records_sha256": "abb037a1988df6e1dffe892408edce619aba2753ca4c2d793536c5872c963dd3",
+          "origin": "SYNTHETIC_FIXTURE",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_d31a98093f3e472198aa80b202fde392.json",
+            "manifest_sha256": "f5e1baa0a239bf8a96a4be3d9537a5c010fd0137d6788b1b74b9e42c9a302c82",
+            "path": "datasets/ds_a5c6cfc008a11caad556fcc6.parquet",
+            "publication_id": "pub_d31a98093f3e472198aa80b202fde392",
+            "sha256": "e1ecc0fa9c5a9656889f15159190f89cedf34a663358e5e5cbfebd310cfdcbf7"
+          },
+          "quality_report_sha256": "5b5ff81a65eaf04d403e3a19a739ccae8f076b6627f370c9131f3bad73b5dab4",
+          "raw_file": {
+            "id": null,
+            "reason": "此历史导入路径未保留独立原始上传文件",
+            "sha256": null,
+            "status": "UNAVAILABLE"
+          },
+          "reference_version_id": "ref_cd9884f7d7927cbfde455581",
+          "row_count": 240,
+          "schema_version": "daily-bar-v1",
+          "snapshot_id": "ds_a5c6cfc008a11caad556fcc6",
+          "snapshot_sha256": "e1ecc0fa9c5a9656889f15159190f89cedf34a663358e5e5cbfebd310cfdcbf7",
+          "source": "browser-owned-synthetic-fixture",
+          "synthetic": true
+        },
+        "training": {
+          "content_sha256": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+          "normalization": {
+            "id": null,
+            "status": "INLINE_VALIDATED_NO_RETAINED_NORMALIZATION_RUN"
+          },
+          "normalized_records_sha256": "abb037a1988df6e1dffe892408edce619aba2753ca4c2d793536c5872c963dd3",
+          "origin": "SYNTHETIC_FIXTURE",
+          "provider_request": {
+            "provider_verified": false,
+            "reason": "没有实际供应商请求记录，不以手工声明代替请求证据",
+            "request_id": null,
+            "status": "UNAVAILABLE"
+          },
+          "publication_ref": {
+            "manifest_path": "artifact_manifests/pub_d31a98093f3e472198aa80b202fde392.json",
+            "manifest_sha256": "f5e1baa0a239bf8a96a4be3d9537a5c010fd0137d6788b1b74b9e42c9a302c82",
+            "path": "datasets/ds_a5c6cfc008a11caad556fcc6.parquet",
+            "publication_id": "pub_d31a98093f3e472198aa80b202fde392",
+            "sha256": "e1ecc0fa9c5a9656889f15159190f89cedf34a663358e5e5cbfebd310cfdcbf7"
+          },
+          "quality_report_sha256": "5b5ff81a65eaf04d403e3a19a739ccae8f076b6627f370c9131f3bad73b5dab4",
+          "raw_file": {
+            "id": null,
+            "reason": "此历史导入路径未保留独立原始上传文件",
+            "sha256": null,
+            "status": "UNAVAILABLE"
+          },
+          "reference_version_id": "ref_cd9884f7d7927cbfde455581",
+          "row_count": 240,
+          "schema_version": "daily-bar-v1",
+          "snapshot_id": "ds_a5c6cfc008a11caad556fcc6",
+          "snapshot_sha256": "e1ecc0fa9c5a9656889f15159190f89cedf34a663358e5e5cbfebd310cfdcbf7",
+          "source": "browser-owned-synthetic-fixture",
+          "synthetic": true
+        }
+      },
+      "features": [
+        {
+          "date": "2025-04-08",
+          "feature_available_at": "2025-04-08T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "causal_total_return_chain(t)/chain(start)-1",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(causal_total_return_steps), ddof=0)",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "b7d1965260e3d105f71b75f20051cab8374b853742692bba1ac494fae7a47ce4",
+          "instrument_id": "ins_SH_600000",
+          "prediction_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88:0",
+          "raw_values": [
+            0.010201549393022091,
+            0.017200231544756354
+          ],
+          "research_adjustment": {
+            "available_at": "2025-04-08T07:05:00+00:00",
+            "calendar_dependencies": [
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-01",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-02",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-03",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-04",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-05",
+                "exchange": "SH",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-06",
+                "exchange": "SH",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-07",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-08",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              }
+            ],
+            "coverage_dependencies": [
+              {
+                "available_at": "2025-01-02T00:00:00+08:00",
+                "coverage": {
+                  "coverage_end": "2025-04-23",
+                  "coverage_start": "2025-01-02",
+                  "status": "COMPLETE",
+                  "symbol": "SH.600000"
+                },
+                "source_version_id": "pf_actions_633ef3e57f7070723cd8cf4a"
+              }
+            ],
+            "effective_sha256": "483f81a3bea7c2513bc30034fa0d8d8effd7a3c33cf5f39e50e32ee17fd04a8b",
+            "method": "CAUSAL_TOTAL_RETURN_V1",
+            "purpose": "RESEARCH_FEATURE_ONLY",
+            "raw_intraday_fields": {
+              "close": "10.610000",
+              "high": "10.780000",
+              "low": "10.490000",
+              "open": "10.660000"
+            },
+            "raw_row_refs": [
+              {
+                "available_at": "2025-04-01T07:05:00+00:00",
+                "date": "2025-04-01",
+                "revision": 1,
+                "row_sha256": "5fc1667253425550c10e498cd00f05341606c020fa15382f0b3852946f511fbb",
+                "symbol": "SH.600000"
+              },
+              {
+                "available_at": "2025-04-02T07:05:00+00:00",
+                "date": "2025-04-02",
+                "revision": 1,
+                "row_sha256": "bf65d53675bbf4db28cd7f9afb74918024d721bbe7b3dd2c946a9e11926d1fe1",
+                "symbol": "SH.600000"
+              },
+              {
+                "available_at": "2025-04-03T07:05:00+00:00",
+                "date": "2025-04-03",
+                "revision": 1,
+                "row_sha256": "e9965805bd943a87536eaec08618f477e096d98334a2d643b0c7a0edd88f5503",
+                "symbol": "SH.600000"
+              },
+              {
+                "available_at": "2025-04-04T07:05:00+00:00",
+                "date": "2025-04-04",
+                "revision": 1,
+                "row_sha256": "aee5df39d1e082bd9b741a19e9d46b720f357bb257c257cd1ccd58ee8d292b91",
+                "symbol": "SH.600000"
+              },
+              {
+                "available_at": "2025-04-07T07:05:00+00:00",
+                "date": "2025-04-07",
+                "revision": 1,
+                "row_sha256": "ecd5854ff7e8f4730a78264cfe1b877793bd435295a955f8b2a6ec80470f2efe",
+                "symbol": "SH.600000"
+              },
+              {
+                "available_at": "2025-04-08T07:05:00+00:00",
+                "date": "2025-04-08",
+                "revision": 1,
+                "row_sha256": "2f8dc7a1f004ceda0064073f3cb39bd371465be3b0df6ff84336ac9b5aeae3f1",
+                "symbol": "SH.600000"
+              }
+            ],
+            "research_closes": [
+              "1",
+              "0.9899909008189262966333030027297543221110",
+              "1.026387625113739763421292083712465878071",
+              "1.018770648303990303210373404055972624801",
+              "1.013057915696678208052184394313602684849",
+              "1.010201549393022160473089889442417714873"
+            ],
+            "return_type": "GROSS_ENTITLEMENT_REINVESTED_CHAIN",
+            "selected_factors": [
+              {
+                "action_id": "synthetic-historical-dividend",
+                "action_sha256": "812a9e928e602f2eee5f67a6fa7c961434080eacb8d4a4acfc27fba8d3caeec5",
+                "action_type": "CASH_DIVIDEND",
+                "action_version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+                "announcement_time": "2025-03-27T09:00:00+08:00",
+                "available_at": "2025-03-27T09:00:00+08:00",
+                "cash_per_old_share": "0.50",
+                "economic_basis": "GROSS_PER_PRE_EX_SHARE",
+                "ex_date": "2025-04-03",
+                "known_at": "2025-03-27T09:00:00+08:00",
+                "record_date": "2025-04-02",
+                "revision": 1,
+                "share_multiplier": "1",
+                "supersedes_revision": null,
+                "symbol": "SH.600000"
+              }
+            ],
+            "session_dates": [
+              "2025-04-01",
+              "2025-04-02",
+              "2025-04-03",
+              "2025-04-04",
+              "2025-04-07",
+              "2025-04-08"
+            ],
+            "step_gross_returns": [
+              "0.9899909008189262966333030027297543221110",
+              "1.036764705882352941176470588235294117647",
+              "0.9925788497217068645640074211502782931354",
+              "0.9943925233644859813084112149532710280374",
+              "0.9971804511278195488721804511278195488722"
+            ],
+            "symbol": "SH.600000",
+            "volumes_current_share_units": [
+              "1063000",
+              "1064000",
+              "1065000",
+              "1066000",
+              "1067000",
+              "1068000"
+            ]
+          },
+          "row_references": [
+            {
+              "available_at": "2025-04-01T07:05:00+00:00",
+              "date": "2025-04-01",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "5fc1667253425550c10e498cd00f05341606c020fa15382f0b3852946f511fbb",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-02T07:05:00+00:00",
+              "date": "2025-04-02",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "bf65d53675bbf4db28cd7f9afb74918024d721bbe7b3dd2c946a9e11926d1fe1",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-03T07:05:00+00:00",
+              "date": "2025-04-03",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "e9965805bd943a87536eaec08618f477e096d98334a2d643b0c7a0edd88f5503",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-04T07:05:00+00:00",
+              "date": "2025-04-04",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "aee5df39d1e082bd9b741a19e9d46b720f357bb257c257cd1ccd58ee8d292b91",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-07T07:05:00+00:00",
+              "date": "2025-04-07",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "ecd5854ff7e8f4730a78264cfe1b877793bd435295a955f8b2a6ec80470f2efe",
+              "symbol": "SH.600000"
+            },
+            {
+              "available_at": "2025-04-08T07:05:00+00:00",
+              "date": "2025-04-08",
+              "instrument_id": "ins_SH_600000",
+              "revision": 1,
+              "row_sha256": "2f8dc7a1f004ceda0064073f3cb39bd371465be3b0df6ff84336ac9b5aeae3f1",
+              "symbol": "SH.600000"
+            }
+          ],
+          "symbol": "SH.600000",
+          "transformed_values": [
+            0.220237147366667,
+            13.444971732284607
+          ]
+        },
+        {
+          "date": "2025-04-08",
+          "feature_available_at": "2025-04-08T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "causal_total_return_chain(t)/chain(start)-1",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(causal_total_return_steps), ddof=0)",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "487503ef55096bb54170e8384be8c4c9e1dca0aae6b979574bef583afd9d3c0c",
+          "instrument_id": "ins_SH_600036",
+          "prediction_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88:1",
+          "raw_values": [
+            0.02789934354485779,
+            0.0008320728880076863
+          ],
+          "research_adjustment": {
+            "available_at": "2025-04-08T07:05:00+00:00",
+            "calendar_dependencies": [
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-01",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-02",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-03",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-04",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-05",
+                "exchange": "SH",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-06",
+                "exchange": "SH",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-07",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-08",
+                "exchange": "SH",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              }
+            ],
+            "coverage_dependencies": [
+              {
+                "available_at": "2025-01-02T00:00:00+08:00",
+                "coverage": {
+                  "coverage_end": "2025-04-23",
+                  "coverage_start": "2025-01-02",
+                  "status": "COMPLETE",
+                  "symbol": "SH.600036"
+                },
+                "source_version_id": "pf_actions_633ef3e57f7070723cd8cf4a"
+              }
+            ],
+            "effective_sha256": "84d14bc1015f4a2893fd92b7a012033187b8b118d6ff0ac13816e45df9ae032c",
+            "method": "CAUSAL_TOTAL_RETURN_V1",
+            "purpose": "RESEARCH_FEATURE_ONLY",
+            "raw_intraday_fields": {
+              "close": "18.790000",
+              "high": "18.960000",
+              "low": "18.670000",
+              "open": "18.840000"
+            },
+            "raw_row_refs": [
+              {
+                "available_at": "2025-04-01T07:05:00+00:00",
+                "date": "2025-04-01",
+                "revision": 1,
+                "row_sha256": "e4a9392c4d23782fa87aa97bbfc44c5c087906beb694e741cd695e4fcf306020",
+                "symbol": "SH.600036"
+              },
+              {
+                "available_at": "2025-04-02T07:05:00+00:00",
+                "date": "2025-04-02",
+                "revision": 1,
+                "row_sha256": "b5c5bcbc38686d266c4e05ff1555b65a0f9eff71ab0c913989f65d865f920fd7",
+                "symbol": "SH.600036"
+              },
+              {
+                "available_at": "2025-04-03T07:05:00+00:00",
+                "date": "2025-04-03",
+                "revision": 1,
+                "row_sha256": "de2a33d5e104cf7d810ece604268b4b21e34e03868bdf378805a423bb866457b",
+                "symbol": "SH.600036"
+              },
+              {
+                "available_at": "2025-04-04T07:05:00+00:00",
+                "date": "2025-04-04",
+                "revision": 1,
+                "row_sha256": "00bbb65f5c94908e81626d87b00382503fc605ae1d7ad30c32fd236eccc19651",
+                "symbol": "SH.600036"
+              },
+              {
+                "available_at": "2025-04-07T07:05:00+00:00",
+                "date": "2025-04-07",
+                "revision": 1,
+                "row_sha256": "9736f51c3dd44697d30297384712fcfd4a06ab65419a43200574994613cd6555",
+                "symbol": "SH.600036"
+              },
+              {
+                "available_at": "2025-04-08T07:05:00+00:00",
+                "date": "2025-04-08",
+                "revision": 1,
+                "row_sha256": "c097bb38e3aa4e915dfec9b163ac17ccc6301306b29b4e35777df31b7bbc0468",
+                "symbol": "SH.600036"
+              }
+            ],
+            "research_closes": [
+              "1",
+              "1.006564551422319474835886214442013129103",
+              "1.012582056892778993435448577680525164114",
+              "1.018599562363238512035010940919037199125",
+              "1.023522975929978118161925601750547045952",
+              "1.027899343544857768052516411378555798687"
+            ],
+            "return_type": "GROSS_ENTITLEMENT_REINVESTED_CHAIN",
+            "selected_factors": [],
+            "session_dates": [
+              "2025-04-01",
+              "2025-04-02",
+              "2025-04-03",
+              "2025-04-04",
+              "2025-04-07",
+              "2025-04-08"
+            ],
+            "step_gross_returns": [
+              "1.006564551422319474835886214442013129103",
+              "1.005978260869565217391304347826086956522",
+              "1.005942733657482441923284710967044840627",
+              "1.004833512352309344790547798066595059076",
+              "1.004275788348476750400855157669695350080"
+            ],
+            "symbol": "SH.600036",
+            "volumes_current_share_units": [
+              "1063500",
+              "1064500",
+              "1065500",
+              "1066500",
+              "1067500",
+              "1068500"
+            ]
+          },
+          "row_references": [
+            {
+              "available_at": "2025-04-01T07:05:00+00:00",
+              "date": "2025-04-01",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "e4a9392c4d23782fa87aa97bbfc44c5c087906beb694e741cd695e4fcf306020",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-02T07:05:00+00:00",
+              "date": "2025-04-02",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "b5c5bcbc38686d266c4e05ff1555b65a0f9eff71ab0c913989f65d865f920fd7",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-03T07:05:00+00:00",
+              "date": "2025-04-03",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "de2a33d5e104cf7d810ece604268b4b21e34e03868bdf378805a423bb866457b",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-04T07:05:00+00:00",
+              "date": "2025-04-04",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "00bbb65f5c94908e81626d87b00382503fc605ae1d7ad30c32fd236eccc19651",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-07T07:05:00+00:00",
+              "date": "2025-04-07",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "9736f51c3dd44697d30297384712fcfd4a06ab65419a43200574994613cd6555",
+              "symbol": "SH.600036"
+            },
+            {
+              "available_at": "2025-04-08T07:05:00+00:00",
+              "date": "2025-04-08",
+              "instrument_id": "ins_SH_600036",
+              "revision": 1,
+              "row_sha256": "c097bb38e3aa4e915dfec9b163ac17ccc6301306b29b4e35777df31b7bbc0468",
+              "symbol": "SH.600036"
+            }
+          ],
+          "symbol": "SH.600036",
+          "transformed_values": [
+            0.9029089880531249,
+            -0.5511293660237927
+          ]
+        },
+        {
+          "date": "2025-04-08",
+          "feature_available_at": "2025-04-08T07:05:00+00:00",
+          "feature_inputs": {
+            "momentum": {
+              "fields": [
+                "close"
+              ],
+              "formula": "causal_total_return_chain(t)/chain(start)-1",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            },
+            "volatility": {
+              "fields": [
+                "close"
+              ],
+              "formula": "std(log(causal_total_return_steps), ddof=0)",
+              "row_reference_indices": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "version": "daily-ridge-v1"
+            }
+          },
+          "feature_order": [
+            "momentum",
+            "volatility"
+          ],
+          "feature_sha256": "768dcedb3a7a935ac1746a8ce093ef15dce1cb0dc4000d8c9e19762e81dfea23",
+          "instrument_id": "ins_SZ_000001",
+          "prediction_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88:2",
+          "raw_values": [
+            0.0035899481451935333,
+            0.0007720460580794357
+          ],
+          "research_adjustment": {
+            "available_at": "2025-04-08T07:05:00+00:00",
+            "calendar_dependencies": [
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-01",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-02",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-03",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-04",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-05",
+                "exchange": "SZ",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-06",
+                "exchange": "SZ",
+                "is_open": false,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-07",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              },
+              {
+                "available_at": "2024-01-01T00:00:00Z",
+                "date": "2025-04-08",
+                "exchange": "SZ",
+                "is_open": true,
+                "reason": "Synthetic weekday calendar; not exchange evidence"
+              }
+            ],
+            "coverage_dependencies": [
+              {
+                "available_at": "2025-01-02T00:00:00+08:00",
+                "coverage": {
+                  "coverage_end": "2025-04-23",
+                  "coverage_start": "2025-01-02",
+                  "status": "COMPLETE",
+                  "symbol": "SZ.000001"
+                },
+                "source_version_id": "pf_actions_633ef3e57f7070723cd8cf4a"
+              }
+            ],
+            "effective_sha256": "b2a60acb8e07eeac10c5a338d41e8405a47ac6b80787160fc4787bed3dfe586d",
+            "method": "CAUSAL_TOTAL_RETURN_V1",
+            "purpose": "RESEARCH_FEATURE_ONLY",
+            "raw_intraday_fields": {
+              "close": "25.160000",
+              "high": "25.330000",
+              "low": "25.040000",
+              "open": "25.210000"
+            },
+            "raw_row_refs": [
+              {
+                "available_at": "2025-04-01T07:05:00+00:00",
+                "date": "2025-04-01",
+                "revision": 1,
+                "row_sha256": "4c05e6af68e89d4e44186b9b22e5f2a2ab6bc2bf1733dc4f26d420185c20a574",
+                "symbol": "SZ.000001"
+              },
+              {
+                "available_at": "2025-04-02T07:05:00+00:00",
+                "date": "2025-04-02",
+                "revision": 1,
+                "row_sha256": "b89f7d70b28843a4d589d09ba023af1afe7b9931df2831ae285de242961a727f",
+                "symbol": "SZ.000001"
+              },
+              {
+                "available_at": "2025-04-03T07:05:00+00:00",
+                "date": "2025-04-03",
+                "revision": 1,
+                "row_sha256": "ce32480cce53dad53e64d05fc35855595865c29f41fe19bcc97fd2cda0b493f6",
+                "symbol": "SZ.000001"
+              },
+              {
+                "available_at": "2025-04-04T07:05:00+00:00",
+                "date": "2025-04-04",
+                "revision": 1,
+                "row_sha256": "b84f30410221fa610f7cc27fe2eb241ae7d1f59783d2c6f8d9363c47989ebac9",
+                "symbol": "SZ.000001"
+              },
+              {
+                "available_at": "2025-04-07T07:05:00+00:00",
+                "date": "2025-04-07",
+                "revision": 1,
+                "row_sha256": "b67be13c8dbae241651e1271582c626d6c455d37b92c2c02608dad3069a46dbb",
+                "symbol": "SZ.000001"
+              },
+              {
+                "available_at": "2025-04-08T07:05:00+00:00",
+                "date": "2025-04-08",
+                "revision": 1,
+                "row_sha256": "e03efbdc04ffc9bb9553ad03c053a5a927e9bc6a97ff2e0394a85916b68f8bae",
+                "symbol": "SZ.000001"
+              }
+            ],
+            "research_closes": [
+              "1",
+              "0.9996011168727562824092540885520542481053",
+              "1.000000000000000000000000000000000000000",
+              "1.000398883127243717590745911447945751895",
+              "1.001994415636218587953729557239728759474",
+              "1.003589948145193458316713203031511767053"
+            ],
+            "return_type": "GROSS_ENTITLEMENT_REINVESTED_CHAIN",
+            "selected_factors": [],
+            "session_dates": [
+              "2025-04-01",
+              "2025-04-02",
+              "2025-04-03",
+              "2025-04-04",
+              "2025-04-07",
+              "2025-04-08"
+            ],
+            "step_gross_returns": [
+              "0.9996011168727562824092540885520542481053",
+              "1.000399042298483639265762170790103750998",
+              "1.000398883127243717590745911447945751895",
+              "1.001594896331738437001594896331738437002",
+              "1.001592356687898089171974522292993630573"
+            ],
+            "symbol": "SZ.000001",
+            "volumes_current_share_units": [
+              "1064000",
+              "1065000",
+              "1066000",
+              "1067000",
+              "1068000",
+              "1069000"
+            ]
+          },
+          "row_references": [
+            {
+              "available_at": "2025-04-01T07:05:00+00:00",
+              "date": "2025-04-01",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "4c05e6af68e89d4e44186b9b22e5f2a2ab6bc2bf1733dc4f26d420185c20a574",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-02T07:05:00+00:00",
+              "date": "2025-04-02",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "b89f7d70b28843a4d589d09ba023af1afe7b9931df2831ae285de242961a727f",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-03T07:05:00+00:00",
+              "date": "2025-04-03",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "ce32480cce53dad53e64d05fc35855595865c29f41fe19bcc97fd2cda0b493f6",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-04T07:05:00+00:00",
+              "date": "2025-04-04",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "b84f30410221fa610f7cc27fe2eb241ae7d1f59783d2c6f8d9363c47989ebac9",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-07T07:05:00+00:00",
+              "date": "2025-04-07",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "b67be13c8dbae241651e1271582c626d6c455d37b92c2c02608dad3069a46dbb",
+              "symbol": "SZ.000001"
+            },
+            {
+              "available_at": "2025-04-08T07:05:00+00:00",
+              "date": "2025-04-08",
+              "instrument_id": "ins_SZ_000001",
+              "revision": 1,
+              "row_sha256": "e03efbdc04ffc9bb9553ad03c053a5a927e9bc6a97ff2e0394a85916b68f8bae",
+              "symbol": "SZ.000001"
+            }
+          ],
+          "symbol": "SZ.000001",
+          "transformed_values": [
+            -0.03479768663674669,
+            -0.6024571664138729
+          ]
+        }
+      ],
+      "legacy_config_sha256": "52a0cec62b3dff86af5e74fd326b67671c9c491dc97e8b83e99be4fe868fa28c",
+      "limitations": [
+        "本地日线预审因子；供应商请求未接入时不得伪造请求身份",
+        "合成或导入来源不等于独立外部核验"
+      ],
+      "model_artifact": {
+        "format": "json",
+        "immutable": true,
+        "path": "models/model_5e94dce8c93ff0c167681a9d019d3940da9ac9ed2759136c12403a80663a126a.json",
+        "sha256": "5e94dce8c93ff0c167681a9d019d3940da9ac9ed2759136c12403a80663a126a"
+      },
+      "model_publication_ref": {
+        "manifest_path": "artifact_manifests/pub_90494f82bc0c4da4bd0e8b252c6cbe96.json",
+        "manifest_sha256": "01e43d6110b08c77ec04f67df20c05ab74172141dce899ce0843fe03cba72912",
+        "path": "models/model_5e94dce8c93ff0c167681a9d019d3940da9ac9ed2759136c12403a80663a126a.json",
+        "publication_id": "pub_90494f82bc0c4da4bd0e8b252c6cbe96",
+        "sha256": "5e94dce8c93ff0c167681a9d019d3940da9ac9ed2759136c12403a80663a126a"
+      },
+      "prediction_dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+      "prediction_research_view_snapshot": {
+        "action_versions": [
+          {
+            "version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "version_sha256": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de"
+          }
+        ],
+        "content_sha256": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+        "dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+        "dataset_sha256": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+        "execution_price_basis": "RAW",
+        "feature_return_type": "GROSS_ENTITLEMENT_REINVESTED_CHAIN",
+        "id": "pf_research_view_c2c4e07ad7cd460abd2a64a9",
+        "label_return_type": "BUY_HOLD_GROSS_CASH_RETAINED",
+        "method": "CAUSAL_TOTAL_RETURN_V1",
+        "provenance": "SYNTHETIC_IMPORTER_ASSERTED_NOT_PROVIDER_VERIFIED",
+        "reference_id": "ref_cd9884f7d7927cbfde455581",
+        "reference_sha256": "cd9884f7d7927cbfde455581f0dcbabe579d7ad16fcc255bdff9a5f01510a42b",
+        "transform_sha256": "27fa5dd41774e9740e32d653cc45f23725f7354a3a082b3810605dc42b68e580"
+      },
+      "preprocessor": {
+        "feature_order": [
+          "momentum",
+          "volatility"
+        ],
+        "mean": [
+          0.004492054044915381,
+          0.0014766075937880728
+        ],
+        "scale": [
+          0.025924306668398327,
+          0.0011694798817026952
+        ],
+        "sha256": "14830e4291de0911eaf868a7323d82981e397ebee56f5e10865e27fcd20c7227",
+        "training_sample_sha256": "b8f4c95206181906e4641c17e4e825669b9b470d80e323599b3e1bdea096134f",
+        "type": "train_only_standard_scaler"
+      },
+      "report": {
+        "experiment_id": "mex_16d8979f63694d8f8e5ee2c9abe4be8d",
+        "result_sha256": "0b37b653f1b2db96c981156a7d944c45e6e5888d116c669c70be59226e3bccff"
+      },
+      "run_id": "job_f5f66b74b3e7424595a4fcd90c1d6e85",
+      "run_manifest_sha256": "cd44f6b422f6e3c030b533f0d035e8cbd374eec1842c237013bada7f4158c599",
+      "schema_version": "local-model-prediction-lineage-v1",
+      "training_dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+      "training_research_view_snapshot": {
+        "action_versions": [
+          {
+            "version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+            "version_sha256": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de"
+          }
+        ],
+        "content_sha256": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+        "dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+        "dataset_sha256": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+        "execution_price_basis": "RAW",
+        "feature_return_type": "GROSS_ENTITLEMENT_REINVESTED_CHAIN",
+        "id": "pf_research_view_c2c4e07ad7cd460abd2a64a9",
+        "label_return_type": "BUY_HOLD_GROSS_CASH_RETAINED",
+        "method": "CAUSAL_TOTAL_RETURN_V1",
+        "provenance": "SYNTHETIC_IMPORTER_ASSERTED_NOT_PROVIDER_VERIFIED",
+        "reference_id": "ref_cd9884f7d7927cbfde455581",
+        "reference_sha256": "cd9884f7d7927cbfde455581f0dcbabe579d7ad16fcc255bdff9a5f01510a42b",
+        "transform_sha256": "27fa5dd41774e9740e32d653cc45f23725f7354a3a082b3810605dc42b68e580"
+      }
+    },
+    "publication_ref": {
+      "publication_id": "pub_9db228b39165467fa96fc6564bb4468d",
+      "path": "artifact_objects/pub_9db228b39165467fa96fc6564bb4468d/payload.json",
+      "sha256": "d1c1704d21ef7c968dc96ac2a6cadfaadeaf082d1d5b7391e9a1b5add8761c00",
+      "manifest_path": "artifact_manifests/pub_9db228b39165467fa96fc6564bb4468d.json",
+      "manifest_sha256": "27c77efbcb3816c2b7a31bb58eb6bfd10bf8b96f8035e2e24c3403afb92d9c34"
+    },
+    "integrity_status": "VERIFIED",
+    "reassessment": {
+      "status": "NOT_REQUIRED",
+      "withdrawn_dataset_ids": [],
+      "historically_withdrawn_dataset_ids": [],
+      "events": [],
+      "historical_artifact_preserved": true,
+      "new_runs_allowed": true,
+      "current_eligibility": "ELIGIBLE"
+    },
+    "action_source_review": {
+      "sources": {
+        "pf_actions_633ef3e57f7070723cd8cf4a": {
+          "status": "ACTIVE",
+          "version": 0,
+          "ever_withdrawn": false,
+          "new_runs_allowed": true,
+          "events": [],
+          "provenance": "SYNTHETIC_IMPORTER_ASSERTED_NOT_PROVIDER_VERIFIED"
+        }
+      },
+      "new_runs_allowed": true,
+      "ever_withdrawn": false,
+      "reassessment_status": "NO_RECORDED_WITHDRAWAL",
+      "historical_content_preserved": true
+    },
+    "action_sources_new_runs_allowed": true
+  },
+  "target": {
+    "id": "pf_target_17057deecaabcdd36e83d14a",
+    "kind": "target",
+    "content_sha256": "17057deecaabcdd36e83d14a8cf301e375aa1401e1119f838268ee92f226f530",
+    "content": {
+      "target": {
+        "schema_version": "portfolio-cents-v2",
+        "status": "READY",
+        "mode": "HISTORICAL_RESEARCH",
+        "strategy_version": "synthetic-ridge-equal-v1",
+        "decision_time": "2025-04-08T23:59:59+08:00",
+        "valid_until": "2025-04-23T23:59:00+08:00",
+        "prediction_batch_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88",
+        "input_hashes": {
+          "prediction": "14aea50bda89a857a1bf1e3298e53b850e66db7c0d34a9bf0bf69d28da3e863b",
+          "policy": "2a1df15634334478f29328fdcb219a8cff51a3ec195064d0142dca1d0babe299",
+          "account": "26be6a5960f0209fd3461a2207f526da7721e0c7c3c5a572837c0c863863e632",
+          "rows": "abb037a1988df6e1dffe892408edce619aba2753ca4c2d793536c5872c963dd3",
+          "reference": "299d3f254479b6353dbf601a08c1d7a73725bbfd48e733a9a1d36d9b2be6b77b",
+          "rules": "3084a4b54d5be13cbe7fa951680378b115f179dcdf11c030ba55ce2f401d09b3",
+          "actions": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de",
+          "flows": "f06ddb7b194f3177bdebdbe2dd3b146bcfb204c34c783594433fe2a0de5752ed"
+        },
+        "policy": {
+          "id": "synthetic-policy-example",
+          "version": 1,
+          "strategy_version": "synthetic-ridge-equal-v1",
+          "top_n": 2,
+          "allowed_symbols": [
+            "SH.600036",
+            "SZ.000001"
+          ],
+          "max_weight": "0.40",
+          "cash_buffer": "0.20",
+          "max_participation": "0.001",
+          "slippage_bps": "5",
+          "valid_until": "2025-04-23T23:59:00+08:00",
+          "session_close_time": "15:00",
+          "data_cutoff_time": "23:59",
+          "missing_policy": "BLOCK",
+          "weighting": "EQUAL",
+          "fill_model": "NEXT_SESSION_DAILY_CLOSE_ESTIMATE"
+        },
+        "account": {
+          "id": "synthetic-account-example",
+          "version": 1,
+          "as_of": "2025-04-08T23:59:59+08:00",
+          "cash_cny": "100000.00",
+          "frozen_cash_cny": "0.00",
+          "lots": [
+            {
+              "lot_id": "synthetic-opening-lot",
+              "symbol": "SH.600000",
+              "quantity": 1000,
+              "sellable_quantity": 0,
+              "frozen_quantity": 1000,
+              "acquired_date": "2025-03-27",
+              "reference_cost_cny": "10.00"
+            }
+          ],
+          "cashflows": [],
+          "mode": "HISTORICAL_RESEARCH"
+        },
+        "initial_nav_cny": "110610.00",
+        "cash_target": "0.2174506825784287134978754181",
+        "unallocated_cash": "24052.22",
+        "estimated_fees_cny": "22.78",
+        "weights": {
+          "SH.600000": "0.09592261097549950275743603652",
+          "SH.600036": "0.3907151252147183798933188681",
+          "SZ.000001": "0.2957056324021336226380978212"
+        },
+        "positions": [
+          {
+            "symbol": "SH.600000",
+            "current_quantity": 1000,
+            "target_quantity": 1000,
+            "locked_quantity": 1000,
+            "reference_price_cny": "10.61"
+          },
+          {
+            "symbol": "SH.600036",
+            "current_quantity": 0,
+            "target_quantity": 2300,
+            "locked_quantity": 0,
+            "reference_price_cny": "18.79"
+          },
+          {
+            "symbol": "SZ.000001",
+            "current_quantity": 0,
+            "target_quantity": 1300,
+            "locked_quantity": 0,
+            "reference_price_cny": "25.16"
+          }
+        ],
+        "orders": [
+          {
+            "symbol": "SH.600036",
+            "side": "BUY",
+            "quantity": 2300,
+            "reference_price_cny": "18.79",
+            "estimated_fee_cny": "12.97",
+            "earliest_session": "2025-04-09",
+            "rule_id": "synthetic-mainboard-assumption",
+            "order_id": "target_4c4e32fb92507982c0c8f823_order_1"
+          },
+          {
+            "symbol": "SZ.000001",
+            "side": "BUY",
+            "quantity": 1300,
+            "reference_price_cny": "25.16",
+            "estimated_fee_cny": "9.81",
+            "earliest_session": "2025-04-09",
+            "rule_id": "synthetic-mainboard-assumption",
+            "order_id": "target_4c4e32fb92507982c0c8f823_order_2"
+          }
+        ],
+        "constraints": {
+          "max_weight": "0.40",
+          "cash_buffer": "0.20",
+          "risk_estimate": "NOT_USED_EQUAL_WEIGHT",
+          "external_cashflows": "EXACT_SESSION_CLOSE"
+        },
+        "reason_codes": [
+          "CASH_AND_FEES_LIMITED",
+          "DAILY_CLOSE_CAPACITY_ESTIMATE",
+          "INTEGER_LOT_ROUNDING",
+          "RISK_ESTIMATE_NOT_USED_EQUAL_WEIGHT",
+          "SYNTHETIC_RULES_NOT_EXCHANGE_CERTIFICATION",
+          "UNALLOCATED_CASH_RETAINED"
+        ],
+        "excluded_symbols": [
+          "SH.600000"
+        ],
+        "action_version": {
+          "id": "synthetic-actions-example",
+          "version": 1,
+          "source_version": "self-authored-empty-events-v1",
+          "synthetic": true,
+          "available_at": "2025-01-02T00:00:00+08:00",
+          "coverage": [
+            {
+              "symbol": "SH.600000",
+              "coverage_start": "2025-01-02",
+              "coverage_end": "2025-04-23",
+              "status": "COMPLETE"
+            },
+            {
+              "symbol": "SH.600036",
+              "coverage_start": "2025-01-02",
+              "coverage_end": "2025-04-23",
+              "status": "COMPLETE"
+            },
+            {
+              "symbol": "SZ.000001",
+              "coverage_start": "2025-01-02",
+              "coverage_end": "2025-04-23",
+              "status": "COMPLETE"
+            }
+          ],
+          "actions": [
+            {
+              "action_id": "synthetic-historical-dividend",
+              "instrument_id": "ins_SH_600000",
+              "symbol": "SH.600000",
+              "action_type": "CASH_DIVIDEND",
+              "announcement_time": "2025-03-27T09:00:00+08:00",
+              "available_at": "2025-03-27T09:00:00+08:00",
+              "record_date": "2025-04-02",
+              "ex_date": "2025-04-03",
+              "pay_date": "2025-04-04",
+              "share_credit_date": null,
+              "tradable_date": null,
+              "cash_per_share": "0.50",
+              "share_ratio": "0",
+              "currency": "CNY",
+              "source_version": "self-authored-empty-events-v1",
+              "withholding_rate": "0",
+              "rounding": "HALF_UP_CENTS"
+            },
+            {
+              "action_id": "synthetic-dividend",
+              "instrument_id": "ins_SH_600000",
+              "symbol": "SH.600000",
+              "action_type": "CASH_DIVIDEND",
+              "announcement_time": "2025-03-27T09:00:00+08:00",
+              "available_at": "2025-03-27T09:00:00+08:00",
+              "record_date": "2025-04-10",
+              "ex_date": "2025-04-11",
+              "pay_date": "2025-04-15",
+              "share_credit_date": null,
+              "tradable_date": null,
+              "cash_per_share": "0.50",
+              "share_ratio": "0",
+              "currency": "CNY",
+              "source_version": "self-authored-empty-events-v1",
+              "withholding_rate": "0",
+              "rounding": "HALF_UP_CENTS"
+            },
+            {
+              "action_id": "synthetic-bonus",
+              "instrument_id": "ins_SH_600000",
+              "symbol": "SH.600000",
+              "action_type": "BONUS",
+              "announcement_time": "2025-03-27T09:00:00+08:00",
+              "available_at": "2025-03-27T09:00:00+08:00",
+              "record_date": "2025-04-10",
+              "ex_date": "2025-04-11",
+              "pay_date": null,
+              "share_credit_date": "2025-04-14",
+              "tradable_date": "2025-04-15",
+              "cash_per_share": "0",
+              "share_ratio": "0.10",
+              "currency": "CNY",
+              "source_version": "self-authored-empty-events-v1",
+              "withholding_rate": "0",
+              "rounding": "HALF_UP_CENTS"
+            }
+          ]
+        },
+        "flow_version": {
+          "id": "synthetic-flows-example",
+          "version": 1,
+          "synthetic": true,
+          "coverage_start": "2025-01-02",
+          "coverage_end": "2025-04-23",
+          "completeness": "COMPLETE",
+          "valuation_policy": "EXACT_SESSION_CLOSE",
+          "flows": [
+            {
+              "flow_id": "synthetic-in",
+              "business_time": "2025-04-11T23:59:00+08:00",
+              "available_at": "2025-03-27T09:00:00+08:00",
+              "amount_cny": "1000.00",
+              "source": "SELF-AUTHORED SIMULATION ONLY"
+            },
+            {
+              "flow_id": "synthetic-out",
+              "business_time": "2025-04-14T23:59:00+08:00",
+              "available_at": "2025-03-27T09:00:00+08:00",
+              "amount_cny": "-500.00",
+              "source": "SELF-AUTHORED SIMULATION ONLY"
+            }
+          ]
+        },
+        "action_coverage": "EXPLICIT_COMPLETE",
+        "action_source_warnings": [
+          "SOURCE_FLAG_OMISSION_RESOLVED_BY_EXPLICIT_ACTION_VERSION"
+        ],
+        "portfolio_id": "target_4c4e32fb92507982c0c8f823"
+      },
+      "inputs": {
+        "prediction_batch_id": "prediction_98d65fc625dd4b6883c9e22e88ce5a88",
+        "policy_id": "pf_policy_2a1df15634334478f29328fd",
+        "account_snapshot_id": "pf_account_26be6a5960f0209fd3461a22",
+        "rules_id": "pf_rules_3084a4b54d5be13cbe7fa951",
+        "action_version_id": "pf_actions_633ef3e57f7070723cd8cf4a",
+        "flow_version_id": "pf_flows_f06ddb7b194f3177bdebdbe2",
+        "dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+        "training_dataset_id": "ds_a5c6cfc008a11caad556fcc6",
+        "reference_id": "ref_cd9884f7d7927cbfde455581",
+        "research_view_id": "pf_research_view_c2c4e07ad7cd460abd2a64a9",
+        "training_research_view_id": "pf_research_view_c2c4e07ad7cd460abd2a64a9"
+      },
+      "input_hashes": {
+        "prediction": "d1c1704d21ef7c968dc96ac2a6cadfaadeaf082d1d5b7391e9a1b5add8761c00",
+        "dataset": "e1ecc0fa9c5a9656889f15159190f89cedf34a663358e5e5cbfebd310cfdcbf7",
+        "dataset_content": "a5c6cfc008a11caad556fcc697e79a802c696fca03506ad87515a6224c936d8d",
+        "reference": "299d3f254479b6353dbf601a08c1d7a73725bbfd48e733a9a1d36d9b2be6b77b",
+        "policy": "2a1df15634334478f29328fdcb219a8cff51a3ec195064d0142dca1d0babe299",
+        "account": "26be6a5960f0209fd3461a2207f526da7721e0c7c3c5a572837c0c863863e632",
+        "rules": "3084a4b54d5be13cbe7fa951680378b115f179dcdf11c030ba55ce2f401d09b3",
+        "research_view": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+        "training_research_view": "c2c4e07ad7cd460abd2a64a9ab44abacd5f549ecb73ac7110cdfa30291501f8a",
+        "actions": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de",
+        "flows": "f06ddb7b194f3177bdebdbe2dd3b146bcfb204c34c783594433fe2a0de5752ed"
+      },
+      "engine_sha256": "804a4e53a89092595c5ac15d6f651e7cd6c08789704de99359adf389c6c8a0cf",
+      "mode": "research",
+      "trading_authorized": false
+    },
+    "publication_ref": {
+      "publication_id": "pub_98278a8b42b442568bf06cfcd87cdf80",
+      "path": "artifact_objects/pub_98278a8b42b442568bf06cfcd87cdf80/payload.json",
+      "sha256": "17057deecaabcdd36e83d14a8cf301e375aa1401e1119f838268ee92f226f530",
+      "manifest_path": "artifact_manifests/pub_98278a8b42b442568bf06cfcd87cdf80.json",
+      "manifest_sha256": "106a7e109b9c90b3830293c8b0e904be464ae321c1c6d2ed7c1e2c2f41210c48"
+    }
+  },
+  "job": {
+    "id": "job_48800b753de34d0ab970e6305dcf7513",
+    "kind": "portfolio_simulation",
+    "payload": {
+      "target_id": "pf_target_17057deecaabcdd36e83d14a",
+      "end_date": "2025-04-15",
+      "engine_sha256": "804a4e53a89092595c5ac15d6f651e7cd6c08789704de99359adf389c6c8a0cf"
+    },
+    "status": "QUEUED",
+    "created_at": "2026-10-09T13:11:22.242703+00:00",
+    "updated_at": "2026-10-09T13:11:22.242703+00:00",
+    "attempt": 0,
+    "fence": 0,
+    "worker": null,
+    "lease_until": null,
+    "cancel_requested": false,
+    "result": null,
+    "error": null,
+    "job_id": "job_48800b753de34d0ab970e6305dcf7513",
+    "target_id": "pf_target_17057deecaabcdd36e83d14a"
+  },
+  "report": {
+    "action_coverage": "EXPLICIT_COMPLETE",
+    "evaluation": {
+      "annualization_factor": null,
+      "annualized_return": null,
+      "baselines": {
+        "cash": {
+          "assumption": "EXPLICIT_ZERO_INTEREST_CASH_ONLY",
+          "comparison_eligible": true,
+          "final_nav_cny": "111110.00",
+          "initial_nav_cny": "110610.00",
+          "max_drawdown": "0",
+          "reason": null,
+          "same_initial_capital_and_external_flows": true,
+          "status": "EXACT",
+          "total_return": "0"
+        },
+        "market_total_return": {
+          "reason": "NO_FIXED_AUTHORIZED_TOTAL_RETURN_BENCHMARK",
+          "status": "MISSING",
+          "total_return": null
+        },
+        "tradable_equal_weight": {
+          "reason": "NO_INDEPENDENT_SAME_UNIVERSE_BASELINE_RUN",
+          "status": "MISSING"
+        }
+      },
+      "cashflow_adjusted_pnl_cny": "1902.00",
+      "cashflow_method": "SEGMENTED_TWR",
+      "daily_sample_volatility": "0.006376655576319741628143776624500880978269",
+      "evaluator_version": "ledger-twr-v1",
+      "excess_return_difference": null,
+      "excess_return_ratio": null,
+      "final_nav_cny": "113012.00",
+      "frequency": "DECLARED_DAILY_SESSION",
+      "information_ratio": null,
+      "initial_nav_cny": "110610.00",
+      "ledger_replay": "EXACT_CENTS_INTEGER_SHARES_AND_RECEIVABLES",
+      "max_drawdown": "0.0000904077389024500497242563963475273483",
+      "net_external_flow_cny": "500.00",
+      "periods": {
+        "monthly": [
+          {
+            "coverage": "OBSERVED_SESSIONS_ONLY",
+            "end_date": "2025-04-15",
+            "period": "2025-04",
+            "return": "0.017180632510778808181003238812143787954",
+            "session_count": 5,
+            "start_date": "2025-04-09",
+            "status": "EXACT"
+          }
+        ],
+        "weekly": [
+          {
+            "coverage": "OBSERVED_SESSIONS_ONLY",
+            "end_date": "2025-04-11",
+            "period": "2025-W15",
+            "return": "0.014853991501672543169695325919898743333",
+            "session_count": 3,
+            "start_date": "2025-04-09",
+            "status": "EXACT"
+          },
+          {
+            "coverage": "OBSERVED_SESSIONS_ONLY",
+            "end_date": "2025-04-15",
+            "period": "2025-W16",
+            "return": "0.002292586942150712879840790402138244729",
+            "session_count": 2,
+            "start_date": "2025-04-14",
+            "status": "EXACT"
+          }
+        ]
+      },
+      "research_conclusion": "INCONCLUSIVE",
+      "status": "EXACT",
+      "strict_drawdown_eligible": true,
+      "total_return": "0.01718063251077880818100323881",
+      "unit_nav_points": [
+        {
+          "daily_return": "-0.0000904077389024500497242563963475273483",
+          "date": "2025-04-09",
+          "drawdown": "0.0000904077389024500497242563963475273483",
+          "nav_cny": "110600.00",
+          "unit_nav": "0.9999095922610975499502757436036524726517",
+          "valuation_status": "CURRENT"
+        },
+        {
+          "daily_return": "0.000153707052441229656419529837251356239",
+          "date": "2025-04-10",
+          "drawdown": "0",
+          "nav_cny": "110617.00",
+          "unit_nav": "1.000063285417231715034806979477443269144",
+          "valuation_status": "CURRENT"
+        },
+        {
+          "daily_return": "0.014789770107668803167686702767205764033",
+          "date": "2025-04-11",
+          "drawdown": "0",
+          "nav_cny": "113253.00",
+          "unit_nav": "1.014853991501672543169695325919898743333",
+          "valuation_status": "CURRENT"
+        },
+        {
+          "daily_return": "0.001006595851765516145267675028476066859",
+          "date": "2025-04-14",
+          "drawdown": "0",
+          "nav_cny": "112867.00",
+          "unit_nav": "1.015875539319665803126794433821277677725",
+          "valuation_status": "CURRENT"
+        },
+        {
+          "daily_return": "0.001284697918789371561218070826725260705",
+          "date": "2025-04-15",
+          "drawdown": "0",
+          "nav_cny": "113012.00",
+          "unit_nav": "1.017180632510778808181003238812143787954",
+          "valuation_status": "CURRENT"
+        }
+      ],
+      "warnings": [
+        "SYNTHETIC_ACCOUNTING_NOT_MARKET_CERTIFICATION",
+        "MARKET_TOTAL_RETURN_BENCHMARK_MISSING",
+        "NO_PROFITABILITY_OR_PROMOTION_DECISION"
+      ]
+    },
+    "external_api_cost_cny": "0.00",
+    "fill_model": "NEXT_SESSION_DAILY_CLOSE_ESTIMATE",
+    "fills": [
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-10",
+        "execution_time": "2025-04-10T15:00:00+08:00",
+        "fee_cny": "5.00",
+        "fee_components": {
+          "commission": "5.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_c4a8c12bcf670239b14342ca",
+        "ledger_event_id": "pe_c4a8c12bcf670239b14342ca",
+        "notional_cny": "1891.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "price_cny": "18.91",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-10T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SH.600036"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-10",
+        "execution_time": "2025-04-10T15:00:00+08:00",
+        "fee_cny": "5.00",
+        "fee_components": {
+          "commission": "5.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_e58f2f031978931cc56aef9b",
+        "ledger_event_id": "pe_e58f2f031978931cc56aef9b",
+        "notional_cny": "2531.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "price_cny": "25.31",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-10T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SZ.000001"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-11",
+        "execution_time": "2025-04-11T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_99e08773b0aa64f2a06b103c",
+        "ledger_event_id": "pe_99e08773b0aa64f2a06b103c",
+        "notional_cny": "1893.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "price_cny": "18.93",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-11T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SH.600036"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-11",
+        "execution_time": "2025-04-11T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_6c4c435ae28afa1047227640",
+        "ledger_event_id": "pe_6c4c435ae28afa1047227640",
+        "notional_cny": "2539.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "price_cny": "25.39",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-11T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SZ.000001"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-14",
+        "execution_time": "2025-04-14T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_671e7c726bf5c3edca3aaf2e",
+        "ledger_event_id": "pe_671e7c726bf5c3edca3aaf2e",
+        "notional_cny": "1893.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "price_cny": "18.93",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-14T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SH.600036"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-14",
+        "execution_time": "2025-04-14T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_b7d5558c192e67bb00b9ef88",
+        "ledger_event_id": "pe_b7d5558c192e67bb00b9ef88",
+        "notional_cny": "2548.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "price_cny": "25.48",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-14T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SZ.000001"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-15",
+        "execution_time": "2025-04-15T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_04e9848c43baf6a6484f4b9f",
+        "ledger_event_id": "pe_04e9848c43baf6a6484f4b9f",
+        "notional_cny": "1892.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "price_cny": "18.92",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-15T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SH.600036"
+      },
+      {
+        "assumption": "DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE",
+        "date": "2025-04-15",
+        "execution_time": "2025-04-15T15:00:00+08:00",
+        "fee_cny": "0.00",
+        "fee_components": {
+          "commission": "0.00",
+          "stamp": "0.00",
+          "transfer": "0.00"
+        },
+        "fill_id": "fill_pe_eb2a39e12a67ec15833f3bc0",
+        "ledger_event_id": "pe_eb2a39e12a67ec15833f3bc0",
+        "notional_cny": "2558.00",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "price_cny": "25.58",
+        "quantity": 100,
+        "recorded_at_cutoff": "2025-04-15T23:59:00+08:00",
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "symbol": "SZ.000001"
+      }
+    ],
+    "flow_completeness": "COMPLETE",
+    "input_hashes": {
+      "account": "26be6a5960f0209fd3461a2207f526da7721e0c7c3c5a572837c0c863863e632",
+      "actions": "633ef3e57f7070723cd8cf4abf87a82c3d4122c7b3f1036c6b35f00d15f244de",
+      "flows": "f06ddb7b194f3177bdebdbe2dd3b146bcfb204c34c783594433fe2a0de5752ed",
+      "policy": "2a1df15634334478f29328fdcb219a8cff51a3ec195064d0142dca1d0babe299",
+      "prediction": "14aea50bda89a857a1bf1e3298e53b850e66db7c0d34a9bf0bf69d28da3e863b",
+      "reference": "299d3f254479b6353dbf601a08c1d7a73725bbfd48e733a9a1d36d9b2be6b77b",
+      "rows": "abb037a1988df6e1dffe892408edce619aba2753ca4c2d793536c5872c963dd3",
+      "rules": "3084a4b54d5be13cbe7fa951680378b115f179dcdf11c030ba55ce2f401d09b3"
+    },
+    "ledger": [
+      {
+        "cash_delta_cents": 10000000,
+        "cash_delta_cny": "100000.00",
+        "currency": "CNY",
+        "date": "2025-04-08",
+        "event_id": "pe_8ffcb46825edbff5515168a3",
+        "event_type": "INITIAL_CASH",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": null
+      },
+      {
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-08",
+        "event_id": "pe_0098acc279bc20856669bf41",
+        "event_type": "INITIAL_POSITION",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 1000,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SH.600000"
+      },
+      {
+        "cash_delta_cents": -189600,
+        "cash_delta_cny": "-1896.00",
+        "currency": "CNY",
+        "date": "2025-04-10",
+        "event_id": "pe_c4a8c12bcf670239b14342ca",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 500,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SH.600036"
+      },
+      {
+        "cash_delta_cents": -253600,
+        "cash_delta_cny": "-2536.00",
+        "currency": "CNY",
+        "date": "2025-04-10",
+        "event_id": "pe_e58f2f031978931cc56aef9b",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 500,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SZ.000001"
+      },
+      {
+        "action_id": "synthetic-bonus",
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-10",
+        "entitlement_quantity": 1000,
+        "event_id": "pe_fc9b3c4e8c1da16bc9debad0",
+        "event_type": "ACTION_RECORD",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-bonus:RECORD",
+        "symbol": "SH.600000"
+      },
+      {
+        "action_id": "synthetic-dividend",
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-10",
+        "entitlement_quantity": 1000,
+        "event_id": "pe_a8e1941d830a7c22a8e53161",
+        "event_type": "ACTION_RECORD",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-dividend:RECORD",
+        "symbol": "SH.600000"
+      },
+      {
+        "action_id": "synthetic-bonus",
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-11",
+        "event_id": "pe_fb45c066a757d6239f4779d8",
+        "event_type": "ACTION_EX_SHARES",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {
+          "SH.600000": 100
+        },
+        "source_event_key": "synthetic-bonus:EX",
+        "symbol": "SH.600000"
+      },
+      {
+        "action_id": "synthetic-dividend",
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-11",
+        "event_id": "pe_a7c02bd52e6b5768222963df",
+        "event_type": "ACTION_EX_CASH",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "gross_dividend_cents": 50000,
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 50000,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-dividend:EX",
+        "symbol": "SH.600000",
+        "withholding_cents": 0
+      },
+      {
+        "cash_delta_cents": -189300,
+        "cash_delta_cny": "-1893.00",
+        "currency": "CNY",
+        "date": "2025-04-11",
+        "event_id": "pe_99e08773b0aa64f2a06b103c",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SH.600036"
+      },
+      {
+        "cash_delta_cents": -253900,
+        "cash_delta_cny": "-2539.00",
+        "currency": "CNY",
+        "date": "2025-04-11",
+        "event_id": "pe_6c4c435ae28afa1047227640",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SZ.000001"
+      },
+      {
+        "cash_delta_cents": 100000,
+        "cash_delta_cny": "1000.00",
+        "currency": "CNY",
+        "date": "2025-04-11",
+        "event_id": "pe_592edcd63603276666979e11",
+        "event_type": "EXTERNAL_FLOW",
+        "external_flow_cents": 100000,
+        "fee_components_cents": {},
+        "flow_id": "synthetic-in",
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-in",
+        "symbol": null
+      },
+      {
+        "action_id": "synthetic-bonus",
+        "cash_delta_cents": 0,
+        "cash_delta_cny": "0.00",
+        "currency": "CNY",
+        "date": "2025-04-14",
+        "event_id": "pe_d8520dfa840b9cbbac1ed23b",
+        "event_type": "ACTION_SHARE_CREDIT",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {
+          "SH.600000": -100
+        },
+        "source_event_key": "synthetic-bonus:CREDIT",
+        "symbol": "SH.600000"
+      },
+      {
+        "cash_delta_cents": -189300,
+        "cash_delta_cny": "-1893.00",
+        "currency": "CNY",
+        "date": "2025-04-14",
+        "event_id": "pe_671e7c726bf5c3edca3aaf2e",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SH.600036"
+      },
+      {
+        "cash_delta_cents": -254800,
+        "cash_delta_cny": "-2548.00",
+        "currency": "CNY",
+        "date": "2025-04-14",
+        "event_id": "pe_b7d5558c192e67bb00b9ef88",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SZ.000001"
+      },
+      {
+        "cash_delta_cents": -50000,
+        "cash_delta_cny": "-500.00",
+        "currency": "CNY",
+        "date": "2025-04-14",
+        "event_id": "pe_9a774832970cdd6457c34fea",
+        "event_type": "EXTERNAL_FLOW",
+        "external_flow_cents": -50000,
+        "fee_components_cents": {},
+        "flow_id": "synthetic-out",
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-out",
+        "symbol": null
+      },
+      {
+        "action_id": "synthetic-dividend",
+        "cash_delta_cents": 50000,
+        "cash_delta_cny": "500.00",
+        "currency": "CNY",
+        "date": "2025-04-15",
+        "event_id": "pe_98aafe27c806886e653af7ab",
+        "event_type": "ACTION_PAY",
+        "external_flow_cents": 0,
+        "fee_components_cents": {},
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": null,
+        "quantity_delta": 0,
+        "receivable_cash_delta_cents": -50000,
+        "receivable_share_delta": {},
+        "source_event_key": "synthetic-dividend:PAY",
+        "symbol": "SH.600000"
+      },
+      {
+        "cash_delta_cents": -189200,
+        "cash_delta_cny": "-1892.00",
+        "currency": "CNY",
+        "date": "2025-04-15",
+        "event_id": "pe_04e9848c43baf6a6484f4b9f",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SH.600036"
+      },
+      {
+        "cash_delta_cents": -255800,
+        "cash_delta_cny": "-2558.00",
+        "currency": "CNY",
+        "date": "2025-04-15",
+        "event_id": "pe_eb2a39e12a67ec15833f3bc0",
+        "event_type": "SIMULATED_FILL",
+        "external_flow_cents": 0,
+        "fee_components_cents": {
+          "commission": 0,
+          "stamp": 0,
+          "transfer": 0
+        },
+        "mode": "HISTORICAL_RESEARCH",
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "quantity_delta": 100,
+        "receivable_cash_delta_cents": 0,
+        "receivable_share_delta": {},
+        "symbol": "SZ.000001"
+      }
+    ],
+    "ledger_replay": "EXACT_CENTS_AND_INTEGER_SHARES",
+    "metrics": {
+      "annualized_return": null,
+      "benchmark_total_return": null,
+      "cashflow_method": "SEGMENTED_TWR",
+      "final_nav_cny": "113012.00",
+      "initial_nav_cny": "110610.00",
+      "max_drawdown": "0.0000904077389024500497242563963475273483",
+      "net_pnl_cny": "1902.00",
+      "total_fees_cny": "10.00",
+      "total_return": "0.01718063251077880818100323881"
+    },
+    "mode": "HISTORICAL_RESEARCH",
+    "nav": [
+      {
+        "cash_cny": "100000.00",
+        "daily_return": "-0.0000904077389024500497242563963475273483",
+        "date": "2025-04-09",
+        "drawdown": "0.0000904077389024500497242563963475273483",
+        "frozen_cash_cny": "0.00",
+        "ledger_event_ids": [],
+        "market_value_cny": "10600.00",
+        "nav_cny": "110600.00",
+        "positions": [
+          {
+            "frozen_sell_qty": 1000,
+            "market_value_cny": "10600.00",
+            "sellable_qty": 0,
+            "symbol": "SH.600000",
+            "today_buy_qty": 0,
+            "total_qty": 1000,
+            "unsettled_qty": 0,
+            "valuation_status": "CURRENT"
+          }
+        ],
+        "receivable_cash_cny": "0.00",
+        "receivable_shares": {},
+        "stale_symbols": [],
+        "unit_nav": "0.9999095922610975499502757436036524726517",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "cash_cny": "95568.00",
+        "daily_return": "0.000153707052441229656419529837251356239",
+        "date": "2025-04-10",
+        "drawdown": "0",
+        "frozen_cash_cny": "0.00",
+        "ledger_event_ids": [
+          "pe_c4a8c12bcf670239b14342ca",
+          "pe_e58f2f031978931cc56aef9b",
+          "pe_fc9b3c4e8c1da16bc9debad0",
+          "pe_a8e1941d830a7c22a8e53161"
+        ],
+        "market_value_cny": "15049.00",
+        "nav_cny": "110617.00",
+        "positions": [
+          {
+            "frozen_sell_qty": 1000,
+            "market_value_cny": "10630.00",
+            "sellable_qty": 0,
+            "symbol": "SH.600000",
+            "today_buy_qty": 0,
+            "total_qty": 1000,
+            "unsettled_qty": 0,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "1890.00",
+            "sellable_qty": 0,
+            "symbol": "SH.600036",
+            "today_buy_qty": 100,
+            "total_qty": 100,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "2529.00",
+            "sellable_qty": 0,
+            "symbol": "SZ.000001",
+            "today_buy_qty": 100,
+            "total_qty": 100,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          }
+        ],
+        "receivable_cash_cny": "0.00",
+        "receivable_shares": {},
+        "stale_symbols": [],
+        "unit_nav": "1.000063285417231715034806979477443269144",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "cash_cny": "92136.00",
+        "daily_return": "0.014789770107668803167686702767205764033",
+        "date": "2025-04-11",
+        "drawdown": "0",
+        "frozen_cash_cny": "0.00",
+        "ledger_event_ids": [
+          "pe_fb45c066a757d6239f4779d8",
+          "pe_a7c02bd52e6b5768222963df",
+          "pe_99e08773b0aa64f2a06b103c",
+          "pe_6c4c435ae28afa1047227640",
+          "pe_592edcd63603276666979e11"
+        ],
+        "market_value_cny": "19548.00",
+        "nav_cny": "113253.00",
+        "positions": [
+          {
+            "frozen_sell_qty": 1000,
+            "market_value_cny": "10690.00",
+            "sellable_qty": 0,
+            "symbol": "SH.600000",
+            "today_buy_qty": 0,
+            "total_qty": 1000,
+            "unsettled_qty": 0,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "3784.00",
+            "sellable_qty": 100,
+            "symbol": "SH.600036",
+            "today_buy_qty": 100,
+            "total_qty": 200,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "5074.00",
+            "sellable_qty": 100,
+            "symbol": "SZ.000001",
+            "today_buy_qty": 100,
+            "total_qty": 200,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          }
+        ],
+        "receivable_cash_cny": "500.00",
+        "receivable_shares": {
+          "SH.600000": 100
+        },
+        "stale_symbols": [],
+        "unit_nav": "1.014853991501672543169695325919898743333",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "cash_cny": "87195.00",
+        "daily_return": "0.001006595851765516145267675028476066859",
+        "date": "2025-04-14",
+        "drawdown": "0",
+        "frozen_cash_cny": "0.00",
+        "ledger_event_ids": [
+          "pe_d8520dfa840b9cbbac1ed23b",
+          "pe_671e7c726bf5c3edca3aaf2e",
+          "pe_b7d5558c192e67bb00b9ef88",
+          "pe_9a774832970cdd6457c34fea"
+        ],
+        "market_value_cny": "25172.00",
+        "nav_cny": "112867.00",
+        "positions": [
+          {
+            "frozen_sell_qty": 1000,
+            "market_value_cny": "11858.00",
+            "sellable_qty": 0,
+            "symbol": "SH.600000",
+            "today_buy_qty": 0,
+            "total_qty": 1100,
+            "unsettled_qty": 0,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "5676.00",
+            "sellable_qty": 200,
+            "symbol": "SH.600036",
+            "today_buy_qty": 100,
+            "total_qty": 300,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "7638.00",
+            "sellable_qty": 200,
+            "symbol": "SZ.000001",
+            "today_buy_qty": 100,
+            "total_qty": 300,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          }
+        ],
+        "receivable_cash_cny": "500.00",
+        "receivable_shares": {},
+        "stale_symbols": [],
+        "unit_nav": "1.015875539319665803126794433821277677725",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "cash_cny": "83245.00",
+        "daily_return": "0.001284697918789371561218070826725260705",
+        "date": "2025-04-15",
+        "drawdown": "0",
+        "frozen_cash_cny": "0.00",
+        "ledger_event_ids": [
+          "pe_98aafe27c806886e653af7ab",
+          "pe_04e9848c43baf6a6484f4b9f",
+          "pe_eb2a39e12a67ec15833f3bc0"
+        ],
+        "market_value_cny": "29767.00",
+        "nav_cny": "113012.00",
+        "positions": [
+          {
+            "frozen_sell_qty": 1000,
+            "market_value_cny": "11979.00",
+            "sellable_qty": 100,
+            "symbol": "SH.600000",
+            "today_buy_qty": 0,
+            "total_qty": 1100,
+            "unsettled_qty": 0,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "7564.00",
+            "sellable_qty": 300,
+            "symbol": "SH.600036",
+            "today_buy_qty": 100,
+            "total_qty": 400,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          },
+          {
+            "frozen_sell_qty": 0,
+            "market_value_cny": "10224.00",
+            "sellable_qty": 300,
+            "symbol": "SZ.000001",
+            "today_buy_qty": 100,
+            "total_qty": 400,
+            "unsettled_qty": 100,
+            "valuation_status": "CURRENT"
+          }
+        ],
+        "receivable_cash_cny": "0.00",
+        "receivable_shares": {},
+        "stale_symbols": [],
+        "unit_nav": "1.017180632510778808181003238812143787954",
+        "valuation_status": "CURRENT"
+      }
+    ],
+    "orders": [
+      {
+        "blocks": [
+          {
+            "date": "2025-04-09",
+            "reason_code": "SUSPENDED_OR_UNAVAILABLE"
+          }
+        ],
+        "earliest_session": "2025-04-09",
+        "estimated_fee_cny": "12.97",
+        "fee_cny": "5.00",
+        "filled_quantity": 400,
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_1",
+        "quantity": 2300,
+        "reference_price_cny": "18.79",
+        "remaining_quantity": 1900,
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "status": "PARTIALLY_FILLED",
+        "symbol": "SH.600036"
+      },
+      {
+        "blocks": [
+          {
+            "date": "2025-04-09",
+            "reason_code": "SUSPENDED_OR_UNAVAILABLE"
+          }
+        ],
+        "earliest_session": "2025-04-09",
+        "estimated_fee_cny": "9.81",
+        "fee_cny": "5.00",
+        "filled_quantity": 400,
+        "order_id": "target_4c4e32fb92507982c0c8f823_order_2",
+        "quantity": 1300,
+        "reference_price_cny": "25.16",
+        "remaining_quantity": 900,
+        "rule_id": "synthetic-mainboard-assumption",
+        "side": "BUY",
+        "status": "PARTIALLY_FILLED",
+        "symbol": "SZ.000001"
+      }
+    ],
+    "research_conclusion": "INCONCLUSIVE",
+    "schema_version": "portfolio-cents-v2",
+    "status": "COMPLETED",
+    "strict_valuation_eligible": true,
+    "target_id": "target_4c4e32fb92507982c0c8f823",
+    "total_resource_cost_status": "UNKNOWN",
+    "valuation_checkpoints": [
+      {
+        "as_of": "2025-04-08T23:59:59+08:00",
+        "cash_cents": 10000000,
+        "checkpoint_type": "INITIAL",
+        "date": "2025-04-08",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 2,
+        "nav_cents": 11061000,
+        "positions": [
+          {
+            "mark_cents": 1061,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1879,
+            "quantity": 0,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2516,
+            "quantity": 0,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-09T23:59:00+08:00",
+        "cash_cents": 10000000,
+        "checkpoint_type": "SESSION_PRE_FLOW",
+        "date": "2025-04-09",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 2,
+        "nav_cents": 11060000,
+        "positions": [
+          {
+            "mark_cents": 1060,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1885,
+            "quantity": 0,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2522,
+            "quantity": 0,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-09T23:59:00+08:00",
+        "cash_cents": 10000000,
+        "checkpoint_type": "SESSION_END",
+        "date": "2025-04-09",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 2,
+        "nav_cents": 11060000,
+        "positions": [
+          {
+            "mark_cents": 1060,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1885,
+            "quantity": 0,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2522,
+            "quantity": 0,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-10T23:59:00+08:00",
+        "cash_cents": 9556800,
+        "checkpoint_type": "SESSION_PRE_FLOW",
+        "date": "2025-04-10",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 6,
+        "nav_cents": 11061700,
+        "positions": [
+          {
+            "mark_cents": 1063,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1890,
+            "quantity": 100,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2529,
+            "quantity": 100,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-10T23:59:00+08:00",
+        "cash_cents": 9556800,
+        "checkpoint_type": "SESSION_END",
+        "date": "2025-04-10",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 6,
+        "nav_cents": 11061700,
+        "positions": [
+          {
+            "mark_cents": 1063,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1890,
+            "quantity": 100,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2529,
+            "quantity": 100,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-11T23:59:00+08:00",
+        "cash_cents": 9113600,
+        "checkpoint_type": "SESSION_PRE_FLOW",
+        "date": "2025-04-11",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 10,
+        "nav_cents": 11225300,
+        "positions": [
+          {
+            "mark_cents": 1069,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 200,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2537,
+            "quantity": 200,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {
+          "SH.600000": 100
+        },
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-11T23:59:00+08:00",
+        "cash_cents": 9213600,
+        "checkpoint_type": "FLOW_POST",
+        "date": "2025-04-11",
+        "external_flow_cents": 100000,
+        "flow_id": "synthetic-in",
+        "ledger_event_count": 11,
+        "nav_cents": 11325300,
+        "positions": [
+          {
+            "mark_cents": 1069,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 200,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2537,
+            "quantity": 200,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {
+          "SH.600000": 100
+        },
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-11T23:59:00+08:00",
+        "cash_cents": 9213600,
+        "checkpoint_type": "SESSION_END",
+        "date": "2025-04-11",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 11,
+        "nav_cents": 11325300,
+        "positions": [
+          {
+            "mark_cents": 1069,
+            "quantity": 1000,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 200,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2537,
+            "quantity": 200,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {
+          "SH.600000": 100
+        },
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-14T23:59:00+08:00",
+        "cash_cents": 8769500,
+        "checkpoint_type": "SESSION_PRE_FLOW",
+        "date": "2025-04-14",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 14,
+        "nav_cents": 11336700,
+        "positions": [
+          {
+            "mark_cents": 1078,
+            "quantity": 1100,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 300,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2546,
+            "quantity": 300,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-14T23:59:00+08:00",
+        "cash_cents": 8719500,
+        "checkpoint_type": "FLOW_POST",
+        "date": "2025-04-14",
+        "external_flow_cents": -50000,
+        "flow_id": "synthetic-out",
+        "ledger_event_count": 15,
+        "nav_cents": 11286700,
+        "positions": [
+          {
+            "mark_cents": 1078,
+            "quantity": 1100,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 300,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2546,
+            "quantity": 300,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-14T23:59:00+08:00",
+        "cash_cents": 8719500,
+        "checkpoint_type": "SESSION_END",
+        "date": "2025-04-14",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 15,
+        "nav_cents": 11286700,
+        "positions": [
+          {
+            "mark_cents": 1078,
+            "quantity": 1100,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1892,
+            "quantity": 300,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2546,
+            "quantity": 300,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 50000,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-15T23:59:00+08:00",
+        "cash_cents": 8324500,
+        "checkpoint_type": "SESSION_PRE_FLOW",
+        "date": "2025-04-15",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 18,
+        "nav_cents": 11301200,
+        "positions": [
+          {
+            "mark_cents": 1089,
+            "quantity": 1100,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1891,
+            "quantity": 400,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2556,
+            "quantity": 400,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      },
+      {
+        "as_of": "2025-04-15T23:59:00+08:00",
+        "cash_cents": 8324500,
+        "checkpoint_type": "SESSION_END",
+        "date": "2025-04-15",
+        "external_flow_cents": 0,
+        "flow_id": null,
+        "ledger_event_count": 18,
+        "nav_cents": 11301200,
+        "positions": [
+          {
+            "mark_cents": 1089,
+            "quantity": 1100,
+            "symbol": "SH.600000"
+          },
+          {
+            "mark_cents": 1891,
+            "quantity": 400,
+            "symbol": "SH.600036"
+          },
+          {
+            "mark_cents": 2556,
+            "quantity": 400,
+            "symbol": "SZ.000001"
+          }
+        ],
+        "receivable_cash_cents": 0,
+        "receivable_shares": {},
+        "valuation_status": "CURRENT"
+      }
+    ],
+    "valuation_policy": "EXACT_SESSION_CLOSE",
+    "warnings": [
+      "SYNTHETIC_RULES_NOT_EXCHANGE_CERTIFICATION",
+      "DAILY_CLOSE_CAPACITY_NOT_OPENING_FILL_EVIDENCE",
+      "UNEXECUTED_ORDERS_AND_STALE_MARKS_REMAIN_VISIBLE",
+      "SOURCE_FLAG_OMISSION_RESOLVED_BY_EXPLICIT_ACTION_VERSION"
+    ]
+  },
+  "evaluation": {
+    "annualization_factor": null,
+    "annualized_return": null,
+    "baselines": {
+      "cash": {
+        "assumption": "EXPLICIT_ZERO_INTEREST_CASH_ONLY",
+        "comparison_eligible": true,
+        "final_nav_cny": "111110.00",
+        "initial_nav_cny": "110610.00",
+        "max_drawdown": "0",
+        "reason": null,
+        "same_initial_capital_and_external_flows": true,
+        "status": "EXACT",
+        "total_return": "0"
+      },
+      "market_total_return": {
+        "reason": "NO_FIXED_AUTHORIZED_TOTAL_RETURN_BENCHMARK",
+        "status": "MISSING",
+        "total_return": null
+      },
+      "tradable_equal_weight": {
+        "reason": "NO_INDEPENDENT_SAME_UNIVERSE_BASELINE_RUN",
+        "status": "MISSING"
+      }
+    },
+    "cashflow_adjusted_pnl_cny": "1902.00",
+    "cashflow_method": "SEGMENTED_TWR",
+    "daily_sample_volatility": "0.006376655576319741628143776624500880978269",
+    "evaluator_version": "ledger-twr-v1",
+    "excess_return_difference": null,
+    "excess_return_ratio": null,
+    "final_nav_cny": "113012.00",
+    "frequency": "DECLARED_DAILY_SESSION",
+    "information_ratio": null,
+    "initial_nav_cny": "110610.00",
+    "ledger_replay": "EXACT_CENTS_INTEGER_SHARES_AND_RECEIVABLES",
+    "max_drawdown": "0.0000904077389024500497242563963475273483",
+    "net_external_flow_cny": "500.00",
+    "periods": {
+      "monthly": [
+        {
+          "coverage": "OBSERVED_SESSIONS_ONLY",
+          "end_date": "2025-04-15",
+          "period": "2025-04",
+          "return": "0.017180632510778808181003238812143787954",
+          "session_count": 5,
+          "start_date": "2025-04-09",
+          "status": "EXACT"
+        }
+      ],
+      "weekly": [
+        {
+          "coverage": "OBSERVED_SESSIONS_ONLY",
+          "end_date": "2025-04-11",
+          "period": "2025-W15",
+          "return": "0.014853991501672543169695325919898743333",
+          "session_count": 3,
+          "start_date": "2025-04-09",
+          "status": "EXACT"
+        },
+        {
+          "coverage": "OBSERVED_SESSIONS_ONLY",
+          "end_date": "2025-04-15",
+          "period": "2025-W16",
+          "return": "0.002292586942150712879840790402138244729",
+          "session_count": 2,
+          "start_date": "2025-04-14",
+          "status": "EXACT"
+        }
+      ]
+    },
+    "research_conclusion": "INCONCLUSIVE",
+    "status": "EXACT",
+    "strict_drawdown_eligible": true,
+    "total_return": "0.01718063251077880818100323881",
+    "unit_nav_points": [
+      {
+        "daily_return": "-0.0000904077389024500497242563963475273483",
+        "date": "2025-04-09",
+        "drawdown": "0.0000904077389024500497242563963475273483",
+        "nav_cny": "110600.00",
+        "unit_nav": "0.9999095922610975499502757436036524726517",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "daily_return": "0.000153707052441229656419529837251356239",
+        "date": "2025-04-10",
+        "drawdown": "0",
+        "nav_cny": "110617.00",
+        "unit_nav": "1.000063285417231715034806979477443269144",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "daily_return": "0.014789770107668803167686702767205764033",
+        "date": "2025-04-11",
+        "drawdown": "0",
+        "nav_cny": "113253.00",
+        "unit_nav": "1.014853991501672543169695325919898743333",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "daily_return": "0.001006595851765516145267675028476066859",
+        "date": "2025-04-14",
+        "drawdown": "0",
+        "nav_cny": "112867.00",
+        "unit_nav": "1.015875539319665803126794433821277677725",
+        "valuation_status": "CURRENT"
+      },
+      {
+        "daily_return": "0.001284697918789371561218070826725260705",
+        "date": "2025-04-15",
+        "drawdown": "0",
+        "nav_cny": "113012.00",
+        "unit_nav": "1.017180632510778808181003238812143787954",
+        "valuation_status": "CURRENT"
+      }
+    ],
+    "warnings": [
+      "SYNTHETIC_ACCOUNTING_NOT_MARKET_CERTIFICATION",
+      "MARKET_TOTAL_RETURN_BENCHMARK_MISSING",
+      "NO_PROFITABILITY_OR_PROMOTION_DECISION"
+    ]
+  },
+  "page_errors": []
+}

@@ -1,0 +1,140 @@
+{
+  "initial": {
+    "checkpoint_type": "INITIAL",
+    "date": "2025-01-02",
+    "as_of": "2025-01-02T16:00:00+08:00",
+    "ledger_event_count": 1,
+    "cash_cents": 1000500,
+    "positions": [
+      {
+        "symbol": "SH.600000",
+        "quantity": 0,
+        "mark_cents": 1000
+      }
+    ],
+    "receivable_cash_cents": 0,
+    "receivable_shares": {},
+    "nav_cents": 1000500,
+    "valuation_status": "CURRENT",
+    "flow_id": null,
+    "external_flow_cents": 0
+  },
+  "daily_points": [
+    {
+      "date": "2025-01-03",
+      "nav_cny": "10000.00",
+      "unit_nav": "0.9995002498750624687656171914042978510745",
+      "daily_return": "-0.0004997501249375312343828085957021489255",
+      "drawdown": "0.0004997501249375312343828085957021489255",
+      "valuation_status": "CURRENT"
+    },
+    {
+      "date": "2025-01-06",
+      "nav_cny": "10000.00",
+      "unit_nav": "0.9995002498750624687656171914042978510745",
+      "daily_return": "0",
+      "drawdown": "0.0004997501249375312343828085957021489255",
+      "valuation_status": "CURRENT"
+    },
+    {
+      "date": "2025-01-07",
+      "nav_cny": "10000.00",
+      "unit_nav": "0.9995002498750624687656171914042978510745",
+      "daily_return": "0",
+      "drawdown": "0.0004997501249375312343828085957021489255",
+      "valuation_status": "CURRENT"
+    },
+    {
+      "date": "2025-01-08",
+      "nav_cny": "10000.00",
+      "unit_nav": "0.9995002498750624687656171914042978510745",
+      "daily_return": "0",
+      "drawdown": "0.0004997501249375312343828085957021489255",
+      "valuation_status": "CURRENT"
+    }
+  ],
+  "metrics": {
+    "version": "declared-ledger-metrics-v1",
+    "config": {
+      "frequency": "DAILY_SESSION",
+      "periods_per_year": 4,
+      "annualization_method": "GEOMETRIC_PERIOD_COUNT",
+      "volatility_scaling": "SQRT_PERIODS",
+      "minimum_observations": 2
+    },
+    "frequency": "DAILY_SESSION",
+    "metrics": {
+      "annualized_return": {
+        "value": "-0.0004997501249375312343828085957021489255",
+        "status": "AVAILABLE_DIAGNOSTIC",
+        "reason": null,
+        "sample_size": 4
+      },
+      "sample_volatility": {
+        "value": "0.0002498750624687656171914042978510744627500",
+        "status": "AVAILABLE_DIAGNOSTIC",
+        "reason": null,
+        "sample_size": 4
+      },
+      "annualized_volatility": {
+        "value": "0.0004997501249375312343828085957021489255000",
+        "status": "AVAILABLE_DIAGNOSTIC",
+        "reason": null,
+        "sample_size": 4
+      },
+      "active_return_mean": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      },
+      "tracking_error": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      },
+      "annualized_tracking_error": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      },
+      "information_ratio": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      },
+      "excess_return_difference": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      },
+      "excess_return_ratio": {
+        "value": null,
+        "status": "UNAVAILABLE",
+        "reason": "BENCHMARK_MISSING",
+        "sample_size": 4
+      }
+    },
+    "decision": "INCONCLUSIVE",
+    "definitions": {
+      "annualized_return": "product(1+r) ** (periods_per_year / n) - 1",
+      "sample_volatility": "sample standard deviation of daily TWR returns; ddof=1",
+      "annualized_volatility": "sample_volatility * sqrt(periods_per_year)",
+      "active_return_mean": "mean(r_candidate - r_benchmark) on identical sessions",
+      "tracking_error": "sample standard deviation of active daily returns; ddof=1",
+      "annualized_tracking_error": "tracking_error * sqrt(periods_per_year)",
+      "information_ratio": "active_return_mean / tracking_error * sqrt(periods_per_year)",
+      "excess_return_difference": "product(1+r_candidate) - product(1+r_benchmark)",
+      "excess_return_ratio": "product(1+r_candidate) / product(1+r_benchmark) - 1"
+    },
+    "limitations": [
+      "REGISTERED_PERIOD_COUNT_NOT_CALENDAR_YEAR_COVERAGE",
+      "SQRT_SCALING_NOT_INDEPENDENCE_OR_SIGNIFICANCE_EVIDENCE",
+      "NO_PROFITABILITY_OR_PROMOTION_DECISION"
+    ]
+  }
+}

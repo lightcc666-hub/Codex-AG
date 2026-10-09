@@ -11,7 +11,7 @@ from typing import Literal
 import xml.etree.ElementTree as ET
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from scripts.check_evidence import check_record, safe_path, sha
+from scripts.check_evidence import check_record, safe_path, sha, junit_node_id
 
 router = APIRouter()
 INDEX = 'docs/engineering/evidence_index.jsonl'
@@ -259,7 +259,7 @@ def inspect_index(root):
                         tree = ET.fromstring(path.read_bytes())
                         for case in tree.iter('testcase'):
                             if not any(case.find(tag) is not None for tag in ('failure', 'error', 'skipped')):
-                                passed.add(case.attrib.get('classname', '').replace('.', '/')+'.py::'+case.attrib.get('name', ''))
+                                passed.add(junit_node_id(case.attrib.get('classname', ''),case.attrib.get('name', ''),root))
                     except (OSError, ValueError, ET.ParseError):
                         invalid('TEST_ARTIFACT_INVALID', 'JUnit测试结果不可读', path=str(path.relative_to(root)))
             if not set(test_cases).issubset(passed):

@@ -2884,8 +2884,8 @@
       "title": "独立评价器 公式和收益口径",
       "source_line": 881,
       "status": "partial",
-      "implemented_scope": "本轮各phase的candidate/EW/cash均实际独立重放连续分现金/整数股份/应收权益账本，输出成本后资金流中性TWR、回撤及费用，手算部分成交/分红/入金/送股保持守恒；预测误差与交易收益口径分开。",
-      "gap": "既有完整年化/波动/信息比率、完整持仓周期胜率、更广负债和统一指标契约尚缺；有限软件链通过不等于全部指标实现或真实策略有效。",
+      "implemented_scope": "本轮各phase的candidate/EW/cash均实际独立重放连续分现金/整数股份/应收权益账本，输出成本后资金流中性TWR、回撤及费用，手算部分成交/分红/入金/送股保持守恒；预测误差与交易收益口径分开。 CONT17滚动组合预登记日线频率/年化因子/最小样本，独立资金流中性TWR产生几何年化、样本与年化波动、同池等权对照TE/IR和差值/比值超额；无协议、样本不足、零分母、非精确估值和错位均明确不可计算。",
+      "gap": "市场总收益指数IR仍缺权威基准；完整持仓周期胜率、MWR/确认负债、IC/RankIC跨旧入口统一、完整压力/多重比较门禁仍待实现；合成工程测试不证明策略有效。",
       "evidence_paths": [
         "apps/api/quant.py",
         "tests/test_quant.py",
@@ -2935,9 +2935,15 @@
         "docs/continuation/cont16/review/core-acceptance.md",
         "docs/continuation/cont16/review/clause-assessment.md",
         "docs/continuation/cont16/evidence/round-4/full-backend.json",
-        "docs/continuation/cont16/evidence/round-4/managed-browser.json"
+        "docs/continuation/cont16/evidence/round-4/managed-browser.json",
+        "apps/api/research_metrics.py",
+        "tests/test_research_metrics.py",
+        "tests/test_cont17_metrics_independent.py",
+        "tests/test_cont17_metrics_integration.py",
+        "docs/continuation/cont17/review/core-acceptance.md",
+        "docs/continuation/cont17/CHECKPOINT.md"
       ],
-      "verification": "CONT16冻结998后端/10前端及16浏览器脚本81记录流程（含2组API检查）；11独立QA包含在后端总数。Q15-Q21限定软件子集推进，整体仍partial；无真实市场、Windows、实盘或收益结论。",
+      "verification": "CONT17独立手算与真实账本区间测试、协议冻结/自洽伪造拒绝、实际UI登记及最终样本不足验证；全量及干净安装结果见本轮CHECKPOINT。保持partial。",
       "required_acceptance": "按 PRD.md 第 881 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont10": {
@@ -2969,6 +2975,12 @@
         "implemented_scope": "各fold/最终模型与同样本训练均值基线比较MSE/MAE等预测诊断，训练均值只在train估计；最终不重拟合/不选择，job轮询不泄露最终指标，显式读取另留痕；coverage与排除原因展示。",
         "gap": "尚缺各fold固定分数→目标→成本后账本→统一收益指标关联；既有年化/波动/信息比率/完整持仓周期胜率与更广负债范围仍缺，TRAIN_MEAN不是现金收益基线。",
         "verification": "CONT15冻结964后端/10前端及15浏览器脚本76记录流程（含2组API检查）；10独立QA包含在后端总数。Q15-Q21限定软件子集推进，整体仍partial；无真实市场、Windows、实盘或收益结论。"
+      },
+      "prior_assessment_cont16": {
+        "status": "partial",
+        "implemented_scope": "本轮各phase的candidate/EW/cash均实际独立重放连续分现金/整数股份/应收权益账本，输出成本后资金流中性TWR、回撤及费用，手算部分成交/分红/入金/送股保持守恒；预测误差与交易收益口径分开。",
+        "gap": "既有完整年化/波动/信息比率、完整持仓周期胜率、更广负债和统一指标契约尚缺；有限软件链通过不等于全部指标实现或真实策略有效。",
+        "verification": "CONT16冻结998后端/10前端及16浏览器脚本81记录流程（含2组API检查）；11独立QA包含在后端总数。Q15-Q21限定软件子集推进，整体仍partial；无真实市场、Windows、实盘或收益结论。"
       }
     },
     {
@@ -5420,5 +5432,14 @@
     "source_sha256": "34941bfce391ebe681ffcbedfa534643a5ccfe01169bc21b5288dc74364f16ea",
     "full_goal_complete": false,
     "library_update": "same stable identity; release validation and actual writeback tracked separately"
+  },
+  "continuation_cont17": {
+    "scope": "Q19预登记日线指标与发布验证安全；需求状态数不变",
+    "checkpoint": "docs/continuation/cont17/CHECKPOINT.md",
+    "source_sha256": "506e9c8e811eb143b210659d9fda437076a023d1eca6169ab1fa46e2285f59c9",
+    "backend_tests": 1048,
+    "frontend_tests": 10,
+    "recorded_browser_flows": 84,
+    "release_version": "0.17.0-rc.1"
   }
 }

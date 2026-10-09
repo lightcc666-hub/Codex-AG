@@ -930,3 +930,8 @@ RQ-E052/RQ-E058仅补充已验的Linux子集，完整234项状态仍为5 impleme
 ## CONT16 核心继续开发（2026-10-06）
 
 逐fold label-free预测→连续成本后账本→独立评价及UI实际闭环。跨fold账户/权益/最低费连续，FINAL独立事前账户；完整998后端、10前端、16browser81记录流程通过。精确范围见docs/continuation/cont16/CHECKPOINT.md，Q15–Q21仍partial，下一优先Q20压力与完整研究决策。Library累计包另行干净安装恢复并按用户授权替换同一身份；实际版本以writeback为准，无公共发布/实盘/付费。
+
+
+## CONT17 延续记录（2026-10-09）
+
+按用户恢复开发与私有GitHub版本同步要求，从d439b567继续。完成RQ-Q19预登记日线指标软件切片和发布验证器运行目录归属/清理缺陷修复；四轮验证及发布验收以docs/continuation/cont17/CHECKPOINT.md和独立review为准。需求234条状态不升级，下一切片见同目录NEXT-SLICE.md；实盘禁用。

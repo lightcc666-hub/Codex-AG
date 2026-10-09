@@ -16,6 +16,20 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def junit_node_id(classname, name, root=ROOT):
+    """Resolve pytest's module[.Class] JUnit classname against real source files."""
+    if (not isinstance(classname, str) or not isinstance(name, str) or not name
+            or not all(re.fullmatch(r'[A-Za-z_]\w*', part) for part in classname.split('.'))):
+        raise ValueError('invalid JUnit testcase identity')
+    parts = classname.split('.')
+    for prefix in ('', 'tests/'):
+        for length in range(len(parts), 0, -1):
+            module = prefix + '/'.join(parts[:length]) + '.py'
+            if safe_path(root, module).is_file():
+                return module + '::' + '::'.join(parts[length:] + [name])
+    raise ValueError('JUnit testcase module is missing')
+
+
 def safe_path(root, name):
     """Reject escapes, platform-dependent paths and symlinks outside the root."""
     if (not isinstance(name, str) or not name or '\\' in name
