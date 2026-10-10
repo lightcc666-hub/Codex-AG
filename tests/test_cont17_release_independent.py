@@ -102,6 +102,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-research-gate-test.cjs',
                 'browser-shadow-daily-test.cjs',
                 'browser-shadow-continuity-test.cjs',
+                'browser-library-governance.cjs',
             )
         ])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])

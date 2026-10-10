@@ -1,0 +1,31 @@
+................F..............                                          [100%]
+=================================== FAILURES ===================================
+______ test_evidence_links_fixed_version_reviews_append_and_never_promote ______
+
+client = <starlette.testclient.TestClient object at 0x7f1c10eadb20>
+
+    def test_evidence_links_fixed_version_reviews_append_and_never_promote(client):
+        identifier = item(client)['id']
+        original = version(client, identifier)
+        evidence = post(client, f'/research-items/{identifier}/evidence', {'version_id': original['id'], 'anchor': 'paragraph:1', 'quote': original['content'], 'claim': '成本前收益亦需谨慎解释。'}).json()
+        assert evidence['source_sha256'] == original['sha256']
+        for decision in ['ACCEPT', 'REJECT']:
+            # Two intentional sequential reviews each use the object actually read.
+            review_version=client.get('/api/v1/research-items/'+identifier).json()['review_version']
+            response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本','expected_version':review_version})
+>           assert response.status_code == 201, response.text
+E           AssertionError: {"error":{"code":"SCORE_MISSING_REASON_REQUIRED","message":"每个未知评分须登记实际缺失原因：relevance","request_id":"req_c335606f5f714fc6af4b4776c5b4af31","retryable":false,"resource_scope":"本次资料请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_c335606f5f714fc6af4b4776c5b4af31"}
+E           assert 422 == 201
+E            +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_library.py:132: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont22/evidence/round-1/existing-library-chain.xml -
+=========================== short test summary info ============================
+FAILED tests/test_library.py::test_evidence_links_fixed_version_reviews_append_and_never_promote
+1 failed, 30 passed, 1 warning in 4.36s

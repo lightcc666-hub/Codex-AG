@@ -1,0 +1,216 @@
+[
+  {
+    "id": "CONT22-BACKEND",
+    "requirements": [
+      "RQ-R37",
+      "RQ-R49",
+      "RQ-R53"
+    ],
+    "owner": "research_governance",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.21.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "audit/full-matrix.json"
+    ],
+    "allowed_paths": [
+      "apps/api/library.py",
+      "apps/api/library_governance.py",
+      "tests/test_library_governance.py",
+      "tests/test_library.py"
+    ],
+    "outputs": [
+      "评分契约",
+      "不可变接入卡和采用记录",
+      "针对测试"
+    ],
+    "acceptance": [
+      "未知保留与可追溯",
+      "独立审批与真实比较绑定",
+      "实盘保持禁用",
+      "冻结回归无关键问题"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT22-AUDIT"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont22/evidence/round-3/full-backend.json",
+      "docs/continuation/cont22/evidence/round-4/managed-browser.json",
+      "docs/continuation/cont22/review/evidence/round-3/independent-final-source.json"
+    ]
+  },
+  {
+    "id": "CONT22-UI",
+    "requirements": [
+      "RQ-R37",
+      "RQ-R49",
+      "RQ-R53"
+    ],
+    "owner": "metrics_ui",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.21.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "audit/full-matrix.json"
+    ],
+    "allowed_paths": [
+      "apps/web/src/LibraryGovernance.tsx",
+      "apps/web/src/DataLibrary.tsx",
+      "scripts/browser-library-governance.cjs"
+    ],
+    "outputs": [
+      "中文完整流程",
+      "浏览器证据"
+    ],
+    "acceptance": [
+      "未知保留与可追溯",
+      "独立审批与真实比较绑定",
+      "实盘保持禁用",
+      "冻结回归无关键问题"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT22-AUDIT"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont22/evidence/round-3/full-backend.json",
+      "docs/continuation/cont22/evidence/round-4/managed-browser.json",
+      "docs/continuation/cont22/review/evidence/round-3/independent-final-source.json"
+    ]
+  },
+  {
+    "id": "CONT22-REVIEW",
+    "requirements": [
+      "RQ-R37",
+      "RQ-R49",
+      "RQ-R53"
+    ],
+    "owner": "cont18_review",
+    "reviewer": "root",
+    "inputs": [
+      "v0.21.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "audit/full-matrix.json"
+    ],
+    "allowed_paths": [
+      "tests/test_cont22_independent.py",
+      "docs/continuation/cont22/review",
+      "tests/test_cont06_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "outputs": [
+      "独立黄金/安全验证",
+      "需求闭合意见"
+    ],
+    "acceptance": [
+      "未知保留与可追溯",
+      "独立审批与真实比较绑定",
+      "实盘保持禁用",
+      "冻结回归无关键问题"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT22-AUDIT"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont22/evidence/round-3/full-backend.json",
+      "docs/continuation/cont22/evidence/round-4/managed-browser.json",
+      "docs/continuation/cont22/review/evidence/round-3/independent-final-source.json"
+    ]
+  },
+  {
+    "id": "CONT22-INTEGRATION",
+    "requirements": [
+      "RQ-R37",
+      "RQ-R49",
+      "RQ-R53"
+    ],
+    "owner": "root",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.21.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "audit/full-matrix.json"
+    ],
+    "allowed_paths": [
+      "apps/api/main.py",
+      "apps/api/security.py",
+      "docs",
+      "agents",
+      "Plan.md",
+      "VERSION",
+      "CHANGELOG.md",
+      "RELEASE.md",
+      "scripts/validate-release.py"
+    ],
+    "outputs": [
+      "234完整矩阵",
+      "4轮证据",
+      "私有GitHub版本"
+    ],
+    "acceptance": [
+      "未知保留与可追溯",
+      "独立审批与真实比较绑定",
+      "实盘保持禁用",
+      "冻结回归无关键问题"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT22-AUDIT"
+    ],
+    "status": "REVIEW",
+    "evidence": [
+      "docs/continuation/cont22/evidence/round-3/full-backend.json",
+      "docs/continuation/cont22/evidence/round-4/managed-browser.json",
+      "docs/continuation/cont22/review/evidence/round-3/independent-final-source.json"
+    ]
+  }
+]

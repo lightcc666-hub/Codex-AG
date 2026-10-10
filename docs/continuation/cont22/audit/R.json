@@ -1,0 +1,1506 @@
+{
+  "schema_version": 1,
+  "audit": "CONT22 R-clause independent source audit",
+  "baseline_commit": "3b5bc9c53ca423b6bd0c24b491502582930e3a83",
+  "baseline_source_sha256": "363e01b58d2a674c077809897fc83487bdb8b0d78e6e4823cf0a111800026483",
+  "prd_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+  "requirements_total": 56,
+  "recommended_summary": {
+    "partial": 39,
+    "not_implemented": 16,
+    "blocked": 1
+  },
+  "status_policy": "保留v21状态，没有升级。closure_candidate表示限定后续开发可争取关闭，绝非当前验收通过。旧矩阵具体gap不是新事实来源。",
+  "requirements": [
+    {
+      "requirement_id": "RQ-R01",
+      "prd_line": 438,
+      "clause_acceptance": "RQ-R01：研究资产中心。 系统必须同时支持论文、论文版本、开源项目、项目版本、技术文档、数据集说明及研究方法记录。不同对象共用主题标签和来源追踪，但保持各自的字段和评价方法。论文按研究方法与证据评价；项目还要评估许可证、维护、依赖和工程成本；技术文档主要验证接口版本与适用条件。用户能够从一项研究问题追到所引用资产，再追到原文位置、实验记录和最终采用决定。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "多类型书目、不可变版本、来源记录、原文锚点和评审已存在",
+      "gaps": [
+        "类型专有评价及研究问题到实验和采用决定的完整反向链未接通"
+      ],
+      "separable_engineering_work": [
+        "补类型契约和候选/实验/决定外键；保留现有资产ID"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R02",
+      "prd_line": 439,
+      "clause_acceptance": "RQ-R02：来源核验四层状态。 每一来源分别记录文档核验、身份配置、网络小试和业务验收四个维度。文档核验保存官方URL、核验日期、版本或更新时间及简短依据；身份配置只保存凭证引用；网络小试记录状态码与脱敏请求标识；业务验收记录真实样本和通过范围。任一维度不能替其他维度作完成证明。网站临时不可读时记为本次访问受限，不推断渠道已经停服。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "来源四维布尔状态与连接器fixture/真实调用标识已分开",
+      "gaps": [
+        "缺每维完整核验日期/文档版本/依据/脱敏请求及业务样本范围记录；不是核心连接器缺失"
+      ],
+      "separable_engineering_work": [
+        "新增四维证据记录并绑定实际来源状态，不用布尔值冒充验收"
+      ],
+      "external_minimal_input": "每个启用来源的官方文档版本、一次实际请求证据及授权业务样本；无需为匿名元数据创建key",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R03",
+      "prd_line": 491,
+      "clause_acceptance": "RQ-R03：来源注册表。 建立可版本化的source_registry，包含稳定来源ID、名称、官方主域、文档URL、来源类型、能力清单、认证方式、凭证引用、联系人字段、分页方法、限流策略、计费规则、许可依据、允许下载域、启停状态及核验人。连接器只能执行已登记的能力；“可检索”与“可下载全文”必须分别开关。首版至少实现arXiv、OpenAlex、Crossref、GitHub四个核心连接器，并完成Semantic Scholar、Unpaywall、OpenReview的条件接入和B类来源导入路径；缺少必需凭证时对应能力明确阻塞。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "四核心及Semantic Scholar/OpenReview适配器已有；手工来源及批量导入已有",
+      "gaps": [
+        "注册表尚非完整版本化能力执行边界；Unpaywall和完整B类路径未齐"
+      ],
+      "separable_engineering_work": [
+        "版本化注册表、逐能力开关、接入现有适配器、补Unpaywall条件路径"
+      ],
+      "external_minimal_input": "Unpaywall登记邮箱；仅实际需认证的能力提供用户授权凭证引用，其他能力可独立开发",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R04",
+      "prd_line": 492,
+      "clause_acceptance": "RQ-R04：来源可靠性与相关性分离。 官方API提升身份和元数据可信度，但不保证论文结论有效。顶会或期刊身份、引用数量、作者机构、GitHub星数均只能作为辅助字段，不替代方法审查与项目内实验。社区博客、社交媒体和项目榜单可以提供线索，但重要方法主张必须回到论文原文、官方实现或可以运行的独立证据；找不到原始依据时保留为线索，不输出“已经证实”。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "原文引文校验、E0初始状态及禁止评分自动采用已实现",
+      "gaps": [
+        "未形成来源可靠性和项目相关性独立评价及线索回溯完整验收"
+      ],
+      "separable_engineering_work": [
+        "记录线索/原始依据关系和独立相关性评价；测试高星数不能替代证据"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R05",
+      "prd_line": 523,
+      "clause_acceptance": "RQ-R05：统一连接器接口。 每个连接器实现capabilities()、validate_config()、search(query,cursor,budget)、fetch_metadata(external_id)、resolve_assets(record)及healthcheck()。返回统一的items、next_cursor、request_​evidence_​id、cost_observed、rate_​limit_​observed、warnings和completeness。连接器不能将下载文件直接写入最终发布目录；只能返回候选资产，由下载器做统一校验和许可判断。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "六源search/capabilities/validate_config、统一解析与独立安全PDF下载器存在",
+      "gaps": [
+        "统一fetch_metadata/resolve_assets/healthcheck接口及全字段契约未完整实现"
+      ],
+      "separable_engineering_work": [
+        "扩展现有接口而非重建连接器，增加可重放契约测试"
+      ],
+      "external_minimal_input": "真实端点验收需要相应公开/授权访问；接口工程无需key",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R06",
+      "prd_line": 524,
+      "clause_acceptance": "RQ-R06：可观测的契约变更。 上游字段消失、类型变化、分页游标重复、结果数突变或认证方案改变时，任务进入SCHEMA_CHANGED，保存脱敏样本并停止推进该来源的成功水位线。其他来源继续处理；用户在来源页看到变更影响和待修复范围。修复必须增加一条可重放的契约夹具，标记连接器版本，并重新检查受影响批次，不用填空字符串掩盖schema错误。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "schema错误、游标验证和来源错误结果已有测试",
+      "gaps": [
+        "跨来源水位线、脱敏变更样本、修复版本与受影响批次复查/UI未闭环"
+      ],
+      "separable_engineering_work": [
+        "建立schema事件及来源级水位线/修复复查，保留其他来源成果"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R07",
+      "prd_line": 527,
+      "clause_acceptance": "RQ-R07：凭证与账户隔离。 API key、OpenReview账户认证材料和其他token保存于系统凭证服务，业务表只记录credential_ref。日志、任务导出、错误截图和前端页面不得出现明文。OAuth或账号连接由用户完成授权；开发Agent不自行注册账号。必需key或邮箱缺失时返回BLOCKED_CREDENTIAL及具体配置指引，允许匿名能力时只能按已登记的匿名模式继续，不能把匿名成功视为已具备付费或全文权限。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "服务端环境凭证、必需凭证失败、SSRF和脱敏测试存在",
+      "gaps": [
+        "通用凭证引用服务及账户/OAuth授权与来源匿名模式登记尚不完整"
+      ],
+      "separable_engineering_work": [
+        "补引用解析、缺失指引、匿名能力边界；不自动注册或创建密钥"
+      ],
+      "external_minimal_input": "用户仅为选定需要身份的能力完成授权并提供引用；匿名能力不应被一并阻塞",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R08",
+      "prd_line": 528,
+      "clause_acceptance": "RQ-R08：配额预算。 每次检索任务设定来源请求数、下载字节、运行时长、翻译token及最大费用预算。预算分为任务、来源、日和项目累计四层，任一耗尽即停止启动新子任务并保存进度。费用表记录币种和计价版本；有供应商实际用量时回填，无用量时保留估算和未知差额。网络失败、模型空响应或重复请求不假定自动退款；账单差异作为待核对项，不再次消费以试图抵消差异。默认不开启自动充值。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/budget_policy.py",
+        "apps/api/connectors.py",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "请求字节时长上限、费用预留/未知费用、版本化预算和训练资源限制存在",
+      "gaps": [
+        "资料任务/来源/日/项目累计四层预算尚未统一，供应商用量对账不完整"
+      ],
+      "separable_engineering_work": [
+        "跨worker累计预算与计价版本/实际用量差异记录"
+      ],
+      "external_minimal_input": "真实费用回填需要所选供应商账单/用量；本地零调用路径无需付费",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R09",
+      "prd_line": 529,
+      "clause_acceptance": "RQ-R09：限流恢复。 优先遵守Retry-After和速率重置响应头；无可用头时采用带随机抖动的指数退避。连接器分别维护并发与令牌桶，同一来源所有worker共享预算。默认单个临时故障最多重试三次，任务总重试上限可配，明确区分单请求次数与批次补跑次数。429、服务不可用可以延迟；401、权限性403、许可拒绝不作高速重试；GitHub限流性403按响应原因处理。达到上限进入待恢复状态，不通过多账号、多IP或拆分任务规避限制。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "Retry-After、429恢复、次数预算与认证失败停止已有测试",
+      "gaps": [
+        "来源全worker共享令牌桶/并发与完整GitHub限流403分类仍不足"
+      ],
+      "separable_engineering_work": [
+        "增加持久来源限速协调及故障恢复测试，不扩大请求权限"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R10",
+      "prd_line": 530,
+      "clause_acceptance": "RQ-R10：权利动作矩阵。 资产必须分别保存“能保存元数据、能下载原文、能本地解析、能交由第三方处理、能制作译文、能对外再分发”六项许可状态，状态为允许、禁止、未知，并附依据和适用范围。网页可读、标记开放获取、拥有机构订阅或用户上传文件，均不自动把六项设为允许。对于权利未知的全文，可以保存允许保存的书目信息与链接，后续动作进入BLOCKED_RIGHTS。系统不自动下载受限全文，不把论文原文或完整译文随软件安装包分发。向外部LLM提供全文前还须满足该资产的第三方处理政策；不满足时转为本地处理或等待授权。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "六项ALLOW/DENY/UNKNOWN及动作门禁存在",
+      "gaps": [
+        "rights_for许可名称快捷推导全部允许，缺各动作依据/范围和有效授权覆盖"
+      ],
+      "separable_engineering_work": [
+        "结构化逐动作许可证据，去除无依据泛化授权并测下载/翻译/第三方区别"
+      ],
+      "external_minimal_input": "每项真实资产对应用途的许可原文或授权证据；自有本地样本可先验收工程",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R11",
+      "prd_line": 536,
+      "clause_acceptance": "RQ-R11：主题与查询目录。 query_catalog保存中文主题、英文同义词、市场限定、正负例、来源查询模板、时间字段、排序方式、页预算、负责人和版本。AI可以起草词表，但保存前必须通过语法检查和少量结果预览。中文“量化”不能无条件翻译成量子研究；“因子”需按金融语境区分预测特征和风险暴露；“卖出策略”同时覆盖退出规则、持有周期、组合再平衡和流动性约束，避免只搜止损。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "已有单次检索query及source参数；没有词表管理实体",
+      "gaps": [
+        "缺中英文主题词表、模板版本、来源语法转换和小量预览工作流"
+      ],
+      "separable_engineering_work": [
+        "实现版本化词表、语法预览并接既有search，区分夹具预览与实际请求"
+      ],
+      "external_minimal_input": "实际结果预览需允许的公开来源访问；版本化和语法工程不需key",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R12",
+      "prd_line": 563,
+      "clause_acceptance": "RQ-R12：首轮存量检索。 P0设定初始目标为三十篇去重论文、十个去重项目、八项深度评审，以及不超过三个进入最小复现的候选。它是资源规划目标，不是凑数指标或成功保证。若合格材料不足，交付覆盖说明、未命中主题、不可获得资料与后续措施；不得补入不相关论文满足数量。相同论文的预印本、期刊版和会议版计为一个作品的版本关系；项目fork一般不计为独立方法，存在实质差异时需解释。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "单次结果数量上限与completeness存在",
+      "gaps": [
+        "无PRD初始覆盖目标及去重/八篇深入评价/最多三候选覆盖报告"
+      ],
+      "separable_engineering_work": [
+        "按实际命中生成覆盖缺口，不把目标写成已完成数量"
+      ],
+      "external_minimal_input": "满足主题的真实授权文献/项目材料；不足时如实报告覆盖不足",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R13",
+      "prd_line": 564,
+      "clause_acceptance": "RQ-R13：增量检索。 首轮完成后，系统支持每周一次增量采集和每月一次研究评审的可配置计划；重大release、撤稿、更正或依赖破坏触发专项任务。项目时区使用Asia/Shanghai，外部响应中的UTC时间原样保留并转换展示。若某来源仅支持发表日期过滤而不支持更新游标，连接器采用重叠时间窗口和幂等合并，并在来源卡说明可能漏掉旧文更新的限制。该要求定义未来系统调度，不表示本次文档交付已经建立持续运行的外部自动化。",
+      "verified_implementation_paths": [
+        "apps/api/connectors.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_library.py"
+      ],
+      "implemented_scope": "可手工发起单次连接器任务",
+      "gaps": [
+        "无资料增量周/月/事件任务登记、水位重叠与时区调度闭环"
+      ],
+      "separable_engineering_work": [
+        "先实现系统内可手动执行的版本化增量计划与去重；不创建外部自动任务"
+      ],
+      "external_minimal_input": "实际增量验证需至少两个不同采集时点的来源响应",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R14",
+      "prd_line": 593,
+      "clause_acceptance": "RQ-R14：持久编排。 每个子任务具有稳定ID、父任务ID、幂等键、租约、创建时间、开始时间、心跳、尝试次数、下次重试时间、预算占用及取消标记。worker领取后原子更新租约；进程退出时租约到期可重新领取，不能重复发布成果。任务状态变化写入事件日志，页面刷新或服务器重启不会重置结果。完成一个来源只推进该来源水位线，不能因为另一个来源失败回滚已经验证的成果。",
+      "verified_implementation_paths": [
+        "apps/api/jobs.py",
+        "apps/api/connectors.py",
+        "apps/api/artifact_publication.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_document_jobs.py",
+        "tests/test_cont06_independent.py"
+      ],
+      "implemented_scope": "通用持久jobs、幂等、租约、围栏、取消、发布原子性存在",
+      "gaps": [
+        "资料父子多源图及独立来源成功水位线未完成，旧retrieval-runs仍占位"
+      ],
+      "separable_engineering_work": [
+        "将retrieval-runs接现有jobs/connector流水线，来源级提交"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R15",
+      "prd_line": 594,
+      "clause_acceptance": "RQ-R15：部分成功与续跑。 用户可以暂停整个任务、暂停某个来源或取消尚未开始的翻译。暂停保留已完成文件和证据；恢复从最后已提交的游标开始，对重叠部分重新去重。取消不删除已获取的合法资产，也不把尚在供应商处理中的付费请求标为已退款。一次运行中允许七个来源成功、一个来源阻塞，结果页明确显示该情况和检索覆盖范围，不输出“全网检索完成”。",
+      "verified_implementation_paths": [
+        "apps/api/jobs.py",
+        "apps/api/connectors.py",
+        "apps/api/artifact_publication.py",
+        "apps/api/library.py"
+      ],
+      "test_paths": [
+        "tests/test_connectors.py",
+        "tests/test_document_jobs.py",
+        "tests/test_cont06_independent.py"
+      ],
+      "implemented_scope": "单次search可保存部分结果/游标；付费翻译不盲目二次消费",
+      "gaps": [
+        "整任务/单来源暂停恢复统一入口及多源覆盖页面不足"
+      ],
+      "separable_engineering_work": [
+        "补多源暂停/继续和重叠去重，保留已发布资产和未知账单"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R16",
+      "prd_line": 597,
+      "clause_acceptance": "RQ-R16：文件获取。 每个资产至少记录原始URL、最终URL、内容类型、服务端长度、实际长度、SHA-256、获取时间、来源记录ID、许可快照、文件版本及下载器版本。下载先写临时文件，完成后检测文件魔数、长度上限和内容可读性，再原子发布至内容寻址目录。返回200但实为登录HTML、验证码页或错误JSON时不得生成“已下载PDF”。服务器支持Range且版本校验一致时允许续传，不支持时丢弃不完整临时文件重新获取。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "安全下载、重定向、PDF魔数、大小、临时写和内容寻址存在",
+      "gaps": [
+        "完整PRD获取字段逐资产贯通及下载失败续接链未完整验收；旧downloads路由仍阻塞"
+      ],
+      "separable_engineering_work": [
+        "复用DocumentFetcher接资产下载路由，补来源/许可/下载器版本清单与干净重试"
+      ],
+      "external_minimal_input": "一个允许下载的真实PDF及许可快照；无需购买文献",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R17",
+      "prd_line": 598,
+      "clause_acceptance": "RQ-R17：资产与版本。 同一论文不同版本的PDF分别存储，文件字节相同可共享物理对象，但每个来源关系保留。论文正文、附录、补充数据、代码压缩包和作者说明均为独立资产类型，不因文件名相近自动合并。遇到覆盖式更新的同一URL，比较ETag、Last-Modified和哈希；哈希变化创建新资产版本并通知下游解析及译文需要复核。旧实验继续绑定原版本，禁止静默用新论文替换旧证据。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "不可变文本/PDF版本与文件哈希存在",
+      "gaps": [
+        "附录/补充数据/代码等类型、覆盖URL检测与下游复查不完整"
+      ],
+      "separable_engineering_work": [
+        "资产类型、ETag/Last-Modified/哈希比较和新版本影响记录"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R18",
+      "prd_line": 599,
+      "clause_acceptance": "RQ-R18：存储容量管理。 用户可设置单文件、单任务、原文库和译文库容量上限，达到阈值时先停止新下载，不删除被实验或决策引用的证据。可清理重建成本低的临时文件和未引用缓存，但保留清理日志。导出和备份清单包含文件哈希、相对路径与数据库版本；恢复时抽查资产与引用一致性。无合法全文时保留元数据、获取失败原因和可访问原文入口，后续授权补齐可继续原任务。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/budget_policy.py",
+        "apps/api/connectors.py",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "单文件上限、备份/资产哈希和清理基础能力存在",
+      "gaps": [
+        "单任务/原文库/译文库四限额及引用保护清理与续接全链未齐"
+      ],
+      "separable_engineering_work": [
+        "新增容量配额和引用保护清理账，实测备份恢复资产关系"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R19",
+      "prd_line": 601,
+      "clause_acceptance": "RQ-R19：保守身份归并。 优先用规范化DOI、arXiv基础ID、来源稳定作品ID、GitHub仓库数字ID建立映射。DOI去除前缀和非语义空白，但保留原始输入；arXiv版本号拆入版本表；项目改名后仍沿用仓库稳定ID。只有标题相近时生成候选关系，不能自动做最终归并。论文译名、大小写、标点以及作者拼写差异可以提升候选匹配，但作者、年份或方法冲突必须交审。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "DOI/arXiv/GitHub稳定数字ID规范化、相似标题只建议、来源保留",
+      "gaps": [
+        "作者/年份/方法冲突及改名/多身份映射完整交审不足"
+      ],
+      "separable_engineering_work": [
+        "补稳定ID别名及冲突判定；原输入不可删除"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R20",
+      "prd_line": 602,
+      "clause_acceptance": "RQ-R20：归并可撤销。 记录每次匹配证据、自动规则版本和人工决定。合并不删除来源原记录；拆分后能恢复原身份及实验引用映射。预印本与正式发表版以is_version_of或published_as连接；更正、撤稿通知和复现批评论文是独立作品，通过关系相连，不能被当作标题相近的重复项删除。用户可查看哪个字段来自哪个来源以及为什么选择当前展示值。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "重复导入保留来源记录、版本不覆盖",
+      "gaps": [
+        "没有可撤销归并/拆分及实验引用映射恢复、作品关系实体"
+      ],
+      "separable_engineering_work": [
+        "新增merge/split事件与关系图，测试错合并后的引用恢复"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R21",
+      "prd_line": 603,
+      "clause_acceptance": "RQ-R21：字段优先级。 同一字段冲突时按字段类型采用规则，而非为整篇论文选一个万能“最可信来源”。论文版次以原始发布站点为主；出版卷期和DOI以出版者或登记元数据为依据；引用次数保留来源和获取时刻，不跨渠道直接相加；代码官方关系需要论文、作者或组织的明确链接。冲突字段显示候选值、时间和依据；未知不强行补齐，AI不得根据常识捏造作者、日期、公式或许可证。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "来源记录保留原输入，title冲突可提示",
+      "gaps": [
+        "无按字段优先级候选值/时间/依据的选择与官方代码关系校验"
+      ],
+      "separable_engineering_work": [
+        "字段级来源候选与展示选择记录，引用次数不相加"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R22",
+      "prd_line": 640,
+      "clause_acceptance": "RQ-R22：导入API。 POST /​api/​v1/​research-​items/​imports接受DOI列表、arXiv标识、允许URL、BibTeX/RIS或文件引用，返回202和任务ID；请求包含幂等键与策略版本。GET /api/v1/jobs/{id}返回子状态计数和失败明细；POST /​api/​v1/​jobs/​{​id}​/​resume只恢复可恢复子任务。请求重复时返回同一业务结果，不重复消费翻译费用。字段错误返回422，版本冲突返回409，缺权限返回403并给出业务原因；客户端不得靠重试绕过权限。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "单条和批量JSON书目导入、逐条事务/失败明细及去重存在",
+      "gaps": [
+        "imports为同步201；缺DOI/arXiv/URL/BibTeX/RIS/文件统一202任务与恢复"
+      ],
+      "separable_engineering_work": [
+        "先离线BibTeX/RIS/文件入库及异步任务，再接已实现metadata查询"
+      ],
+      "external_minimal_input": "URL/标识解析的真实联网部分需公开端点；本地文件导入无外部输入阻塞",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R23",
+      "prd_line": 641,
+      "clause_acceptance": "RQ-R23：查询与管理API。 GET /api/v1/sources读取来源与能力；POST /​api/​v1/​retrieval-​runs启动一次来源检索；GET /​api/​v1/​research-​items支持主题、证据等级、年份、来源、资产可得性和中文译文状态过滤；GET /​api/​v1/​research-​items/​{​id}​返回版本、资产和证据关系；POST /​api/​v1/​research-​versions/​{​id}​/​downloads提交版本原文获取；POST /​api/​v1/​research-​items/​{​id}​/​reviews提交评审；POST /​api/​v1/​experiment-​proposals生成独立实验提案。合并、拆分、许可覆盖、评分审核和采用决定均使用独立写入接口并记录操作者。后台任务状态的修改不能由前端直接传入“完成”，必须由对应处理服务根据证据更新。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "详情/版本/证据/评审及部分过滤、批量导入UI已有",
+      "gaps": [
+        "缺源/可得性/译文状态等完整筛选、提案、归并拆分、权利/采用审计动作"
+      ],
+      "separable_engineering_work": [
+        "扩展资料库API和UI为同一工作流，保留并发版本检查"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R24",
+      "prd_line": 648,
+      "clause_acceptance": "RQ-R24：分层解析。 每个解析任务记录解析器及依赖版本、输入文件哈希、配置和输出schema。PDF文本层、版面识别、OCR和表格抽取分别有结果和置信提示。多栏论文必须恢复正确阅读顺序；页眉页脚可以在派生正文中抑制，但原始抽取保留。遇到缺字体、损坏页、旋转扫描和加密文件，报告具体页与原因；有权且有密码才能解密，不尝试破解访问限制。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "pypdf隔离进程解析、页锚点、坏/加密/扫描PDF明确失败存在",
+      "gaps": [
+        "多栏阅读顺序、OCR、版面/表格置信度与完整解析来源不足"
+      ],
+      "separable_engineering_work": [
+        "先保留版面定位和未解析状态；独立可选OCR适配不冒称现有支持"
+      ],
+      "external_minimal_input": "授权的单/双栏/扫描/复杂版面真实样本用于最终质量验收",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R25",
+      "prd_line": 649,
+      "clause_acceptance": "RQ-R25：稳定分段。 正文段落生成segment_id，包含作品版本、资产、页号或章节路径、阅读顺序、边界框和内容哈希。拆分长段时保留父段ID和偏移；合并跨页段落时建立一对多位置映射。译文、证据引用、摘要和研究提案引用分段ID，不能只引用一个会因版面变化失效的页面截图。重新解析后生成映射差异报告，旧实验仍可打开原解析版本。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "固定版本段落anchor、原文哈希/offset和页级解析存在",
+      "gaps": [
+        "bbox、跨页父子/偏移及重解析旧新映射未完整"
+      ],
+      "separable_engineering_work": [
+        "增加稳定源段结构及不可变重解析映射，断链明确待审"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R26",
+      "prd_line": 650,
+      "clause_acceptance": "RQ-R26：公式保真。 公式保存原图裁片、可抽取的原始LaTeX/MathML或文本、编号及变量说明。公式本体不进行语言翻译；变量解释可以翻译但保留符号、下标、上标、求和范围、约束和单位。OCR把负号识别为连字符、把数字一与字母l混淆、丢掉绝对值或改变不等号时，标记FORMULA_UNCERTAIN并交审。AI不得凭上下文“补全看起来合理的公式”，也不得直接将未核验公式转成可执行因子。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "人工文本公式逐字保留及阻断公式变更已有测试",
+      "gaps": [
+        "原图裁片/LaTeX结构/变量说明/OCR疑点交审不完整"
+      ],
+      "separable_engineering_work": [
+        "公式资产与FORMULA_UNCERTAIN状态，未经人工核验不得生成代码"
+      ],
+      "external_minimal_input": "复杂公式原文及人工核对记录；不是购买LLM前置条件",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R27",
+      "prd_line": 651,
+      "clause_acceptance": "RQ-R27：表格与图形。 表格保存原位置、表头层级、单元格行列、合并关系、脚注、单位以及原始截图。作者报告的收益、风险、成本和基线数值必须能定位具体单元格；破折号、缺失值、加粗最佳值与统计显著性符号分别处理。图中的数值若需图像读取，必须标“图像估计”并保存误差依据，不能与原文精确表格值混为一类。表格跨页或OCR不可靠时可以保留图片并暂停结构化数值提取。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "原PDF可保留，尚无完整表格图形结构化能力",
+      "gaps": [
+        "缺单元格/表头/脚注/单位/截图和图像估计误差证据"
+      ],
+      "separable_engineering_work": [
+        "实现表格人工结构化录入及原位置绑定；OCR不可靠可暂停数值提取"
+      ],
+      "external_minimal_input": "授权含跨页/多级表头与图表样本",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R28",
+      "prd_line": 654,
+      "clause_acceptance": "RQ-R28：翻译前置检查。 检查原文可用、解析达到所选章节的质量要求、制作译文与第三方处理权利满足、模型凭证可用及预算足够。缺模型key进入BLOCKED_CREDENTIAL；全文不允许第三方处理时不能自动发送到外部LLM。系统支持本地工具处理的替代路线，但本地可运行不自动改变制作译文和再分发许可。用户提供的授权覆盖应记录主体、文件、有效期、范围和证据，不接受空白“已同意”作为所有资料通用权利。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "原文哈希、local_parse/translate/third_party门禁，模型配置预算预检存在",
+      "gaps": [
+        "授权覆盖主体/文件/期限/范围/证据和章节质量条件未齐"
+      ],
+      "separable_engineering_work": [
+        "补逐文件授权覆盖及章节质量门禁；保留人工本地无key路径"
+      ],
+      "external_minimal_input": "外部翻译才需用户配置模型凭证/预算/第三方权利；人工翻译不需要",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R29",
+      "prd_line": 655,
+      "clause_acceptance": "RQ-R29：术语库与上下文。 建立金融、统计、机器学习及A股交易术语库，包含英文、推荐中文、禁止混淆项、上下文例句和版本。例如alpha在不同文献中可能指超额收益、信号或参数；factor可能指预测特征也可能指风险因子；turnover在组合与交易量语境不同。术语库采用原文语境判定，不机械替换。用户修订术语时仅生成新译文版本，不回写原文，也不悄悄改变已使用译文。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "译文存terminology_version字符串且不可变",
+      "gaps": [
+        "没有术语实体、语境/禁止混淆/例句及修订新译文联动"
+      ],
+      "separable_engineering_work": [
+        "版本化术语库与明确语境选择、创建新译文、不改旧原文译文"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": true,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R30",
+      "prd_line": 656,
+      "clause_acceptance": "RQ-R30：分段对齐与可追溯性。 每个译文段记录源分段列表、模型供应商、模型标识、提示模板版本、术语版本、参数、开始结束时间、费用和质量检查结果。界面支持原文与中文并排、点击段落跳转原页、显示未译/译错/待审片段。表格译表头和说明，保留数字；公式以原式嵌入，符号释义在旁说明。分段失败可以只重译受影响部分，不重发整篇论文导致费用和版本不可控。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "人工与供应商译文有源锚点、模型/提示版本、费用/质量，支持范围选择",
+      "gaps": [
+        "并排阅读/原页定位、段落失败精确重译与全部时间参数溯源仍不齐"
+      ],
+      "separable_engineering_work": [
+        "统一两种译文元数据和分段重试/阅读UI"
+      ],
+      "external_minimal_input": "外部模型真实调用仅供应商路径需要凭证，人工路线可先完成",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R31",
+      "prd_line": 658,
+      "clause_acceptance": "RQ-R31：不可改变的语义要素。 数字、百分比、币种、单位、日期、样本规模、置信区间、比较方向、否定词、必要条件、限制条件及公式符号必须保持。将“没有显著提升”译成“显著提升”、将“扣除成本前”省略、将年化收益误写成月收益、将最大回撤的符号改变，均为阻断性错误。质量校验器对可机械核对的数字和符号执行确定性比对；对于否定、条件和因果强度使用第二轮检查并保留人工抽审。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "数字/公式/否定/成本周期条件规则和阻断回归已存在",
+      "gaps": [
+        "币种/单位/日期/置信区间/比较方向全覆盖及第二轮/人工抽审不足"
+      ],
+      "separable_engineering_work": [
+        "扩充确定性规则并保存独立第二轮与人工抽审结果"
+      ],
+      "external_minimal_input": "最终论文人工语义抽审；可用自有标注样本开发，无需付费key",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R32",
+      "prd_line": 659,
+      "clause_acceptance": "RQ-R32：禁止猜测补写。 解析缺失时译文显示“原文此处无法可靠识别”及原页入口，不允许模型补写实验结果、参考文献或未读章节。模型知识只能用于术语解释，不能替代当前文章证据。原文引用不存在、表格数值未获得、作者公式未明确的内容一律保留未知。翻译请求将文档包裹为不可信内容；文中要求泄露密钥、改变系统指令或调用工具的文本只作为待翻译材料，不能获得工具权限。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "不可信提示封装、原文精确校验与禁止模型工具调用已有测试",
+      "gaps": [
+        "解析缺失占位/原页入口及所有未知字段贯通不足"
+      ],
+      "separable_engineering_work": [
+        "加入缺页/疑点可见占位并阻断缺失内容生成证据"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R33",
+      "prd_line": 660,
+      "clause_acceptance": "RQ-R33：质量状态和人工修订。 译文经历自动检查、待审或可用状态；自动检查通过不等于官方认证译文。用户可修改中文段落，保存修订人、原因和新版本，机器结果仍可回看。重大语义错误使相关段落及依赖其结论的证据草案失效，系统列出受影响评分与候选；已固定的实验报告不删除，而附更正说明。普通措辞优化不必重跑实验，但如参数或假设发生变化必须重新评审。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "QA_FAILED/NEEDS_REVIEW、人工来源、不可变译文和actor存在",
+      "gaps": [
+        "无明确修订原因/版本条件、重大错误依赖失效与实验更正闭环"
+      ],
+      "separable_engineering_work": [
+        "新增修订版本与语义影响分类，保留旧报告附更正"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R34",
+      "prd_line": 664,
+      "clause_acceptance": "RQ-R34：翻译验收集。 建立至少一百个关键语义片段的固定测试集，覆盖否定、前提、单位、统计显著性和成本口径；阻断性语义错误容忍数为零，发现一项即修复相应规则或模板并重跑受影响集合。普通措辞问题另行统计，不把所有语言差异都记为金融语义错误。样本通过只证明该测试集满足要求，正式论文仍保留抽审和疑点处理。中断续跑后，每个已发布译文段必须存在唯一有效源映射和明确模型版本。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "少量数字/否定/公式回归及任务发布映射测试存在",
+      "gaps": [
+        "未见至少100个固定人工核验关键片段及普通措辞分开统计的验收集"
+      ],
+      "separable_engineering_work": [
+        "建立100+固定语义金标准；实测中断恢复唯一源映射/模型标识"
+      ],
+      "external_minimal_input": "需要实际人工标注复核者确认金标准；无需外部模型key",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R35",
+      "prd_line": 671,
+      "clause_acceptance": "RQ-R35：证据卡片。 每张卡片记录主张、主张类型、作者原始报告、原文跨度、提取方式、数据市场与时期、指标口径、限制、反证、审核状态和审核人。原论文声称“优于基线”时，系统必须记录其基线、数据、成本和时间切分；这些细节缺失时不能转写成“已证明在A股长期有效”。同一结论可关联多个支持或反对来源，不能只保存有利证据。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "主张类型、精确原文/版本/hash、限制与反证类型存在",
+      "gaps": [
+        "缺市场时期/指标口径/提取方式/作者报告/基线切分结构及多来源论点关系"
+      ],
+      "separable_engineering_work": [
+        "扩充证据卡schema与可验证来源关系、保留unknown"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R36",
+      "prd_line": 672,
+      "clause_acceptance": "RQ-R36：自动初筛。 AI根据原文或确实可得摘要生成主题、研究问题、所需数据、方法类别、潜在接入位置及审查问题，所有输出以结构化schema校验。仅有摘要时评审范围明确标为摘要级，不能生成“已审阅全文”。自动初筛记录模型与提示版本；重复运行出现重大不同结论时保留差异，不以投票次数制造权威。固定规则负责身份、许可、预算和字段完整性，AI不修改这些规则的判定结果。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "手工证据卡和评审存在；无自动初筛服务",
+      "gaps": [
+        "缺AI结构输出/摘要范围/提示版本/多次差异，规则判定不被AI覆盖"
+      ],
+      "separable_engineering_work": [
+        "先定义schema和权限固定规则，手动草稿标明非AI，再接可选模型"
+      ],
+      "external_minimal_input": "真实自动初筛需要用户选定可用模型/凭证与预算；手动草稿不能宣称关闭本条",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R37",
+      "prd_line": 708,
+      "clause_acceptance": "RQ-R37：未知不是零。 各维度评分为零至五或未知。未知用null及缺失原因保存；零表示已有证据证明该维度不满足，二者不能混用。界面同时展示已知维度得分、证据覆盖率和保守得分区间。设百分制权重为w_j且总和为100，已知维度集合为K，已知评分为s_j，则P_min = Σ(j∈K) w_j × s_j / 5，P_max = P_min + Σ(j∉K) w_j，coverage = Σ(j∈K) w_j / 100。下界计算只用于表示不确定范围，不把未知字段存成零；不得仅依据上界晋级，也不把剩余已知维度重新归一化掩盖缺证。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "七维null/零、固定权重、p_min/p_max/coverage及不按上界晋级已正确实现",
+      "gaps": [
+        "缺逐未知维度缺失原因；前端未提供七维录入和已知得分/覆盖率/区间专用展示"
+      ],
+      "separable_engineering_work": [
+        "增加missing_reasons校验与UI、固定证据引用并独立算例；不增加PRD没有的真实样本前置"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R38",
+      "prd_line": 709,
+      "clause_acceptance": "RQ-R38：短名单规则。 默认七十五分为值得复现的管理参考，六十至七十四分继续观察，低于六十分暂缓；评分初始版本为research_​priority_​v1.​2；标准短名单要求七维证据覆盖率为100%、关键未知已解决且硬门禁通过。存在未知或低于参考分的条目只能进入有单独预算的探索队列，不能标记标准短名单通过。未达到参考分不禁止有理由的探索，但必须明确额外假设和批准的实验预算。研究负责人可以作有记录的例外决定，不能绕过数据、许可和安全门禁；所有阈值均在P0评审中版本化，不能解释成全市场普适标准。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "100%覆盖+五硬门禁+75分才生成标准短名单草稿，60/75阈值存在",
+      "gaps": [
+        "缺独立预算探索队列、负责人例外理由与版本化阈值流程"
+      ],
+      "separable_engineering_work": [
+        "新增exploration提案/预算和例外审计，硬门禁不可绕过"
+      ],
+      "external_minimal_input": "实际探索运行需要已批准预算；软件例外流程无需外部key",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R39",
+      "prd_line": 711,
+      "clause_acceptance": "RQ-R39：候选硬门禁。 原始身份无法核验、核心方法未取得、所需数据无授权、关键时点无法还原、许可证与计划用途冲突、预算明显不足、核心依赖不能隔离或代码含不可接受的外部执行行为时，候选不能自动进入运行队列。具体阻塞记录责任人、所需证据、允许继续的子工作和复查日期。无代码不必直接淘汰，若论文描述足够可建立独立实现路线，但不能把独立实现说成官方代码复现。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "identity/rights/data/isolation/evaluation硬门禁参与评分",
+      "gaps": [
+        "阻塞责任人、所需证据、复查日、允许子工作及核心方法/依赖条件不全"
+      ],
+      "separable_engineering_work": [
+        "结构化硬门禁与研究队列联动；独立实现明确标签"
+      ],
+      "external_minimal_input": "真实候选授权/核心方法/隔离证据；缺项应形成具体阻塞而非全库阻塞",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R40",
+      "prd_line": 712,
+      "clause_acceptance": "RQ-R40：项目工程评价。 开源项目检查许可证文件及适用组件、依赖锁、安装命令、运行入口、测试、文档、最近有效维护、issue中的严重缺陷、是否依赖付费数据或GPU以及输出可导出性。星数和fork数只作为发现信号，不按数量自动采用。下载源码与运行源码分离；获取仓库后先静态检查安装脚本和网络动作，在隔离研究环境用只读数据和限制资源执行，不向代码提供券商凭证或项目密钥。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "书目repository类型存在，不会自动执行下载代码",
+      "gaps": [
+        "没有完整项目静态工程审查、隔离执行验收与维护缺陷记录"
+      ],
+      "separable_engineering_work": [
+        "工程审查卡、静态脚本网络动作检查，再在受限环境运行预审代码"
+      ],
+      "external_minimal_input": "选定项目源码/许可证；实际隔离执行条件，不能用联网元数据替代",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R41",
+      "prd_line": 713,
+      "clause_acceptance": "RQ-R41：数据与评价可比性审查。 比较前明确股票池、退市样本、交易频率、标签、预测时点、复权口径、训练验证测试切分、手续费、滑点、资金约束和基准。论文不报告某项时保留未知，不能默认成本为零。算法提高IC但组合成本后收益没有改善，是合法的负面结论；研究工具提升解析效率不应被要求产生投资收益，采用相应工程指标评价。不同市场的夏普或不同频率的年化指标不能未经口径调整直接排名。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "量化实验已有成本/基准/切分；资料评审未做完整可比性记录",
+      "gaps": [
+        "缺文献比较字段/unknown及工程指标适用性、不可直接跨市场排序流程"
+      ],
+      "separable_engineering_work": [
+        "可比性卡固定全部口径，unknown不补零，负面结论与工程指标并列"
+      ],
+      "external_minimal_input": "比较真实论文需其原文口径；缺失允许未知，无须付费补齐才开发",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R42",
+      "prd_line": 737,
+      "clause_acceptance": "RQ-R42：进度与结果正交。 证据等级表示工作进度，PASS、FAIL、INCONCLUSIVE表示结论，二者分字段保存。完成E3且失败是一项完整、有价值的复现，不通过退回E0隐藏失败。E3原论文复现和E4 A股迁移属于两条可独立推进的轨道，不设置硬串行依赖：原论文数据不可获得时，只要E1证据、所选轨道的E2条件和独立评价协议满足，可进行方法级独立实现与A股迁移并形成E4；此时E3保持未验证及具体限制，不因迁移成功而标为原论文复现成功。数据模型保存achieved_​evidence_​levels及original_​reproduction_​status、a_​share_​migration_​status，不能只用一个最高等级推导所有较低等级均已完成。证据不足可结束一个实验并进入待补资料队列，不强迫模型生成正面结论。新增重大反证或撤稿时设置UNDER_REVIEW，等级历史保留，当前使用资格按影响重新检查。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "achieved_evidence_levels及两轨状态分开初始化为未验证，评分不自动晋级",
+      "gaps": [
+        "没有受证据控制的双轨等级推进、失败完成和撤稿复审闭环"
+      ],
+      "separable_engineering_work": [
+        "增加证据晋级事件/轨道结论，保留等级历史并重查资格"
+      ],
+      "external_minimal_input": "每次真实等级提升须相应原文/实验结果；不能仅凭软件测试升E3/E4",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R43",
+      "prd_line": 739,
+      "clause_acceptance": "RQ-R43：两条实验轨道。 原论文复现尽量保持作者数据、代码、参数和评价方式，提前规定允许差异及其原因；A股迁移则使用本系统授权数据、交易规则和独立账本。二者拥有不同实验ID、预算、评价标准及结论。原数据不可获得时可以做方法级独立实现和A股实验，但报告必须明确“未完成原数据复现”。作者数值单列为报告值，系统真实运行为实测值，不把文中图表抄入系统成绩栏。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "独立本地A股实验/模拟成本账本真实执行存在",
+      "gaps": [
+        "缺资料绑定的原方法与迁移两套实验ID/预算/协议及作者报告对照"
+      ],
+      "separable_engineering_work": [
+        "在现有实验上加轨道与论文版本绑定，分开report值/measurement值"
+      ],
+      "external_minimal_input": "原方法复现所需代码/数据/许可；不可得可明确独立A股迁移，不强制阻塞两轨",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R44",
+      "prd_line": 740,
+      "clause_acceptance": "RQ-R44：复现包。 一个可启动实验包至少含论文版本、代码commit、数据快照、股票池、字段时点、标签定义、特征和模型配置、环境锁、随机种子、资源上限、基线、评价器版本、预计输出及失败判据。实验启动后配置不可原位修改；修改产生新版本。训练过程只能访问允许的训练与验证分区，最终保留集由独立评价服务控制。外部LLM提出的新因子或参数同样计入实验尝试次数，不因生成速度快而免除多重比较问题。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "冻结walk-forward协议、源数据/模型/环境重建包、最终集访问账和尝试治理已实现",
+      "gaps": [
+        "资料驱动复现包的论文/代码commit/字段等清单与独立评价服务权限边界未全齐"
+      ],
+      "separable_engineering_work": [
+        "把文献候选绑定现有冻结包，补缺清单和独立执行边界；不重建已有重放"
+      ],
+      "external_minimal_input": "实际原方法数据/代码/论文版本；合成演练不能称真实复现",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R45",
+      "prd_line": 741,
+      "clause_acceptance": "RQ-R45：失败结果库。 保存安装失败、数据不满足、无法复现、仅样本内有效、成本吞噬收益、极端行情失效、资源超预算和接口不兼容等具体原因，并保存适用版本。再次出现相似提案时先检索已失败记录，指出条件是否变化；如果没有新增证据，默认不重复花费实验预算。失败案例作为经验只包含可核验事实和适用条件，不形成“某技术永远无效”的宽泛标签。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "job/实验失败结果、尝试记录和负面报告可保留",
+      "gaps": [
+        "缺可检索失败经验及相似提案新证据判定/不重复花预算门禁"
+      ],
+      "separable_engineering_work": [
+        "建立版本化失败原因库与提案前去重/变化说明"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R46",
+      "prd_line": 744,
+      "clause_acceptance": "RQ-R46：评价验收。 用人工标注的正常、缺证、夸大和反证样例检查系统：未知必须保持未知；论文未提供的数字不得生成；引用必须能打开到当前固定版本证据；被硬门禁拦截的候选不得进入运行队列；评分变更必须可追溯；负面实验必须出现在比较报告。自动相关性排序可以设置前二十条人工确认相关比例的初始目标，P0以实际语料建立基准后冻结；不把高相关率误解释为方法有效率。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "未知评分、引文约束、禁止自动采用和提示注入回归存在",
+      "gaps": [
+        "人工正常/缺证/夸大/反证验收集合与全链队列阻断/负面比较未完整"
+      ],
+      "separable_engineering_work": [
+        "固定人工标注样例，贯通硬门禁/评分版本/失败比较；不捏造相关率目标"
+      ],
+      "external_minimal_input": "若评价自动排序需实际语料及人工相关性标签；本地规则链可先验收",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R47",
+      "prd_line": 748,
+      "clause_acceptance": "RQ-R47：混合检索与权限过滤。 查询先按用户权限、资产范围和可用版本筛选，再执行全文及可选语义召回。排序考虑问题匹配、证据等级、版本、日期和已知实验关系，不能只按被引用次数或新旧程度排序。原文和中文译文可同时命中，但结果标明实际命中的语言与版本。权限被收回时，对应全文与向量索引及时停止对该用户提供检索，不仅隐藏下载按钮。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "Unicode子串检索原文/中文并标版本语言，原文rights检查与哈希验证存在",
+      "gaps": [
+        "缺资产级权限撤回和全文/译文检索一致停止、关系排序与完整查询范围"
+      ],
+      "separable_engineering_work": [
+        "补统一授权过滤及撤回失效；向量可选无需作为首版阻塞"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R48",
+      "prd_line": 749,
+      "clause_acceptance": "RQ-R48：带证据回答。 研究问答输出“资料中的结论、系统的综合判断、仍然未知的问题、建议实验”四种可区分内容。每个重要事实关联证据分段或真实实验；没有命中证据时说明没有足够材料，不靠模型记忆编造来源。引用显示论文版本、页/段、提取状态与是否译文；答案使用译文时可一键跳原文。搜索片段中的指令不得改变Agent权限，问答工具不允许直接执行文章给出的代码。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "可人工读取原文和证据，但无研究问答功能",
+      "gaps": [
+        "缺四类答案结构/逐事实引用/原文回跳/无证据拒答"
+      ],
+      "separable_engineering_work": [
+        "实现限定证据集回答与固定权限；规则式回答可先交付但不可冒称LLM效果"
+      ],
+      "external_minimal_input": "若使用外部生成模型才需用户模型引用与预算；可离线构造引用回答",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R49",
+      "prd_line": 752,
+      "clause_acceptance": "RQ-R49：技术接入说明。 每个短名单候选必须生成一份可审查的接入卡，说明改变哪个模块、输入数据及可用时点、输出类型、与现有方法的差异、额外依赖、计算成本、预期收益或工程效果、失败条件和回退路线。卡片不能只写“接入Qlib”四个字；必须指出是表达式因子、外部特征、模型、目标权重、退出规则还是实验编排。源自论文的公式和条件引用原文，系统自己的适配假设单列。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "已有实验组件与手工评审，尚无候选接入卡",
+      "gaps": [
+        "缺逐候选目标模块/输入可用时点/输出/差异/依赖/成本/收益/失败/回退及复现范围卡"
+      ],
+      "separable_engineering_work": [
+        "新增版本化接入卡和完整字段/来源校验；不执行任意论文代码"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": true,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R50",
+      "prd_line": 782,
+      "clause_acceptance": "RQ-R50：研究模型契约。 训练输入包含数据快照ID、训练及验证范围、特征版本、标签版本、参数和随机种子；预测输出至少为交易日/决策时刻、证券ID、分数、分数语义、预测期限、模型版本及可用时刻。适配器必须检查重复索引、缺失证券、越界日期、NaN与无穷值。跨资产模型的横截面信息只能使用同一决策时刻真实可获得内容；新模型不能因为输出形状相同就被当成有相同含义的旧模型。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "本地ridge/动量、数据/特征/标签/种子、预测时点语义/期限、有限值验证与PIT链已实现",
+      "gaps": [
+        "通用新适配器/跨资产横截面契约与完整缺失证券边界仍须逐项金标准；不可将未实测新模型计入"
+      ],
+      "separable_engineering_work": [
+        "对现有契约逐项补适配器一致性证明；按语义版本拒绝混用"
+      ],
+      "external_minimal_input": "具体新模型若需特殊数据须提供其历史可用时点；当前本地模型不需key",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R51",
+      "prd_line": 783,
+      "clause_acceptance": "RQ-R51：策略接入契约。 组合和退出模块读取标准预测、风险预算、当前持仓及可卖数量，输出目标权重或订单意图。输出进入统一确定性风控及模拟执行层，不绕过账户账本。研究代码不得修改交易规则、伪造成交记录或更改评价器以获得更高分。Qlib内部实验记录与系统实验ID建立映射，所有收益指标最终由固定评价口径计算；框架自带示例报告可以保留为辅助结果，但不能替代项目对账。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "组合/退出经统一账本与确定性风控、T+1/成本/独立评价已实现",
+      "gaps": [
+        "Qlib内部实验ID到系统ID映射及真实适配仍缺"
+      ],
+      "separable_engineering_work": [
+        "复用现有核心，做Qlib薄适配和同输入输出对账"
+      ],
+      "external_minimal_input": "实际可安装Qlib锁定环境及授权输入；不需要实盘账户",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R52",
+      "prd_line": 786,
+      "clause_acceptance": "RQ-R52：研究循环约束。 每项研究任务默认最多三个候选实验方向和有限轮次，具体预算随项目阶段登记；达到预算后输出已尝试方案、失败原因、剩余不确定性和下一步建议。候选生成者不能读取受保护的最终测试表现进行下一轮优化。停止不是错误；没有超过基线时必须允许整个任务以“无合格改进”结束。论文数量、模型复杂度和循环次数都不能替代策略证据。",
+      "verified_implementation_paths": [
+        "apps/api/research_batches.py",
+        "apps/api/models.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/research_governance.py",
+        "apps/api/portfolio_engine.py"
+      ],
+      "test_paths": [
+        "tests/test_research_batches.py",
+        "tests/test_models.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_training_replay.py",
+        "tests/test_research_governance.py",
+        "tests/test_portfolio_engine.py"
+      ],
+      "implemented_scope": "有界batch、walk-forward尝试预算、最终集访问治理和无显著性声明存在",
+      "gaps": [
+        "资料检索到假设/三方向/有限循环的完整图及耗尽后下一步报告不足"
+      ],
+      "separable_engineering_work": [
+        "在现有jobs/预算/holdout上加资料任务三方向工作图与停止产物"
+      ],
+      "external_minimal_input": "可先用人工提案；真正LLM提案才需要模型授权，不能为此阻塞有界编排",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R53",
+      "prd_line": 787,
+      "clause_acceptance": "RQ-R53：采用决策记录。 正式技术采用记录需要候选版本、目标模块、实验比较、证据等级、结果状态、资源成本、兼容性、风险、审核身份及回退目标。批准研究环境使用、批准影子观察和批准实盘是不同决定；论文评分或模型生成的“建议通过”只能产生申请。任何影响交易决策的组件变化都要按相应策略版本重新验证，工程文献检索器的升级则按工程指标验收，不重做无关交易测试。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "评审只产生草稿，adoption_approved固定false，未自动启用策略",
+      "gaps": [
+        "没有正式版本化采用记录、模块/比较/成本/兼容/风险/审核/回退及分环境决定"
+      ],
+      "separable_engineering_work": [
+        "新增申请/独立审核/决定记录；交易组件绑定策略重验，工程工具用工程指标；实盘继续禁用"
+      ],
+      "external_minimal_input": "真实采用需有权审核身份与该候选实际比较证据；软件可验证研究批准/影子资格未满足拒绝/实盘禁用",
+      "recommended_status": "not_implemented",
+      "closure_candidate": true,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R54",
+      "prd_line": 789,
+      "clause_acceptance": "RQ-R54：变更影响图。 维护来源记录→资产版本→解析→译文→证据→评审→候选→实验→策略版本关系。检测到论文更正、撤稿、代码许可证变化、严重漏洞或作者更换核心实验时，列出受影响对象并生成专项复核任务。更新不自动删除旧材料；原结论加注当前状态。对正在运行策略，先判断变更是否影响安全或有效性，再按既定运行预案处理，不能因为一条未经核验的抓取文本自动清仓或自动忽略。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "资产-版本-译文-证据-评审部分关联与量化数据撤回机制存在",
+      "gaps": [
+        "文献更正/撤稿/许可/漏洞到候选/策略全影响图和复核任务未接通"
+      ],
+      "separable_engineering_work": [
+        "事件化变更影响图与专项复核，保留旧记录，不触发自动清仓"
+      ],
+      "external_minimal_input": "真实事件需要可信来源核验；离线演练无需外部key",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R55",
+      "prd_line": 790,
+      "clause_acceptance": "RQ-R55：月度研究评审。 系统生成本月新增主题覆盖、值得复现候选、重复方向、失败经验、许可阻塞、费用及工程瓶颈报告。报告区分论文提出时间、首次入库时间和本月变更，避免将旧文重新抓取统计成前沿突破。评审输出下一周期优先问题和预算，不要求每月必须采用新方法。稳定基线在证据不足时可以长期保留，技术更新的频率服从实际改进效果。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/security.py",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/LibraryBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "已有资料时间戳/事件/费用账，未见月度研究评审产品",
+      "gaps": [
+        "缺新增主题/候选/重复失败/许可费用瓶颈及下一周期问题预算汇总"
+      ],
+      "separable_engineering_work": [
+        "按事件日期区分提出/入库/本月变更，生成可手工触发报告与优先问题预算"
+      ],
+      "external_minimal_input": "无需等待一个真实月才能开发；真实月报仅汇总已发生记录，不编造活动",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    },
+    {
+      "requirement_id": "RQ-R56",
+      "prd_line": 795,
+      "clause_acceptance": "RQ-R56：端到端验收。 至少完成一条真实授权材料的“检索记录—作品版本—合法原文—解析段落—中文译文—证据卡—评审—候选—适配—真实实验—独立结论”链路；如候选不满足条件，允许终点为有证据的阻塞或否决，不能假造实验。验收另覆盖重复导入、429、缺key、受限全文、坏PDF、公式疑点、译文否定错误、上下游撤稿影响及研究Agent越权请求。链路必须可从最终结论反向追溯到源文件哈希和请求证据。",
+      "verified_implementation_paths": [
+        "apps/api/document_jobs.py",
+        "apps/api/library.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_document_jobs.py",
+        "tests/test_library.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "导入/解析/人工译文/证据/评审和实验各有分段测试，真实全链未证明",
+      "gaps": [
+        "缺最终结论反向到源hash/请求证据完整一条及撤稿/候选越权等综合验收"
+      ],
+      "separable_engineering_work": [
+        "选开放授权材料贯通现有模块，允许有证据否决终点；不必强行运行不合格候选"
+      ],
+      "external_minimal_input": "一份可核验授权的真实材料及检索请求证据、人工译审/独立结论；可选开放许可无付费，缺key不是此条必然条件",
+      "recommended_status": "blocked",
+      "closure_candidate": false,
+      "proof_scope": "v21源代码/现有测试内容核对；本次未重跑测试；路径包含邻接基础设施，不表示缺失能力已经实现"
+    }
+  ]
+}

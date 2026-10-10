@@ -9,6 +9,7 @@ import difflib
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import re
 import sqlite3
@@ -590,8 +591,18 @@ class ReviewCreate(BaseModel):
     notes: str = Field(default="", max_length=10_000)
     scores: dict[str, float | None] = Field(default_factory=dict)
     score_evidence: dict[str, str] = Field(default_factory=dict)
+    score_missing_reasons: dict[str, str] = Field(default_factory=dict)
     gates: dict[str, bool | None] = Field(default_factory=dict)
     expected_version:int|None=Field(default=None,ge=0,strict=True)
+
+    @field_validator('scores', mode='before')
+    @classmethod
+    def strict_scores(cls, values):
+        if isinstance(values, dict):
+            for value in values.values():
+                if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+                    raise ValueError('scores require finite numbers, not booleans or strings')
+        return values
 
     @field_validator("decision")
     @classmethod
@@ -602,15 +613,19 @@ class ReviewCreate(BaseModel):
         return value
 
 
-def score_review(scores: dict, score_evidence: dict, gates: dict) -> dict:
-    if set(scores) - set(WEIGHTS):
+def score_review(scores: dict, score_evidence: dict, gates: dict, missing_reasons: dict | None = None) -> dict:
+    if (set(scores) | set(score_evidence) | set(missing_reasons or {})) - set(WEIGHTS):
         fail("INVALID_SCORE_DIMENSION", "评分维度必须采用固定 v1.2 版本")
     normalized = {key: scores.get(key) for key in WEIGHTS}
     for key, value in normalized.items():
-        if value is not None and (not isinstance(value, (int, float)) or not 0 <= value <= 5):
+        if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 5):
             fail("INVALID_SCORE", "分项分数必须为 0—5 或 null")
-        if value is not None and not score_evidence.get(key):
+        if value is not None and (not isinstance(score_evidence.get(key), str) or not score_evidence[key].strip()):
             fail("SCORE_EVIDENCE_REQUIRED", "每个已知评分必须有证据说明")
+    if missing_reasons is not None:
+        for key, value in normalized.items():
+            if value is None and (not isinstance(missing_reasons.get(key), str) or not missing_reasons[key].strip()):
+                fail('SCORE_MISSING_REASON_REQUIRED', '每个未知评分须登记实际缺失原因：' + key)
     lower = sum(WEIGHTS[key] * value / 5 for key, value in normalized.items() if value is not None)
     unknown = sum(WEIGHTS[key] for key, value in normalized.items() if value is None)
     required_gates = {"identity", "rights", "data", "isolation", "evaluation"}
@@ -618,12 +633,12 @@ def score_review(scores: dict, score_evidence: dict, gates: dict) -> dict:
     classification = "SHORTLIST_ELIGIBLE_DRAFT" if unknown == 0 and passed and lower >= 75 else "NEEDS_EVIDENCE" if unknown else "OBSERVE" if lower >= 60 else "DEFER"
     if not passed:
         classification = "BLOCKED_GATES"
-    return {"version": "research_priority_v1.2", "scores": normalized, "weights": WEIGHTS, "p_min": lower, "p_max": lower + unknown, "coverage": (100-unknown)/100, "classification": classification, "hard_gates_passed": passed, "automatic_adoption": False}
+    return {"version": "research_priority_v1.2", "scores": normalized, "missing_reasons": {k:missing_reasons[k] for k,v in normalized.items() if v is None} if missing_reasons is not None else {}, "missing_reason_status": "RECORDED" if missing_reasons is not None else "LEGACY_UNRECORDED", "weights": WEIGHTS, "p_min": lower, "p_max": lower + unknown, "coverage": (100-unknown)/100, "classification": classification, "hard_gates_passed": passed, "automatic_adoption": False}
 
 
 @router.post("/research-items/{item_id}/reviews", status_code=201)
 def create_review(item_id: str, body: ReviewCreate, request: Request):
-    scoring = score_review(body.scores, body.score_evidence, body.gates)
+    scoring = score_review(body.scores, body.score_evidence, body.gates, body.score_missing_reasons)
     with db(request, CATALOG) as conn:
         ensure_schema(conn)
         item = _get(conn, "research_item", item_id)

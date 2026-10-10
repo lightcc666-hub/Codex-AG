@@ -1,0 +1,1647 @@
+[
+  {
+    "requirement_id": "RQ-E001",
+    "prd_line": 975,
+    "clause_acceptance": "RQ-E001｜模块化单体与隔离进程。 首版采用Vite、React、TypeScript中文前端与FastAPI业务服务，不引入Next.js、Nuxt或其他服务端渲染框架。用户通过浏览器访问本机服务，业务服务负责权限、契约、任务登记、配置与结果查询；研究工作进程负责训练、回测和特征处理；资料工作进程负责检索、下载、解析、翻译与评估；交易网关独立运行。进程分离的目的，是让文献大文件下载或高耗时模型训练不阻塞交易状态查询和确定性风控。首版不要求Docker、Kubernetes、Redis、Kafka或PostgreSQL。",
+    "verified_implementation_paths": [
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "apps/api/security.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py"
+    ],
+    "implemented_scope": "模块化API/React与独立可信worker、解析子进程已有",
+    "gaps": "尚未分开资料专用worker池和独立网关；不将券商未接入等同全部模块未实现",
+    "separable_engineering_work": "尚未分开资料专用worker池和独立网关；不将券商未接入等同全部模块未实现",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E002",
+    "prd_line": 976,
+    "clause_acceptance": "RQ-E002｜业务事实归本系统。 证券身份、时点快照、策略版本、批准记录、任务状态、订单事实和账本由本系统拥有；Qlib是研究适配器，LightGBM是可选预测模型，二者不被合并描述为一个不可替换的“量化策略”。业务层只调用自有接口。替换Qlib时允许研究内部产物变化，但订单、风险、评价与审计的语义不得静默改变。不得直接读取Qlib内部目录作为唯一的实验状态来源。框架产生的任务编号、模型产物和日志要映射到本系统的实验ID。",
+    "verified_implementation_paths": [
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "apps/api/security.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py"
+    ],
+    "implemented_scope": "快照、模型、实验、账本、独立评价与审计均使用本系统身份",
+    "gaps": "Qlib实际适配器映射/替换不改变业务语义尚未完成对照；LightGBM不是本条必须组件",
+    "separable_engineering_work": "Qlib实际适配器映射/替换不改变业务语义尚未完成对照；LightGBM不是本条必须组件",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E003",
+    "prd_line": 977,
+    "clause_acceptance": "RQ-E003｜三条工作链分别可用。 日线研究链、技术资料链和交易执行链分别建立健康状态。资料源暂时不可用时，已固定版本的研究与已批准策略仍可运行；模型供应商故障时，传统研究和资料结构化检索仍可用；交易网关不可用时，界面明确显示执行不可用，研究与影子模拟继续服务。共用基础设施故障必须按影响范围传播，不能把“API进程正常”显示为全部能力正常。",
+    "verified_implementation_paths": [
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "apps/api/security.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py"
+    ],
+    "implemented_scope": "readiness分模块、外部模型未配置可运行固定研究与手工资料",
+    "gaps": "各资料/共享基础设施失败的完整影响传播与非静态就绪验收未齐",
+    "separable_engineering_work": "各资料/共享基础设施失败的完整影响传播与非静态就绪验收未齐",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E004",
+    "prd_line": 978,
+    "clause_acceptance": "RQ-E004｜环境物理分离。 research、backtest、shadow、broker_test和live是不同运行环境。每个环境具有独立的配置命名空间、账户ID、授权、账本文件和可访问工具。前端环境选择不直接修改服务端全局交易模式；请求必须携带明确环境，服务端按身份和资源核验。生产配置不存在时，系统不能依靠默认值创建生产账户。不同环境产生的净值、成交和费用不得被合并为一条无说明曲线。",
+    "verified_implementation_paths": [
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "apps/api/security.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py"
+    ],
+    "implemented_scope": "实盘硬关闭、模拟账户与账本独立、服务器拥有模式",
+    "gaps": "research/backtest/shadow/broker_test/live全配置和凭据/文件权限命名空间未完整实现",
+    "separable_engineering_work": "research/backtest/shadow/broker_test/live全配置和凭据/文件权限命名空间未完整实现",
+    "external_minimal_input": "后续目标Windows本机运行访问与其OS/Python/SDK版本；无须现在提供账号密钥，纯工程继续。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E005",
+    "prd_line": 1033,
+    "clause_acceptance": "RQ-E005｜契约先于并行开发。 P1先发布输入输出模型、错误码、单位、时间语义与示例，再拆分前后端和适配器任务。共享schema由指定契约负责人合并。破坏性变更必须提高schema主版本，提供迁移方法并列出受影响客户端；新增可选字段可使用兼容版本。客户端不能因为未知枚举而默认执行交易动作；应展示“不支持的状态”并停止有资金影响的操作。",
+    "verified_implementation_paths": [
+      "apps/api/main.py",
+      "apps/api/platform.py",
+      "apps/api/security.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py"
+    ],
+    "implemented_scope": "API契约、Pydantic/OpenAPI与并行文件所有权已固定",
+    "gaps": "所有破坏性schema变更的主版本迁移/未知枚举客户端准入尚无完整统一机制",
+    "separable_engineering_work": "所有破坏性schema变更的主版本迁移/未知枚举客户端准入尚无完整统一机制",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E006",
+    "prd_line": 1034,
+    "clause_acceptance": "RQ-E006｜产物经过发布边界。 模型、行情、解析结果和译文先写入任务专用临时目录，计算内容摘要，完成结构校验后再发布不可变清单。SQLite只存已发布产物引用。数据库与文件系统不能被假定为一个原子事务，因此使用STAGING→VERIFIED→PUBLISHED记录与清理任务；重启时扫描悬挂产物，恢复或隔离，禁止把文件存在当作发布成功。正在使用的模型不能被同路径覆盖。",
+    "verified_implementation_paths": [
+      "apps/api/artifact_publication.py",
+      "apps/api/artifact_migrations.py",
+      "apps/api/core.py",
+      "apps/api/library.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "产物意图/发布引用、不可变清单、摘要校验、故障恢复及已知旧模式迁移已验收",
+    "gaps": "无当前已支持范围缺口；任意未知损坏库与真实外部产物不在既有支持声明内",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E007",
+    "prd_line": 1036,
+    "clause_acceptance": "RQ-E007｜资料库独立存储。 research_​catalog.​sqlite保存来源、检索、条目、文献版本、文件、解析、翻译、证据、评审、实验提案与采用决定。research_library/保存PDF、许可记录、解析文本、分块译文和校验清单。business.sqlite保存业务配置、实验索引和非交易任务；各环境的ledger_<environment>.sqlite保存该环境的账户、订单与资金事实。历史行情和大批量特征使用Parquet分区，通过DuckDB分析；大文件不作为SQLite行内二进制字段存放。",
+    "verified_implementation_paths": [
+      "apps/api/artifact_publication.py",
+      "apps/api/artifact_migrations.py",
+      "apps/api/core.py",
+      "apps/api/library.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "research_catalog、business与shadow账本分库，原件/派生物文件发布已有",
+    "gaps": "资料候选/采用实体尚缺，DuckDB分区分析未完整接通；悬挂发布恢复已有，不能再列为本条缺失",
+    "separable_engineering_work": "资料候选/采用实体尚缺，DuckDB分区分析未完整接通；悬挂发布恢复已有，不能再列为本条缺失",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E008",
+    "prd_line": 1037,
+    "clause_acceptance": "RQ-E008｜每个SQLite库指定一个写入协调者。 API、worker和网关均通过所属库的写入服务提交命令，不能让每个进程随意竞争写锁。读任务使用短事务和受控快照，长分析查询转移到发布后的Parquet。资料库下载与翻译任务不得占用交易账本的写入队列。启用外键约束和迁移版本管理，WAL等设置先在P1兼容试验中验证，不能以启用WAL宣称支持无限并发写入。锁等待达到上限后返回可重试错误，并保留未提交任务状态。",
+    "verified_implementation_paths": [
+      "apps/api/artifact_publication.py",
+      "apps/api/artifact_migrations.py",
+      "apps/api/core.py",
+      "apps/api/library.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "按库事务协调、BEGIN IMMEDIATE、WAL、外键和锁超时基础控制已有",
+    "gaps": "跨进程单一写入协调服务和资料/账本公平队列未实现；不能用线程锁证明所有进程协调",
+    "separable_engineering_work": "跨进程单一写入协调服务和资料/账本公平队列未实现；不能用线程锁证明所有进程协调",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E009",
+    "prd_line": 1038,
+    "clause_acceptance": "RQ-E009｜数据字典具备业务语义。 每张表说明主键、唯一约束、外键、枚举、单位、空值含义、来源、保留规则和修改权限。业务时间统一存UTC且保留交易日字段与Asia/Shanghai解释规则；日期型交易日不能被浏览器时区自动前移。金额采用定点整数或明确精度十进制；API传输金额使用十进制字符串及币种，证券数量使用整数。缺失值与零、未知许可与禁止许可、任务未运行与运行失败分别表示。",
+    "verified_implementation_paths": [
+      "apps/api/artifact_publication.py",
+      "apps/api/artifact_migrations.py",
+      "apps/api/core.py",
+      "apps/api/library.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "金额整数分/十进制、数量整数、上海业务日及UTC时间，多数模块有契约",
+    "gaps": "完整所有表字段的唯一/FK/空值/权限/保留数据字典与新表同步检查未齐",
+    "separable_engineering_work": "完整所有表字段的唯一/FK/空值/权限/保留数据字典与新表同步检查未齐",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E010",
+    "prd_line": 1070,
+    "clause_acceptance": "RQ-E010｜跨库不伪装强事务。 文献被采用后需要创建实验时，资料库先写出站事件，研究模块按事件ID幂等创建实验并返回关联；失败可重放。该过程显示“等待关联”，而不是在一边成功后假定两边已完成。交易账本不依赖资料库跨库提交。任何补偿动作必须保留原因，不通过删除原记录模拟“从未发生”。",
+    "verified_implementation_paths": [
+      "apps/api/artifact_publication.py",
+      "apps/api/artifact_migrations.py",
+      "apps/api/core.py",
+      "apps/api/library.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "通用发布事务边界已有，但不同于采用到实验业务关联",
+    "gaps": "资料采用到实验outbox、等待关联、幂等消费/回执和重放尚缺",
+    "separable_engineering_work": "资料采用到实验outbox、等待关联、幂等消费/回执和重放尚缺",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E013",
+    "prd_line": 1132,
+    "clause_acceptance": "RQ-E013｜状态更新防覆盖。 配置与评审对象的修改使用版本号或If-Match。基于旧版本修改返回409 VERSION_CONFLICT，界面展示冲突字段与最新值。权限、规则、生产额度和策略批准不能自动采用“最后一次写入胜出”。批量导入逐项给出成功、重复、待人工合并、许可受限和失败，不把一个失败条目导致的部分结果伪装成全部成功。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "事务内expected_version、409安全最新字段、草稿保留与显式重读已有",
+    "gaps": "当前开放可变对象范围已验收；未来权限/实盘审批未开放不虚报",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E011",
+    "prd_line": 1072,
+    "clause_acceptance": "RQ-E011｜统一入口。 所有公开业务接口使用/api/v1，开发文档和生成客户端从同一OpenAPI定义产生。列表使用稳定排序的游标分页并返回next_cursor、snapshot_version和可用过滤条件；大规模列表不要求每次精确总数。排序字段带稳定ID作为次级键，避免增量导入期间翻页遗漏或重复。文件下载采用鉴权代理或短时有效访问凭证，前端不能获得后端任意文件路径。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "业务统一/api/v1、鉴权下载、OpenAPI已有",
+    "gaps": "所有列表一致稳定游标/快照版本和生成客户端校验尚缺；统一错误元数据已由E014实现",
+    "separable_engineering_work": "所有列表一致稳定游标/快照版本和生成客户端校验尚缺；统一错误元数据已由E014实现",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E014",
+    "prd_line": 1133,
+    "clause_acceptance": "RQ-E014｜统一错误载荷。 错误结构包含code、中文可读message、request_id、retryable、必要的retry_​after_​seconds、安全的字段详情与关联任务ID。400表示请求格式，401表示未鉴权，403表示无权，404表示资源不存在或对当前主体不可见，409表示状态或版本冲突，422表示业务约束，429表示额度限制，503表示依赖暂不可用。后端堆栈、密钥、供应商原始认证头和本机绝对路径不向普通用户返回。界面应告诉用户哪些操作可以继续及失败资源范围，不能只弹出“未知错误”。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "结构化错误、中文行动、请求ID、重试提示和安全字段已有",
+    "gaps": "当前HTTP接口范围闭合；真实未配置供应商不作已验收声明",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E012",
+    "prd_line": 1131,
+    "clause_acceptance": "RQ-E012｜幂等写入。 创建任务、导入、重试、停止及有外部副作用的接口要求Idempotency-Key。服务端以“主体、环境、接口操作、幂等键”建立唯一约束，保存规范化请求摘要与首次响应。相同键相同请求返回原结果；同键不同请求返回409 IDEMPOTENCY_​CONFLICT。通用任务键保存期是可配置运行策略，初值不少于七日；交易指令的业务唯一性另由持久订单身份保证，不能在七日后允许旧单重复发送。调用方收到超时应先查询任务或指令，不能换键无条件重做。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "持久幂等键、未知结果不重做、业务订单身份及重复重试已验",
+    "gaps": "未知结果的跨资源查询协调和可操作恢复路径尚未统一；不以严格跨库恰好一次作为本条新增要求",
+    "separable_engineering_work": "未知结果的跨资源查询协调和可操作恢复路径尚未统一；不以严格跨库恰好一次作为本条新增要求",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E015",
+    "prd_line": 1135,
+    "clause_acceptance": "RQ-E015｜持久任务状态机。 状态至少包括QUEUED、RUNNING、WAITING_RETRY、WAITING_INPUT、CANCEL_REQUESTED、CANCELLED、SUCCEEDED、FAILED。父任务可记录部分完成，但不得由部分完成自动推导为成功。工作进程领取租约并定期心跳，租约过期后允许新尝试领取；旧进程继续返回的结果使用尝试号与围栏令牌拒绝发布。系统承认任务调度可能至少执行一次，使用幂等和结果唯一性实现业务上不重复，不宣称网络环境天然提供严格一次执行。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "持久job/租约/围栏/取消与重试已有",
+    "gaps": "WAITING_INPUT/WAITING_RETRY和逐attempt完整统一迁移仍有缺口",
+    "separable_engineering_work": "WAITING_INPUT/WAITING_RETRY和逐attempt完整统一迁移仍有缺口",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E016",
+    "prd_line": 1136,
+    "clause_acceptance": "RQ-E016｜分层断点。 检索按查询页、下载按文件、解析按文档、翻译按片段、评审按条目、实验按固定运行保存检查点。来源游标失效时重新检索已覆盖范围并去重，保留本次补采的原因。取消只在安全点生效；对尚未确认的外部动作显示“取消待确认”，不得直接删除任务。翻译中断后复用已通过校验的片段，失败片段单独重试，不重复付费处理整本文献。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "模型任务和产物恢复、资料任务输入引用已有",
+    "gaps": "来源页游标、文件和翻译段层级持久检查点与独立补跑未完整接通",
+    "separable_engineering_work": "来源页游标、文件和翻译段层级持久检查点与独立补跑未完整接通",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E017",
+    "prd_line": 1137,
+    "clause_acceptance": "RQ-E017｜部署拓扑。 Windows初期部署一个前端静态站点、一个业务服务、按资源限制运行的研究和资料worker、独立数据库写入服务；需要时再加入仅在Windows可运行的券商网关。Ubuntu后期可承载前端、API、研究与资料任务，Windows网关保持独立。跨机通信采用认证加密连接与显式允许的端点，不共享正在写入的SQLite数据库文件到网络盘。服务迁移通过一致性备份与恢复执行，单一环境在任一时刻只有一个有效交易控制者。",
+    "verified_implementation_paths": [
+      "apps/api/security.py",
+      "apps/api/versioning.py",
+      "apps/api/errors.py",
+      "apps/api/jobs.py"
+    ],
+    "test_paths": [
+      "tests/test_platform.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "本地API+可信worker安装/启停/健康验证已有",
+    "gaps": "Windows实际拓扑、跨机TLS与资料/网关独立环境未验；独立本地工程不受此阻断",
+    "separable_engineering_work": "Windows实际拓扑、跨机TLS与资料/网关独立环境未验；独立本地工程不受此阻断",
+    "external_minimal_input": "后续目标Windows本机运行访问与其OS/Python/SDK版本；无须现在提供账号密钥，纯工程继续。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E018",
+    "prd_line": 1141,
+    "clause_acceptance": "RQ-E018｜项目级指令先行。 在业务实现开始前创建根目录AGENTS.md，明确项目目标、文档读取顺序、开发范围、禁止行为、环境、验收、日志与交付格式。它是项目工作规则，不是安装到用户环境的Skill。配套唯一真源为agents/roles.yaml、agents/​task_​contract.​schema.​json、agents/​workflow.​yaml及docs/​decision_​log.​md，根目录PRD.md是产品需求唯一正文。docs/​engineering/​context_​manifest.​yaml和docs/​engineering/​evidence_​index.​md可作为上下文与证据导航补充，不另建互相冲突的契约或任务图。工具不支持自动加载根指令时，由编排者显式把其内容传入执行上下文并记录确认；不得假定文件名称本身已经改变IDE行为。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "当前指令、角色契约与每轮源摘要可追溯",
+    "gaps": "首次业务代码之前创建AGENTS的原始时序证据缺失，不能以后补文件补证",
+    "separable_engineering_work": "首次业务代码之前创建AGENTS的原始时序证据缺失，不能以后补文件补证",
+    "external_minimal_input": "原始首次创建时序记录若用户保留可补充；不存在时保留未证实，不可重建历史。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E019",
+    "prd_line": 1142,
+    "clause_acceptance": "RQ-E019｜文档冲突显式裁决。 当前用户已授权事项及平台权限边界优先于本项目文件；在项目文档之间，PRD定义产品范围和验收，Plan定义依赖和阶段安排，AGENTS定义工作方式，ADR记录被批准的技术决定。三者发生矛盾时写入冲突清单，指明条款、受影响任务和建议处理；可继续不受影响的工作，需要更改范围、风险或批准条件的部分等待有权主体裁决。不得把“Plan优先”或“PRD优先”用作覆盖用户权限、消除安全门禁或隐藏范围变更的理由。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "原文冲突逐条登记依据/影响/权限和已授权处理，3项受控记录",
+    "gaps": "当前流程无缺口；后续新权限冲突按真实授权单独裁决",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E020",
+    "prd_line": 1143,
+    "clause_acceptance": "RQ-E020｜初始化核查。 编排者先检查现有仓库、分支、未提交改动、依赖环境和可调用的子Agent能力，读取真实存在的文件；记录读取失败与缺失。已有文件不得通过重建模板覆盖。初次产物必须明确区分“已有且已验证”“已有但未验证”“计划新增”。P0尚未实测的券商、数据和框架能力不能写成已具备。所有实际调用记录应包含时间、工具、范围、结果与错误，外部信息必须保留来源。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "每次续开发确认目录、源摘要、角色、授权及可用工具",
+    "gaps": "逐任务初始化清单/工具状态与失败记录的自动强制完整性尚未统一",
+    "separable_engineering_work": "逐任务初始化清单/工具状态与失败记录的自动强制完整性尚未统一",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E023",
+    "prd_line": 1179,
+    "clause_acceptance": "RQ-E023｜提示词工程。 每个Agent任务至少包含目标、范围、输入依据、允许文件、输出格式、验收、工具边界、预算、停止条件和未知项处理。提示词不是泛化的“你是世界顶尖专家”，必须引用稳定需求ID与具体接口版本。要求输出结论、依据、变更、验证和剩余问题；避免要求暴露隐藏推理过程。经验证的任务模板版本化，修改模板时登记改善目标与结果，不能以更长提示词替代清晰契约。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "任务契约包含范围、输入、所有权、验收和停止条件",
+    "gaps": "已验证提示模板版本/修改目标与结果的统一管理尚缺",
+    "separable_engineering_work": "已验证提示模板版本/修改目标与结果的统一管理尚缺",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E024",
+    "prd_line": 1180,
+    "clause_acceptance": "RQ-E024｜上下文工程。 主上下文只保留当前阶段目标、重要约束、批准决定、依赖和证据索引；详细资料通过按需读取获取。每个子任务生成上下文清单，列来源文件、摘要、版本与截止时间。对长文献只提供完成任务所需片段和原文位置，未经核验的摘要带标记。压缩对话时保留已确认约束、未决冲突、失败尝试与下一动作，不能把“计划验证”压缩成“已经验证”。上下文过期检测要覆盖规则、依赖、来源API和数据快照。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "摘要保留约束/失败，源哈希与证据索引按需读取",
+    "gaps": "逐子任务上下文期限和外部规则/API/依赖过期自动检测尚缺",
+    "separable_engineering_work": "逐子任务上下文期限和外部规则/API/依赖过期自动检测尚缺",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E021",
+    "prd_line": 1145,
+    "clause_acceptance": "RQ-E021｜先确定工作包再确定Agent数量。 编排者按业务模块、改动文件、共享契约、风险与依赖构建任务图，再决定合并或拆分。一个局部文案或低影响修复通常由一个实现者完成；涉及前后端独立模块可两线并行；涉及文献管道、研究适配、账本和UI的阶段可增加专门角色。初始并发建议为二至四条独立任务线，实际不超过工具、算力和预算限制。更多Agent不是质量指标，等待同一契约或反复冲突时必须减少并行度。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "真实任务按风险/共享文件拆分，最多四线阶段并行",
+    "gaps": "本条当前协作验收已成立，不推定初始开发时序",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E022",
+    "prd_line": 1177,
+    "clause_acceptance": "RQ-E022｜能力不足时透明降级。 启动时检查IDE是否支持独立子Agent、独立上下文、并行执行、文件隔离和状态回传。支持则记录真实任务与Agent身份；不支持时，采用同一助手依次扮演职责并记录“顺序角色执行”。顺序角色自审不计为独立审核；资金、订单、评价器和生产准入仍需独立评审主体或用户复核。不能生成虚构的多Agent聊天记录来证明协作。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "实际子Agent身份与回传、互斥文件能力已记录",
+    "gaps": "当前无需能力降级；不虚构不存在的顺序角色或独立审核",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E028",
+    "prd_line": 1185,
+    "clause_acceptance": "RQ-E028｜隔离修改。 有Git仓库时，每个可并行工作包使用独立分支与worktree；无Git或IDE不支持时采用明确目录所有权并禁止同时修改共享文件。数据库迁移、API契约、依赖锁与根指令由指定负责人统一管理。Agent发现需要修改他人所有文件时提交变更请求或协调任务边界，不直接覆盖。合并前检查未提交用户改动，保留作者身份与提交记录；不强制重置或删除用户文件解决冲突。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "无本地Git时明确互斥所有权、共享文件协调和保留历史已执行",
+    "gaps": "当前协作范围已验收，不声称worktree/OS隔离",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E025",
+    "prd_line": 1181,
+    "clause_acceptance": "RQ-E025｜约束工程。 文件所有权、工具白名单、依赖版本、实验预算、调用限额、保留集访问、生产凭证和网络访问使用可执行检查。仅写在提示词中的禁止条款不足以证明隔离成立。能读取文献的Agent不得自动获得Shell任意执行权限；能编写候选代码的Agent不得写稳定评价器；能做测试的Agent不能通过修改预期结果让测试变绿。确需修改这些边界时新建受审任务，保留原失败证据。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "后端角色、schema、可信组件、预算和只读最终评价访问有限制",
+    "gaps": "开发文件所有权和OS文件/CPU/网络/评价器写权限未全由执行器强制",
+    "separable_engineering_work": "开发文件所有权和OS文件/CPU/网络/评价器写权限未全由执行器强制",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E026",
+    "prd_line": 1182,
+    "clause_acceptance": "RQ-E026｜有界循环工程。 单任务循环按“实现、验证、诊断、修复、复核”执行，默认最多三次修复尝试；仍未收敛时输出具体阻塞、已排除原因和可行下一步，由编排者决定缩小范围、换方法或升级问题。任务还要限定最长运行时间、模型费用、实验次数与可写文件。阶段整体验证可以安排三至五轮，每轮解决新的系统风险，不能为凑轮次重复相同成功测试。硬门禁失败优先修复，不得在循环耗尽后自动降低标准。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "有界修复、真实失败记录、按风险四轮回归和非作者审核",
+    "gaps": "部分任务运行时长/次数/文件边界仍属协作契约，需可执行统一检查；不要求为了外部条件无限重跑",
+    "separable_engineering_work": "部分任务运行时长/次数/文件边界仍属协作契约，需可执行统一检查；不要求为了外部条件无限重跑",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E027",
+    "prd_line": 1183,
+    "clause_acceptance": "RQ-E027｜图编排工程。 任务图节点包含任务ID、需求ID、负责人、输入版本、输出、依赖、可并行组、预算、状态与证据。边表示真实前置条件，审查和批准是显式节点。共享契约冻结后才允许前后端并行；实现完成后先通过本模块验证，再进入独立review，最后集成验收。条件分支覆盖来源不可得、SDK不可用、候选无增益、预算耗尽和环境不兼容。图调度器不能因为一个非关键来源失败而阻塞所有日线研究，也不能跳过影响正确性的前置门禁。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "工作包契约/依赖图和独立审核节点已有",
+    "gaps": "真正图调度执行及非关键来源失败分支尚未闭合；静态YAML不等于执行器",
+    "separable_engineering_work": "真正图调度执行及非关键来源失败分支尚未闭合；静态YAML不等于执行器",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E029",
+    "prd_line": 1186,
+    "clause_acceptance": "RQ-E029｜独立审查与证据。 关键模块的实现者不能作为唯一批准者。审查至少检查需求覆盖、事实来源、边界输入、失败恢复和实际输出；测试设计不能只照抄实现分支中的判断。合并者核对测试运行对应的提交版本，合并后运行受影响的集成验证。若后续改动影响同一数据契约，旧截图和旧测试不能继续作为新版本完成证据。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "资金、时点、评价、恢复和发布均有非作者独立反例审查",
+    "gaps": "全原始资料/未来新模块尚未闭合；本条不能继承一个无关图调度器缺口",
+    "separable_engineering_work": "全原始资料/未来新模块尚未闭合；本条不能继承一个无关图调度器缺口",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E030",
+    "prd_line": 1187,
+    "clause_acceptance": "RQ-E030｜开发日志记录可观察事实。 docs/​engineering/​worklog/​保存任务目的、读取依据、决策摘要、变更文件、执行命令、开始结束时间、退出码、产物、缺陷、阻塞与交接。记录“为什么选择此方案”的简明理由和备选成本，不要求保存或披露模型隐藏思维。未实际调用的Agent、未运行的命令、未发生的评审不得补写成历史事实。模型生成的日志草案要与真实工具结果交叉核对。密钥、完整账户标识和受限原文不进入开发日志。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "continuation目录保存实际命令、时间、输入hash、失败/修复/交接",
+    "gaps": "worklog统一入口及逐任务决策/备选成本索引未完整，不能以更多日志替代可追溯",
+    "separable_engineering_work": "worklog统一入口及逐任务决策/备选成本索引未完整，不能以更多日志替代可追溯",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E031",
+    "prd_line": 1188,
+    "clause_acceptance": "RQ-E031｜明确完成状态。 开发任务使用TODO/​IN_​PROGRESS/​BLOCKED/​REVIEW/​DONE，DONE须关联提交、产物和验收证据。代码已写但缺真实接口条件时保持“实现完成、接口验证阻塞”，不能给整体任务打完成勾。无法在当前环境验证的功能进入已知限制清单，并说明影响哪个阶段；允许交付可用研究功能，但不能因此宣布实盘准备就绪。",
+    "verified_implementation_paths": [
+      "AGENTS.md",
+      "agents/workflow.yaml",
+      "docs/continuation/cont21/planning/task-contracts.json"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "implemented_scope": "五态任务契约、部分/阻塞及软件范围和实盘分离已有",
+    "gaps": "全项目旧矩阵/旧任务与当前状态存在过时描述，本轮逐行纠正后仍需持续一致性门禁",
+    "separable_engineering_work": "全项目旧矩阵/旧任务与当前状态存在过时描述，本轮逐行纠正后仍需持续一致性门禁",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E032",
+    "prd_line": 1191,
+    "clause_acceptance": "RQ-E032｜以业务正确性验收。 测试采用风险分层：一般展示和可逆操作验证主要用户路径；文献身份、时点数据、评价器、订单与账本验证边界和故障组合。总体覆盖率可作为遗漏信号，不能代替资金守恒、时点正确或权限隔离证据。验收目标是所有已定义关键场景通过、严重缺陷关闭且已知限制完整，并非宣称未来绝对零缺陷。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "时点、账本、公司行为、影子恢复、权限已有手工/独立风险测试",
+    "gaps": "资料全链和真实接入的定义关键场景尚未全覆盖；已有公司行为不是完全缺失",
+    "separable_engineering_work": "资料全链和真实接入的定义关键场景尚未全覆盖；已有公司行为不是完全缺失",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E033",
+    "prd_line": 1192,
+    "clause_acceptance": "RQ-E033｜建立可独立核算的黄金数据。 为证券状态、价格、成交、公司行为、订单竞态和资料版本建立小型固定夹具，预期值由独立手工推导或不同实现核算。每个夹具记录设计目的、输入、预期、依据与版本。合成数据用于证明程序行为，界面和报告显著标注“测试数据”；真实样本用于证明来源接口和实际数据口径，二者不可混用。修改黄金预期需要说明原预期错误的证据，并由非实现者复核。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "公司行为/最低费/T+1/影子和资料版本有固定可核算黄金",
+    "gaps": "全部黄金统一目的/依据版本清单及真实来源口径样本尚未完整；不混合合成与真实",
+    "separable_engineering_work": "全部黄金统一目的/依据版本清单及真实来源口径样本尚未完整；不混合合成与真实",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E034",
+    "prd_line": 1193,
+    "clause_acceptance": "RQ-E034｜缺陷分级与停线。 S0表示越权下单、重复入账、资金无解释差异、重大数据泄露或执行停止失效，立即停止受影响运行；S1表示关键业务不可用、错误时点数据进入正式评价、任务恢复丢失或原文版本混淆，阻止阶段验收；S2表示可绕行的非关键功能缺陷，明确范围和修复期限；S3表示文案和低影响表现问题。是否关闭缺陷以修复证据与回归结果决定，不能只在管理页面修改状态。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "S0/S1映射、独立缺陷复现、回归后才关闭，当前67记录",
+    "gaps": "所有新缺陷严重度/暂停影响与时限的统一产品或登记流未齐；不是以所有PRD实现为本条唯一门槛",
+    "separable_engineering_work": "所有新缺陷严重度/暂停影响与时限的统一产品或登记流未齐；不是以所有PRD实现为本条唯一门槛",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E035",
+    "prd_line": 1232,
+    "clause_acceptance": "RQ-E035｜获取与评估不得相互替代。 连接器返回元数据不计为全文获取成功；文件下载成功不计为可解析；解析成功不计为译文准确；翻译完成不计为方法核验；评分完成不计为实验证明。集成测试逐级检查证据字段和页面标识，确保某一级失败不会把下游状态自动设为成功。缺少许可的条目可保存元数据及阻塞原因，但不能以测试需要为由越权下载。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "元数据/解析/译文/证据/研究阶段分列，翻译错误保留QA_FAILED",
+    "gaps": "从真实来源到资料候选的逐级拒绝与UI完整验收尚缺；不能把下载当方法验证",
+    "separable_engineering_work": "从真实来源到资料候选的逐级拒绝与UI完整验收尚缺；不能把下载当方法验证",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E036",
+    "prd_line": 1233,
+    "clause_acceptance": "RQ-E036｜文献质量金标准。 P0建立至少二十份经人工确认的文献与项目样本，覆盖预印本多版本、DOI期刊版、无全文、会议公开论文、代码仓库、中文摘要、公式密集和表格密集文档。P2将其发展为固定回归集；样本数量是首期工程目标，难度与类型覆盖优先于机械计数。对题名、标识、版本和引用锚点要求确定性匹配；译文使用术语一致、数值不变、否定不反转、公式不改写、结论不增强的判定表。长文可分层抽样，但所有进入实验的关键公式、实验条件和限制必须逐项核对。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "已有合成文献身份/翻译/安全单测",
+    "gaps": "缺至少20份人工确认类型覆盖集与关键条件逐项核验；数量非机械填充目标",
+    "separable_engineering_work": "缺至少20份人工确认类型覆盖集与关键条件逐项核验；数量非机械填充目标",
+    "external_minimal_input": "20类覆盖样本需人工确认/许可依据；可先用无需登录公开许可材料做只读核验，受限材料只需用户提供一个获准文件及允许动作。",
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E037",
+    "prd_line": 1234,
+    "clause_acceptance": "RQ-E037｜防止评估污染。 候选代码、自动评分提示词和翻译模型升级分别建立固定测试集。测试集出现过的失败案例用于回归，新增独立样本用于观察泛化。若模型评审已多次看到标准答案，应标注该评测只证明回归稳定，不能声称独立泛化能力。研究保留集与产品测试夹具分开权限，开发Agent不能通过日志或报告间接读取未授权最终策略评价结果。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "研究预登记、最终预约、选择污染与访问日志现已实现",
+    "gaps": "翻译/评分固定与独立泛化集、跨开发权限防最终结果泄漏未全齐；旧称仅局部合成单测已过时",
+    "separable_engineering_work": "翻译/评分固定与独立泛化集、跨开发权限防最终结果泄漏未全齐；旧称仅局部合成单测已过时",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E038",
+    "prd_line": 1236,
+    "clause_acceptance": "RQ-E038｜轮次绑定系统风险。 在首个可集成版本达到条件后开展前三轮核心验证；第四轮用于发生真实故障或性能风险的加固，第五轮用于交付版本用户验收或重大修复回归。默认以五类验证范围规划，实际三至五轮是否足够由风险和证据决定；未解决S0/S1即使已完成五轮仍不能交付受影响能力。已经收敛的局部改动不被要求重新运行全部轮次。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "CONT01–21按风险目的3–5轮，失败修复和冻结后回归已持续执行",
+    "gaps": "完整真实来源/目标OS/未来通道用户验收未齐；局部收敛不要求重做无关全流程",
+    "separable_engineering_work": "完整真实来源/目标OS/未来通道用户验收未齐；局部收敛不要求重做无关全流程",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E039",
+    "prd_line": 1262,
+    "clause_acceptance": "RQ-E039｜每轮保存完整清单。 清单记录round_id、代码提交、依赖锁摘要、环境、数据快照、用例、实际命令、时间、退出码、真实与模拟接口、失败项、修复提交、复核人及结论。相同代码和输入的重复测试只能说明重复性，不能记作新的风险覆盖。若某轮因数据或券商条件受阻，记录“部分完成”和明确阻塞，不用合成响应冒充真实通道验证。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "verify.py实际记录源码/锁/环境/命令/时间/退出/数据/日志hash",
+    "gaps": "所有历史轮次真实/模拟接口及修复提交逐记录显式关联仍需规范化，不补写历史运行",
+    "separable_engineering_work": "所有历史轮次真实/模拟接口及修复提交逐记录显式关联仍需规范化，不补写历史运行",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E040",
+    "prd_line": 1263,
+    "clause_acceptance": "RQ-E040｜有针对性的回归。 修复翻译块顺序错误至少回归跨页段落、公式引用和恢复续译；修复幂等问题至少回归请求重试、回报重复和取消竞态；修复schema至少回归旧客户端与迁移。所有S0/S1修复由独立质量负责人复核，评审记录要指向修复后的运行证据。若缺陷揭示系统性问题，再扩大测试范围，而不是无差别重复所有测试消耗预算。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "当前67风险路由、JUnit/TAP/旧格式探针与独立复核",
+    "gaps": "当前已登记修复范围闭合；非穷尽并发时序与未知迁移不扩大声明",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E042",
+    "prd_line": 1266,
+    "clause_acceptance": "RQ-E042｜验收报告可复查。 报告第一屏说明验收版本、环境、通过范围、未测范围与结论，后附用例证据。截图仅证明当时界面，不单独证明后端完成；日志不能替代必要的账本核对。下载链接需可用，产物有摘要，用户可以从需求进入测试、再进入具体日志。没有真实数据权限时允许交付演示能力，但必须在功能和报告中持续标明其验证级别。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "版本/环境/限制首屏、逐用例日志与报告下载、当前索引可查",
+    "gaps": "从所有234需求到可执行或明确未测证据的用户跳转尚未全面；当前支持链已有",
+    "separable_engineering_work": "从所有234需求到可执行或明确未测证据的用户跳转尚未全面；当前支持链已有",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E041",
+    "prd_line": 1265,
+    "clause_acceptance": "RQ-E041｜工程门禁与策略门禁分离。 软件测试通过仅证明定义范围内的软件行为。日线候选的样本外、影子与资金准入按量化章节独立判断；不能将“已做五轮测试”写成“策略可盈利”。研究资料库、翻译、检索和工程工具以准确性、可追溯性、恢复性和成本验收，不强求每项工具带来收益增益。",
+    "verified_implementation_paths": [
+      "scripts/verify.py",
+      "scripts/check-engineering-records.py",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "implemented_scope": "工程成功、研究三态、真实观察0和实盘禁用分离",
+    "gaps": "本条软件边界已验收，策略收益和真实准入没有随之批准",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E043",
+    "prd_line": 1269,
+    "clause_acceptance": "RQ-E043｜先给目标再实测确认。 首版性能基准由P0记录CPU、内存、磁盘、操作系统、网络和样本规模。以下数字是待实测工程目标：普通元数据查询在约定并发下P95不超过一秒；任务提交接口在不执行长计算时P95不超过一秒；停止请求在后端受理并持久化的本地P95不超过一秒；本地确定性风控检查P95目标一百毫秒。不能把“请求已受理”称为“所有订单已撤销”，不能把本地耗时承诺为券商或交易所时延。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "有界规模和耗时记录、少量性能用例已有",
+    "gaps": "约定硬件/负载下查询、提交、停止、风控P95基准和分位尾部尚待实测",
+    "separable_engineering_work": "约定硬件/负载下查询、提交、停止、风控P95基准和分位尾部尚待实测",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E044",
+    "prd_line": 1270,
+    "clause_acceptance": "RQ-E044｜长任务显示真实阶段。 检索、下载、全文解析、翻译、训练和回测使用异步任务，界面显示已处理数量、总数已知与否、最近活动、当前阶段、重试与预计费用。总数未知时不显示虚假的固定百分比；预计完成时间基于已观察速率，误差较大时显示范围。平台限制导致的等待与计算中的等待分别解释。用户能够取消尚未执行的工作并保留已完成产物。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "任务页进度/阶段、取消与产物保留已有",
+    "gaps": "资料页/段真实阶段、未知总量/估时区间与费用跨所有长任务完整验收尚缺",
+    "separable_engineering_work": "资料页/段真实阶段、未知总量/估时区间与费用跨所有长任务完整验收尚缺",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E045",
+    "prd_line": 1271,
+    "clause_acceptance": "RQ-E045｜资源隔离与公平调度。 资料任务、AI调用、研究计算与交易服务使用独立并发池和优先级。每个任务限制CPU、内存、磁盘、文件大小、子进程、执行时间和网络目的地；不能让上千个翻译块同时进入外部API。保留控制接口和交易状态查询的资源余量。资源不足时优先暂停可恢复的下载、翻译或研究任务，不静默杀死正在提交的交易请求。无法建立可靠执行隔离时，自动研究降级到预审白名单组件。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "可信组件、最大行数/时限/文件大小/网络目的地有界",
+    "gaps": "资料/模型/计算/执行专用池、公平优先级及CPU内存IO强制配额未齐",
+    "separable_engineering_work": "资料/模型/计算/执行专用池、公平优先级及CPU内存IO强制配额未齐",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E046",
+    "prd_line": 1273,
+    "clause_acceptance": "RQ-E046｜权限在服务端执行。 首版至少区分所有者、研究操作者、只读查看者、资料worker、研究worker、评价服务和交易网关等主体；单用户也不能让所有后台任务共享管理员令牌。权限细化到环境、资源和动作。资料worker可以访问授权资料源并写资料库，不能读取券商凭证；研究worker可以读取指定数据快照和写候选产物，不能改生产风险额度；评价服务只能读取相应评估输入并写评价结果；网关只处理已认证且有效的交易指令。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "owner/researcher/viewer/library_worker/research_worker/evaluator六角色路径约束",
+    "gaps": "资源级多环境隔离与独立网关主体尚未完整；不能把同OS进程称完整凭据隔离",
+    "separable_engineering_work": "资源级多环境隔离与独立网关主体尚未完整；不能把同OS进程称完整凭据隔离",
+    "external_minimal_input": "后续目标Windows本机运行访问与其OS/Python/SDK版本；无须现在提供账号密钥，纯工程继续。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E047",
+    "prd_line": 1274,
+    "clause_acceptance": "RQ-E047｜外部文献和项目视为数据。 PDF、HTML、README、论文附录、代码注释和检索摘要均可能包含不可信指令。解析和评估层把它们放入带来源标识的数据字段，不能执行其中要求的命令、上传密钥、改变角色或关闭限制。下载项目不代表允许运行安装脚本；运行候选代码必须经过依赖检查、静态检查、受控环境和预算批准。测试应包含在摘要中伪装系统消息、在论文中要求访问内网地址、在仓库脚本中读取凭证等情形。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "恶意文献作为数据、未知仓库不执行、地址和提示注入反例已有",
+    "gaps": "任意候选受控代码执行未开放；真实仓库安装脚本审查完整业务链待验，不要求为验收开启未知执行",
+    "separable_engineering_work": "任意候选受控代码执行未开放；真实仓库安装脚本审查完整业务链待验，不要求为验收开启未知执行",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E048",
+    "prd_line": 1275,
+    "clause_acceptance": "RQ-E048｜文件与网络入口受控。 下载器只接受允许协议，限制重定向次数、大小、时间和内容类型；在每次重定向后重新验证目的地址，防止服务器端请求伪造访问本机、云元数据与内网服务。文件名由系统ID生成，用户文件名只作展示；压缩包解包检查路径穿越、符号链接和解压比例。PDF或模型反序列化在受限进程处理，来源不可控的可执行序列化对象不得直接加载到业务服务。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "HTTPS/IP/重定向/大小和类型限制、PDF独立解析、禁止pickle已有",
+    "gaps": "PDF阅读性/OCR、压缩包全比例边界和低OS权限隔离尚待；基本下载安全不是未实现",
+    "separable_engineering_work": "PDF阅读性/OCR、压缩包全比例边界和低OS权限隔离尚待；基本下载安全不是未实现",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E049",
+    "prd_line": 1276,
+    "clause_acceptance": "RQ-E049｜凭证与数据最小化。 凭证存操作系统受保护存储或后端密钥引用，.env.example只含占位符。前端构建产物、日志、模型提示词、错误报告和分享导出不包含真实密钥。外部大模型调用记录供应商、目的、发送字段类别、模型与费用；优先发送必要片段，账号、完整身份信息和未授权行情数据不可顺带发送。若原文许可或供应商条款不允许上传给第三方模型，翻译任务显示限制，提供许可范围内的本地处理或人工导入路线。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "配置引用/日志脱敏/最小段翻译、许可动作检查已有",
+    "gaps": "OS受保护凭据服务和真实供应商逐调用发送类别/费用/许可全验证未齐",
+    "separable_engineering_work": "OS受保护凭据服务和真实供应商逐调用发送类别/费用/许可全验证未齐",
+    "external_minimal_input": "若启用外部供应商：供应商/模型名、用户侧安全凭据引用、允许发送字段与单次/总预算；不得把明文key发入仓库。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E050",
+    "prd_line": 1277,
+    "clause_acceptance": "RQ-E050｜研究代码执行隔离。 不依靠“仅供研究”的提示语保护运行环境。候选代码在独立工作目录和低权限账户下执行，默认无生产目录和外网访问；按需要授予只读快照和受限输出目录。Windows与Ubuntu分别验证实际隔离能力。若所用运行器无法限制任意代码，系统不能开放自动执行未知仓库功能，只能提交待审候选和执行预先登记的可信组件。这属于能力分级，应在UI中说明。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "未知代码不执行，仅预审可信组件，限制公开可见",
+    "gaps": "Windows/Ubuntu低权限任意候选隔离未验；降级限制可继续使用，不为任务自行扩权限",
+    "separable_engineering_work": "Windows/Ubuntu低权限任意候选隔离未验；降级限制可继续使用，不为任务自行扩权限",
+    "external_minimal_input": "后续目标Windows本机运行访问与其OS/Python/SDK版本；无须现在提供账号密钥，纯工程继续。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E051",
+    "prd_line": 1279,
+    "clause_acceptance": "RQ-E051｜故障状态可定位。 每次跨模块调用携带request_id、job_id、attempt_id及需要时的experiment_id，日志使用结构化字段。来源状态展示最后成功、失败次数、当前退避、配额和未完成范围。交易监控展示行情新鲜度、网关连接、未确认指令、对账状态与停止状态。研究与资料错误不得刷屏掩盖资金告警；告警按严重度聚合并有确认、恢复和复发状态。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "request/job关联、任务错误、运行水位/账本/租约诊断已有",
+    "gaps": "来源退避/配额/失败范围与告警聚合、确认/复发的全模块实现尚缺",
+    "separable_engineering_work": "来源退避/配额/失败范围与告警聚合、确认/复发的全模块实现尚缺",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E052",
+    "prd_line": 1280,
+    "clause_acceptance": "RQ-E052｜系统恢复先核对后继续。 服务启动先加载schema版本、未完成迁移、任务租约、发布清单和停止状态。交易网关重连后先查询账户、委托与成交并对账，再评估可否恢复；重启不能重置额度或取消停止状态。资料任务恢复可以按幂等检查点继续，但新论文版本不能悄悄替换正在翻译的旧版本。时钟异常、磁盘满和关键索引损坏分别产生明确恢复流程。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "启动发布恢复/停止状态、影子重启/跨日核对及完成时钟保护已有",
+    "gaps": "资料页段检查点、真实网关重连对账和全部故障组合未齐；影子跨日工程已验",
+    "separable_engineering_work": "资料页段检查点、真实网关重连对账和全部故障组合未齐；影子跨日工程已验",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E053",
+    "prd_line": 1281,
+    "clause_acceptance": "RQ-E053｜费用预算必须可执行。 分开设置元数据API、原文获取、解析、翻译、评审模型、实验计算和存储预算。每次有费用的工作在执行前预留预计额度，结束后记录实际并释放差额；跨worker扣减通过预算协调服务保证一致。供应商无法实时返回费用时保存估算和后续校正，不能把未知费用显示为零。达到软阈值提示，达到硬阈值暂停未执行任务；不能自动切换到更贵模型或采购新额度。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "研究训练预算预约/未知费用/恢复保护，翻译成本预约已有",
+    "gaps": "任务/来源/日/项目统一各费用层与真实账单回填协调尚未齐",
+    "separable_engineering_work": "任务/来源/日/项目统一各费用层与真实账单回填协调尚未齐",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E054",
+    "prd_line": 1282,
+    "clause_acceptance": "RQ-E054｜无密钥也可诚实演示。 用户尚未配置模型或付费数据时，系统提供显著标记的测试适配器、固定夹具和手工导入，以验证界面及任务状态。测试模式不能生成看似真实的供应商调用、论文全文或投资绩效。供应商配置完成后有独立“连通性、权限、限额、费用”检查，只有该检查成功才允许将来源状态改为可用。",
+    "verified_implementation_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/security.py",
+      "apps/api/budgets.py",
+      "apps/api/shadow_runtime.py"
+    ],
+    "test_paths": [
+      "tests/test_independent.py",
+      "tests/test_cont20_security.py"
+    ],
+    "implemented_scope": "合成标记、手工导入、默认无外部模型/实盘已有",
+    "gaps": "提供商配置后的真实权限/限额/费用独立检测尚未齐；无需密钥可继续验证手工流程",
+    "separable_engineering_work": "提供商配置后的真实权限/限额/费用独立检测尚未齐；无需密钥可继续验证手工流程",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E055",
+    "prd_line": 1284,
+    "clause_acceptance": "RQ-E055｜一致性备份。 使用SQLite一致性备份机制或经过验证的停写备份，不直接复制正在写入的数据库当作可靠备份。一次备份包括数据库快照、schema版本、不可变文件清单、文件摘要、配置模板、已批准策略与停止状态；密钥另按受保护方式备份。大型行情和原文可采用增量复制，但清单必须指向同一备份点可恢复的版本。备份文件与主数据故障域分开。",
+    "verified_implementation_paths": [
+      "scripts/manage.py",
+      "apps/api/platform.py",
+      "apps/api/artifact_migrations.py"
+    ],
+    "test_paths": [
+      "tests/test_manage.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "SQLite一致性备份、产物摘要/停止状态恢复已有",
+    "gaps": "独立故障域备份与所有后续模块资产全集/配置策略覆盖仍待系统验收",
+    "separable_engineering_work": "独立故障域备份与所有后续模块资产全集/配置策略覆盖仍待系统验收",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E056",
+    "prd_line": 1285,
+    "clause_acceptance": "RQ-E056｜恢复目标按环境确定。 研究与资料元数据初始目标为RPO二十四小时、RTO四小时，待P0结合使用强度确认；可重新下载内容不等于可重新取得同一版本，重要原件仍需备份。实盘的RPO、RTO、券商查询重建能力和人工接管时间必须在P8前单独确认。任何恢复目标都通过演练测量，不因“每天备份”自动宣称达成。恢复演练随机抽取资料版本、译文关系、实验产物与账本记录进行核对。",
+    "verified_implementation_paths": [
+      "scripts/manage.py",
+      "apps/api/platform.py",
+      "apps/api/artifact_migrations.py"
+    ],
+    "test_paths": [
+      "tests/test_manage.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "本地备份恢复耗时和样本一致性测试已有",
+    "gaps": "结合用户实际强度确认RPO/RTO、随机资料/译文/实验/账本抽核与目标Windows演练未齐",
+    "separable_engineering_work": "结合用户实际强度确认RPO/RTO、随机资料/译文/实验/账本抽核与目标Windows演练未齐",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E057",
+    "prd_line": 1286,
+    "clause_acceptance": "RQ-E057｜数据保留与删除。 原始证据、研究决策、已批准策略、订单与资金事实按明确保留政策管理。临时文件、失败下载残片、可重建索引和无引用缓存可定期清理。删除前计算依赖引用和许可义务，资料被实验引用时默认只归档；授权删除受限原文时保留可允许的元数据、摘要校验和删除原因。界面提供预览影响与可恢复窗口，不能在自动清理中删除唯一证据。",
+    "verified_implementation_paths": [
+      "scripts/manage.py",
+      "apps/api/platform.py",
+      "apps/api/artifact_migrations.py"
+    ],
+    "test_paths": [
+      "tests/test_manage.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "保留旧版本和不可变证据，未开放自动清理",
+    "gaps": "保留政策、依赖影响预览、归档/删除授权与可恢复窗口尚未实现",
+    "separable_engineering_work": "保留政策、依赖影响预览、归档/删除授权与可恢复窗口尚未实现",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E059",
+    "prd_line": 1288,
+    "clause_acceptance": "RQ-E059｜升级与回滚。 发布包携带版本、校验摘要、依赖锁、迁移清单和兼容范围。升级先备份并运行预检查；迁移失败时保持旧服务或受限模式，不启动新版本继续写入半迁移数据。不可逆迁移通过备份恢复回退，不宣称存在未经实现的逆迁移。回滚交易服务后仍须对账与恢复检查。生产部署、真实报单与资金扩大保持当前授权边界，本PRD交付不等于获得这些操作授权。",
+    "verified_implementation_paths": [
+      "scripts/manage.py",
+      "apps/api/platform.py",
+      "apps/api/artifact_migrations.py"
+    ],
+    "test_paths": [
+      "tests/test_manage.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "已知产物旧schema迁移、备份/CAS回退已实现",
+    "gaps": "整应用升级预检查、迁移失败保持旧服务/受限模式和版本回退总流程仍缺；不能再称只有初始化",
+    "separable_engineering_work": "整应用升级预检查、迁移失败保持旧服务/受限模式和版本回退总流程仍缺；不能再称只有初始化",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E058",
+    "prd_line": 1287,
+    "clause_acceptance": "RQ-E058｜跨平台交付。 提供Windows PowerShell安装、启动、停止、诊断、备份与恢复脚本，以及Ubuntu对应Shell或服务管理配置；脚本先检查版本、目录权限和端口冲突，再执行可重复步骤。前端支持npm run dev和npm run build，依赖锁定使用pnpm；后端采用pip+venv并按P0结果锁定兼容Python版本。不能假定研究环境和券商SDK共享同一解释器。首次安装不要求用户手写代码。",
+    "verified_implementation_paths": [
+      "scripts/manage.py",
+      "apps/api/platform.py",
+      "apps/api/artifact_migrations.py"
+    ],
+    "test_paths": [
+      "tests/test_manage.py",
+      "tests/test_independent.py"
+    ],
+    "implemented_scope": "Windows/Ubuntu脚本存在，Linux受管理安装/启停/诊断实测",
+    "gaps": "Windows机器上的安装/目录权限/端口/备份恢复实际验收仍缺；有些专用包装需补",
+    "separable_engineering_work": "Windows机器上的安装/目录权限/端口/备份恢复实际验收仍缺；有些专用包装需补",
+    "external_minimal_input": "后续目标Windows本机运行访问与其OS/Python/SDK版本；无须现在提供账号密钥，纯工程继续。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E060",
+    "prd_line": 1291,
+    "clause_acceptance": "RQ-E060｜沿用P0至P9主线。 日线研究关键路径为P0、P1、P2、P3、P4，再进入日线P7。P5在P3可信评价器就绪后建设，完整验收依赖P4基线；P6A依赖P3内核及券商条件；P6B依赖P3与分钟数据权限，首期仅研究与影子。日线P8必须同时满足P6A、日线P7和生产准入；分钟实盘属于后续扩展，须另行确认范围，并额外完成P6B、分钟P7及相应授权。AI资料研究可以与已冻结版本的影子观察并行，不能用新增Agent压缩真实交易日观察。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "P0–P9依赖和软件/通道/观察分离保留",
+    "gaps": "各阶段真实退出条件尚未齐；框架、来源、观察分别推进，不以项目局部发版全闭合",
+    "separable_engineering_work": "各阶段真实退出条件尚未齐；框架、来源、观察分别推进，不以项目局部发版全闭合",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E061",
+    "prd_line": 1329,
+    "clause_acceptance": "RQ-E061｜工作量重新估算。 新增自动下载、解析、全文翻译、证据检索和多Agent工程后，原Plan V1.1的工作量只能作为历史估计，不直接承诺新范围在原时长完成。P0按工作包估算实现、测试、接入与返工，分别标注能并行的工程工作、外部审批等待和市场观察时长。试验超出预算时降低候选数量或暂停不影响主线的模块，不能削减账本、时点、权限和恢复验证换取日历达成。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "续开发切片有实际耗时和依赖记录",
+    "gaps": "全234条按工程/接入/返工/审批/观察的工作包重估仍未完成",
+    "separable_engineering_work": "全234条按工程/接入/返工/审批/观察的工作包重估仍未完成",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E062",
+    "prd_line": 1331,
+    "clause_acceptance": "RQ-E062｜稳定需求编号。 本文所有工程需求使用RQ-E001起的稳定编号，其他章节需求沿各自命名空间管理。变更不得重用被撤销编号；重大修改提高需求版本并保留原文。每项需求映射到阶段、工作包、模块、接口或数据对象、测试用例、证据、负责人和当前状态。没有代码的调研需求也要关联可审查资料和结论，不以提交数量作为完成度。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "234唯一ID、原始PRD行号和持续状态/来源映射已有",
+    "gaps": "全部需求阶段/接口/用例/证据/负责人当前统一追溯尚未齐，本轮逐行盘点补基础",
+    "separable_engineering_work": "全部需求阶段/接口/用例/证据/负责人当前统一追溯尚未齐，本轮逐行盘点补基础",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E063",
+    "prd_line": 1357,
+    "clause_acceptance": "RQ-E063｜证据索引可机器读取。 evidence_​index.​jsonl至少包含证据ID、需求ID、用例ID、代码版本、环境、数据版本、工具或命令、开始时间、结果、产物路径、SHA256、复核主体和限制。证据中的时间不能使用文档生成日期代替实际运行时间。用户可下载简明报告，开发工具可检查“已完成需求但没有证据”“证据针对旧版本”“文件路径失效”等不一致。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "23当前有效证据、12完成行、失败/旧版本/篡改/下载回归已有",
+    "gaps": "当前实现范围已验；旧说5完成行缺证据已过时，当前索引0问题",
+    "separable_engineering_work": "维持对应模块定向回归与独立复核；未来变更不沿用旧证据",
+    "external_minimal_input": null,
+    "prior_status": "implemented",
+    "recommended_status": "implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E064",
+    "prd_line": 1358,
+    "clause_acceptance": "RQ-E064｜变更影响评估。 新来源、模型、因子、翻译术语、交易规则、数据字段和框架升级分别记录变更原因与影响。翻译修订可能使论文理解改变，应重新评估相关提案；仅修改中文标题一般不重跑策略；改变标签、模型或退出规则需重新进行对应候选评价；影响稳定交易策略的更改需重新判断影子观察和准入。系统展示影响关系而不机械地对所有改动执行全量重验。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "部分不可变版本/代码变更新候选、数据撤回血缘已实现",
+    "gaps": "完整资料→译文→评审→候选→实验影响图与按改变类型精准复核任务尚未完成",
+    "separable_engineering_work": "完整资料→译文→评审→候选→实验影响图与按改变类型精准复核任务尚未完成",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E068",
+    "prd_line": 1364,
+    "clause_acceptance": "RQ-E068｜定期工作是系统内计划。 首轮先检索既有成果，不等待未来论文。之后系统按可配置的本地时间每周增量采集、每月评审候选，重大更正、撤稿、接口变化和许可变动触发专项任务。调度默认暂停或受明确配置控制，完成开发计划不等于已经创建外部定时任务。每个周期记录已覆盖主题、查询窗口和未完成范围，来源失败不会伪装成“本周无新结果”。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "影子已有系统内显式开启的日历调度",
+    "gaps": "资料每周增量/月度评审/专项任务与主题窗口覆盖尚缺；影子调度不等于资料调度",
+    "separable_engineering_work": "资料每周增量/月度评审/专项任务与主题窗口覆盖尚缺；影子调度不等于资料调度",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E069",
+    "prd_line": 1365,
+    "clause_acceptance": "RQ-E069｜运营指标反映有效工作。 资料侧观察可追溯条目比例、版本冲突、全文可得率、解析与翻译质量、来源故障、补采积压、单位文档成本和有效证据数量；研究侧观察候选等待、复现差异、负结果、A股迁移、独立评价与采用决定；工程侧观察任务恢复、严重缺陷、备份演练、接口兼容与预算。论文数量、译文长度、Agent数量和代码行数均不能单独定义成功。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "研究尝试/费用/阴性结果和部分资料计数已有",
+    "gaps": "跨资料版本、解析译文质量、补采与真实费用、复现差异的统一运营指标未齐",
+    "separable_engineering_work": "跨资料版本、解析译文质量、补采与真实费用、复现差异的统一运营指标未齐",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E070",
+    "prd_line": 1366,
+    "clause_acceptance": "RQ-E070｜失败知识可积累。 实验失败、来源不适用、无法取得数据、原论文不可复现、翻译误解和接口不兼容分别形成结构化记录。记录适用范围、证据、发生版本、可重新尝试条件和后续修订；新研究时检索相关失败，避免重复付费试错。失败记录不能被当作永久否定全部相关方法，更新数据或环境后允许新版本重新评估，同时保留历史。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "实验失败与原记录保留",
+    "gaps": "结构化失败适用版本/条件、相似提案检索、是否有新证据后再试的决策实体缺失",
+    "separable_engineering_work": "结构化失败适用版本/条件、相似提案检索、是否有新证据后再试的决策实体缺失",
+    "external_minimal_input": null,
+    "prior_status": "not_implemented",
+    "recommended_status": "not_implemented",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E065",
+    "prd_line": 1360,
+    "clause_acceptance": "RQ-E065｜每阶段交付可用成果。 阶段报告用中文说明本阶段可完成什么、如何启动、输入什么、能看到什么结果、缺什么条件和下一阶段选择。提供可执行脚本与示例配置，用户不需要手写源码。可运行产物与未执行计划分开列出；没有实际运行的演示截图不能进入“已验证”栏。P0允许主要交付研究与小试；P1之后至少展示一条真实前后端链路。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "历次中文CHECKPOINT、RUNBOOK、源码补丁及真实前后端验收已有",
+    "gaps": "当前阶段可用成果已能提供；不把新Windows全安装错误附加为每一阶段条款，完整产品仍另行验收",
+    "separable_engineering_work": "当前阶段可用成果已能提供；不把新Windows全安装错误附加为每一阶段条款，完整产品仍另行验收",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": true,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E066",
+    "prd_line": 1361,
+    "clause_acceptance": "RQ-E066｜最终开发交付清单。 交付包含源代码及锁文件、AGENTS、Plan、PRD、架构与ADR、API文档、数据字典、来源登记与查询词表、初始化与迁移、测试夹具与报告、安装部署、备份恢复、应急停止、已知限制、许可证清单和版本变更。受限行情、第三方原文、密钥和账户资料不随通用源码包传播；需要用户另行配置的条件逐项说明。论文原件与译文属于用户授权的资料资产，按许可与导出选择独立打包。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "源码锁/AGENTS/PRD/Plan/API/数据字典/测试/脚本/版本历史已有",
+    "gaps": "查询词表、完整许可证清单、所有迁移/应急与完整数据字典交付尚未齐；私有用户资料不打入通用包",
+    "separable_engineering_work": "查询词表、完整许可证清单、所有迁移/应急与完整数据字典交付尚未齐；私有用户资料不打入通用包",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E067",
+    "prd_line": 1362,
+    "clause_acceptance": "RQ-E067｜用户验收任务。 用户在新安装环境中至少完成：配置或验证一个来源；执行可授权检索并看到命中与导入差异；打开原文和对齐译文；查看某条评分证据与未知项；从一项资料创建实验提案；运行固定基线并查看成本和版本；取消任务后恢复；查找失败原因；导出报告；恢复一份备份。若该交付阶段含交易能力，另验证环境辨识、对账、停止状态与恢复确认。验收通过不替代生产账户授权。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "资料手工原文/译文/证据、固定研究、取消/备份/报告各链已有",
+    "gaps": "新安装真实授权来源检索→译文→提案→基线→取消恢复→报告→备份整链未验；Windows单独提供机器",
+    "separable_engineering_work": "新安装真实授权来源检索→译文→提案→基线→取消恢复→报告→备份整链未验；Windows单独提供机器",
+    "external_minimal_input": "20类覆盖样本需人工确认/许可依据；可先用无需登录公开许可材料做只读核验，受限材料只需用户提供一个获准文件及允许动作。",
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  },
+  {
+    "requirement_id": "RQ-E071",
+    "prd_line": 1367,
+    "clause_acceptance": "RQ-E071｜本次交付状态与下一步。 本PRD及配套项目指令属于设计交付，规定后续自动化系统必须实现的功能；除另附真实运行证据外，不宣称文献管道已上线、数据库已建好、Agent已部署或策略已具备收益。下一步由P0执行真实来源小样本、框架和环境试验，形成修订后的需求基线与优先级。研究和工程可在授权范围内推进；真实资金启用始终以账户条件、独立验收和用户明确授权为准。",
+    "verified_implementation_paths": [
+      "Plan.md",
+      "PRD.md",
+      "docs/continuation/cont21/CHECKPOINT.md",
+      "apps/api/evidence_index.py"
+    ],
+    "test_paths": [
+      "docs/continuation/cont21/evidence/round-3/full-backend.json"
+    ],
+    "implemented_scope": "每轮实际软件成果与未测条件明示，实盘关闭",
+    "gaps": "旧设计交付说明已作为历史保存；全项目未完成，需用当前事实继续P0来源/框架/真实观察条件",
+    "separable_engineering_work": "旧设计交付说明已作为历史保存；全项目未完成，需用当前事实继续P0来源/框架/真实观察条件",
+    "external_minimal_input": null,
+    "prior_status": "partial",
+    "recommended_status": "partial",
+    "closure_candidate": false,
+    "audit_basis": "原条款逐行与当前源码/已存在v21实际测试证据核对；路径不是全条款通过证明，未重复执行旧测试",
+    "reviewer": "/root"
+  }
+]

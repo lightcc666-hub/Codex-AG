@@ -1,0 +1,25 @@
+{
+  "record_type": "TOOL_RECEIPT_TRANSCRIPTION_NOT_FULL_PROCESS_LOG",
+  "command": ".venv/bin/python -m pytest -q tests/test_library_governance.py tests/test_library.py tests/test_platform.py",
+  "source_identity_at_start": null,
+  "source_identity_limitation": "These preliminary invocations were not wrapped by verify.py; a historical start hash cannot be reconstructed honestly. Do not treat this receipt as final frozen-source acceptance.",
+  "runs": [
+    {
+      "exec_session_id": 89168,
+      "completion_chunk_id": "d4e8f8",
+      "exit_code": 1,
+      "observed_pytest_summary": "1 failed, 49 passed, 1 warning in 17.65s",
+      "failure": "tests/test_library_governance.py::test_changed_source_after_request_blocks_approval",
+      "captured_assertion": "assert withdrawal.status_code==200,withdrawal.text\nE assert 201 == 200",
+      "diagnosis": "New test expected HTTP 200 for existing dataset-withdraw creation endpoint; actual existing contract returns 201. No application exception occurred at withdrawal.",
+      "repair": "Changed this assertion to 201; retained assertion that approval after withdrawal returns 409."
+    },
+    {
+      "exec_session_id": 36628,
+      "completion_chunk_id": "da3ab1",
+      "exit_code": 0,
+      "observed_pytest_summary": "55 passed, 1 warning in 30.41s",
+      "limitation": "Self-authored evidence fixture was clarified on disk during this preliminary run; a fresh wrapped run is required for final evidence."
+    }
+  ]
+}

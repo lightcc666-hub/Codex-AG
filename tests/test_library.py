@@ -128,7 +128,7 @@ def test_evidence_links_fixed_version_reviews_append_and_never_promote(client):
     for decision in ['ACCEPT', 'REJECT']:
         # Two intentional sequential reviews each use the object actually read.
         review_version=client.get('/api/v1/research-items/'+identifier).json()['review_version']
-        response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本','expected_version':review_version})
+        response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本', 'score_missing_reasons': {key:'本例只作文字评审，未执行七维评分' for key in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':review_version})
         assert response.status_code == 201, response.text
         assert response.json()['adoption_approved'] is False
     detail = client.get('/api/v1/research-items/' + identifier).json()

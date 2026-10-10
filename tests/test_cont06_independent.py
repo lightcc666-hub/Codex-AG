@@ -85,9 +85,9 @@ def test_live_and_role_permissions_are_not_overridden_by_matching_version(client
 def test_review_stale_append_cannot_reverse_rejected_item(client):
     imported=mutate(client,'/research-items/imports',{'title':'Synthetic independent item','source_url':'https://example.org/cont06','license':'CC-BY-4.0'});assert imported.status_code==201
     item=imported.json();iid=item['id'];version=client.get('/api/v1/research-items/'+iid).json()['review_version']
-    reviewed=mutate(client,'/research-items/'+iid+'/reviews',{'decision':'REJECT','notes':'independent rejection','expected_version':version});assert reviewed.status_code==201,reviewed.text
+    reviewed=mutate(client,'/research-items/'+iid+'/reviews',{'decision':'REJECT','notes':'independent rejection','score_missing_reasons':{k:'This rejection-only review did not assign dimension scores' for k in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':version});assert reviewed.status_code==201,reviewed.text
     current=client.get('/api/v1/research-items/'+iid).json();assert current['status']=='REJECTED'
-    assert_conflict(mutate(client,'/research-items/'+iid+'/reviews',{'decision':'ACCEPT','expected_version':version}),current['review_version'])
+    assert_conflict(mutate(client,'/research-items/'+iid+'/reviews',{'decision':'ACCEPT','score_missing_reasons':{k:'This stale text-only review did not assign dimension scores' for k in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':version}),current['review_version'])
     final=client.get('/api/v1/research-items/'+iid).json();assert final['status']=='REJECTED' and len(final['reviews'])==1
 
 

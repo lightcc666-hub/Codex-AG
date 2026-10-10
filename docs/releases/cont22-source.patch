@@ -1,0 +1,989 @@
+--- a/apps/api/library.py
++++ b/apps/api/library.py
+@@ -9,6 +9,7 @@
+ import hashlib
+ import ipaddress
+ import json
++import math
+ import os
+ import re
+ import sqlite3
+@@ -590,8 +591,18 @@
+     notes: str = Field(default="", max_length=10_000)
+     scores: dict[str, float | None] = Field(default_factory=dict)
+     score_evidence: dict[str, str] = Field(default_factory=dict)
++    score_missing_reasons: dict[str, str] = Field(default_factory=dict)
+     gates: dict[str, bool | None] = Field(default_factory=dict)
+     expected_version:int|None=Field(default=None,ge=0,strict=True)
++
++    @field_validator('scores', mode='before')
++    @classmethod
++    def strict_scores(cls, values):
++        if isinstance(values, dict):
++            for value in values.values():
++                if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
++                    raise ValueError('scores require finite numbers, not booleans or strings')
++        return values
+ 
+     @field_validator("decision")
+     @classmethod
+@@ -602,15 +613,19 @@
+         return value
+ 
+ 
+-def score_review(scores: dict, score_evidence: dict, gates: dict) -> dict:
+-    if set(scores) - set(WEIGHTS):
++def score_review(scores: dict, score_evidence: dict, gates: dict, missing_reasons: dict | None = None) -> dict:
++    if (set(scores) | set(score_evidence) | set(missing_reasons or {})) - set(WEIGHTS):
+         fail("INVALID_SCORE_DIMENSION", "评分维度必须采用固定 v1.2 版本")
+     normalized = {key: scores.get(key) for key in WEIGHTS}
+     for key, value in normalized.items():
+-        if value is not None and (not isinstance(value, (int, float)) or not 0 <= value <= 5):
++        if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 5):
+             fail("INVALID_SCORE", "分项分数必须为 0—5 或 null")
+-        if value is not None and not score_evidence.get(key):
++        if value is not None and (not isinstance(score_evidence.get(key), str) or not score_evidence[key].strip()):
+             fail("SCORE_EVIDENCE_REQUIRED", "每个已知评分必须有证据说明")
++    if missing_reasons is not None:
++        for key, value in normalized.items():
++            if value is None and (not isinstance(missing_reasons.get(key), str) or not missing_reasons[key].strip()):
++                fail('SCORE_MISSING_REASON_REQUIRED', '每个未知评分须登记实际缺失原因：' + key)
+     lower = sum(WEIGHTS[key] * value / 5 for key, value in normalized.items() if value is not None)
+     unknown = sum(WEIGHTS[key] for key, value in normalized.items() if value is None)
+     required_gates = {"identity", "rights", "data", "isolation", "evaluation"}
+@@ -618,12 +633,12 @@
+     classification = "SHORTLIST_ELIGIBLE_DRAFT" if unknown == 0 and passed and lower >= 75 else "NEEDS_EVIDENCE" if unknown else "OBSERVE" if lower >= 60 else "DEFER"
+     if not passed:
+         classification = "BLOCKED_GATES"
+-    return {"version": "research_priority_v1.2", "scores": normalized, "weights": WEIGHTS, "p_min": lower, "p_max": lower + unknown, "coverage": (100-unknown)/100, "classification": classification, "hard_gates_passed": passed, "automatic_adoption": False}
++    return {"version": "research_priority_v1.2", "scores": normalized, "missing_reasons": {k:missing_reasons[k] for k,v in normalized.items() if v is None} if missing_reasons is not None else {}, "missing_reason_status": "RECORDED" if missing_reasons is not None else "LEGACY_UNRECORDED", "weights": WEIGHTS, "p_min": lower, "p_max": lower + unknown, "coverage": (100-unknown)/100, "classification": classification, "hard_gates_passed": passed, "automatic_adoption": False}
+ 
+ 
+ @router.post("/research-items/{item_id}/reviews", status_code=201)
+ def create_review(item_id: str, body: ReviewCreate, request: Request):
+-    scoring = score_review(body.scores, body.score_evidence, body.gates)
++    scoring = score_review(body.scores, body.score_evidence, body.gates, body.score_missing_reasons)
+     with db(request, CATALOG) as conn:
+         ensure_schema(conn)
+         item = _get(conn, "research_item", item_id)
+--- /dev/null
++++ b/apps/api/library_governance.py
+@@ -0,0 +1,216 @@
++"""Versioned evidence intake and bounded research-use adoption, not trading approval."""
++from __future__ import annotations
++import json
++from pathlib import Path
++from typing import Annotated, Literal
++from fastapi import APIRouter, Request
++from pydantic import BaseModel, ConfigDict, Field, field_validator
++from .core import database, db, digest, now, uid
++from .library import CATALOG, _get, verify_asset, actor, fail, event
++from .versioning import current_version, require_version, advance_version
++
++router = APIRouter()
++Text = Annotated[str, Field(min_length=1, max_length=5000)]
++
++
++class Strict(BaseModel):
++    model_config = ConfigDict(extra='forbid')
++    @field_validator('*', mode='after')
++    @classmethod
++    def nonblank(cls, value):
++        if isinstance(value, str) and not value.strip():raise ValueError('blank text not allowed')
++        return value
++
++
++class IntegrationCard(Strict):
++    version_id: Text
++    target_module: Literal['FACTOR','FEATURE','MODEL','PORTFOLIO','EXIT','ORCHESTRATION','RETRIEVER']
++    implementation_ref: Text | None = None
++    input_data: Text
++    availability_constraints: Text
++    output_type: Text
++    difference_from_current: Text
++    extra_dependencies: Text
++    compute_cost: Text
++    expected_effect: Text
++    failure_conditions: Text
++    rollback_target: Text
++    original_method: Text
++    adaptation_hypotheses: Text
++    evidence_ids: list[str] = Field(min_length=1, max_length=100)
++    expected_version: int = Field(ge=0, strict=True)
++    @field_validator('evidence_ids')
++    @classmethod
++    def unique(cls,v):
++        if len(set(v))!=len(v) or any(not s.strip() for s in v):raise ValueError('unique evidence identities required')
++        return v
++
++
++class AdoptionInput(Strict):
++    integration_card_id: Text
++    comparison_id: Text
++    strategy_version: Text
++    requested_scope: Literal['RESEARCH','SHADOW','LIVE']
++    evidence_level: Literal['E0','E1','E2','E3','E4','E5']
++    result_status: Literal['RESEARCH_ONLY','NEGATIVE','INCONCLUSIVE']
++    resource_cost: Text
++    compatibility: Text
++    risks: Text
++    rollback_target: Text
++    expected_version: int = Field(ge=0, strict=True)
++
++
++class DecisionInput(Strict):
++    decision: Literal['APPROVE','REJECT']
++    reason: Text
++    expected_version: int = Field(ge=0, strict=True)
++
++
++def init_db(var):
++    with database(var,CATALOG) as c:
++        for table in ('library_integration_cards','library_adoptions','library_adoption_decisions'):
++            c.execute(f'CREATE TABLE IF NOT EXISTS {table}(id TEXT PRIMARY KEY,item_id TEXT NOT NULL,data TEXT NOT NULL)')
++            for verb in ('UPDATE','DELETE'):
++                c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'library governance immutable'); END")
++
++
++def _store(c,table,value):
++    value={**value,'content_sha256':digest(value)}
++    c.execute(f'INSERT INTO {table} VALUES(?,?,?)',(value['id'],value['item_id'],json.dumps(value,ensure_ascii=False)))
++    return value
++
++
++def _read(c,table,identifier):
++    row=c.execute(f'SELECT data FROM {table} WHERE id=?',(identifier,)).fetchone()
++    if not row:fail('LIBRARY_GOVERNANCE_NOT_FOUND','治理对象不存在',404)
++    value=json.loads(row[0])
++    if value.get('content_sha256')!=digest({k:v for k,v in value.items() if k!='content_sha256'}):fail('LIBRARY_GOVERNANCE_INTEGRITY','治理对象摘要异常',409)
++    return value
++
++
++def _evidence(c,var,item_id,version_id,ids):
++    version=_get(c,'research_version',version_id)
++    if version['item_id']!=item_id:fail('LIBRARY_CROSS_VERSION','原件版本不属于条目',409)
++    verify_asset(Path(var),version)
++    if version.get('rights',{}).get('local_parse')!='ALLOW':fail('LIBRARY_RIGHTS_REQUIRED','原文证据读取权限不足',409)
++    result=[]
++    for identifier in ids:
++        row=c.execute('SELECT data FROM evidence WHERE id=?',(identifier,)).fetchone()
++        if not row:fail('LIBRARY_EVIDENCE_MISSING','原文证据不存在',409)
++        e=json.loads(row[0])
++        segment=next((s for s in version.get('segments',[]) if s['anchor']==e.get('anchor')),None)
++        if e.get('item_id')!=item_id or e.get('version_id')!=version_id or e.get('source_sha256')!=version['sha256'] or not segment or e.get('quote') not in segment['original']:
++            fail('LIBRARY_CROSS_VERSION','证据必须属于同一固定原件版本',409)
++        result.append({'id':identifier,'sha256':digest(e),'source_sha256':e['source_sha256']})
++    return version,result
++
++
++def _card(c,var,identifier):
++    card=_read(c,'library_integration_cards',identifier)
++    version,evidence=_evidence(c,var,card['item_id'],card['version_id'],card['evidence_ids'])
++    if evidence!=card['evidence_snapshots'] or version['sha256']!=card['source_version_sha256']:fail('LIBRARY_FROZEN_EVIDENCE_CHANGED','接入卡冻结证据变化',409)
++    return card
++
++
++@router.get('/research-items/{item_id}/integration-cards')
++def cards(item_id:str,request:Request):
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        return {'items':[_card(c,request.app.state.var_dir,r[0]) for r in c.execute('SELECT id FROM library_integration_cards WHERE item_id=? ORDER BY rowid',(item_id,))], 'version':current_version(c,'integration:'+item_id)}
++
++
++@router.post('/research-items/{item_id}/integration-cards',status_code=201)
++def create_card(item_id:str,body:IntegrationCard,request:Request):
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        v=require_version(c,'integration:'+item_id,request,body.expected_version,{},body.model_dump(),'integration_card')
++        version,evidence=_evidence(c,request.app.state.var_dir,item_id,body.version_id,body.evidence_ids)
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('intake'),'item_id':item_id,'version':advance_version(c,'integration:'+item_id,v),
++               'source_version_sha256':version['sha256'],'evidence_snapshots':evidence,'created_at':now(),'submitted_by':actor(request)}
++        stored=_store(c,'library_integration_cards',value);event(c,item_id,'integration_card_created',{'card_id':stored['id']})
++        return stored
++
++
++def _comparison(var,identifier,card,strategy_version):
++    from .comparison_research import _current, _report
++    manifest,config,resolved=_current(var,identifier)
++    report=_report(var,identifier)
++    target=resolved[0]; model=resolved[-2]
++    if target['target']['policy']['strategy_version']!=strategy_version:fail('LIBRARY_STRATEGY_MISMATCH','比较与声明策略版本不同',409)
++    actual={'MODEL':model['id'],'PORTFOLIO':target['inputs']['policy_id']}.get(card['target_module'])
++    binding=bool(actual and card['implementation_ref'])
++    if binding and actual!=card['implementation_ref']:fail('LIBRARY_IMPLEMENTATION_MISMATCH','接入卡实现版本未用于该实际比较',409)
++    return {'comparison_id':identifier,'manifest_sha256':manifest['content_sha256'],'report_id':report['id'],
++            'report_sha256':report['content_sha256'],'strategy_version':strategy_version,'implementation_ref':actual,
++            'actual_decision':report['content'].get('comparison',{}).get('decision','INCONCLUSIVE'),
++            'market':manifest['content']['common_conditions']['market'],'historical_claim':config.historical_claim,
++            'supported_implementation_binding':binding,'authority':'ACTUALLY_PUBLISHED_COMPARISON'},binding
++
++
++def _adoption(c,var,identifier):
++    item=_read(c,'library_adoptions',identifier)
++    card=_card(c,var,item['integration_card_id'])
++    observed,_=_comparison(var,item['comparison_id'],card,item['strategy_version'])
++    current_item=_get(c,'research_item',item['item_id'])
++    if item['evidence_level'] not in current_item['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_CHANGED','已取得证据等级不再有效',409)
++    if item['integration_card_sha256']!=card['content_sha256'] or observed!=item['comparison_snapshot']:fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结引用变化，须新申请',409)
++    decisions=[_read(c,'library_adoption_decisions',r[0]) for r in c.execute('SELECT id FROM library_adoption_decisions WHERE item_id=? ORDER BY rowid',(identifier,))]
++    effective=('APPROVED_RESEARCH_ONLY' if decisions[-1]['decision']=='APPROVE' else 'REJECTED') if decisions else item['status']
++    if current_item.get('status')=='REJECTED' and effective=='APPROVED_RESEARCH_ONLY':
++        effective='SOURCE_REJECTED_REVIEW_REQUIRED'
++    return {**item,'decisions':decisions,'current_version':current_version(c,'adoption_decision:'+identifier),
++            'source_current_status':current_item.get('status'),'effective_status':effective}
++
++
++@router.post('/research-items/{item_id}/adoptions',status_code=201)
++def create_adoption(item_id:str,body:AdoptionInput,request:Request):
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        source=_get(c,'research_item',item_id);card=_card(c,var,body.integration_card_id)
++        if card['item_id']!=item_id:fail('LIBRARY_CROSS_ITEM','接入卡不属于当前条目',409)
++        if body.evidence_level not in source['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_UNATTAINED','不能自行提升证据等级',409)
++        version=require_version(c,'adoptions:'+item_id,request,body.expected_version,{},body.model_dump(),'adoption_request')
++        comparison,supported=_comparison(var,body.comparison_id,card,body.strategy_version)
++        blocked=[]
++        if body.requested_scope!='RESEARCH':blocked.append('SHADOW_AND_LIVE_NOT_AUTHORIZED')
++        if not supported:blocked.append('NO_SUPPORTED_IMPLEMENTATION_COMPARISON_BINDING')
++        if card['target_module']=='RETRIEVER':blocked.append('ENGINEERING_COMPARISON_ENTITY_UNAVAILABLE')
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('adoption'),'item_id':item_id,
++               'version':advance_version(c,'adoptions:'+item_id,version),'integration_card_sha256':card['content_sha256'],
++               'target_module':card['target_module'],'candidate_version_id':card['version_id'],'comparison_snapshot':comparison,
++               'status':'BLOCKED' if blocked else 'REQUESTED','blocked_reasons':blocked,'submitted_by':actor(request),'created_at':now(),
++               'scope_limit':'BOUNDED_RESEARCH_USE_NOT_PAPER_CAUSAL_REPRODUCTION_OR_STRATEGY_QUALIFICATION',
++               'live_permission':False,'shadow_permission':False,'independence_scope':'ROLE_SEPARATION_NOT_PROOF_OF_DISTINCT_HUMANS'}
++        stored=_store(c,'library_adoptions',value);event(c,item_id,'adoption_requested',{'adoption_id':stored['id'],'status':stored['status']})
++        return stored
++
++
++@router.get('/research-items/{item_id}/adoptions')
++def adoptions(item_id:str,request:Request):
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        return {'items':[_adoption(c,request.app.state.var_dir,r[0]) for r in c.execute('SELECT id FROM library_adoptions WHERE item_id=? ORDER BY rowid',(item_id,))], 'version':current_version(c,'adoptions:'+item_id)}
++
++
++@router.get('/research-adoptions/{identifier}')
++def get_adoption(identifier:str,request:Request):
++    with db(request,CATALOG) as c:return _adoption(c,request.app.state.var_dir,identifier)
++
++
++@router.post('/research-adoptions/{identifier}/decisions',status_code=201)
++def decide(identifier:str,body:DecisionInput,request:Request):
++    if actor(request)!='owner':fail('LIBRARY_OWNER_REVIEW_REQUIRED','仅owner可审核采用申请',403)
++    with db(request,CATALOG) as c:
++        item=_adoption(c,request.app.state.var_dir,identifier)
++        version=require_version(c,'adoption_decision:'+identifier,request,body.expected_version,{},body.model_dump(),'adoption_decision')
++        if item['decisions']:fail('LIBRARY_DECISION_FINAL','既有决定不可改写',409)
++        if body.decision=='APPROVE':
++            card=_card(c,request.app.state.var_dir,item['integration_card_id'])
++            if item['submitted_by']==actor(request) or card['submitted_by']==actor(request):fail('LIBRARY_SELF_APPROVAL','接入卡或申请提交角色不能自行批准',409)
++            if _get(c,'research_item',item['item_id']).get('status')=='REJECTED':fail('LIBRARY_SOURCE_REJECTED','资料候选已明确拒绝，不可批准研究采用',409)
++            if item['status']=='BLOCKED' or item['requested_scope']!='RESEARCH' or item['result_status']!='RESEARCH_ONLY':fail('LIBRARY_ADOPTION_BLOCKED','仅合格的研究用途申请可批准',409)
++        value={'id':uid('adoption_decision'),'item_id':identifier,'adoption_id':identifier,**body.model_dump(exclude={'expected_version'}),
++               'version':advance_version(c,'adoption_decision:'+identifier,version),'reviewed_by':actor(request),'created_at':now(),
++               'application_sha256':item['content_sha256'],'live_permission':False,'shadow_permission':False}
++        stored=_store(c,'library_adoption_decisions',value);event(c,item['item_id'],'adoption_decided',{'adoption_id':identifier,'decision_id':stored['id']})
++        return stored
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -31,7 +31,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir)
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','shadow_runtime'):
++    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         for method in ('init_db','init_storage'):
+             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -23,6 +23,9 @@
+ 
+ def permitted(role,method,path):
+     read=method in ('GET','HEAD')
++    if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
++    if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
++        return role in ('owner','researcher') or (read and role=='viewer')
+     if path.startswith(('/shadow-','/daily-runs','/report-policies','/reports','/runtime/resume')) and not read:return role=='owner'
+     if path.startswith(('/portfolio-policies','/portfolio-rules','/research-account-snapshots','/portfolio-actions','/portfolio-flows','/research-adjustment-versions','/benchmark-total-return-versions')) and not read:return role=='owner'
+     if method=='POST' and re.fullmatch(r'/data/snapshots/[^/]+/(withdraw|restore|publish)',path):return role=='owner'
+--- a/apps/web/src/DataLibrary.tsx
++++ b/apps/web/src/DataLibrary.tsx
+@@ -3,6 +3,7 @@
+ import { RawData, NormalizationEvidence } from './RawData';
+ import { useEffect, useState } from 'react';
+ import { ReferenceData, ReferenceProvenance } from './ReferenceData';
++import { LibraryGovernance } from './LibraryGovernance';
+ import { LibraryEvidence } from './LibraryEvidence';
+ import { DocumentParsing, DocumentCapabilities } from './DocumentParsing';
+ import { ArrowRight, BookOpen, Download, ExternalLink, FilePlus2, Plus, Search, Upload } from 'lucide-react';
+@@ -27,7 +28,7 @@
+   const [reviewVersion,setReviewVersion] = useState<number | null>(null);
+   useEffect(() => {if (resource.data) setReviewVersion(v => v ?? resource.data?.review_version ?? 0);},[resource.data]);
+   const d = resource.data, versions: Row[] = d?.versions || []; const selectedVersion = versions.find(v => v.id === versionId) || versions[0];
+-  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256}</p><pre className="original-text">{v.content}</pre><DocumentParsing versionId={v.id}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/></>}</Panel>;
++  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256}</p><pre className="original-text">{v.content}</pre><DocumentParsing versionId={v.id}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/></>}</Panel>;
+ }
+ export function LibraryPage({id,navigate}: {id: string; navigate: Navigate}) {
+   const [query,setQuery] = useState(''), [search,setSearch] = useState(''), [showImport,setShowImport] = useState(false), [title,setTitle] = useState(''), [kind,setKind] = useState('paper'), [url,setUrl] = useState(''), [externalId,setExternalId] = useState(''), [abstract,setAbstract] = useState(''), [license,setLicense] = useState('unknown'), {busy,run} = useMutation();
+--- /dev/null
++++ b/apps/web/src/LibraryGovernance.tsx
+@@ -0,0 +1,23 @@
++import { useState } from 'react';
++import { api, ApiError, items, useResource } from './api';
++import type { Row } from './api';
++import { Field, Info, JsonDetails, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++
++const dimensions=[['relevance','项目相关性',20],['method','方法与实验可信度',20],['data','数据与A股适用性',15],['reproducibility','可复现性',15],['complementarity','与现有基线互补性',10],['integration','集成与维护成本',10],['risk','风险与可解释性',10]] as const;
++const cardFields=[['input_data','输入数据'],['availability_constraints','数据可用时点与约束'],['output_type','输出类型'],['difference_from_current','与现有方法的差异'],['extra_dependencies','额外依赖'],['compute_cost','计算成本与预算'],['expected_effect','预期研究或工程效果'],['failure_conditions','失败条件'],['rollback_target','明确回退目标'],['original_method','原文方法与公式条件'],['adaptation_hypotheses','本系统适配假设']] as const;
++const requestFields=[['strategy_version','比较绑定的策略版本'],['resource_cost','实际资源成本'],['compatibility','兼容性'],['risks','采用风险'],['rollback_target','采用回退目标']] as const;
++const splitIds=(text:string)=>text.split(/[\s,，]+/).map(s=>s.trim()).filter(Boolean);
++export function LibraryGovernance({itemId,versions}:{itemId:string;versions:Row[]}){
++ const detail=useResource('/research-items/'+itemId,4000),cards=useResource('/research-items/'+itemId+'/integration-cards',4000),adoptions=useResource('/research-items/'+itemId+'/adoptions',4000),comparisons=useResource('/portfolio-comparisons'),models=useResource('/model-experiments'),policies=useResource('/portfolio-policies');
++ const [scores,setScores]=useState<Row>({}),[scoreReasons,setScoreReasons]=useState<Row>({}),[scoreNotes,setScoreNotes]=useState(''),[scoreEvidence,setScoreEvidence]=useState(''),[scoreBase,setScoreBase]=useState<number|null>(null);
++ const [cardVersion,setCardVersion]=useState(''),[targetModule,setTargetModule]=useState(''),[card,setCard]=useState<Row>({}),[implementationRef,setImplementationRef]=useState(''),[cardEvidence,setCardEvidence]=useState(''),[cardBase,setCardBase]=useState<number|null>(null);
++ const [cardId,setCardId]=useState(''),[comparisonId,setComparisonId]=useState(''),[request,setRequest]=useState<Row>({}),[scope,setScope]=useState('RESEARCH'),[level,setLevel]=useState('E0'),[resultStatus,setResultStatus]=useState('INCONCLUSIVE'),[requestBase,setRequestBase]=useState<number|null>(null),[selected,setSelected]=useState(''),[decisionReason,setDecisionReason]=useState(''),[decisionBase,setDecisionBase]=useState<number|null>(null);
++ const adoption=useResource(selected?'/research-adoptions/'+selected:null,4000),[lastResult,setLastResult]=useState<Row|null>(null),[pending,setPending]=useState<Row|null>(null),{busy,run}=useMutation(),frozen=busy||Boolean(pending);
++ const scoreTouch=()=>setScoreBase(v=>v??detail.data?.review_version??0),cardTouch=()=>setCardBase(v=>v??cards.data?.version??0),requestTouch=()=>setRequestBase(v=>v??adoptions.data?.version??0);
++ function refresh(){for(const r of [detail,cards,adoptions,adoption])r.refresh();}
++ async function write(req:Row){try{const value=await api(req.path,'POST',req.body);setPending(null);setLastResult(value);if(req.kind==='score')setScoreBase(null);if(req.kind==='card'){setCardBase(null);setCardId(value.id);}if(req.kind==='request'){setRequestBase(null);setSelected(value.id);setDecisionBase(null);}if(req.kind==='decision')setDecisionBase(null);refresh();return value;}catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPending(req);throw error;}}
++ const send=(kind:string,path:string,body:Row,message:string)=>void run(()=>write({kind,path,body}),message);
++ return <section aria-label="资料评分与技术采用治理"><Panel title="七维评分：未知不等于零" subtitle="固定 research_priority_v1.2 权重；评分不授予采用权限"><ResourceState resource={detail}/><Info warning>未知保持 null 并记录缺失原因；0 表示已有依据证明不满足。已知得分不重新归一化，保守区间上界不能用于自动晋级。</Info>{pending&&<Info warning>写入结果待确认，保留原请求。<button disabled={busy} onClick={()=>void run(()=>write(pending),'原资料治理请求已确认。')}>重试原资料治理请求</button></Info>}<form onSubmit={e=>{e.preventDefault();const values=Object.fromEntries(dimensions.map(([k])=>[k,scores[k]==null||scores[k]===''?null:Number(scores[k])]));send('score','/research-items/'+itemId+'/reviews',{decision:'NEEDS_EVIDENCE',notes:scoreNotes,evidence:splitIds(scoreEvidence),scores:values,score_evidence:Object.fromEntries(dimensions.filter(([k])=>values[k]!==null).map(([k])=>[k,scoreReasons[k]||''])),score_missing_reasons:Object.fromEntries(dimensions.filter(([k])=>values[k]===null).map(([k])=>[k,scoreReasons[k]||''])),gates:{},expected_version:scoreBase??detail.data?.review_version??0},'七维评分及未知原因已保存；未批准技术采用。');}}>{dimensions.map(([key,label,weight])=><div className="form-grid" key={key}><Field label={label+'评分（权重 '+weight+'）'}><select aria-label={label+'评分'} disabled={frozen} value={scores[key]??''} onChange={e=>{scoreTouch();setScores({...scores,[key]:e.target.value});}}><option value="">未知 / null</option>{[0,1,2,3,4,5].map(n=><option key={n} value={n}>{n}</option>)}</select></Field><Field label={label+((scores[key]??'')===''?'缺失原因':'评分证据说明')}><textarea rows={2} required disabled={frozen} value={scoreReasons[key]||''} onChange={e=>{scoreTouch();setScoreReasons({...scoreReasons,[key]:e.target.value});}}/></Field></div>)}<Field label="评分引用证据 ID" hint="可留空；原文证据在上方建立，多个 ID 以空格或逗号分隔。"><input disabled={frozen} value={scoreEvidence} onChange={e=>{scoreTouch();setScoreEvidence(e.target.value);}}/></Field><Field label="七维评分备注"><textarea required disabled={frozen} value={scoreNotes} onChange={e=>{scoreTouch();setScoreNotes(e.target.value);}}/></Field><Submit busy={frozen||detail.loading}>保存七维评分与未知原因</Submit><button type="button" disabled={frozen} onClick={()=>{setScoreBase(null);setScores({});setScoreReasons({});setScoreNotes('');setScoreEvidence('');detail.refresh();}}>清空评分草稿并读取最新版本</button></form>{(detail.data?.reviews||[]).filter((r:Row)=>r.scoring).map((r:Row)=><section key={r.id} aria-label={'七维评分记录 '+r.id}><h4>评分版本 {r.version??r.id}</h4><Info>已知加权得分 {r.scoring.p_min} / 100；证据覆盖率 {Number(r.scoring.coverage)*100}%；保守得分区间 [{r.scoring.p_min}, {r.scoring.p_max}]。状态 {r.scoring.classification}。</Info><Table headers={['维度','权重','评分','证据说明 / 未知原因']} rows={dimensions.map(([k,label,w])=>[label,w,r.scoring.scores?.[k]??'未知 / null',r.scoring.scores?.[k]==null?(r.scoring.missing_reasons?.[k]||r.score_missing_reasons?.[k]||'历史记录未登记缺失原因'):r.score_evidence?.[k]])}/><JsonDetails title="评分与原文引用完整记录" value={r}/></section>)}</Panel>
++ <Panel title="版本化技术接入卡" subtitle="原文方法与本系统适配假设分别保存"><ResourceState resource={cards}/><form onSubmit={e=>{e.preventDefault();send('card','/research-items/'+itemId+'/integration-cards',{...card,version_id:cardVersion,target_module:targetModule,implementation_ref:implementationRef||null,evidence_ids:splitIds(cardEvidence),expected_version:cardBase??cards.data?.version??0},'技术接入卡已发布为新版本；旧版本保留。');}}><Field label="接入卡原文版本"><select aria-label="接入卡原文版本" required disabled={frozen} value={cardVersion} onChange={e=>{cardTouch();setCardVersion(e.target.value);}}><option value="">明确选择原文版本</option>{versions.map(v=><option key={v.id} value={v.id}>{v.version} · {v.id}</option>)}</select></Field><Field label="技术接入目标模块"><select aria-label="技术接入目标模块" required disabled={frozen} value={targetModule} onChange={e=>{cardTouch();setTargetModule(e.target.value);setImplementationRef('');}}><option value="">明确选择模块</option>{[['FACTOR','表达式因子'],['FEATURE','外部特征'],['MODEL','模型'],['PORTFOLIO','目标组合'],['EXIT','退出规则'],['ORCHESTRATION','实验编排'],['RETRIEVER','文献检索（采用比较尚缺）']].map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></Field><Field label="接入卡实际实现版本"><select aria-label="接入卡实际实现版本" disabled={frozen||!['MODEL','PORTFOLIO'].includes(targetModule)} value={implementationRef} onChange={e=>{cardTouch();setImplementationRef(e.target.value);}}><option value="">未绑定（保留阻塞，不能批准采用）</option>{items(targetModule==='MODEL'?models.data:policies.data).map(v=><option key={v.id} value={v.id}>{v.name||v.content?.name||v.id} · {v.id}</option>)}</select></Field><Info warning>当前仅模型与组合模块具有可核验的本地比较绑定；其他模块或未绑定实现的采用请求保留阻塞。接入卡本身仍可登记。</Info><div className="form-grid">{cardFields.map(([key,label])=><Field key={key} label={'接入卡：'+label}><textarea required rows={3} disabled={frozen} value={card[key]||''} onChange={e=>{cardTouch();setCard({...card,[key]:e.target.value});}}/></Field>)}</div><Field label="接入卡原文证据 ID" hint="必填当前原文版本的证据引用，多个 ID 以空格或逗号分隔。"><input required disabled={frozen} value={cardEvidence} onChange={e=>{cardTouch();setCardEvidence(e.target.value);}}/></Field><Submit busy={frozen||cards.loading}>发布版本化技术接入卡</Submit></form><Table headers={['接入卡','版本','目标模块','原文版本','提交角色']} rows={items(cards.data).map(c=>[c.id,c.version,c.target_module,c.version_id,c.submitted_by])}/>{items(cards.data).map(c=><JsonDetails key={c.id} title={'接入卡历史 '+c.id} value={c}/>)}</Panel>
++ <Panel title="研究采用申请与独立角色决定" subtitle="申请、审批、影子与实盘权限分离"><Info warning>申请不等于批准。研究人员提交、所有者审批只证明角色分离，不证明两名不同自然人。所有者不能批准自己创建的接入卡或自己提交的申请。影子与实盘申请只记录为阻塞，审批不能解除交易限制；比较报告不自动证明论文方法有效。</Info><ResourceState resource={adoptions}/><ResourceState resource={comparisons}/><form onSubmit={e=>{e.preventDefault();send('request','/research-items/'+itemId+'/adoptions',{...request,integration_card_id:cardId,comparison_id:comparisonId,requested_scope:scope,evidence_level:level,result_status:resultStatus,expected_version:requestBase??adoptions.data?.version??0},'采用申请已登记；请查看待审或阻塞状态。');}}><Field label="申请使用的接入卡"><select aria-label="申请使用的接入卡" required disabled={frozen} value={cardId} onChange={e=>{requestTouch();setCardId(e.target.value);}}><option value="">选择不可变接入卡</option>{items(cards.data).map(c=><option key={c.id} value={c.id}>{c.id} · v{c.version}</option>)}</select></Field><Field label="采用申请实验比较"><select aria-label="采用申请实验比较" required disabled={frozen} value={comparisonId} onChange={e=>{requestTouch();setComparisonId(e.target.value);}}><option value="">明确选择本地比较报告</option>{items(comparisons.data).map(c=><option key={c.id} value={c.id}>{c.content?.config?.name||c.id} · {c.id}</option>)}</select></Field>{requestFields.map(([key,label])=><Field key={key} label={label}><textarea required rows={2} disabled={frozen} value={request[key]||''} onChange={e=>{requestTouch();setRequest({...request,[key]:e.target.value});}}/></Field>)}<Field label="申请采用范围"><select aria-label="申请采用范围" disabled={frozen} value={scope} onChange={e=>{requestTouch();setScope(e.target.value);}}><option value="RESEARCH">研究环境</option><option value="SHADOW">影子（只登记阻塞）</option><option value="LIVE">实盘（只登记阻塞）</option></select></Field><Field label="申请证据等级"><select aria-label="申请证据等级" disabled={frozen} value={level} onChange={e=>{requestTouch();setLevel(e.target.value);}}>{(detail.data?.achieved_evidence_levels||['E0']).map((v:string)=><option key={v}>{v}</option>)}</select></Field><Field label="申请结果状态"><select aria-label="申请结果状态" disabled={frozen} value={resultStatus} onChange={e=>{requestTouch();setResultStatus(e.target.value);}}><option value="INCONCLUSIVE">证据不足</option><option value="NEGATIVE">负结果</option><option value="RESEARCH_ONLY">仅申请研究使用</option></select></Field><Submit busy={frozen||adoptions.loading}>提交技术采用申请</Submit></form><Table headers={['申请','范围','当前状态','提交角色','比较身份']} rows={items(adoptions.data).map(a=>[<button key={a.id} className="text-button" disabled={frozen} onClick={()=>{setSelected(a.id);setDecisionBase(null);setDecisionReason('');}}>{a.id}</button>,a.requested_scope,a.effective_status||a.status,a.submitted_by,a.comparison_id])}/>{selected&&<><ResourceState resource={adoption}/><Info>所选申请 {selected}；当前状态 {adoption.data?.effective_status||adoption.data?.status||'读取中'}。</Info><Field label="所有者独立决定理由"><textarea required disabled={frozen} value={decisionReason} onChange={e=>{setDecisionBase(v=>v??adoption.data?.current_version??0);setDecisionReason(e.target.value);}}/></Field>{[['APPROVE','所有者批准研究申请'],['REJECT','所有者拒绝采用申请']].map(([decision,label])=><button key={decision} disabled={frozen||adoption.loading||!decisionReason.trim()} onClick={()=>send('decision','/research-adoptions/'+selected+'/decisions',{decision,reason:decisionReason,expected_version:decisionBase??adoption.data?.current_version??0},'决定已由服务端校验并记录；交易权限未改变。')}>{label}</button>)}<JsonDetails title="原申请、完整审批历史与当前限制" value={adoption.data}/></>}</Panel>{lastResult&&<JsonDetails title="最近资料治理操作结果" value={lastResult}/>}</section>;
++}
+--- /dev/null
++++ b/scripts/browser-library-governance.cjs
+@@ -0,0 +1,88 @@
++// Real UI registration and ledger-derived diagnostics; synthetic data, no mocked reports.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {isDeepStrictEqual:equal}=require('util');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
++ const tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))),token=tokens.owner;
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[],finalReads=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/final-report'))finalReads.push(r.url());});
++ const headers={Authorization:'Bearer '+token};
++ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix){const w=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await w;if(!r.ok())throw Error(await r.text());return r.json();}
++ async function finished(job){await expect.poll(async()=> (await get('/jobs/'+(job.job_id||job.id))).status,{timeout:60000}).toBe('SUCCEEDED');}
++ try{
++  const demo=await post('/datasets/demo',{});
++  if(!demo)throw Error('Missing explicitly synthetic demo fixture');
++  const raw=await (await page.request.get(base+'/api/v1/datasets/'+demo.id+'/rows',{headers})).json();
++  const allowed=['symbol','date','open','high','low','close','volume','available_at','event_time','revision','trade_status','limit_up_price','limit_down_price','price_type','currency','volume_unit','company_action'];
++  const rows=raw.items.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]])));
++  const dates=[...new Set(rows.map(r=>r.date))].sort();
++  for(const row of rows){row.limit_up_price=Number((row.high*1.2).toFixed(2));row.limit_down_price=Number((row.low*0.8).toFixed(2));row.volume=1000000;}
++  const calendar=[];
++  for(let d=new Date(demo.start_date+'T00:00:00Z');d<=new Date(demo.end_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1)){
++   for(const exchange of ['SH','SZ'])calendar.push({exchange,date:d.toISOString().slice(0,10),is_open:d.getUTCDay()!==0&&d.getUTCDay()!==6,available_at:'2024-01-01T00:00:00Z',reason:'Synthetic weekday calendar; not exchange evidence'});
++  }
++  const reference={name:'压力浏览器独立合成主数据日历',source:'browser-library-governance-owned-synthetic-fixture',source_version:'cont22-library-v1',source_document:'fixture://browser-library-governance-reference',license:'SELF-AUTHORED',synthetic:true,provenance:'synthetic_fixture',coverage_start:demo.start_date,coverage_end:demo.end_date,calendar,instruments:demo.symbols.map(symbol=>({instrument_id:'ins_'+symbol.replace('.','_'),exchange:symbol.slice(0,2),local_code:symbol.slice(3),listed_at:'2000-01-01',name_history:[{name:'合成证券'+symbol,effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}],status_history:[{status:'TRADING',effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}]}))};
++  const refRequest=await page.request.post(base+'/api/v1/data/reference-versions',{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:reference});
++  if(refRequest.status()!==201)throw Error(await refRequest.text());const ref=await refRequest.json();
++  const dataset=await post('/datasets/import',{name:'压力研究独立合成完整日历',source:'browser-library-governance-owned-synthetic-fixture',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows});
++  const end=d=>d+'T23:59:59.999999+08:00',span=(a,b)=>({start:dates[a],end:dates[b]});
++  const body={name:'真实时间折叠浏览器验收',question:'仅用过去训练和验证信息是否产生可追溯的开发与最终诊断',hypothesis:'严格按预登记时间窗口，不通过最终测试挑选候选',model:{factors:['momentum','volatility'],lookback:3,horizon:1,candidate_alphas:[0.1,1]},plan:{id:'synthetic-stress-ui-folds',version:1,mode:'EXPANDING',refit_every_sessions:10,folds:[{fold_id:'fold-one',train:span(0,19),validation:span(22,29),test:span(32,39),refit_cutoff:end(dates[31])},{fold_id:'fold-two',train:span(0,29),validation:span(32,39),test:span(42,49),refit_cutoff:end(dates[41])}],final_holdout:span(60,69),evaluation_cutoff:end(dates[52]),final_evaluation_cutoff:end(dates[69]),embargo:{label_horizon_sessions:1,publish_delay_sessions:0}},uncertainty:{method:'PAIRED_CIRCULAR_MOVING_BLOCK',block_length:2,repetitions:50,seed:15,confidence:'0.95',minimum_sessions:20},method_known_at:new Date().toISOString(),historical_claim:'POST_HOC_TRANSFER',research_source:{kind:'USER_PROPOSAL',id:'synthetic-walkforward-ui',version:'1',known_at:new Date().toISOString()},max_seconds:30};
++  const sample=JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/continuation/cont11/engine/synthetic-example.json')));
++  const policy=await post('/portfolio-policies',{...sample.policy,id:'cont22-library-synthetic-policy',allowed_symbols:dataset.symbols,top_n:2,cash_buffer:'0.10',max_weight:'0.60',max_participation:'0.10',slippage_bps:'2',valid_until:end(dates[79]),data_cutoff_time:'23:59'});
++  const rules=await post('/portfolio-rules',{...sample.rules,id:'cont22-library-synthetic-fees',rules:[{...sample.rules.rules[0],symbols:dataset.symbols,effective_from:dates[0],effective_to:dates[79],available_at:'2024-01-01T00:00:00+08:00'}]});
++  const account=await post('/research-account-snapshots',{...sample.account,id:'cont22-library-development-account',as_of:end(dates[32]),cash_cny:'100000.00'});
++  const finalAccount=await post('/research-account-snapshots',{...sample.account,id:'cont22-library-final-account',as_of:end(dates[60]),cash_cny:'120000.00'});
++  const actions=await post('/portfolio-actions',{id:'cont22-library-synthetic-empty-actions',version:1,source_version:'self-authored-cont22-library',synthetic:true,available_at:'2024-01-01T00:00:00+08:00',coverage:dataset.symbols.map(symbol=>({symbol,coverage_start:dates[0],coverage_end:dates[79],status:'COMPLETE'})),actions:[]});
++  const flows=await post('/portfolio-flows',{id:'cont22-library-synthetic-empty-flows',version:1,synthetic:true,coverage_start:dates[0],coverage_end:dates[79],completeness:'COMPLETE',valuation_policy:'EXACT_SESSION_CLOSE',flows:[]});
++  const exit={id:'cont22-library-explicit-no-exit',version:1,kind:'NONE',max_holding_sessions:null,drawdown_threshold:null,signal_time:'SESSION_END_AFTER_FLOWS',execution:'NEXT_DECLARED_SESSION_DAILY_CLOSE',reentry:'FORBIDDEN'},schedule={id:'cont22-library-schedule',version:1,rebalance_every_forecast_sessions:2,gap_policy:'KEEP_PENDING',cross_fold_policy:'CARRY',receivable_policy:'BLOCK_WHILE_RECEIVABLES',stale_policy:'BLOCK_REBALANCE',partial_universe_policy:'BLOCK_DAY',order_replace_policy:'KEEP_IDENTICAL_CANCEL_CHANGED'};
++  const training=await post('/datasets/import',{name:'影子独立早期合成训练集',source:'browser-library-governance-training-only',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows:rows.filter(r=>r.date<=dates[29])});
++  const model=await post('/model-experiments',{name:'影子冻结模型合成训练',dataset_id:training.id,factors:['momentum'],lookback:2,horizon:1,candidate_alphas:[0.1,1]});
++  await post('/model-experiments/'+model.id+'/runs',{});
++  await expect.poll(async()=> (await get('/model-experiments/'+model.id)).status,{timeout:60000}).toBe('COMPLETED');
++  const batch=await post('/model-experiments/'+model.id+'/predict',{dataset_id:dataset.id,as_of:end(dates[68])});
++  const portfolioAccount=await post('/research-account-snapshots',{...sample.account,id:'cont22-comparison-account',as_of:batch.decision_time,cash_cny:'100000.00'});
++  const target=await post('/portfolios/targets',{prediction_batch_id:batch.batch_id,policy_id:policy.id,account_snapshot_id:portfolioAccount.id,rules_id:rules.id,action_version_id:actions.id,flow_version_id:flows.id});
++  const comparison=await post('/portfolio-comparisons',{name:'资料接入绑定真实合成比较',hypothesis:'仅核验治理引用链，不证明论文因果或盈利',target_id:target.id,end_date:dates[73],primary_metric:'TOTAL_RETURN_DIFFERENCE_VS_TRADABLE_EQUAL_WEIGHT',method_known_at:new Date().toISOString(),historical_claim:'POST_HOC_TRANSFER',exit_policies:[{id:'cont22-hold',version:1,kind:'MAX_HOLDING_SESSIONS',max_holding_sessions:2},{id:'cont22-dd',version:1,kind:'UNIT_NAV_DRAWDOWN',drawdown_threshold:'0.01'}],uncertainty:{method:'PAIRED_CIRCULAR_MOVING_BLOCK',block_length:2,repetitions:50,seed:22,confidence:'0.95',minimum_sessions:20},max_seconds:30});
++  const job=await post('/portfolio-comparisons/'+comparison.id+'/runs',{});await finished(job);
++  const item=await post('/research-items/imports',{title:'CONT22自著合成治理验证资料',kind:'method',source_url:'https://example.com/cont22/self-authored-governance',external_id:'cont22-self-authored-governance',abstract:'自著合成测试，仅验证资料引用和本地工程链。',license:'SELF-AUTHORED'});
++  const source=await post('/research-items/'+item.id+'/versions',{version:'v1',content:'自著合成方法：固定预测排序后按登记政策配置组合。此例不主张实盘盈利，不是外部论文复现。',license:'SELF-AUTHORED'});
++  const evidence=await post('/research-items/'+item.id+'/evidence',{version_id:source.id,anchor:source.segments[0].anchor,quote:source.segments[0].original,claim:'合成夹具用于验证版本绑定；效果仍未知。',claim_type:'LIMITATION'});
++  const runtimeBefore=await get('/runtime-controls');
++  await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.researcher);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library?id='+item.id);
++  const dimensions=[['relevance','项目相关性'],['method','方法与实验可信度'],['data','数据与A股适用性'],['reproducibility','可复现性'],['complementarity','与现有基线互补性'],['integration','集成与维护成本'],['risk','风险与可解释性']];
++  await page.getByLabel('项目相关性评分',{exact:true}).selectOption('0');await page.getByLabel('方法与实验可信度评分',{exact:true}).selectOption('4');
++  for(const [key,label] of dimensions)await page.getByLabel(label+(key==='relevance'||key==='method'?'评分证据说明':'缺失原因'),{exact:true}).fill(key==='relevance'?'已明确：本例没有独立策略改进贡献':key==='method'?'已核验固定比较账本及实际执行记录':'尚未核验 '+key+' 的外部证据');
++  await page.getByLabel(/^评分引用证据 ID/).fill(evidence.id);await page.getByLabel('七维评分备注',{exact:true}).fill('零与未知分别保存，不以乐观上界晋级');
++  const review=await click('保存七维评分与未知原因','/research-items/'+item.id+'/reviews');
++  if(review.scoring.scores.relevance!==0||review.scoring.scores.risk!==null||review.scoring.p_min!==16||review.scoring.p_max!==76||review.scoring.coverage!==0.4)throw Error('Unknown/zero or weighted interval changed');
++  await expect(page.getByRole('region',{name:'七维评分记录 '+review.id,exact:true})).toContainText('尚未核验 risk 的外部证据');
++  await page.getByLabel('接入卡原文版本',{exact:true}).selectOption(source.id);await page.getByLabel('技术接入目标模块',{exact:true}).selectOption('PORTFOLIO');await page.getByLabel('接入卡实际实现版本',{exact:true}).selectOption(policy.id);
++  const texts={'输入数据':'合成日线与固定预测批次 '+batch.batch_id,'数据可用时点与约束':'仅使用冻结预测时点已知数据','输出类型':'登记组合目标权重','与现有方法的差异':'本例无新方法改进声明，只核验引用绑定','额外依赖':'沿用已锁定本地依赖，无外部执行','计算成本与预算':'实际本地有界比较，最大30秒；无付费服务','预期研究或工程效果':'验证可追溯接入说明，不预期或保证盈利','失败条件':'引用不一致、来源不可读、账本不一致即拒绝','明确回退目标':'保持既有固定组合政策 '+policy.id,'原文方法与公式条件':source.segments[0].original,'本系统适配假设':'合成日线、费用和容量是假设，不是市场事实'};
++  for(const [label,value] of Object.entries(texts))await page.getByLabel('接入卡：'+label,{exact:true}).fill(value);
++  await page.getByLabel(/^接入卡原文证据 ID/).fill(evidence.id);const card=await click('发布版本化技术接入卡','/research-items/'+item.id+'/integration-cards');
++  if(card.implementation_ref!==policy.id||card.source_version_sha256!==source.sha256)throw Error('Card lost version or implementation identity');
++  await page.getByLabel('申请使用的接入卡',{exact:true}).selectOption(card.id);await page.getByLabel('采用申请实验比较',{exact:true}).selectOption(comparison.id);
++  for(const [label,value] of [['比较绑定的策略版本',policy.content.strategy_version],['实际资源成本','本地比较已实际执行；费用无外部付费'],['兼容性','同一冻结政策与本地成本账本'],['采用风险','合成及事后研究，不是策略证明'],['采用回退目标',policy.id]])await page.getByLabel(label,{exact:true}).fill(value);
++  await page.getByLabel('申请证据等级',{exact:true}).selectOption('E0');await page.getByLabel('申请结果状态',{exact:true}).selectOption('RESEARCH_ONLY');
++  const requested=await click('提交技术采用申请','/research-items/'+item.id+'/adoptions');if(requested.status!=='REQUESTED'||requested.live_permission!==false)throw Error('Research proposal autoapproved or enabled live');
++  await page.reload();await expect(page.getByRole('cell',{name:'REQUESTED',exact:true})).toBeVisible();
++  const detail=await get('/research-items/'+item.id);if(detail.reviews.find(r=>r.id===review.id).scoring.scores.risk!==null)throw Error('Reload rewrote unknown score');
++  await page.getByRole('button',{name:requested.id,exact:true}).click();await page.getByLabel('所有者独立决定理由',{exact:true}).fill('研究角色不能自批');
++  const deniedWait=page.waitForResponse(r=>r.url().endsWith('/research-adoptions/'+requested.id+'/decisions')&&r.request().method()==='POST');await page.getByRole('button',{name:'所有者批准研究申请',exact:true}).click();if((await deniedWait).status()!==403)throw Error('Researcher approved own request');
++  await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library?id='+item.id);await page.getByRole('button',{name:requested.id,exact:true}).click();await page.getByLabel('所有者独立决定理由',{exact:true}).fill('仅批准绑定政策的有界研究使用；不认定独立自然人或策略有效');
++  await click('所有者批准研究申请','/research-adoptions/'+requested.id+'/decisions');await page.reload();
++  const approved=await get('/research-adoptions/'+requested.id);if(approved.effective_status!=='APPROVED_RESEARCH_ONLY'||approved.decisions.length!==1||approved.live_permission!==false||approved.shadow_permission!==false)throw Error('Approval lost scope/history');
++  await expect(page.getByRole('cell',{name:'APPROVED_RESEARCH_ONLY',exact:true})).toBeVisible();
++  // Shadow/live requests are real persisted blocked proposals, not disabled-looking mocks.
++  const blocked=[];for(const scope of ['SHADOW','LIVE']){
++   const current=await get('/research-items/'+item.id+'/adoptions');const body={...Object.fromEntries(['integration_card_id','comparison_id','strategy_version','evidence_level','result_status','resource_cost','compatibility','risks','rollback_target'].map(k=>[k,requested[k]])),requested_scope:scope,expected_version:current.version};
++   const value=await post('/research-items/'+item.id+'/adoptions',body);if(value.status!=='BLOCKED'||value.live_permission!==false||value.shadow_permission!==false)throw Error('Forbidden scope was granted');blocked.push(value);
++  }
++  await page.reload();await expect(page.getByRole('cell',{name:'BLOCKED',exact:true})).toHaveCount(2);
++  const runtimeAfter=await get('/runtime-controls');if(runtimeAfter.live_enabled!==false||runtimeAfter.stopped!==runtimeBefore.stopped)throw Error('Library governance altered trading control');
++  if(errors.length)throw Error(errors.join(';'));
++  fs.writeFileSync(path.join(out,'library-governance-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,synthetic:true,flows:['seven-dimension-null-zero-interval-and-refresh-ui','complete-versioned-card-and-real-comparison-binding-ui','research-proposal-role-separated-decision-and-blocked-scope-history'],item_id:item.id,review,card,requested,approved,blocked,runtime_before:runtimeBefore,runtime_after:runtimeAfter,page_errors:errors},null,2));console.log('PASS library governance: three real flow groups');
++ }catch(e){await page.screenshot({path:path.join(out,'library-governance-browser-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -47,6 +47,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-research-gate-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-shadow-daily-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-shadow-continuity-test.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-library-governance.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/tests/test_cont06_independent.py
++++ b/tests/test_cont06_independent.py
+@@ -85,9 +85,9 @@
+ def test_review_stale_append_cannot_reverse_rejected_item(client):
+     imported=mutate(client,'/research-items/imports',{'title':'Synthetic independent item','source_url':'https://example.org/cont06','license':'CC-BY-4.0'});assert imported.status_code==201
+     item=imported.json();iid=item['id'];version=client.get('/api/v1/research-items/'+iid).json()['review_version']
+-    reviewed=mutate(client,'/research-items/'+iid+'/reviews',{'decision':'REJECT','notes':'independent rejection','expected_version':version});assert reviewed.status_code==201,reviewed.text
++    reviewed=mutate(client,'/research-items/'+iid+'/reviews',{'decision':'REJECT','notes':'independent rejection','score_missing_reasons':{k:'This rejection-only review did not assign dimension scores' for k in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':version});assert reviewed.status_code==201,reviewed.text
+     current=client.get('/api/v1/research-items/'+iid).json();assert current['status']=='REJECTED'
+-    assert_conflict(mutate(client,'/research-items/'+iid+'/reviews',{'decision':'ACCEPT','expected_version':version}),current['review_version'])
++    assert_conflict(mutate(client,'/research-items/'+iid+'/reviews',{'decision':'ACCEPT','score_missing_reasons':{k:'This stale text-only review did not assign dimension scores' for k in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':version}),current['review_version'])
+     final=client.get('/api/v1/research-items/'+iid).json();assert final['status']=='REJECTED' and len(final['reviews'])==1
+ 
+ 
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -102,6 +102,7 @@
+                 'browser-research-gate-test.cjs',
+                 'browser-shadow-daily-test.cjs',
+                 'browser-shadow-continuity-test.cjs',
++                'browser-library-governance.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont22_independent.py
+@@ -0,0 +1,230 @@
++"""CONT22 independent, preregistered clause goldens; no paid or external services."""
++import pytest
++from apps.api.library import score_review
++
++DIMENSIONS = ('relevance','method','data','reproducibility','complementarity','integration','risk')
++GATES = {k: True for k in ('identity','rights','data','isolation','evaluation')}
++
++@pytest.mark.parametrize('scores,lower,upper,coverage', [
++    ({}, 0, 100, 0),
++    ({k: 0 for k in DIMENSIONS}, 0, 0, 1),
++    ({'relevance':5,'method':0,'data':3}, 29, 74, .55),
++    ({k: 4 for k in DIMENSIONS}, 80, 80, 1),
++])
++def test_independent_prd_score_goldens(scores, lower, upper, coverage):
++    result = score_review(scores, {k:'Independent fixed evidence' for k in scores}, GATES)
++    assert result['p_min'] == lower
++    assert result['p_max'] == upper
++    assert result['coverage'] == coverage
++    for key in DIMENSIONS:
++        assert result['scores'][key] == scores.get(key)
++    assert result['automatic_adoption'] is False
++    if coverage < 1:
++        assert result['classification'] != 'SHORTLIST_ELIGIBLE_DRAFT'
++
++
++def test_independent_eighty_points_cannot_override_rights_gate():
++    scores = {k:4 for k in DIMENSIONS}
++    result = score_review(scores, {k:'Independent fixed evidence' for k in scores}, {**GATES,'rights':False})
++    assert (result['p_min'], result['p_max']) == (80,80)
++    assert result['classification'] == 'BLOCKED_GATES'
++    assert result['automatic_adoption'] is False
++
++
++@pytest.mark.parametrize('role', ['owner','researcher','viewer','library_worker','research_worker','evaluator'])
++def test_independent_governance_role_fencing(role):
++    from apps.api.security import permitted
++    assert permitted(role,'POST','/research-adoptions/request-1/decisions') is (role=='owner')
++    for path in ('/research-items/item-1/integration-cards','/research-items/item-1/adoptions'):
++        assert permitted(role,'POST',path) is (role in ('owner','researcher'))
++        assert permitted(role,'GET',path) is (role in ('owner','researcher','viewer'))
++    assert permitted(role,'GET','/research-adoptions/request-1') is (role in ('owner','researcher','viewer'))
++
++# Fixture creates and publishes a real local comparison. It does not supply expected decisions.
++from tests.test_library_governance import adoption_fixture, evidence_fixture, card_body, as_role, post, submit, decide
++from apps.api.core import database
++from apps.api.library import CATALOG
++
++
++def test_independent_http_partial_known_scores_preserve_null_and_exact_interval(client):
++    source,_,_=evidence_fixture(client)
++    missing={k:'This dimension was not evaluated' for k in DIMENSIONS if k not in ('relevance','method','data')}
++    response=post(client,f"/research-items/{source['id']}/reviews",{
++        'decision':'NEEDS_EVIDENCE','scores':{'relevance':5,'method':0,'data':3},
++        'score_evidence':{'relevance':'Matches question','method':'Contradicted claim','data':'Partial coverage'},
++        'score_missing_reasons':missing,'gates':GATES})
++    assert response.status_code==201,response.text
++    value=response.json()['scoring']
++    assert (value['p_min'],value['p_max'],value['coverage'])==(29,74,.55)
++    assert value['scores']['method']==0 and value['scores']['risk'] is None
++    assert value['missing_reasons']==missing and value['classification']=='NEEDS_EVIDENCE'
++
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator','researcher'])
++def test_independent_http_decision_role_denied_before_object_lookup(client,app,role):
++    as_role(client,app,role)
++    response=post(client,'/research-adoptions/nonexistent/decisions',{'decision':'APPROVE','reason':'unauthorized','expected_version':0})
++    assert response.status_code==403,response.text
++
++
++def test_independent_owner_card_cannot_be_laundered_through_researcher(client,app,adoption_fixture):
++    source,card,body,_,_=adoption_fixture
++    as_role(client,app,'owner')
++    fields=('version_id','target_module','implementation_ref','input_data','availability_constraints','output_type',
++            'difference_from_current','extra_dependencies','compute_cost','expected_effect','failure_conditions',
++            'rollback_target','original_method','adaptation_hypotheses','evidence_ids')
++    created=post(client,f"/research-items/{source['id']}/integration-cards",{**{k:card[k] for k in fields},'expected_version':1})
++    assert created.status_code==201,created.text
++    as_role(client,app,'researcher')
++    application=post(client,f"/research-items/{source['id']}/adoptions",{**body,'integration_card_id':created.json()['id']})
++    assert application.status_code==201,application.text
++    rejected=decide(client,app,application.json()['id'])
++    assert rejected.status_code==409 and 'LIBRARY_SELF_APPROVAL' in rejected.text
++    current=client.get('/api/v1/research-adoptions/'+application.json()['id']).json()
++    assert current['decisions']==[] and current['current_version']==0
++
++
++def test_independent_unrelated_model_cannot_use_real_comparison(client,app,adoption_fixture):
++    source,card,body,_,_=adoption_fixture
++    fields=('version_id','target_module','input_data','availability_constraints','output_type','difference_from_current',
++            'extra_dependencies','compute_cost','expected_effect','failure_conditions','rollback_target','original_method',
++            'adaptation_hypotheses','evidence_ids')
++    as_role(client,app,'researcher')
++    created=post(client,f"/research-items/{source['id']}/integration-cards",{
++        **{k:card[k] for k in fields},'implementation_ref':'different-model-not-evaluated','expected_version':1})
++    assert created.status_code==201,created.text
++    response=post(client,f"/research-items/{source['id']}/adoptions",{**body,'integration_card_id':created.json()['id']})
++    assert response.status_code==409 and 'LIBRARY_IMPLEMENTATION_MISMATCH' in response.text
++    assert client.get(f"/api/v1/research-items/{source['id']}/adoptions").json()=={'items':[],'version':0}
++
++
++def test_independent_rejected_material_cannot_be_approved_but_rejection_readable(client,app,adoption_fixture):
++    source,_,_,_,_=adoption_fixture
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    as_role(client,app,'owner')
++    response=post(client,f"/research-items/{source['id']}/reviews",{'decision':'REJECT',
++        'notes':'Independent review found unsupported method','score_missing_reasons':{k:'Not scored after rejection' for k in DIMENSIONS}})
++    assert response.status_code==201,response.text
++    blocked=decide(client,app,application.json()['id'])
++    assert blocked.status_code==409 and 'LIBRARY_SOURCE_REJECTED' in blocked.text
++    assert decide(client,app,application.json()['id'],decision='REJECT').status_code==201
++    value=client.get('/api/v1/research-adoptions/'+application.json()['id']).json()
++    assert value['effective_status']=='REJECTED' and len(value['decisions'])==1
++
++
++def test_independent_evidence_edit_after_request_blocks_and_rolls_back_decision(client,app,adoption_fixture):
++    import json
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    card=adoption_fixture[1]
++    with database(app.state.var_dir,CATALOG) as conn:
++        evidence=json.loads(conn.execute('SELECT data FROM evidence WHERE id=?',(card['evidence_ids'][0],)).fetchone()[0])
++        evidence['claim']='Changed claim after application'
++        conn.execute('UPDATE evidence SET data=? WHERE id=?',(json.dumps(evidence),evidence['id']))
++    response=decide(client,app,application.json()['id'])
++    assert response.status_code==409 and 'LIBRARY_FROZEN_EVIDENCE_CHANGED' in response.text
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT COUNT(*) FROM library_adoption_decisions').fetchone()[0]==0
++
++
++def test_independent_approval_idempotency_cas_and_actual_scope_preserved(client,app,adoption_fixture):
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    identifier=application.json()['id'];as_role(client,app,'owner')
++    path=f'/research-adoptions/{identifier}/decisions'
++    body={'decision':'APPROVE','reason':'Bounded model research only','expected_version':0}
++    response=post(client,path,body,key='independent-approval')
++    assert response.status_code==201,response.text
++    assert post(client,path,body,key='independent-approval').json()==response.json()
++    assert post(client,path,{**body,'decision':'REJECT'},key='independent-approval').status_code==409
++    assert post(client,path,{**body,'decision':'REJECT'}).status_code==409
++    current=client.get('/api/v1/research-adoptions/'+identifier).json()
++    assert len(current['decisions'])==1 and current['current_version']==1
++    assert current['comparison_snapshot']['actual_decision']=='INCONCLUSIVE'
++    assert current['comparison_snapshot']['market']=='CN_A_SYNTHETIC'
++    assert current['comparison_snapshot']['historical_claim']=='POST_HOC_TRANSFER'
++    assert current['live_permission'] is False and current['shadow_permission'] is False
++    assert current['independence_scope']=='ROLE_SEPARATION_NOT_PROOF_OF_DISTINCT_HUMANS'
++
++
++def test_independent_concurrent_card_versions_have_exactly_one_winner(client):
++    from concurrent.futures import ThreadPoolExecutor
++    source,original,evidence=evidence_fixture(client)
++    body=card_body(original,evidence)
++    path=f"/research-items/{source['id']}/integration-cards"
++    with ThreadPoolExecutor(max_workers=2) as executor:
++        results=list(executor.map(lambda _:post(client,path,body),range(2)))
++    assert sorted(r.status_code for r in results)==[201,409]
++    current=client.get('/api/v1'+path).json()
++    assert len(current['items'])==1 and current['version']==1
++
++
++def test_independent_actual_report_bytes_tamper_cannot_publish_approval(client,app,adoption_fixture):
++    import json
++    from pathlib import Path
++    from apps.api.artifact_publication import verify_publication
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    report_id=application.json()['comparison_snapshot']['report_id']
++    with database(app.state.var_dir) as conn:
++        stored=json.loads(conn.execute('SELECT data FROM portfolio_objects WHERE id=?',(report_id,)).fetchone()[0])
++    artifact=verify_publication(app.state.var_dir,stored['publication_ref'])
++    path=Path(app.state.var_dir)/artifact['path'];original=path.read_bytes()
++    try:
++        path.write_bytes(original+b' ')
++        response=decide(client,app,application.json()['id'])
++        assert response.status_code==409,response.text
++        with database(app.state.var_dir,CATALOG) as conn:
++            assert conn.execute('SELECT COUNT(*) FROM library_adoption_decisions').fetchone()[0]==0
++    finally:path.write_bytes(original)
++
++
++def test_independent_engineering_card_not_approved_using_investment_comparison(client,app,adoption_fixture):
++    source,card,body,_,_=adoption_fixture
++    fields=('version_id','input_data','availability_constraints','output_type','difference_from_current',
++            'extra_dependencies','compute_cost','expected_effect','failure_conditions','rollback_target','original_method',
++            'adaptation_hypotheses','evidence_ids')
++    as_role(client,app,'researcher')
++    created=post(client,f"/research-items/{source['id']}/integration-cards",{
++        **{k:card[k] for k in fields},'target_module':'RETRIEVER','implementation_ref':None,'expected_version':1})
++    assert created.status_code==201,created.text
++    application=post(client,f"/research-items/{source['id']}/adoptions",{**body,'integration_card_id':created.json()['id']})
++    assert application.status_code==201,application.text
++    assert application.json()['status']=='BLOCKED'
++    assert 'ENGINEERING_COMPARISON_ENTITY_UNAVAILABLE' in application.json()['blocked_reasons']
++    assert decide(client,app,application.json()['id']).status_code==409
++
++
++def test_independent_persisted_legacy_review_read_does_not_invent_missing_reasons(client,app):
++    import json
++    source,_,_=evidence_fixture(client)
++    value={'id':'legacy-independent-review','item_id':source['id'],'created_at':'2025-01-01T00:00:00Z',
++        'decision':'NEEDS_EVIDENCE','actor':'owner','scores':{'relevance':0},
++        'scoring':{'scores':{k:0 if k=='relevance' else None for k in DIMENSIONS},
++                   'p_min':0,'p_max':80,'coverage':.2,'classification':'NEEDS_EVIDENCE'},
++        'score_evidence':{'relevance':'Explicit historical zero evidence'}}
++    raw=json.dumps(value)
++    with database(app.state.var_dir,CATALOG) as conn:
++        conn.execute('INSERT INTO review VALUES(?,?,?,?)',(value['id'],source['id'],value['created_at'],raw))
++    read=client.get('/api/v1/research-items/'+source['id'])
++    assert read.status_code==200,read.text
++    actual=next(r for r in read.json()['reviews'] if r['id']==value['id'])
++    assert actual==value
++    assert actual['scoring']['scores']['method'] is None
++    assert 'score_missing_reasons' not in actual and 'missing_reasons' not in actual['scoring']
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT data FROM review WHERE id=?',(value['id'],)).fetchone()[0]==raw
++
++
++def test_independent_later_source_rejection_changes_current_eligibility_not_past_decision(client,app,adoption_fixture):
++    source,_,_,_,_=adoption_fixture
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    approved=decide(client,app,application.json()['id']);assert approved.status_code==201,approved.text
++    before=client.get('/api/v1/research-adoptions/'+application.json()['id']).json()
++    rejected=post(client,f"/research-items/{source['id']}/reviews",{'decision':'REJECT',
++        'notes':'Later independent rejection of candidate method','score_missing_reasons':{k:'No scores in rejection review' for k in DIMENSIONS}})
++    assert rejected.status_code==201,rejected.text
++    after=client.get('/api/v1/research-adoptions/'+application.json()['id']).json()
++    assert after['effective_status']=='SOURCE_REJECTED_REVIEW_REQUIRED'
++    assert after['decisions']==before['decisions']
++    assert after['decisions'][0]['decision']=='APPROVE'
++    assert after['content_sha256']==before['content_sha256']
++    assert after['current_version']==before['current_version']==1
++    assert after['live_permission'] is False and after['shadow_permission'] is False
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -128,7 +128,7 @@
+     for decision in ['ACCEPT', 'REJECT']:
+         # Two intentional sequential reviews each use the object actually read.
+         review_version=client.get('/api/v1/research-items/'+identifier).json()['review_version']
+-        response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本','expected_version':review_version})
++        response = post(client, f'/research-items/{identifier}/reviews', {'decision': decision, 'evidence': [evidence['id']], 'notes': '人工核查固定版本', 'score_missing_reasons': {key:'本例只作文字评审，未执行七维评分' for key in ('relevance','method','data','reproducibility','complementarity','integration','risk')},'expected_version':review_version})
+         assert response.status_code == 201, response.text
+         assert response.json()['adoption_approved'] is False
+     detail = client.get('/api/v1/research-items/' + identifier).json()
+--- /dev/null
++++ b/tests/test_library_governance.py
+@@ -0,0 +1,262 @@
++"""Real published comparison -> version-bound research use, not market admission."""
++import copy
++import json
++import sqlite3
++from uuid import uuid4
++
++import pytest
++from fastapi import HTTPException
++from apps.api.core import database, digest
++from apps.api.library import WEIGHTS, CATALOG, score_review
++from apps.api.comparison_research import _current, execute_comparison
++from tests.test_library import item, version
++from tests.test_comparison_research import prepare_comparison, claim, complete
++
++
++def post(client, path, data, *, key=None):
++    return client.post('/api/v1'+path, json=data, headers={'Idempotency-Key':key or str(uuid4())})
++
++
++def evidence_fixture(client):
++    source=item(client,title='CONT22 synthetic self-authored method fixture',source_url='https://example.com/cont22-method',external_id=None,license='SELF-AUTHORED')
++    original=version(client,source['id'],content='Self-authored synthetic fixture: costs must be measured; no real paper reproduction claim.')
++    segment=original['segments'][0]
++    response=post(client,f"/research-items/{source['id']}/evidence",{'version_id':original['id'],'anchor':segment['anchor'],'quote':segment['original'],'claim':'Documented assumption','claim_type':'AUTHOR_CLAIM'})
++    assert response.status_code==201,response.text
++    return source,original,response.json()
++
++
++def card_body(original,evidence,implementation=None):
++    return {'version_id':original['id'],'target_module':'MODEL','implementation_ref':implementation,
++            'input_data':'licensed daily OHLCV','availability_constraints':'available_at <= frozen decision time',
++            'output_type':'dated security prediction scores','difference_from_current':'bounded ridge adaptation only',
++            'extra_dependencies':'existing locked numpy','compute_cost':'recorded local bounded fit',
++            'expected_effect':'test predictive ranking, no profit promise','failure_conditions':'nonexact evaluation or insufficient sample',
++            'rollback_target':'registered prior model','original_method':'original quoted cost assumption',
++            'adaptation_hypotheses':'local ridge implementation is adaptation, not claimed original reproduction',
++            'evidence_ids':[evidence['id']],'expected_version':0}
++
++
++@pytest.fixture
++def adoption_fixture(client,app):
++    source,original,evidence=evidence_fixture(client)
++    manifest,_,data=prepare_comparison(client,app)
++    job=claim(client,app,manifest)
++    result=execute_comparison(job['payload'],app.state.var_dir)
++    response=complete(client,app,job,result)
++    assert response.status_code==200,response.text
++    _,_,resolved=_current(app.state.var_dir,manifest['id'])
++    cb=card_body(original,evidence,resolved[-2]['id'])
++    as_role(client,app,'researcher')
++    created=post(client,f"/research-items/{source['id']}/integration-cards",cb)
++    assert created.status_code==201,created.text
++    body={'integration_card_id':created.json()['id'],'comparison_id':manifest['id'],
++          'strategy_version':resolved[0]['target']['policy']['strategy_version'],'requested_scope':'RESEARCH',
++          'evidence_level':source['evidence_level'],'result_status':'RESEARCH_ONLY','resource_cost':'actual bounded local run; zero paid calls',
++          'compatibility':'current locked Linux environment only','risks':'synthetic/post-hoc; no profitability proof',
++          'rollback_target':'prior registered model','expected_version':0}
++    return source,created.json(),body,data,manifest
++
++
++def as_role(client,app,role):
++    client.headers['Authorization']='Bearer '+app.state.tokens[role]
++
++
++def submit(client,app,fixture,role='researcher',**changes):
++    source,_,body,_,_=fixture
++    as_role(client,app,role)
++    return post(client,f"/research-items/{source['id']}/adoptions",{**body,**changes})
++
++
++def decide(client,app,identifier,decision='APPROVE',**changes):
++    as_role(client,app,'owner')
++    return post(client,f'/research-adoptions/{identifier}/decisions',
++                {'decision':decision,'reason':'reviewed fixed synthetic evidence, research use only','expected_version':0,**changes})
++
++
++def test_unknown_scoring_reasons_fixed_weight_interval_and_legacy_not_fabricated(client):
++    source=item(client)
++    missing={k:'not measured in this experiment' for k in WEIGHTS if k!='relevance'}
++    response=post(client,f"/research-items/{source['id']}/reviews",{'decision':'NEEDS_EVIDENCE','scores':{'relevance':0},
++                 'score_evidence':{'relevance':'quoted method addresses another market'},'score_missing_reasons':missing})
++    assert response.status_code==201,response.text
++    score=response.json()['scoring']
++    assert score['scores']['relevance']==0 and score['scores']['method'] is None
++    assert score['p_min']==0 and score['p_max']==80 and score['coverage']==.2
++    assert score['missing_reasons']==missing
++    old=score_review({}, {}, {})
++    assert old['missing_reasons']=={} and old['missing_reason_status']=='LEGACY_UNRECORDED'
++
++
++@pytest.mark.parametrize('scores', [{'relevance':True},{'relevance':'3'},{'relevance':-1},{'relevance':6}])
++def test_new_http_rejects_invalid_score_types_and_range(client,scores):
++    source=item(client)
++    response=post(client,f"/research-items/{source['id']}/reviews",{'decision':'NEEDS_EVIDENCE','scores':scores,
++        'score_evidence':{'relevance':'document'},'score_missing_reasons':{k:'not evaluated' for k in WEIGHTS}})
++    assert response.status_code==422,response.text
++
++
++@pytest.mark.parametrize('number',[True,float('nan'),float('inf'),float('-inf')])
++def test_scoring_helper_also_rejects_nonfinite_or_bool(number):
++    with pytest.raises(HTTPException):score_review({'relevance':number},{'relevance':'document'}, {})
++
++
++def test_new_unknown_without_reason_and_zero_without_evidence_rejected(client):
++    source=item(client)
++    for body in ({'decision':'NEEDS_EVIDENCE'}, {'decision':'NEEDS_EVIDENCE','scores':{'relevance':0},'score_missing_reasons':{k:'not evaluated' for k in WEIGHTS}}):
++        assert post(client,f"/research-items/{source['id']}/reviews",body).status_code==422
++
++
++def test_cards_versioned_cas_idempotent_and_keep_original_adaptation_separate(client):
++    source,original,evidence=evidence_fixture(client)
++    body=card_body(original,evidence);path=f"/research-items/{source['id']}/integration-cards";key=str(uuid4())
++    first=post(client,path,body,key=key);assert first.status_code==201,first.text
++    assert post(client,path,body,key=key).json()==first.json()
++    assert post(client,path,{**body,'input_data':'changed'},key=key).status_code==409
++    assert post(client,path,body).status_code==409
++    nextcard=post(client,path,{**body,'expected_version':1,'adaptation_hypotheses':'new bounded hypothesis'})
++    assert nextcard.status_code==201,nextcard.text
++    values=client.get('/api/v1'+path).json()
++    assert len(values['items'])==2 and values['version']==2
++    assert values['items'][0]['adaptation_hypotheses']==body['adaptation_hypotheses']
++
++
++def test_cross_version_evidence_cannot_be_reused_on_new_card(client):
++    source,original,evidence=evidence_fixture(client)
++    new=version(client,source['id'],version='v2',content='different text')
++    assert post(client,f"/research-items/{source['id']}/integration-cards",card_body(new,evidence)).status_code==409
++
++
++def test_actual_comparison_role_separated_approval_does_not_change_actual_decision(client,app,adoption_fixture):
++    response=submit(client,app,adoption_fixture);assert response.status_code==201,response.text
++    value=response.json()
++    assert value['comparison_snapshot']['actual_decision']=='INCONCLUSIVE'
++    assert value['comparison_snapshot']['historical_claim']=='POST_HOC_TRANSFER'
++    assert value['comparison_snapshot']['market']=='CN_A_SYNTHETIC'
++    approved=decide(client,app,value['id']);assert approved.status_code==201,approved.text
++    actual=client.get('/api/v1/research-adoptions/'+value['id']).json()
++    assert actual['effective_status']=='APPROVED_RESEARCH_ONLY'
++    assert actual['live_permission'] is False and actual['shadow_permission'] is False
++    assert len(actual['decisions'])==1
++    assert decide(client,app,value['id'],expected_version=1).status_code==409
++
++
++def test_owner_self_approval_forbidden_but_rejection_persists(client,app,adoption_fixture):
++    created=submit(client,app,adoption_fixture,role='owner');assert created.status_code==201,created.text
++    identifier=created.json()['id']
++    assert decide(client,app,identifier).status_code==409
++    assert decide(client,app,identifier,decision='REJECT').status_code==201
++    assert client.get('/api/v1/research-adoptions/'+identifier).json()['effective_status']=='REJECTED'
++
++
++@pytest.mark.parametrize('scope',['SHADOW','LIVE'])
++def test_requested_trading_scopes_persist_blocked_and_never_approved(client,app,adoption_fixture,scope):
++    response=submit(client,app,adoption_fixture,requested_scope=scope);assert response.status_code==201,response.text
++    assert response.json()['status']=='BLOCKED'
++    assert decide(client,app,response.json()['id']).status_code==409
++    assert decide(client,app,response.json()['id'],decision='REJECT').status_code==201
++
++
++def test_wrong_strategy_evidence_level_and_missing_comparison_rejected(client,app,adoption_fixture):
++    for changes in ({'strategy_version':'unrelated'}, {'evidence_level':'E5'}, {'comparison_id':'absent'}):
++        response=submit(client,app,adoption_fixture,**changes)
++        assert response.status_code in (404,409),response.text
++
++
++def test_changed_source_after_request_blocks_approval(client,app,adoption_fixture):
++    response=submit(client,app,adoption_fixture);assert response.status_code==201,response.text
++    data=adoption_fixture[3]
++    as_role(client,app,'owner')
++    withdrawal=post(client,'/data/snapshots/'+data['id']+'/withdraw',{'expected_sha256':data['sha256'],'reason':'source revoked'})
++    assert withdrawal.status_code==201,withdrawal.text
++    assert decide(client,app,response.json()['id']).status_code==409
++
++
++def test_governance_row_immutable_and_hash_tamper_detected(client,app):
++    source,original,evidence=evidence_fixture(client)
++    card=post(client,f"/research-items/{source['id']}/integration-cards",card_body(original,evidence)).json()
++    with pytest.raises(sqlite3.IntegrityError):
++        with database(app.state.var_dir,CATALOG) as c:c.execute('DELETE FROM library_integration_cards WHERE id=?',(card['id'],))
++    with database(app.state.var_dir,CATALOG) as c:
++        c.execute('DROP TRIGGER library_integration_cards_update')
++        card['original_method']='forged text'
++        c.execute('UPDATE library_integration_cards SET data=? WHERE id=?',(json.dumps(card),card['id']))
++    assert client.get(f"/api/v1/research-items/{source['id']}/integration-cards").status_code==409
++
++
++def test_owner_card_cannot_be_laundered_through_researcher_submission(client,app,adoption_fixture):
++    source,card,body,_,_=adoption_fixture
++    as_role(client,app,'owner')
++    data={k:card[k] for k in ('version_id','target_module','implementation_ref','input_data','availability_constraints',
++          'output_type','difference_from_current','extra_dependencies','compute_cost','expected_effect','failure_conditions',
++          'rollback_target','original_method','adaptation_hypotheses','evidence_ids')}
++    created=post(client,f"/research-items/{source['id']}/integration-cards",{**data,'expected_version':1})
++    assert created.status_code==201,created.text
++    response=submit(client,app,adoption_fixture,integration_card_id=created.json()['id'])
++    assert response.status_code==201,response.text
++    approval=decide(client,app,response.json()['id'])
++    assert approval.status_code==409 and approval.json()['error']['code']=='LIBRARY_SELF_APPROVAL'
++
++
++def test_rejected_source_blocks_approval_but_preserves_history_and_rejection(client,app,adoption_fixture):
++    source=adoption_fixture[0]
++    request=submit(client,app,adoption_fixture).json()
++    as_role(client,app,'owner')
++    review=post(client,f"/research-items/{source['id']}/reviews",{'decision':'REJECT','notes':'unsuitable method',
++        'score_missing_reasons':{k:'this is a textual rejection, no dimension scored' for k in WEIGHTS}})
++    assert review.status_code==201,review.text
++    approval=decide(client,app,request['id'])
++    assert approval.status_code==409 and approval.json()['error']['code']=='LIBRARY_SOURCE_REJECTED'
++    assert client.get('/api/v1/research-adoptions/'+request['id']).status_code==200
++    assert decide(client,app,request['id'],decision='REJECT').status_code==201
++
++
++@pytest.mark.parametrize('target,implementation,expected', [('MODEL','unrelated-model',409),('RETRIEVER',None,201)])
++def test_unrelated_or_unsupported_implementation_never_formal_adoption(client,app,adoption_fixture,target,implementation,expected):
++    source,card,_,_,_=adoption_fixture
++    as_role(client,app,'researcher')
++    from apps.api.library_governance import IntegrationCard
++    data={k:card[k] for k in IntegrationCard.model_fields if k in card}
++    data.update(expected_version=1,target_module=target,implementation_ref=implementation)
++    created=post(client,f"/research-items/{source['id']}/integration-cards",data)
++    assert created.status_code==201,created.text
++    response=submit(client,app,adoption_fixture,integration_card_id=created.json()['id'])
++    assert response.status_code==expected,response.text
++    if expected==201:
++        assert response.json()['status']=='BLOCKED'
++        assert 'ENGINEERING_COMPARISON_ENTITY_UNAVAILABLE' in response.json()['blocked_reasons']
++        assert decide(client,app,response.json()['id']).status_code==409
++
++
++def test_request_and_decision_idempotency_and_cas(client,app,adoption_fixture):
++    source,_,body,_,_=adoption_fixture
++    as_role(client,app,'researcher')
++    key=str(uuid4());path=f"/research-items/{source['id']}/adoptions"
++    first=post(client,path,body,key=key)
++    assert first.status_code==201,first.text
++    assert post(client,path,body,key=key).json()==first.json()
++    assert post(client,path,body).status_code==409
++    as_role(client,app,'owner')
++    decision={'decision':'APPROVE','reason':'bounded use only','expected_version':0}
++    key=str(uuid4());path='/research-adoptions/'+first.json()['id']+'/decisions'
++    first=post(client,path,decision,key=key)
++    assert first.status_code==201,first.text
++    assert post(client,path,decision,key=key).json()==first.json()
++    assert post(client,path,{**decision,'reason':'changed'},key=key).status_code==409
++
++
++def test_rejection_after_approval_invalidates_current_use_without_erasing_decision(client,app,adoption_fixture):
++    response=submit(client,app,adoption_fixture)
++    assert response.status_code==201,response.text
++    identifier=response.json()['id']
++    approval=decide(client,app,identifier)
++    assert approval.status_code==201,approval.text
++    original=approval.json()
++    source=adoption_fixture[0]
++    rejected=post(client,f"/research-items/{source['id']}/reviews",{'decision':'REJECT','notes':'subsequent evidence contradicts original method',
++        'score_missing_reasons':{k:'textual rejection only, not dimension scoring' for k in WEIGHTS}})
++    assert rejected.status_code==201,rejected.text
++    result=client.get('/api/v1/research-adoptions/'+identifier)
++    assert result.status_code==200,result.text
++    assert result.json()['effective_status']=='SOURCE_REJECTED_REVIEW_REQUIRED'
++    assert result.json()['decisions']==[original]

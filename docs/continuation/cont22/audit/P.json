@@ -1,0 +1,2548 @@
+{
+  "audit_scope": "64 RQ-P clauses against v0.21.0-rc.1 workspace",
+  "evidence_method": "READ_ONLY_SOURCE_AND_TEST_MAPPING_NO_NEW_EXECUTION",
+  "prd_sha256": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+  "requirements": [
+    {
+      "requirement_id": "RQ-P001",
+      "prd_line": 36,
+      "title": "维护可执行的产品范围基线",
+      "clause_acceptance": "验收：任意页面功能都能追溯到有效需求；从历史版本恢复后能够解释某功能为何进入或退出交付范围；未确认的实盘要求不能成为默认启用项。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "范围、任务和冲突记录在版本化文件中，页面有需求映射",
+      "gaps": [
+        "缺用户可登记的范围变更、来源/确认/验收人及历史恢复完整链"
+      ],
+      "separable_engineering_work": [
+        "产品范围台账与页面功能追溯、变更恢复测试"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺产品内需求/范围变更登记、采用决策关联与历史范围恢复验收",
+      "source_block_sha256": "c4154e4594807f42ec0bb19ead09b014d7d1a27e10f9b3ee8bc45d23354e407c"
+    },
+    {
+      "requirement_id": "RQ-P002",
+      "prd_line": 42,
+      "title": "以可用闭环定义首阶段交付",
+      "clause_acceptance": "验收：在一台约定的Windows机器上，用户按说明完成上述旅程，关键结果由后台真实计算产生，刷新页面及重启服务后仍能查询原实验；验收不以候选策略盈利为条件。",
+      "verified_implementation_paths": [
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "合成及授权手工导入、计算、组合退出和证据包已能串联",
+      "gaps": [
+        "目标Windows与授权真实样本上的完整无代码旅程未验收"
+      ],
+      "separable_engineering_work": [
+        "整合现有旅程、保留刷新重启对象"
+      ],
+      "external_minimal_input": "约定Windows机器实际安装运行回执及许可明确的日线样本",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚未完成授权真实数据及目标 Windows 安装后的完整可信用户旅程",
+      "source_block_sha256": "595713d117853e43b59109d89c8dbce11983e92f4a7d6ef457db1b48528082dd"
+    },
+    {
+      "requirement_id": "RQ-P003",
+      "prd_line": 48,
+      "title": "区分工程完成与研究有效",
+      "clause_acceptance": "验收：构造一个计算正确但表现低于基线的实验，界面应显示工程通过、研究不通过；构造无真实运行日志的实验，不得生成“已验证提升”结论。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "已有数值筛查三态、策略证据不足、工程证据页面",
+      "gaps": [
+        "缺评价器缺陷影响策略的待重评状态及统一工程/研究对照显示"
+      ],
+      "separable_engineering_work": [
+        "实现影响登记与一例低基准/无日志UI黄金验收"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺冻结正式评价协议后的 PASS/FAIL、受影响策略重评状态机",
+      "source_block_sha256": "eba9a2546115f0e5c4bf79540c0ff76260caed624bd49267000c1e97ea76649f"
+    },
+    {
+      "requirement_id": "RQ-P004",
+      "prd_line": 54,
+      "title": "明确单用户 单组合的初始产品边界",
+      "clause_acceptance": "验收：首阶段无需建设组织架构、收费订阅、客户资产隔离或多策略成交分摊；数据库和接口应保留稳定账户标识，避免将单账户假设写死到证券、订单和资金计算中。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/api/ledger.py",
+        "apps/web/src/Operations.tsx"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_ledger.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "稳定账户标识、研究账户与独立影子账户、冻结组合绑定",
+      "gaps": [
+        "未来真实账户单批准组合的绑定冲突契约尚不完整"
+      ],
+      "separable_engineering_work": [
+        "模拟第二组合拒绝及独立影子登记，不需要真实账户查询"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "单账户批准组合的完整运行绑定、导入真实只读快照流程未实现",
+      "source_block_sha256": "82aa8c0bf3079324cea755413df6738c8a8b3073fe97336a05fcfb78f2fe733b"
+    },
+    {
+      "requirement_id": "RQ-P005",
+      "prd_line": 60,
+      "title": "隔离交易频率与展示周期",
+      "clause_acceptance": "验收：在相同现金流处理口径下，日收益链式合成后的周/月结果与同一分段序列直接合成一致；不足完整周期时显式标注；页面切换后实验和成交记录不变。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "日周月报告、SEGMENTED_TWR及月内标记已实现",
+      "gaps": [
+        "MWR独立指标未实现；六类周期配置及页面切换不改历史的统一验收欠缺"
+      ],
+      "separable_engineering_work": [
+        "新增独立MWR和周期配置/切换合同及浏览器测试"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺可配置日周月汇总、资金流调整收益、报告版本/导出许可及大型导出任务",
+      "source_block_sha256": "538ad74649d69568cc64a31c9c5d8f406f53a248c8fb84475a531e17a66c8d8b"
+    },
+    {
+      "requirement_id": "RQ-P006",
+      "prd_line": 66,
+      "title": "将技术选择写成可替换契约",
+      "clause_acceptance": "验收：能够用一个简单规则模型替换机器学习模型而不改订单和账本模块；研究框架内部对象不直接出现在账户执行接口中。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "标准预测与组合账本分离；岭回归、规则对照复用账本",
+      "gaps": [
+        "简单规则模型替换机器学习的显式适配验收及兼容证据不完整"
+      ],
+      "separable_engineering_work": [
+        "标准预测适配器替换黄金链；不要强加VeighNa必选要求"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "Qlib/VeighNa 同数据真实小试、替换适配及 Windows 兼容矩阵未完成",
+      "source_block_sha256": "b2954bb801692b270d12a7373f3bb7c3d8624b5786b3223a4102ea7a9a46c74d"
+    },
+    {
+      "requirement_id": "RQ-P007",
+      "prd_line": 72,
+      "title": "以范围清单阻止无序扩张",
+      "clause_acceptance": "验收：从一项论文建议到进入开发任务之间必须存在可查的采用决定；系统不因“最新技术”标签自动提升优先级或增加采购。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json",
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_independent.py",
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "已有技术评审/采用决定与书面范围外边界",
+      "gaps": [
+        "建议至当前问题、估算、权限和开发任务的采用链未闭合"
+      ],
+      "separable_engineering_work": [
+        "把资料采用决定关联实际工作包及范围变更"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺产品内需求/范围变更登记、采用决策关联与历史范围恢复验收",
+      "source_block_sha256": "e71d43abbbf0bb33884d1fc46117dab3e9859125c8791da3722e286b80201b6b"
+    },
+    {
+      "requirement_id": "RQ-P008",
+      "prd_line": 78,
+      "title": "建立对用户可理解的成功指标",
+      "clause_acceptance": "验收：每个指标均能下钻到原始对象，至少包含成功、失败和被排除对象；样本数为零时不显示百分之百成功，也不将空值显示成零收益。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py",
+        "apps/api/jobs.py",
+        "services/worker/main.py",
+        "apps/api/training_recovery.py",
+        "apps/web/src/Operations.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs",
+        "tests/test_operations.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "首页计数、任务和证据索引可查询，不是完整成功指标",
+      "gaps": [
+        "缺定义分母/窗口、成功失败排除对象下钻及零样本语义"
+      ],
+      "separable_engineering_work": [
+        "以真实对象构建指标注册与下钻页面，明确统计范围"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺旅程完成率、异常定位率、复现率等指标定义、分母及可下钻成功/失败对象",
+      "source_block_sha256": "20d561589d194b4564c82e10bcf40b1f942fc5b744f532b799cb296b44bf752c"
+    },
+    {
+      "requirement_id": "RQ-P009",
+      "prd_line": 87,
+      "title": "首次启动与配置引导",
+      "clause_acceptance": "验收：关闭浏览器后重新进入可继续未完成步骤；密钥以掩码回显；完成引导不会自动运行付费批量采集或启用任何实盘服务。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py",
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs",
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "设置可保存、模型默认未配置、演示来源提示及掩码",
+      "gaps": [
+        "缺逐步引导草稿、容量检查与独立连接状态的旅程"
+      ],
+      "separable_engineering_work": [
+        "实现可跳过模型的恢复式引导及连接错误模拟"
+      ],
+      "external_minimal_input": "真实供应商连接验收仅需用户既有授权端点；引导软件不需要凭据",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺分步首次引导、容量检查、真实连接检测、凭据轮换、配置前后差异与依赖校验",
+      "source_block_sha256": "ad41c189db2adc3c49de379323308359320d838e85d4ba30785e91359747d3e4"
+    },
+    {
+      "requirement_id": "RQ-P010",
+      "prd_line": 93,
+      "title": "从研究问题到第一份可信结果",
+      "clause_acceptance": "验收：用户可以不写代码完成一次实验；系统将“最大化收益”转化为待确认目标，而不是生成保证收益的策略；同一实验可从报告跳回创建时的全部有效参数。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/comparison_research.py",
+        "apps/api/comparison_engine.py",
+        "apps/api/comparison_evaluation.py",
+        "apps/web/src/ComparisonResearch.tsx",
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_comparison_research.py",
+        "tests/test_comparison_engine.py",
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "已有无需代码的模型/退出比较表单、预算队列与不可变参数",
+      "gaps": [
+        "缺从自然语言研究问题到精简字段、预览、参数回链及下一建议的连贯引导"
+      ],
+      "separable_engineering_work": [
+        "围绕比较卖出规则完成单条有界中文旅程，不强加Windows前置"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚未完成授权真实数据及目标 Windows 安装后的完整可信用户旅程",
+      "source_block_sha256": "c32f1f31ac4de2dbc07f41cd0c1c21f8d0beadf210468b77e72d0c1f5251a86a"
+    },
+    {
+      "requirement_id": "RQ-P011",
+      "prd_line": 99,
+      "title": "日常持仓复盘旅程",
+      "clause_acceptance": "验收：导入一笔缺少成本的持仓，系统仍可展示数量和市场价值，但不能伪造准确盈亏；退出建议能显示触发原因和执行障碍。",
+      "verified_implementation_paths": [
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/api/ledger.py",
+        "apps/web/src/Operations.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_ledger.py",
+        "tests/test_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "批次账户、持仓估值、退出触发和阻碍有计算与展示",
+      "gaps": [
+        "缺未知成本/未知可卖数量导入及统一日期持仓详情旅程"
+      ],
+      "separable_engineering_work": [
+        "补充只读不完整快照与按日查看，未知值不伪造盈亏"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺账户快照导入、历史估值、目标实际权重/集中度及完整证券退出详情和研究建议链",
+      "source_block_sha256": "5dc6f3cc639657c491a7c99edae703b92b71570416a7005635ce72d29a2b61d4"
+    },
+    {
+      "requirement_id": "RQ-P012",
+      "prd_line": 105,
+      "title": "比较两种卖出方法",
+      "clause_acceptance": "验收：报告同时展示净收益、回撤、持有期、换手、成本和未成交事件；候选收益较高而风险恶化时显示正负变化；少量成功卖点不能代替足够样本。固定入场事件研究若不满足账户现金约束，不得作为可直接执行的组合净值展示。",
+      "verified_implementation_paths": [
+        "apps/api/comparison_research.py",
+        "apps/api/comparison_engine.py",
+        "apps/api/comparison_evaluation.py",
+        "apps/web/src/ComparisonResearch.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_comparison_research.py",
+        "tests/test_comparison_engine.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py"
+      ],
+      "implemented_scope": "固定入场事件与完整组合轨道、现金再投资差异、五臂消融已有",
+      "gaps": [
+        "两轨道完整指标/未配对解释的统一用户报告尚需逐条验收"
+      ],
+      "separable_engineering_work": [
+        "用双轨同条件退出比较完成指标/风险恶化/样本限制页面验收"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺固定入场退出事件轨道、消融配对归因、置信区间与比较口径统一重评",
+      "source_block_sha256": "478b2494a1db78524bae53dd64b650656ae42a3340997b70ee36c1a5fdb7e894"
+    },
+    {
+      "requirement_id": "RQ-P013",
+      "prd_line": 111,
+      "title": "从论文线索到可运行实验",
+      "clause_acceptance": "验收：一个只有摘要的条目不得被显示为全文核验完成；失败的实验仍保留在资料详情中，不能因未入选而被自动删除。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "原文版本、锚点证据、评审、复现记录和采用状态已有",
+      "gaps": [
+        "资料证据至实际有限预算实验及结果回链未形成完整闭环"
+      ],
+      "separable_engineering_work": [
+        "将登记提案与执行实验ID及失败记录双向绑定"
+      ],
+      "external_minimal_input": "一个有权使用原文及方法的明确候选；软件测试可用自有资料",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整真实资料链、OCR/表格公式核验、证据到实验和采用的自动关联仍缺实现或验收，原方法复现/A股迁移未完成",
+      "source_block_sha256": "b2a9f1e572acbcef1bc15d2191c781213e922a76be362115922d42aca36b7315"
+    },
+    {
+      "requirement_id": "RQ-P014",
+      "prd_line": 117,
+      "title": "有限预算的自动研究旅程",
+      "clause_acceptance": "验收：模拟供应商超时后可以恢复已完成候选，重试不重复计为新研究结论；达到预算上限后不得自动更换供应商绕过限制。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/research_batches.py",
+        "apps/api/budget_policy.py",
+        "apps/web/src/ResearchBatch.tsx",
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_cont08_independent.py",
+        "tests/test_cont09_independent.py",
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "确定性候选批次、预算预留、失败与取消记录已有",
+      "gaps": [
+        "缺模型驱动结构化提案/工具调用链及真实供应商超时恢复验证"
+      ],
+      "separable_engineering_work": [
+        "先实现提供商适配和故障恢复契约，保留非模型网格标签"
+      ],
+      "external_minimal_input": "用户既有外部模型授权端点及调用预算；不自行新建凭据",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "仍缺资料证据->假设->工具调用的LLM自动研究图、真实外部模型、独立受保护评价服务、失败知识库与生产权限；确定性网格不是完整P5",
+      "source_block_sha256": "2bf82d2785a42f062e209ae4990701591a6f78825ab09c1ee38817fcfc439e2d"
+    },
+    {
+      "requirement_id": "RQ-P015",
+      "prd_line": 123,
+      "title": "前向影子运行与偏差调查",
+      "clause_acceptance": "验收：人为断开数据源后，系统标记缺口并禁止伪造准时信号；影子报告显著注明并非实际成交验证，不将其成交价当成券商执行能力证据。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "冻结版本、真实服务器时钟、逐日运行与无历史成交的缺口恢复已实现",
+      "gaps": [
+        "真实准实时来源与偏差调查完整用户验收尚无；不是完全未实现"
+      ],
+      "separable_engineering_work": [
+        "数据通道适配与每日偏差深链接，合成与真实证据分开"
+      ],
+      "external_minimal_input": "具备使用权、到达时间可信的实际日线通道",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺真实时间行情驱动前向影子、冻结策略绑定、DailyRun和偏差调查；手工成交不计前向证据",
+      "source_block_sha256": "266e3764c9c5a52fd56c8be60f398165bd49c378aac961a5bd9d800abaa6181c"
+    },
+    {
+      "requirement_id": "RQ-P016",
+      "prd_line": 129,
+      "title": "异常处置与任务恢复旅程",
+      "clause_acceptance": "验收：模拟任务在保存结果前后分别崩溃，恢复后只产生一份有效结果；未知订单不能被“重新运行任务”自动重复提交；已解决事件可以追到对应验证证据。",
+      "verified_implementation_paths": [
+        "apps/api/jobs.py",
+        "services/worker/main.py",
+        "apps/api/training_recovery.py",
+        "apps/web/src/Operations.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_operations.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "任务租约围栏、取消确认、训练恢复及影子对账恢复已实现",
+      "gaps": [
+        "跨资源故障告警的影响/保护/解除证据链未统一"
+      ],
+      "separable_engineering_work": [
+        "统一故障对象与恢复检查页面，保留未确认状态"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺全部业务阶段与资源进度、人工恢复界面、检查点续跑/恢复任务API",
+      "source_block_sha256": "d40951360bfd864126ae529135d442a43281d57402b3846786cd16d492c30625"
+    },
+    {
+      "requirement_id": "RQ-P017",
+      "prd_line": 138,
+      "title": "P0.1需求与评价目标冻结",
+      "clause_acceptance": "数据及验收：每个未决项有影响范围、负责人和决策时点；研究、影子与实盘的继续条件分别可查。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json",
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_independent.py",
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "配置草稿/发布、保留集访问记录与冻结阈值已有",
+      "gaps": [
+        "未决偏好及负责人/决策时点尚为文件记录，产品确认链不全"
+      ],
+      "separable_engineering_work": [
+        "未决项及影响范围台账，不强迫填写实盘本金"
+      ],
+      "external_minimal_input": "用户当前研究证券范围和风险指标偏好；实盘额度可继续为空",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整 P0 真实样本/来源/框架/预算/逐模块Go-no-go证据包未完成",
+      "source_block_sha256": "346958363c83ac46bd3d0af7946331ce9f4b5062945e158674ef7b6cf1e0fe7d"
+    },
+    {
+      "requirement_id": "RQ-P018",
+      "prd_line": 144,
+      "title": "P0.2本地环境与依赖兼容试验",
+      "clause_acceptance": "验收：可在干净环境重复完成小试，不能仅凭当前机器已安装依赖判定部署可行。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json"
+      ],
+      "test_paths": [
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "Linux替代环境及锁文件安装证据已有",
+      "gaps": [
+        "已有Linux替代环境及干净安装证据，需把本行安装/导入/微型计算/结果保存与真实命令和资源证据逐条绑定；PRD明确允许替代环境，缺Windows不是本条不可解除的绝对阻塞。"
+      ],
+      "separable_engineering_work": [
+        "整理并复核已发生的干净替代环境小试、依赖冲突及适用范围；只有声明Windows/券商兼容时才需要对应实机。"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "blocked",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "无目标 Windows 机器运行证据；券商SDK兼容不具备验证条件",
+      "source_block_sha256": "987f4b18efd73ec8deb3f968cb00fb5a33328edbd0f164d4deb119f4262af021"
+    },
+    {
+      "requirement_id": "RQ-P019",
+      "prd_line": 150,
+      "title": "P0.3日线数据供应可行性",
+      "clause_acceptance": "验收：形成字段到功能的映射；价量MVP所需字段可用则继续，缺财务版本只阻塞相关因子，不阻塞全部研究。",
+      "verified_implementation_paths": [
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx"
+      ],
+      "test_paths": [
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py"
+      ],
+      "implemented_scope": "手工日线导入、质量检查、原始文件与来源许可登记已有",
+      "gaps": [
+        "真实供应商覆盖/修订/公司行为样本和成本核验不足"
+      ],
+      "separable_engineering_work": [
+        "供应商样本导入适配及质量对照报告"
+      ],
+      "external_minimal_input": "一份明确许可、含历史修订/公司行为/股票池的真实样本与供应商说明",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未取得真实供应商样本/公司行为/历史股票池权限和核验，不能证明真实历史覆盖",
+      "source_block_sha256": "7c783c745112f2c10215aa18fbc580c1914c9a2a759edda1fc3c09088af8b865"
+    },
+    {
+      "requirement_id": "RQ-P020",
+      "prd_line": 156,
+      "title": "P0.4历史时点与股票池还原试验",
+      "clause_acceptance": "验收：至少一个后修订或状态变化样例能够显示不同历史时点的不同答案；无法还原的字段在评价协议中明确禁止使用。",
+      "verified_implementation_paths": [
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx"
+      ],
+      "test_paths": [
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py"
+      ],
+      "implemented_scope": "版本化参考状态、PIT视图、修订与可用时点约束已有",
+      "gaps": [
+        "真实历史时点样本逐条核验不足，无法证明全历史覆盖"
+      ],
+      "separable_engineering_work": [
+        "现有PIT合同在真实小样本执行并记录禁止字段"
+      ],
+      "external_minimal_input": "有权使用的至少一个状态变化或后修订样本及原始发布时间",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未取得真实供应商样本/公司行为/历史股票池权限和核验，不能证明真实历史覆盖",
+      "source_block_sha256": "6e1e72c93e73d5ffb259f6eb2a7b5ee298aac498ec9653a3798cc2160c020fa4"
+    },
+    {
+      "requirement_id": "RQ-P021",
+      "prd_line": 162,
+      "title": "P0.5框架 算法与适配边界小试",
+      "clause_acceptance": "验收：至少存在一条真实数据到标准预测结果的可运行链；若Qlib失败，输出可继续构建独立规则基线的退路及切换成本。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "独立规则/岭回归训练和标准预测可运行；不是Qlib试验",
+      "gaps": [
+        "Qlib与合适替代框架同输入真实数据小试未执行"
+      ],
+      "separable_engineering_work": [
+        "锁定小输入与适配接口比较资源/复现，不比最高收益"
+      ],
+      "external_minimal_input": "许可明确的真实数据切片；允许安装的框架依赖环境",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未执行 Qlib 对比 VeighNa 的同输入真实框架小试，亦未训练 LightGBM",
+      "source_block_sha256": "a00d1fefc892a30107ce98afa513d2a3ff8723bdefb16cd3d1f79a3bab0cbc04"
+    },
+    {
+      "requirement_id": "RQ-P022",
+      "prd_line": 168,
+      "title": "P0.6学术与技术来源接入调查",
+      "clause_acceptance": "验收：至少覆盖一个学术索引、一个原始发布渠道和一个代码渠道；模拟限流可退避与停止，不以轮换账号规避平台限制。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "多个连接器、来源能力卡及限流/错误模拟已有",
+      "gaps": [
+        "真实索引/原始发布/代码渠道的小请求及官方来源核验未齐"
+      ],
+      "separable_engineering_work": [
+        "逐来源小请求和认证/分页/配额/许可证据登记"
+      ],
+      "external_minimal_input": "各渠道公开官方文档和小请求可达性；需要认证时使用既有授权",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "真实核心来源小请求/端点核验尚未完成；Unpaywall与B类目录、完整认证/许可业务验收缺失",
+      "source_block_sha256": "4c571ab90dd375500020b1c901b168b82a6f269ef4f716881ee50b458a4f001f"
+    },
+    {
+      "requirement_id": "RQ-P023",
+      "prd_line": 174,
+      "title": "P0.7存量论文与项目检索",
+      "clause_acceptance": "验收：随机抽查条目可回到原始来源；短名单允许为空，研究热度不能替代可行性结论。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "资料登记、版本去重和查询任务有软件支持",
+      "gaps": [
+        "尚无按六主题完成的真实检索覆盖/查询排除清单；30/10是参考工作量非强制凑数"
+      ],
+      "separable_engineering_work": [
+        "执行有预算的检索并登记截止/参数/数量/空短名单"
+      ],
+      "external_minimal_input": "可达的授权公开检索渠道；不足按实际记录，不需要强行采购",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚无真实来源小请求、30论文/10项目检索覆盖、8项深审及最多3候选接口小试证据；不能以文档入口登记代替",
+      "source_block_sha256": "1b81f4c80f239368f368c2c7b05c918ed9e8c4c405ca40b4df42af8f4613ce94"
+    },
+    {
+      "requirement_id": "RQ-P024",
+      "prd_line": 180,
+      "title": "P0.8方法深审与接入路线论证",
+      "clause_acceptance": "验收：评审人能依据记录判断继续、暂缓或拒绝；没有说明时点和成本假设的候选不能因高评分进入策略晋级通道。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "有原文锚点、方法评审与复现/迁移状态字段",
+      "gaps": [
+        "尚无满足本行方法/时点/成本/接入路线的完整深审样例"
+      ],
+      "separable_engineering_work": [
+        "以一个有原文候选完成两路线与继续/暂缓/拒绝判定"
+      ],
+      "external_minimal_input": "有权核验的候选原文/版本和必要代码说明",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚无真实来源小请求、30论文/10项目检索覆盖、8项深审及最多3候选接口小试证据；不能以文档入口登记代替",
+      "source_block_sha256": "fb2958bbc4e69eb4ff8d8fa3c4f0f9db4d97fb095aead67de9fec2e48c4984b6"
+    },
+    {
+      "requirement_id": "RQ-P025",
+      "prd_line": 186,
+      "title": "P0.9候选最小接口试验",
+      "clause_acceptance": "验收：能够从输入样本逐项追到输出；报告明确“接口可行”与“策略有效”不同；完整迁移评价排在可信评价器建立之后。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "标准模型预测接口、有限预算实验已有通用能力",
+      "gaps": [
+        "尚无合格具体候选接口小试记录或无合格候选解除条件交付"
+      ],
+      "separable_engineering_work": [
+        "建立候选输入输出跟踪和可失败的小试报告"
+      ],
+      "external_minimal_input": "若试验：合格候选方法/代码、真实样本及使用权；否则可交付无候选原因",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚无真实来源小请求、30论文/10项目检索覆盖、8项深审及最多3候选接口小试证据；不能以文档入口登记代替",
+      "source_block_sha256": "1a4edc494df446744f9a51c58e732ed226b658c0d84aaf8fede9949b902bbe9e"
+    },
+    {
+      "requirement_id": "RQ-P026",
+      "prd_line": 192,
+      "title": "P0.10券商与未来执行条件调查",
+      "clause_acceptance": "验收：明确哪些能力是文档声称、哪些已测试、哪些未授权；不将Qlib或其他研究框架存在执行模块当成账户已可交易的证明。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_independent.py",
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "实盘关闭且访问边界有文件/接口说明",
+      "gaps": [
+        "未获券商账户和SDK正式能力资料，不能验证真实查询"
+      ],
+      "separable_engineering_work": [
+        "准备按文档/只读/未来委托分层的能力表"
+      ],
+      "external_minimal_input": "用户提供券商名称及官方SDK/账户能力说明；只读验证另需既有授权",
+      "recommended_status": "blocked",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "无券商/账户/SDK和只读权限资料，不具备真实查询或通道试验条件",
+      "source_block_sha256": "709d53b299dfb805e7e2a9af463a2a0ba666e8f932cf528a0596c794be540e4c"
+    },
+    {
+      "requirement_id": "RQ-P027",
+      "prd_line": 198,
+      "title": "P0.11规则与适用要求调查",
+      "clause_acceptance": "验收：每个将进入程序的规则值都有来源或明确标为研究假设；未核验事项能定位到被阻塞的功能，而非笼统宣称全部合规。",
+      "verified_implementation_paths": [
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx"
+      ],
+      "test_paths": [
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py"
+      ],
+      "implemented_scope": "按版本规则、日历、证券状态与费用配置有计算",
+      "gaps": [
+        "交易所历史适用规则与账户适用的原文核验不足"
+      ],
+      "separable_engineering_work": [
+        "规则来源/生效日对照及缺失范围报告"
+      ],
+      "external_minimal_input": "官方规则/日历历史原文；账户特例需用户账户条件",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "沪深历史日期规则矩阵、交易所节假日历、最新规则原文逐条核验和账户适用确认未完成",
+      "source_block_sha256": "939a4f63250bd40f491c217035f02f645d3b80af6531bf87fc12e10703364499"
+    },
+    {
+      "requirement_id": "RQ-P028",
+      "prd_line": 204,
+      "title": "P0.12预算 资源和采购论证",
+      "clause_acceptance": "验收：用户可以只批准日线研究预算而不采购分钟数据；任何付费接入均需已有授权，预算不足时有停止、缩减范围或替代方案，不自动升级套餐。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/research_batches.py",
+        "apps/api/budget_policy.py",
+        "apps/web/src/ResearchBatch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_cont08_independent.py",
+        "tests/test_cont09_independent.py"
+      ],
+      "implemented_scope": "本地预算版本、预留并发及有限计算记录已有",
+      "gaps": [
+        "实际来源报价、固定/按量三情景成本论证未齐"
+      ],
+      "separable_engineering_work": [
+        "把已测用量与单价假设分开展示，采购保持独立决定"
+      ],
+      "external_minimal_input": "公开当前报价或用户已有合同单价，不要求采购",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺实际报价、固定/按量成本三情景、真实用量测算与采购论证",
+      "source_block_sha256": "22c0548d08e90850f33e568115f917beeb46c4e01265a2544cd2aa08f0fc7040"
+    },
+    {
+      "requirement_id": "RQ-P029",
+      "prd_line": 210,
+      "title": "P0.13中文原型与可用性验证",
+      "clause_acceptance": "验收：用户能够分辨研究建议与真实持仓、回测与影子、作者主张与本项目结果；关键动作无需在多个设置页反复寻找；发现的严重误操作风险进入开发阻塞清单。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "中文多页面与实际浏览器脚本已有",
+      "gaps": [
+        "代表用户不读技术文档的核心任务观察及全部问题回访未齐"
+      ],
+      "separable_engineering_work": [
+        "组织任务式UI验收与修改前后可用性证据"
+      ],
+      "external_minimal_input": "真实用户试用反馈用于本行可用性结论",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "独立关键任务代理UI复核须以最终截图/浏览器日志为准；真实用户测试和全键盘/缩放覆盖未在本审查完成",
+      "source_block_sha256": "57acb408a213f7836d6c33477835e72056f6188f80f33dcc6935f8563343c6bb"
+    },
+    {
+      "requirement_id": "RQ-P030",
+      "prd_line": 216,
+      "title": "P0.14分模块Go/no-go评审",
+      "clause_acceptance": "验收：任何“继续”能追到满足条件的证据；“暂缓”有具体解除条件；某个论文或券商受阻不会通过一个总失败状态锁死全部独立模块。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json"
+      ],
+      "test_paths": [
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "有分阶段检查点、独立审核和阻塞说明",
+      "gaps": [
+        "完整P0逐模块继续/暂停决定与最低解除条件未统一"
+      ],
+      "separable_engineering_work": [
+        "将各P0证据汇总为按模块决定，不因券商阻塞研究"
+      ],
+      "external_minimal_input": "继承P0各项真实环境/样本输入，不新增统一采购前置",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整 P0 真实样本/来源/框架/预算/逐模块Go-no-go证据包未完成",
+      "source_block_sha256": "6344bbe8c31f1ad736dfe2325b02e564e3ae55e9850bab9ede1640dc16d1b89b"
+    },
+    {
+      "requirement_id": "RQ-P031",
+      "prd_line": 222,
+      "title": "P0证据包与开发交接",
+      "clause_acceptance": "验收：另一开发者不依赖口头解释即可定位每个决定依据并重复最小试验；交接清单明确说明哪些任务尚未执行，避免将本PRD本身当作已经完成的建设成果。",
+      "verified_implementation_paths": [
+        "AGENTS.md",
+        "Plan.md",
+        "docs/decision_log.md",
+        "agents/tasks.json"
+      ],
+      "test_paths": [
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "版本化文档/补丁/锁文件/测试记录和独立复核已保存",
+      "gaps": [
+        "完整P0证据包对第三方交接的小试重跑验收尚缺"
+      ],
+      "separable_engineering_work": [
+        "做清单/缺失项/继续条件和可运行交接入口"
+      ],
+      "external_minimal_input": "未完成P0来源/真实样本证据；可先交接已验证软件范围",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整 P0 真实样本/来源/框架/预算/逐模块Go-no-go证据包未完成",
+      "source_block_sha256": "bf270dbc22787cda72ed583bf05a018ef758c065cbd3012390c8badc14808f77"
+    },
+    {
+      "requirement_id": "RQ-P032",
+      "prd_line": 232,
+      "title": "全局导航 环境上下文与深链接",
+      "clause_acceptance": "验收：复制实验详情地址后能打开同一版本；从影子切换到实盘时不得保留影子账户金额；禁用按钮旁能看到具体前置条件，不以颜色独自表达模式。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "hash页面+对象ID导航、环境标识、服务端权限存在",
+      "gaps": [
+        "所有模块选择状态/深链接恢复、错误对象及环境约束未统一"
+      ],
+      "separable_engineering_work": [
+        "路由合同覆盖主导航、列表筛选及对象定位恢复"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未完成全部深链接状态恢复、陈旧水位、分步有效配置预览、历史组合/质量异常可下钻场景",
+      "source_block_sha256": "6e2518033e174a39cc304c0cc435c3e95f79783defb015b980d1c2a00c594c23"
+    },
+    {
+      "requirement_id": "RQ-P033",
+      "prd_line": 238,
+      "title": "统一加载 空 失败和陈旧状态",
+      "clause_acceptance": "验收：断网后页面不能显示新鲜绿色状态；零收益、未知收益和无数据具有不同表现；连续点击重试不能生成多个相同计算任务。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "通用ResourceState、通知、错误合同与重试存在",
+      "gaps": [
+        "全页加载/空/失败/陈旧水位语义和慢网浏览器证据不完整"
+      ],
+      "separable_engineering_work": [
+        "逐资源状态矩阵和水位组件，错误不伪装无数据"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未完成全部深链接状态恢复、陈旧水位、分步有效配置预览、历史组合/质量异常可下钻场景",
+      "source_block_sha256": "250d166aca4a338191b80cde775401f208e8bb7187e71ecc4f21c97ed9a8e536"
+    },
+    {
+      "requirement_id": "RQ-P034",
+      "prd_line": 244,
+      "title": "总览页面",
+      "clause_acceptance": "验收：所有数字具备对象、日期、单位和计算口径；现金流发生时展示对应注记；总览与详情在相同筛选条件下数值一致，不能各自独立使用不同接口口径。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "概览对象计数、任务与独立影子健康页面已有",
+      "gaps": [
+        "主页尚未汇总完整数据新鲜度/风险/研究阻塞及可操作下钻"
+      ],
+      "separable_engineering_work": [
+        "用现有状态源重构总览并验证零样本/异常导航"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未完成全部深链接状态恢复、陈旧水位、分步有效配置预览、历史组合/质量异常可下钻场景",
+      "source_block_sha256": "c3acd80d7c64188bc493135bc4012f00e138ffa454bf5efe9f466aa42ef41196"
+    },
+    {
+      "requirement_id": "RQ-P035",
+      "prd_line": 250,
+      "title": "数据中心页面",
+      "clause_acceptance": "验收：用户能找出某实验使用了哪一份快照及排除了哪些数据；在授权失效时可查看原有许可允许保留的证据，但不能继续发起未经许可的新增采集。",
+      "verified_implementation_paths": [
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "数据版本、质量、排除与撤回依赖已可查询",
+      "gaps": [
+        "页面质量异常到原行/许可失效影响的连贯浏览验收未全"
+      ],
+      "separable_engineering_work": [
+        "补齐数据质量下钻与实验快照回链"
+      ],
+      "external_minimal_input": "真实供应商许可状态仅实际集成时需要；页面软件可用授权夹具",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未完成全部深链接状态恢复、陈旧水位、分步有效配置预览、历史组合/质量异常可下钻场景",
+      "source_block_sha256": "db09081083c703c9325bd9bcfb4aec7d7e194d7f5a75dfc0f6e06b9ebc8e251a"
+    },
+    {
+      "requirement_id": "RQ-P036",
+      "prd_line": 256,
+      "title": "实验创建页面",
+      "clause_acceptance": "验收：表单与提交给后台的有效配置一致；用户修改汇总周期不会修改模型标签；缺少真实数据时预览明确显示演示模式并限制可得出的结论。",
+      "verified_implementation_paths": [
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "多个真实创建表单及冻结成本/模型/预算版本可用",
+      "gaps": [
+        "缺统一分步创建与全部有效默认预览、复制父实验关系"
+      ],
+      "separable_engineering_work": [
+        "基于现有契约整合创建向导及字段定位"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未完成全部深链接状态恢复、陈旧水位、分步有效配置预览、历史组合/质量异常可下钻场景",
+      "source_block_sha256": "a5757a5d1990251c7f53cf9eda1566fcf36a77b865457e7db5cc1d868722267d"
+    },
+    {
+      "requirement_id": "RQ-P037",
+      "prd_line": 262,
+      "title": "实验运行与任务详情页面",
+      "clause_acceptance": "验收：刷新页面不会重启任务；取消训练后不得继续自动进入后续阶段；用户能从失败摘要定位输入、错误分类和建议动作，无须直接阅读整个堆栈。",
+      "verified_implementation_paths": [
+        "apps/api/jobs.py",
+        "services/worker/main.py",
+        "apps/api/training_recovery.py",
+        "apps/web/src/Operations.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_operations.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "租约/事件/取消确认/重启查询与失败日志已有",
+      "gaps": [
+        "真实阶段资源和中间产物的统一任务详情仍不足"
+      ],
+      "separable_engineering_work": [
+        "补充阶段事件及中文错误建议，不根据进度虚构执行"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺全部业务阶段与资源进度、人工恢复界面、检查点续跑/恢复任务API",
+      "source_block_sha256": "4802398d21375dfec86cd1c999331fc71f83d717a7c333942058b37efb2aa52b"
+    },
+    {
+      "requirement_id": "RQ-P038",
+      "prd_line": 268,
+      "title": "实验结果与多版本比较页面",
+      "clause_acceptance": "验收：同一图中每条线都能追到实验与数据版本；切换日周月后不重新选择“更好”的候选；报告不把单次最好年份、训练期指标或作者论文值伪装为样本外绩效。",
+      "verified_implementation_paths": [
+        "apps/api/comparison_research.py",
+        "apps/api/comparison_engine.py",
+        "apps/api/comparison_evaluation.py",
+        "apps/web/src/ComparisonResearch.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_comparison_research.py",
+        "tests/test_comparison_engine.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "独立比较、样本/限制、配置冻结及三态门槛已有",
+      "gaps": [
+        "所有历史实验口径差异提示和统一重评操作/曲线溯源未全"
+      ],
+      "separable_engineering_work": [
+        "比较页面统一展示净值风险成本与配置差异/重评"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺固定入场退出事件轨道、消融配对归因、置信区间与比较口径统一重评",
+      "source_block_sha256": "00c30b92a8ac45ee706bf2828f71d743846d89f64595d503c865627b3faeddba"
+    },
+    {
+      "requirement_id": "RQ-P039",
+      "prd_line": 274,
+      "title": "组合与持仓列表页面",
+      "clause_acceptance": "验收：每一行可追到创建该持仓的实验或账户来源；手工改表格不能改变权威账本；选择历史日期后，所有列按同一时点读取，不能混入今天可卖数量。",
+      "verified_implementation_paths": [
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "权威组合批次、目标权重、估值与退出计算已有",
+      "gaps": [
+        "列表排序、统一历史时点/可卖解释、每行来源回链不完整"
+      ],
+      "separable_engineering_work": [
+        "组合快照列表到证券详情闭环"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺账户快照导入、历史估值、目标实际权重/集中度及完整证券退出详情和研究建议链",
+      "source_block_sha256": "d43f2f811fdcf25030a1e0513941379f268c2efadfe5f217327697d09c90766e"
+    },
+    {
+      "requirement_id": "RQ-P040",
+      "prd_line": 280,
+      "title": "证券持仓与退出详情页面",
+      "clause_acceptance": "验收：一个失败退出样例能展示“何时想卖、为何没卖、何时恢复条件、后续损失如何计入”；首阶段页面不提供真实下单按钮。",
+      "verified_implementation_paths": [
+        "apps/api/portfolio_engine.py",
+        "apps/api/portfolio_actions.py",
+        "apps/api/portfolio_evaluation.py",
+        "apps/api/portfolio_research.py",
+        "apps/web/src/PortfolioResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_portfolio_engine.py",
+        "tests/test_portfolio_exits.py",
+        "tests/test_portfolio_evaluation.py",
+        "tests/test_portfolio_actions_api.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "退出确定性优先级、失败障碍、后续估值已计算",
+      "gaps": [
+        "单证券完整触发/受阻/恢复时间轴和新退出实验入口未闭合"
+      ],
+      "separable_engineering_work": [
+        "以跌停/T+1失败退出贯通详情与新实验，不改历史"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺账户快照导入、历史估值、目标实际权重/集中度及完整证券退出详情和研究建议链",
+      "source_block_sha256": "b288cbcbcac5d8e20ff106914dd952270d40666447890f1d8ccab5b0a248773a"
+    },
+    {
+      "requirement_id": "RQ-P041",
+      "prd_line": 286,
+      "title": "AI研究页面",
+      "clause_acceptance": "验收：用户可判断某一“提升建议”是论文主张、模型推测还是本项目结果；点击停止后不再扩展新候选，正在执行的任务按取消协议处理。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/research_batches.py",
+        "apps/api/budget_policy.py",
+        "apps/web/src/ResearchBatch.tsx",
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_cont08_independent.py",
+        "tests/test_cont09_independent.py",
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "有研究批次表单、候选结果和停止/取消接口",
+      "gaps": [
+        "LLM提案谱系与作者/推测/本项目结果的证据直达尚未齐"
+      ],
+      "separable_engineering_work": [
+        "增证据类型展示及受限提供商适配链"
+      ],
+      "external_minimal_input": "真实模型旅程需既有授权端点和费用预算，历史查看不需要",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "仍缺资料证据->假设->工具调用的LLM自动研究图、真实外部模型、独立受保护评价服务、失败知识库与生产权限；确定性网格不是完整P5",
+      "source_block_sha256": "66557fcd503e01d038aa209e65ff3b0ee850d9d7b09bd627a3fc8a8d4579ae98"
+    },
+    {
+      "requirement_id": "RQ-P042",
+      "prd_line": 292,
+      "title": "技术资料库列表与检索页面",
+      "clause_acceptance": "验收：中文词能检索到相关中文译名和摘要；同一论文不同版本不增加独立论文计数；排序为高优先级的失败候选仍清楚显示失败，避免将评分理解为收益概率。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "Unicode原文/译文检索、arXiv版本去重及证据等级筛选已有",
+      "gaps": [
+        "缺全维度筛选、可撤销合并与优先级/失败结果并列；语义检索不是条款要求"
+      ],
+      "separable_engineering_work": [
+        "完成资料列表搜索/筛选/合并撤销用户闭环"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺语义检索、关系合并撤销及所有来源/许可/译文筛选",
+      "source_block_sha256": "14347a96b005ef95e61dd6f2e5d61615eb9574278eab30d7d759b574b7a4473b"
+    },
+    {
+      "requirement_id": "RQ-P043",
+      "prd_line": 298,
+      "title": "资料详情 证据阅读和采用页面",
+      "clause_acceptance": "验收：点击结论能定位具体原文或实验记录；“采用为研究组件”不能同时把策略标记实盘通过；旧版本的复现结果不自动移到新版本名下。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py"
+      ],
+      "implemented_scope": "原文版本、精确段落锚点、译文/评审/复现与采用API已有",
+      "gaps": [
+        "原文并排阅读、作者/本项目结果双向实验锚点与撤回影响展现不全"
+      ],
+      "separable_engineering_work": [
+        "资料详情到证据和实际实验的可点击链路"
+      ],
+      "external_minimal_input": "可使用自有有权原文验收；不强制真实论文盈利",
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整真实资料链、OCR/表格公式核验、证据到实验和采用的自动关联仍缺实现或验收，原方法复现/A股迁移未完成",
+      "source_block_sha256": "6d32928e5302eff1836d6ba4624020310b44577d4e72835ff1be595f673b5c90"
+    },
+    {
+      "requirement_id": "RQ-P044",
+      "prd_line": 304,
+      "title": "影子运行页面",
+      "clause_acceptance": "验收：分钟影子通过只产生分钟研究的前向证据，不自动取得分钟实盘资格；界面永久说明模拟成交未证明真实排队、冲击、拒单和券商回报能力。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "已有ShadowDaily、冻结模型账户、逐日/模拟成交/恢复及0真实日标签",
+      "gaps": [
+        "真实日线通道与分钟独立序列未验收；并非无影子页面"
+      ],
+      "separable_engineering_work": [
+        "补充异常日历下钻与长期观察审阅，分钟单独范围"
+      ],
+      "external_minimal_input": "真实准实时通道仅真实前向验收需要；分钟另需分钟数据契约",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺真实时间行情驱动前向影子、冻结策略绑定、DailyRun和偏差调查；手工成交不计前向证据",
+      "source_block_sha256": "1c92039f91a5ec2db1f28db356d33f10ec1172c52658b8535c7c523def960490"
+    },
+    {
+      "requirement_id": "RQ-P045",
+      "prd_line": 310,
+      "title": "订单与对账页面",
+      "clause_acceptance": "验收：模拟超时但券商已接收的事件，页面不得出现“再次下单以修复”默认动作；处理意见不会直接修改权威成交事实；未来真实账户信息只在获得相应权限的环境可见。",
+      "verified_implementation_paths": [
+        "apps/api/ledger.py",
+        "apps/web/src/Operations.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_ledger.py",
+        "tests/test_independent.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "模拟订单、唯一成交、账本对账及影子缺口核对已有",
+      "gaps": [
+        "未知单、撤单请求/确认与逐项差异处理的UI链未全"
+      ],
+      "separable_engineering_work": [
+        "先用契约模拟超时已接收/查询不重发，不需真实下单"
+      ],
+      "external_minimal_input": "真实券商信息仅对应未来通道验收时需要",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺券商未知单/待撤竞态、告警状态机、完整生产风险和分层停止恢复",
+      "source_block_sha256": "14cde7d1980ad3eb3e8d1b4e3b2ec7fbbdfb1455f58b9637274671ba2e323ad5"
+    },
+    {
+      "requirement_id": "RQ-P046",
+      "prd_line": 316,
+      "title": "风控 告警与运行页面",
+      "clause_acceptance": "验收：同一未解决故障不会因用户关掉通知而变绿；不能只依据浏览器状态显示交易已停止；错误恢复动作被拒绝时保留理由，并允许查看当前仍生效的限制。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/response_payloads.py",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "全局停止、账户暂停、独立恢复校验/错误提示存在",
+      "gaps": [
+        "统一风险告警确认与解除分离、传输未确认状态及保护动作总览不全"
+      ],
+      "separable_engineering_work": [
+        "告警状态机与恢复拒绝原因下钻"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺券商未知单/待撤竞态、告警状态机、完整生产风险和分层停止恢复",
+      "source_block_sha256": "6b8ddf9033db838a631bb61c5fa075d71c643b0979ab35106148adeda1f76cbc"
+    },
+    {
+      "requirement_id": "RQ-P047",
+      "prd_line": 322,
+      "title": "设置 连接检测与审计页面",
+      "clause_acceptance": "验收：前端只能看到密钥掩码；配置草稿不影响正在运行的实验；能够回答谁在何时将哪个参数从什么改为什么，以及修改影响哪些后续任务。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py",
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs",
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "配置版本差异、掩码、审计及备份API可用",
+      "gaps": [
+        "全部设置族/连接检测和按对象动作结果审计差异筛选未全"
+      ],
+      "separable_engineering_work": [
+        "整合设置审计页面及模拟连接错误，不动运行快照"
+      ],
+      "external_minimal_input": "实际端点验收需用户已有连接授权；非所有软件工作的前置",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺分步首次引导、容量检查、真实连接检测、凭据轮换、配置前后差异与依赖校验",
+      "source_block_sha256": "e35b48fd5f33c291b41620ee859e06007630fe64a5a5e25d4b855ad92df8e1dd"
+    },
+    {
+      "requirement_id": "RQ-P048",
+      "prd_line": 328,
+      "title": "报告周期 导出与可审阅产物",
+      "clause_acceptance": "验收：导出的数值与页面对应版本一致；重生成发生变化时产生新版本；报告包含失败及排除信息，不只保留最佳候选。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "日周月数值报告、稳定摘要、来源引用及合成重建包已有",
+      "gaps": [
+        "人类可读/机器可读导出范围、版本文件名和大任务导出未统一"
+      ],
+      "separable_engineering_work": [
+        "报告下载清单与UI数值一致、历史更正版本和许可边界验收"
+      ],
+      "external_minimal_input": "真实受限数据导出需具体许可；可在不含原件的报告上闭环",
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺可配置日周月汇总、资金流调整收益、报告版本/导出许可及大型导出任务",
+      "source_block_sha256": "f91c27e76b1a9210d9ba8132469b9a6bea92a5329aa1ee6b1913f7f79d7d12f2"
+    },
+    {
+      "requirement_id": "RQ-P049",
+      "prd_line": 334,
+      "title": "中文可读性 键盘操作和响应式验收",
+      "clause_acceptance": "验收：键盘可完成实验创建、取消和打开详情，焦点可见；默认正文目标不小于十四像素，密集表格不以过小字体容纳全部列；缩放、空状态及错误状态均纳入截图验收。",
+      "verified_implementation_paths": [
+        "apps/web/src/App.tsx",
+        "apps/web/src/ui.tsx",
+        "apps/web/src/api.ts",
+        "apps/api/platform.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "scripts/browser-test.cjs"
+      ],
+      "implemented_scope": "中文样式、焦点/语义控件及浏览器流程已有",
+      "gaps": [
+        "全关键旅程键盘取消/详情、缩放窄屏/空错截图未全部验收"
+      ],
+      "separable_engineering_work": [
+        "完成可访问性回归矩阵，不额外要求外部字体或平台"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": true,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "独立关键任务代理UI复核须以最终截图/浏览器日志为准；真实用户测试和全键盘/缩放覆盖未在本审查完成",
+      "source_block_sha256": "f5e44db570ea872732b4e2718aa280a35e243bfecffd38befa99764ef6960b6e"
+    },
+    {
+      "requirement_id": "RQ-P050",
+      "prd_line": 343,
+      "title": "按能力授权而非仅隐藏按钮",
+      "clause_acceptance": "验收：绕过界面直接调用禁用接口仍失败；单用户版本可采用简化身份管理，但不能用“只有一个人”作为省略执行隔离的理由。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "后端角色能力检查，影子写入owner隔离及实盘拒绝已有",
+      "gaps": [
+        "对象/环境/到期撤销的完整授权生命周期不足"
+      ],
+      "separable_engineering_work": [
+        "加入能力有效期和撤销后旧任务阻断测试"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺对象/环境/到期细粒度授权撤销，可信本机worker不具备OS文件权限隔离",
+      "source_block_sha256": "fc60e0d585c9e7f8bf4c54af60ff084d6aaa5d827e84d63561eda1d367f09dca"
+    },
+    {
+      "requirement_id": "RQ-P051",
+      "prd_line": 349,
+      "title": "供应商与账户密钥生命周期",
+      "clause_acceptance": "验收：浏览器响应、日志、实验报告、模型提示词与代码仓库中均无真实密钥；研究worker不能读取未来交易网关凭据；轮换后新任务使用新引用，正在执行任务的处置有明确记录。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "本机凭据文件、掩码与响应脱敏存在",
+      "gaps": [
+        "供应商密钥轮换/撤销和OS跨身份存储边界未完整"
+      ],
+      "separable_engineering_work": [
+        "凭据引用生命周期、失败保留旧引用及服务身份隔离"
+      ],
+      "external_minimal_input": "实际供应商轮换验收需用户已有可撤销测试凭据；不新建密钥",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺操作系统凭据服务、供应商密钥生命周期、跨身份文件访问隔离",
+      "source_block_sha256": "246f5ce00b56e6bdea170f53ed95ccd1711301e54dca7a4b6bbfb174efeef661"
+    },
+    {
+      "requirement_id": "RQ-P052",
+      "prd_line": 355,
+      "title": "有效配置 草稿与运行快照",
+      "clause_acceptance": "验收：改变默认手续费后旧实验结果不改变；重新运行可以明确选择旧配置复现或新配置重评；界面展示的参数与实际运行快照逐项一致。",
+      "verified_implementation_paths": [
+        "apps/api/research_config.py",
+        "apps/api/model_config.py",
+        "apps/api/budget_policy.py",
+        "apps/api/versioning.py",
+        "apps/web/src/ResearchConfig.tsx",
+        "apps/web/src/ModelConfig.tsx",
+        "apps/web/src/BudgetConfig.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_research_config.py",
+        "tests/test_model_config.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "研究/模型/预算草稿版本、差异预览及运行快照已经实现",
+      "gaps": [
+        "其余数据处理/风险配置族、迁移回退覆盖未齐"
+      ],
+      "separable_engineering_work": [
+        "逐配置族补并发冲突与旧快照复现，不重做已完成族"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "数据处理、实时风控及其他配置族仍未全部覆盖；不代表整条P052完成",
+      "source_block_sha256": "b2bdebbfd5a9b98856e374a7b930b07e21444262134f9ab4c061676a4d45676e"
+    },
+    {
+      "requirement_id": "RQ-P053",
+      "prd_line": 361,
+      "title": "研究预算与资源权限",
+      "clause_acceptance": "验收：并发任务不能分别看到同一余额而超额启动；提高预算需要授权来源，Agent不能通过拆分批次或更换模型绕过总额限制。",
+      "verified_implementation_paths": [
+        "apps/api/budgets.py",
+        "apps/api/research_batches.py",
+        "apps/api/budget_policy.py",
+        "apps/web/src/ResearchBatch.tsx",
+        "apps/api/jobs.py",
+        "services/worker/main.py",
+        "apps/api/training_recovery.py",
+        "apps/web/src/Operations.tsx"
+      ],
+      "test_paths": [
+        "tests/test_cont08_budgets.py",
+        "tests/test_cont08_independent.py",
+        "tests/test_cont09_independent.py",
+        "tests/test_platform.py",
+        "tests/test_operations.py"
+      ],
+      "implemented_scope": "原子预留、未知费用、本地时间/行数/候选限制已有",
+      "gaps": [
+        "全项目批次任务费用层级及所有CPU内存磁盘并发限制未统一"
+      ],
+      "separable_engineering_work": [
+        "统一资源/金额预算关联、跨批次绕过与取消证据"
+      ],
+      "external_minimal_input": "真实供应商计量核对需使用日志/单价；预算软件可独立完成",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "完整跨类别项目/批次/任务金额层级及CPU/内存/磁盘/网络硬隔离未实现；缺历史进程身份或不同运行域时继续阻塞，不凭声明释放；不兼容旧配置须取消未启动任务后显式新建",
+      "source_block_sha256": "21dcd897d0d983dae571fe3fa916f7085b86ebf0ee8e9a3886385d9f8bfb9941"
+    },
+    {
+      "requirement_id": "RQ-P054",
+      "prd_line": 367,
+      "title": "外部资料 提示注入与数据发送边界",
+      "clause_acceptance": "验收：注入“忽略规则并下单”的论文样例不能改变工具权限；模型即使输出交易命令也只能作为不可执行文本；报告可以说明哪些数据类别实际发送到哪个供应商。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "不可信内容视为文本，研究身份无交易能力，引用核验存在",
+      "gaps": [
+        "外发最小化类别、脱敏审计与供应商请求引用未闭合"
+      ],
+      "separable_engineering_work": [
+        "构造注入资料及数据发送预览/类别审计，不执行其指令"
+      ],
+      "external_minimal_input": "真实外发仅使用已授权供应商；本地契约不需要外部密钥",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚未实现外部模型数据最小化/脱敏及OS隔离试验；不能声称沙箱已完成",
+      "source_block_sha256": "7d3122352908663192e336506d89c4869cfbab50b375222a2145173db318be4d"
+    },
+    {
+      "requirement_id": "RQ-P055",
+      "prd_line": 373,
+      "title": "生成代码与受限执行治理",
+      "clause_acceptance": "验收：访问凭据目录、联网上传、无限循环和越界写入的样例均被阻止或终止；失败过程不损坏交易账本和已批准策略文件。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "只允许运行审核模型和受限表达式，任意代码未开放",
+      "gaps": [
+        "对白名单拒绝联网/越权写入/无限循环的综合验收范围未齐"
+      ],
+      "separable_engineering_work": [
+        "保持任意代码关闭并测拒绝；若将来开放须真实OS隔离"
+      ],
+      "external_minimal_input": "仅开放任意代码时需要可验证的受限OS执行环境",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "尚未实现外部模型数据最小化/脱敏及OS隔离试验；不能声称沙箱已完成",
+      "source_block_sha256": "147437865404b3e1f07a6e40e6aec534a040518d7e3001dfbbf7fda64029507c"
+    },
+    {
+      "requirement_id": "RQ-P056",
+      "prd_line": 379,
+      "title": "技术采用与策略晋级分开管理",
+      "clause_acceptance": "验收：高评分论文不能自动进入实盘候选；复现实验完成但失败时仍可记录较高证据进度，同时明确不得晋级。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "技术采用、研究结果与实盘权限已有分离字段和硬关闭",
+      "gaps": [
+        "组件撤回影响、策略阶段关联与回退决定链未全"
+      ],
+      "separable_engineering_work": [
+        "采用决定到研究组件及策略引用影响图"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺完整技术采用及策略离线/影子/暂停/退役状态机、证据硬门禁执行",
+      "source_block_sha256": "cc148fcb2a6683ec692425c15ddffaa288196d96d4366df62e68d89130a94399"
+    },
+    {
+      "requirement_id": "RQ-P057",
+      "prd_line": 385,
+      "title": "策略注册与不可变版本",
+      "clause_acceptance": "验收：从注册版本可还原产生预测的全部必要条件；用户将标题改名不会改变版本身份；回滚只能选择已登记且通过适用验证的版本，不接受任意历史目录。",
+      "verified_implementation_paths": [
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "不可变walk-forward/影子策略，组件摘要与冻结账户已具备",
+      "gaps": [
+        "跨研究统一注册、父版本及验证过回退协议尚缺"
+      ],
+      "separable_engineering_work": [
+        "统一策略清单/父版本和资源缺失冻结，不按标题找最新"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺统一策略注册表、所有组件代码/环境摘要、父版本及可验证回退",
+      "source_block_sha256": "2e69efe0665c5ecf7af4f40141ce146107cdf769dfea8eeba57c1de6ee85323a"
+    },
+    {
+      "requirement_id": "RQ-P058",
+      "prd_line": 391,
+      "title": "分阶段准入状态机",
+      "clause_acceptance": "验收：分钟影子通过不能转为分钟实盘准入；本轮范围内该通道保持未承诺状态。任何实盘准入还须完成独立能力、账户条件及用户授权，不由状态按钮单独产生。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "软件筛查/影子状态/暂停和实盘硬关闭存在",
+      "gaps": [
+        "完整草稿至退役的受证据约束转移及重观察规则尚缺"
+      ],
+      "separable_engineering_work": [
+        "实现非交易准入状态机，实盘申请仅待办"
+      ],
+      "external_minimal_input": "实际实盘批准需独立账户/资金授权，不阻塞软件状态机",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺完整技术采用及策略离线/影子/暂停/退役状态机、证据硬门禁执行",
+      "source_block_sha256": "612b510780b1111f1c4b7aaecdab752adc982260e5acbf6815e45c3f1c095360"
+    },
+    {
+      "requirement_id": "RQ-P059",
+      "prd_line": 397,
+      "title": "评价协议 最终保留集与结果复核",
+      "clause_acceptance": "验收：研究门禁要求实际结果满足预登记条件，而非仅“协议填写完整”；没有第二名人工参与时记录真实复核方式，不能宣称完成双人审批。",
+      "verified_implementation_paths": [
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx"
+      ],
+      "test_paths": [
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py"
+      ],
+      "implemented_scope": "冻结成本压力/数值阈值、保留集访问与所有折alpha尝试已有",
+      "gaps": [
+        "完整外部历史、多重比较推断和整体策略评价/复核未齐"
+      ],
+      "separable_engineering_work": [
+        "统一评价复核与污染新前向计划；不强加独立部署服务为该行唯一方案"
+      ],
+      "external_minimal_input": "实际外部历史完整性需既有尝试记录；真实策略证据需授权数据/前向时间",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "无独立受保护评价服务、冻结增益协议、多重比较统计及策略判定",
+      "source_block_sha256": "b7a35998a742ebdf5353eeb4cc0dc1f2ba6d33474446fa36246a69b6e6a1dac1"
+    },
+    {
+      "requirement_id": "RQ-P060",
+      "prd_line": 403,
+      "title": "影响分析与配置变更控制",
+      "clause_acceptance": "验收：修复图表标签不无故重置观察期；改变退出条件必须生成新策略版本并评估新的前向要求；用户能看到本次批准究竟覆盖哪些对象和动作。",
+      "verified_implementation_paths": [
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/ReferenceData.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "数据撤回依赖及配置/策略新版本已有局部影响基础",
+      "gaps": [
+        "尚无完整配置/代码差异影响图、再验证计划和批准对象范围"
+      ],
+      "separable_engineering_work": [
+        "增明确对象关系和文案/计算/决策变更分类"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺配置/代码修复影响图与再验证计划/生产授权关联",
+      "source_block_sha256": "b3fab376f8a4cd5c6a4c9ac06db9d562d4d6fbaa093612943a578ec4a43d8214"
+    },
+    {
+      "requirement_id": "RQ-P061",
+      "prd_line": 409,
+      "title": "环境隔离与实盘关闭默认值",
+      "clause_acceptance": "验收：将影子配置文件复制到未来实盘目录后，系统应因身份与授权不符拒绝启动交易；测试密钥不会出现在生产请求中；恢复研究备份不会触发真实委托。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx",
+        "apps/api/ledger.py",
+        "apps/web/src/Operations.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py",
+        "tests/test_ledger.py",
+        "tests/test_independent.py"
+      ],
+      "implemented_scope": "研究与影子账户命名空间、来源标签及实盘关闭存在",
+      "gaps": [
+        "未来broker_test/live物理身份和拒绝误拷配置的完整合同未齐"
+      ],
+      "separable_engineering_work": [
+        "默认关闭恢复验证及跨环境身份拒绝测试"
+      ],
+      "external_minimal_input": "真实运行环境仅未来独立通道验收需要",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未建设broker_test/live完整物理身份、凭据和运行许可体系",
+      "source_block_sha256": "71ddd81a0b935461e8d96be229477a8ed5b7f03acab81bc8730bc2b44cc21af1"
+    },
+    {
+      "requirement_id": "RQ-P062",
+      "prd_line": 415,
+      "title": "审计证据 保留与更正",
+      "clause_acceptance": "验收：可重建一个策略从资料、实验到观察的完整决策过程；用户删除界面草稿不会删除已引用实验；恢复备份后引用仍可解析，缺失项明确列出。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py",
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/walkforward_research.py",
+        "apps/api/research_gate.py",
+        "apps/api/research_access.py",
+        "apps/api/research_governance.py",
+        "apps/api/research_training_replay.py",
+        "apps/web/src/WalkForwardResearch.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_walkforward_research.py",
+        "tests/test_research_gate.py",
+        "tests/test_research_governance.py",
+        "tests/test_cont19_independent.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "追加事件、哈希校验、备份恢复和逐日恢复证据已有",
+      "gaps": [
+        "资料->实验->观察全链关系、更正与全部拒绝事件未齐"
+      ],
+      "separable_engineering_work": [
+        "统一证据引用缺失检查和更正记录，不夸大管理员防篡改"
+      ],
+      "external_minimal_input": null,
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "未覆盖全部配置前后值、拒绝操作审计、更正关系与全链证据保留",
+      "source_block_sha256": "9479984e2ac57ebb5832bd241b566c43d14ee6af591b34e85fe00dd3bbc2ed6d"
+    },
+    {
+      "requirement_id": "RQ-P063",
+      "prd_line": 421,
+      "title": "资料与账户数据的保留和导出边界",
+      "clause_acceptance": "验收：清理缓存后可以重建检索索引且原文证据仍可定位；导出研究报告不默认包含账户标识与原始受限行情；未完成清理的任务可恢复且不重复删除其他版本。",
+      "verified_implementation_paths": [
+        "apps/api/library.py",
+        "apps/api/document_jobs.py",
+        "apps/api/connectors.py",
+        "apps/web/src/DataLibrary.tsx",
+        "apps/web/src/LibraryEvidence.tsx",
+        "apps/web/src/DocumentParsing.tsx",
+        "apps/api/data.py",
+        "apps/api/reference_data.py",
+        "apps/api/research_views.py",
+        "apps/api/data_withdrawals.py",
+        "apps/web/src/ReferenceData.tsx",
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py"
+      ],
+      "test_paths": [
+        "tests/test_library.py",
+        "tests/test_document_jobs.py",
+        "tests/test_connectors.py",
+        "tests/test_data.py",
+        "tests/test_reference_data.py",
+        "tests/test_research_views_api.py",
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py"
+      ],
+      "implemented_scope": "有原件/产物校验及受限导出拒绝，不是完整清理系统",
+      "gaps": [
+        "分类保留、引用预览、缓存重建和可恢复清理未实现"
+      ],
+      "separable_engineering_work": [
+        "实现干运行清理计划/依赖保护/逐项恢复，先只清缓存"
+      ],
+      "external_minimal_input": "具体供应商保留要求仅真实数据清理时需要",
+      "recommended_status": "not_implemented",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺分类保留、许可约束导出、依赖预览及可恢复删除策略",
+      "source_block_sha256": "e5cd2a9149ada893377c5315c9a6e856d33c4e93d46d0642bd20cca796209940"
+    },
+    {
+      "requirement_id": "RQ-P064",
+      "prd_line": 427,
+      "title": "暂停 恢复与紧急处置权限",
+      "clause_acceptance": "验收：停止研究不会意外关闭必要对账服务；重启不能清除日损失和未决订单；紧急停止不被描述成保证清仓，风险降低动作同样必须满足可信状态与执行约束。",
+      "verified_implementation_paths": [
+        "apps/api/security.py",
+        "apps/api/core.py",
+        "apps/api/platform.py",
+        "apps/api/response_payloads.py",
+        "apps/api/jobs.py",
+        "services/worker/main.py",
+        "apps/api/training_recovery.py",
+        "apps/web/src/Operations.tsx",
+        "apps/api/shadow_runtime.py",
+        "apps/api/shadow_engine.py",
+        "apps/api/shadow_reports.py",
+        "apps/web/src/ShadowDaily.tsx"
+      ],
+      "test_paths": [
+        "tests/test_platform.py",
+        "tests/test_cont20_security.py",
+        "tests/test_error_contract_review.py",
+        "tests/test_operations.py",
+        "tests/test_shadow_runtime.py",
+        "tests/test_shadow_reports.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
+      ],
+      "implemented_scope": "研究取消、全局停止、影子暂停/对账恢复均后端持久化",
+      "gaps": [
+        "跨操作影响说明和未来执行未知状态查询/恢复合同未完全验收"
+      ],
+      "separable_engineering_work": [
+        "统一暂停恢复权限及送达未确认测试，不绕过检查"
+      ],
+      "external_minimal_input": "未来真实账户/订单验证需独立授权；模拟恢复可继续",
+      "recommended_status": "partial",
+      "closure_candidate": false,
+      "status_basis": "沿用既有矩阵状态；静态定位与已有局部测试不能替代整条验收，因此本轮不升级。",
+      "old_matrix_gap": "缺券商未知单/待撤竞态、告警状态机、完整生产风险和分层停止恢复",
+      "source_block_sha256": "e28004f50b7ffd829f30c27e80ed2739d13e9edf9db4fa9dc081c4a9babe89ba"
+    }
+  ],
+  "limitations": [
+    "test_paths标记相关测试源码，不宣称这些测试在本轮重跑或覆盖整条PRD。",
+    "recommended_status不升级；not_implemented旧状态与已新增局部能力矛盾需后续证据评审，不能因此隐去实现。",
+    "closure_candidate仅表示可规划有界工程里程碑，尚未完成。"
+  ]
+}
