@@ -1,0 +1,41 @@
+# CONT24 独立核心验收
+
+结论 PASS：本轮有界软件用户流程可验收；无新增完整原始PRD条款完成。独立审核者 /root/cont18_review，不是生产代码作者。此文件固定后不因后续发布记录追加而修改；全量/暂存/远端审核另存。
+
+## 最终源码与实际验证
+
+冻结218文件，聚合SHA256 `40aa8c5d17e23ae7ff66e970d58059d23f437db780090da5231cf92b3a3be7c2`。实际逐文件读取重算全部一致；相对v23基线19个新增/修改路径，source-ownership.json均有责任人。实际独立执行 `review/evidence/round-3/independent-final-source.json`，16个CONT24独立黄金加4个发布检查及1个root作者原子回滚回归（独立执行/审阅），共21 PASS，pytest18.82秒、wrapper20.342秒，绑定该冻结源码。未修改冻结测试或生产源。
+
+黄金覆盖：明确只选中B、不隐式整页导入；三个不同幂等键不增生；多身份分别指向两个作品时不误合并且冲突持久回读；运行中/排队/取消结果不可导入；同标题不同稳定ID独立；续页来源参数由服务端游标绑定。通知未核验不改变既有批准；角色确认后旧决定/固定报告保留，当前资格UNDER_REVIEW；只影响明确版本而非全部作品；owner自确认和四非授权角色写操作拒绝；实际比较关联为RETROSPECTIVE_ANNOTATION、原配置摘要相同、原论文复现仍UNVERIFIED。通知确认发生在计算后、发布前，新的实际结果发表被阻止且旧报告不变。实际PDF解析证据card绑定原件SHA，不能偷换为同版本另一份手工文本。
+
+初始实际缺陷是多身份冲突只在瞬时响应存在、刷新即丢失。root增加不可变冲突receipt；原黄金未放宽，round1失败及round2修复记录均保留。21项是全量后端的子集，后续不能重复加总。
+
+## 共享接线与兼容性审阅
+
+已对照v23纯文件diff检查main/security/comparison_research、旧test_library、发布清单及新模块；未在旧上传目录导入/执行应用。main仅登记检索/lineage模块。security限制检索导入、续页、实验关联和通知写为owner/researcher，确认与专项review为owner；独立HTTP实际验证越权403。比较队列与执行均检查来源资格；publisher原有execute_comparison重放再次执行资格检查，独立竞态已验证此处。没有改金融计算内核或放宽比较结果校验。
+
+旧test_library从占位BLOCKED_NOT_IMPLEMENTED断言改成真实接口默认REMOTE_DISABLED且job_id=None，符合新功能，不把默认关闭变为网络成功。发布脚本精确清单追加browser-cont24-research-journey，与独立清单一致，未减旧脚本。读取最终patch-check.json：40aa8c5d源码218文件实际git apply PASS，补丁摘要3ba90948e5313907741f207bbe0a974d8cc86d4b685e80459e9d2f27d0e0574a。上一1235身份补丁只作历史记录；完整stage与发布仍需单独核对。
+
+## 完整界面流程的证明范围
+
+读取 `evidence/ui-targeted/prepared-final/cont24-research-journey-summary.json` 及脚本实际断言：PASS、5个流程、page_errors为空。包括选择与永久去重刷新、第二个已发表页导入保持作品ID、实际已发布125段解析的中文证据/card/事后实验关联、researcher申请与owner角色决定/固定真实配置、未核验通知到确认影响再保留批准历史。第二页回执DUPLICATE；原实验关联明确RETROSPECTIVE、method_selection_blind=false；最终历史effective_status=SOURCE_REVIEW_REQUIRED，无自动交易行为。
+
+此prepared报告scope是SYNTHETIC_TRANSPORT_PREPARED_RESULTS。真实原文字节来自先前授权Qlib材料；搜索结果和HTTP为夹具，比较真实执行但行情合成、INCONCLUSIVE。浏览器自动化操作owner/researcher只证明权限和流程，不是两名真人审校，不证明Qlib发生真实撤稿，不证明论文方法已复现。常规完整浏览器套件是否包含prepared分支应在最终发布记录中分别说明。
+
+## 原始需求状态与R16纠正
+
+当前矩阵实际234条：14 implemented /180 partial /35 not_implemented /5 blocked。状态变化仅R16 implemented→partial、R54 not_implemented→partial；本轮无新增全条完成。用户软件流程可单独scope_done，不能拿流程拼接数替换条款验收。
+
+R16的字段、临时文件、魔数/可读性、原子发布、伪PDF拒绝及无Range重取工程仍已实现并有CONT23证据；403不否定这些软件测试。可是PRD6.5原文要求“核心API连接器以小样本真实请求验证，不用纯mock宣称已接入”，7.6要求冻结人工核验样本及真实可靠流水线。Plan §1.2工程与策略双验收没有免除工程真实集成。授权连接器取得真字节再由模拟HTTP重放，不能替代产品下载器的LIVE成功请求；旧资产READABILITY_ONLY也没有恢复UNKNOWN来源。因此单status若代表原始完成验收，R16应partial，附engineering_implementation complete和original_acceptance pending_live_integration，保留v23历史而明确纠正解释。不是改变原PRD来维持完成数。
+
+R54现有人工登记、独立角色确认、已登记对象影响图及当前资格控制；跨来源自动检测、完整译文/模型依赖和运行策略处置未完成，partial合理。R19/R20/R22/R23/R53/R56等未因本轮选择导入/角色审批而整条闭合。
+
+## 剩余输入与禁止扩大证明
+
+本轮后台工程无必须向用户新增索取的权限/凭据。剩余外部验收：在现有允许网络环境由产品实际客户端对合法来源做受限成功请求；真实中文人工金标准/审校记录；若选择自动翻译，使用已存在且授权的模型服务和明确预算；量化真实验收需已授权行情，Windows需真实目标环境运行记录。缺项保持未验，不自行扩网络策略、创建key、购买服务或把AI稿当真人审校。真实前向0天，影子/实盘准入不因本轮研究审批而开启。
+
+## 后期真实缺陷与最终重新冻结
+
+root发现connector允许2000字符标题，而ResearchImport仅1000，1200字符来源命中被选择时未经捕获的ValidationError曾造成500。现捕获为422 NORMALIZED_METADATA_INVALID，不截断来源，不伪造成功。独立读代码并实际执行作者新增的先合法后非法混合批次回归：research_item/source_record/research_version/external_identifier/library_imported_source_records/library_search_imports六表全部回滚，已发布搜索result摘要及1200字符原始标题不变。
+
+新冻结相对上一冻结仅apps/api/library_retrieval.py和tests/test_cont24_retrieval.py变化；独立测试源未改。旧20项记录及旧核心验收存于review/previous-source，不删除原通过也不冒称其覆盖新源。以上最终21项已重新绑定40aa8c5d；全量、完整浏览器与新隔离结果由后续release审核确认。

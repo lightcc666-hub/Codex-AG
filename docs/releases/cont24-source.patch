@@ -1,0 +1,1540 @@
+--- a/apps/api/comparison_research.py
++++ b/apps/api/comparison_research.py
+@@ -152,7 +152,10 @@
+ 
+ def _queue(identifier,request,kind):
+     from .jobs import enqueue,get_job
+-    var=request.app.state.var_dir;require_running(var);obj,config,_=_current(var,identifier)
++    var=request.app.state.var_dir
++    from .library_lineage import require_comparison_source_eligible
++    require_comparison_source_eligible(var,identifier)
++    require_running(var);obj,config,_=_current(var,identifier)
+     with db(request) as c:
+         attempts,_=_history(var,identifier)
+         if kind=='PRIMARY' and attempts:return {**get_job(attempts[0]['job_id'],request),'job_id':attempts[0]['job_id']}
+@@ -169,6 +172,8 @@
+ def reproduce(identifier:str,request:Request):return _queue(identifier,request,'REPRODUCE')
+ 
+ def execute_comparison(payload,var):
++    from .library_lineage import require_comparison_source_eligible
++    require_comparison_source_eligible(var,payload['comparison_id'])
+     require_running(var);started=time.monotonic();obj,config,resolved=_current(var,payload['comparison_id']);content=obj['content']
+     if payload.get('code_sha256')!=digest(code_identity()):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
+     with database(var) as c:
+--- a/apps/api/library.py
++++ b/apps/api/library.py
+@@ -683,29 +683,22 @@
+ 
+ class RetrievalCreate(BaseModel):
+     model_config = ConfigDict(extra="forbid")
+-    source_ids: list[str] = Field(min_length=1, max_length=10)
+-    query: str = Field(min_length=1, max_length=2000)
+-    max_requests: int = Field(default=1, ge=1, le=100)
+-    max_items: int = Field(default=20, ge=1, le=1000)
+-
+-
+-@router.post("/retrieval-runs", status_code=201)
++    source_ids: list[Literal["arxiv","openalex","crossref","github","semantic_scholar","openreview"]] = Field(min_length=1, max_length=10)
++    query: str = Field(min_length=1, max_length=500)
++    max_requests: int = Field(default=1, ge=1, le=10)
++    max_items: int = Field(default=20, ge=1, le=50)
++
++
++@router.post("/retrieval-runs", status_code=202)
+ def create_retrieval(body: RetrievalCreate, request: Request):
+-    with db(request, CATALOG) as conn:
+-        ensure_schema(conn)
+-        for source_id in body.source_ids:
+-            _get(conn, "source", source_id)
+-        record = {**body.model_dump(), "id": uid("rr"), "created_at": now(), "status": "BLOCKED_NOT_IMPLEMENTED", "request_count": 0,
+-            "completed_items": 0, "cost_observed": None, "cursor": None, "coverage": "NOT_EXECUTED", "warnings": ["外部检索连接器尚未实现；可继续人工导入已授权书目和文本"]}
+-        conn.execute("INSERT INTO retrieval_run VALUES (?,?,?)", (record["id"], record["created_at"], json.dumps(record, ensure_ascii=False)))
+-        return record
++    from .library_retrieval import create_retrieval as create
++    return create(body, request)
+ 
+ 
+ @router.get("/retrieval-runs")
+ def retrieval_runs(request: Request):
+-    with db(request, CATALOG) as conn:
+-        ensure_schema(conn)
+-        return {"items": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM retrieval_run ORDER BY created_at DESC")]}
++    from .library_retrieval import list_retrieval
++    return list_retrieval(request)
+ 
+ 
+ class DownloadSubmission(BaseModel):
+--- a/apps/api/library_governance.py
++++ b/apps/api/library_governance.py
+@@ -89,19 +89,14 @@
+ 
+ 
+ def _evidence(c,var,item_id,version_id,ids):
+-    version=_get(c,'research_version',version_id)
+-    if version['item_id']!=item_id:fail('LIBRARY_CROSS_VERSION','原件版本不属于条目',409)
+-    verify_asset(Path(var),version)
+-    if version.get('rights',{}).get('local_parse')!='ALLOW':fail('LIBRARY_RIGHTS_REQUIRED','原文证据读取权限不足',409)
+-    result=[]
++    from .library_lineage import resolve_evidence
++    result=[];version=None
+     for identifier in ids:
+-        row=c.execute('SELECT data FROM evidence WHERE id=?',(identifier,)).fetchone()
+-        if not row:fail('LIBRARY_EVIDENCE_MISSING','原文证据不存在',409)
+-        e=json.loads(row[0])
+-        segment=next((s for s in version.get('segments',[]) if s['anchor']==e.get('anchor')),None)
+-        if e.get('item_id')!=item_id or e.get('version_id')!=version_id or e.get('source_sha256')!=version['sha256'] or not segment or e.get('quote') not in segment['original']:
+-            fail('LIBRARY_CROSS_VERSION','证据必须属于同一固定原件版本',409)
+-        result.append({'id':identifier,'sha256':digest(e),'source_sha256':e['source_sha256']})
++        resolved,snapshot=resolve_evidence(c,var,item_id,version_id,identifier)
++        if version is not None and resolved['sha256']!=version['sha256']:
++            fail('LIBRARY_CROSS_VERSION','接入卡不能混用不同原件字节的证据',409)
++        version=resolved;result.append(snapshot)
++    if version is None:fail('LIBRARY_EVIDENCE_MISSING','接入卡必须有固定证据',409)
+     return version,result
+ 
+ 
+@@ -125,6 +120,8 @@
+         _get(c,'research_item',item_id)
+         v=require_version(c,'integration:'+item_id,request,body.expected_version,{},body.model_dump(),'integration_card')
+         version,evidence=_evidence(c,request.app.state.var_dir,item_id,body.version_id,body.evidence_ids)
++        from .library_lineage import require_source_eligible
++        require_source_eligible(c,item_id,[body.version_id])
+         value={**body.model_dump(exclude={'expected_version'}),'id':uid('intake'),'item_id':item_id,'version':advance_version(c,'integration:'+item_id,v),
+                'source_version_sha256':version['sha256'],'evidence_snapshots':evidence,'created_at':now(),'submitted_by':actor(request)}
+         stored=_store(c,'library_integration_cards',value);event(c,item_id,'integration_card_created',{'card_id':stored['id']})
+@@ -147,19 +144,57 @@
+             'supported_implementation_binding':binding,'authority':'ACTUALLY_PUBLISHED_COMPARISON'},binding
+ 
+ 
++def _frozen_comparison(var,snapshot,card):
++    from .portfolio_research import read_object
++    manifest=read_object(var,snapshot['comparison_id'],'comparison')
++    report=read_object(var,snapshot['report_id'],'comparison_report')
++    if (manifest['content_sha256']!=snapshot['manifest_sha256'] or report['content_sha256']!=snapshot['report_sha256']
++            or report['content'].get('comparison_id')!=manifest['id'] or report['content'].get('manifest_hash')!=manifest['content_sha256']):
++        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请固定配置或历史报告摘要异常',409)
++    content=manifest['content']
++    actual={'MODEL':content['model_diagnostics']['model_id'],'PORTFOLIO':content['target_bindings']['policy_id']}.get(card['target_module'])
++    observed={'comparison_id':manifest['id'],'manifest_sha256':manifest['content_sha256'],
++        'report_id':report['id'],'report_sha256':report['content_sha256'],
++        'strategy_version':content['common_conditions']['portfolio_policy']['strategy_version'],
++        'implementation_ref':actual,'actual_decision':report['content'].get('comparison',{}).get('decision','INCONCLUSIVE'),
++        'market':content['common_conditions']['market'],'historical_claim':content['config']['historical_claim'],
++        'supported_implementation_binding':bool(actual and card['implementation_ref']),
++        'authority':'ACTUALLY_PUBLISHED_COMPARISON'}
++    if observed!=snapshot or actual and card.get('implementation_ref') and actual!=card['implementation_ref']:
++        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','冻结比较与原接入卡不一致',409)
++    return manifest
++
++
+ def _adoption(c,var,identifier):
++    from .library_lineage import source_eligibility
++    from .comparison_research import _current
++    from fastapi import HTTPException
+     item=_read(c,'library_adoptions',identifier)
+     card=_card(c,var,item['integration_card_id'])
+-    observed,_=_comparison(var,item['comparison_id'],card,item['strategy_version'])
++    _frozen_comparison(var,item['comparison_snapshot'],card)
+     current_item=_get(c,'research_item',item['item_id'])
+-    if item['evidence_level'] not in current_item['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_CHANGED','已取得证据等级不再有效',409)
+-    if item['integration_card_sha256']!=card['content_sha256'] or observed!=item['comparison_snapshot']:fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结引用变化，须新申请',409)
++    if item['integration_card_sha256']!=card['content_sha256']:
++        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结接入卡变化',409)
++    eligibility=source_eligibility(c,item['item_id'],[card['version_id']])
++    if item['evidence_level'] not in current_item['achieved_evidence_levels']:
++        eligibility['reasons'].append({'code':'LIBRARY_EVIDENCE_LEVEL_CHANGED'})
++    try: _current(var,item['comparison_id'])
++    except HTTPException as exc:
++        code=exc.detail.get('code','COMPARISON_NOT_CURRENT') if isinstance(exc.detail,dict) else 'COMPARISON_NOT_CURRENT'
++        if code not in {'COMPARISON_CODE_ENVIRONMENT_CHANGED','COMPARISON_INPUT_CHANGED','DATASET_REVOKED',
++                        'CORPORATE_ACTION_REVIEW_REQUIRED','MODEL_DATASET_REVOKED','DATASET_WITHDRAWN'}: raise
++        eligibility['reasons'].append({'code':code})
++    eligibility['eligible']=not eligibility['reasons']
++    eligibility['status']='UNDER_REVIEW' if eligibility['reasons'] else 'NO_CONFIRMED_SOURCE_BLOCK'
+     decisions=[_read(c,'library_adoption_decisions',r[0]) for r in c.execute('SELECT id FROM library_adoption_decisions WHERE item_id=? ORDER BY rowid',(identifier,))]
+     effective=('APPROVED_RESEARCH_ONLY' if decisions[-1]['decision']=='APPROVE' else 'REJECTED') if decisions else item['status']
+     if current_item.get('status')=='REJECTED' and effective=='APPROVED_RESEARCH_ONLY':
+         effective='SOURCE_REJECTED_REVIEW_REQUIRED'
++    elif not eligibility['eligible'] and effective=='APPROVED_RESEARCH_ONLY':
++        effective='SOURCE_REVIEW_REQUIRED'
+     return {**item,'decisions':decisions,'current_version':current_version(c,'adoption_decision:'+identifier),
+-            'source_current_status':current_item.get('status'),'effective_status':effective}
++            'source_current_status':current_item.get('status'),'effective_status':effective,
++            'current_eligibility':eligibility,'historical_report_preserved':True}
+ 
+ 
+ @router.post('/research-items/{item_id}/adoptions',status_code=201)
+@@ -168,6 +203,8 @@
+     with db(request,CATALOG) as c:
+         source=_get(c,'research_item',item_id);card=_card(c,var,body.integration_card_id)
+         if card['item_id']!=item_id:fail('LIBRARY_CROSS_ITEM','接入卡不属于当前条目',409)
++        from .library_lineage import require_source_eligible
++        require_source_eligible(c,item_id,[card['version_id']])
+         if body.evidence_level not in source['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_UNATTAINED','不能自行提升证据等级',409)
+         version=require_version(c,'adoptions:'+item_id,request,body.expected_version,{},body.model_dump(),'adoption_request')
+         comparison,supported=_comparison(var,body.comparison_id,card,body.strategy_version)
+@@ -208,6 +245,9 @@
+             card=_card(c,request.app.state.var_dir,item['integration_card_id'])
+             if item['submitted_by']==actor(request) or card['submitted_by']==actor(request):fail('LIBRARY_SELF_APPROVAL','接入卡或申请提交角色不能自行批准',409)
+             if _get(c,'research_item',item['item_id']).get('status')=='REJECTED':fail('LIBRARY_SOURCE_REJECTED','资料候选已明确拒绝，不可批准研究采用',409)
++            if not item['current_eligibility']['eligible']:fail('LIBRARY_SOURCE_REVIEW_REQUIRED','当前来源或实验资格需要重新复核',409)
++            observed,_=_comparison(request.app.state.var_dir,item['comparison_id'],card,item['strategy_version'])
++            if observed!=item['comparison_snapshot']:fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','批准前比较结果变化，须新申请',409)
+             if item['status']=='BLOCKED' or item['requested_scope']!='RESEARCH' or item['result_status']!='RESEARCH_ONLY':fail('LIBRARY_ADOPTION_BLOCKED','仅合格的研究用途申请可批准',409)
+         value={'id':uid('adoption_decision'),'item_id':identifier,'adoption_id':identifier,**body.model_dump(exclude={'expected_version'}),
+                'version':advance_version(c,'adoption_decision:'+identifier,version),'reviewed_by':actor(request),'created_at':now(),
+--- /dev/null
++++ b/apps/api/library_lineage.py
+@@ -0,0 +1,374 @@
++"""Explicit evidence lineage and human-confirmed source-change review overlays.
++
++No source notice runs code, mutates historical approvals, or authorizes trading.
++"""
++from __future__ import annotations
++import json
++from pathlib import Path
++from typing import Literal
++from fastapi import APIRouter, Request
++from pydantic import BaseModel, ConfigDict, Field
++from .core import database, db, digest, now, uid
++from .library import CATALOG, _get, actor, fail, event, safe_url, verify_asset
++from .versioning import current_version, require_version, advance_version
++
++router=APIRouter()
++TABLES=('library_experiment_links','library_source_changes','library_source_change_decisions','library_source_change_reviews')
++
++
++def init_db(var):
++    with database(var,CATALOG) as c:
++        for table in TABLES:
++            c.execute(f'CREATE TABLE IF NOT EXISTS {table}(id TEXT PRIMARY KEY,item_id TEXT NOT NULL,data TEXT NOT NULL)')
++            for verb in ('UPDATE','DELETE'):
++                c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'library lineage immutable'); END")
++
++
++def _write_role(request,owner=False):
++    if actor(request) not in ({'owner'} if owner else {'owner','researcher'}):
++        fail('LIBRARY_OWNER_REVIEW_REQUIRED' if owner else 'FORBIDDEN','此操作需要相应研究或独立审核角色',403)
++
++
++def _read(c,table,identifier):
++    if table not in TABLES: raise ValueError('invalid lineage table')
++    row=c.execute(f'SELECT item_id,data FROM {table} WHERE id=?',(identifier,)).fetchone()
++    if not row: fail('LIBRARY_LINEAGE_NOT_FOUND','资料关系对象不存在',404)
++    obj=json.loads(row['data'])
++    if (obj.get('id')!=identifier or obj.get('item_id')!=row['item_id']
++            or obj.get('content_sha256')!=digest({k:v for k,v in obj.items() if k!='content_sha256'})):
++        fail('LIBRARY_LINEAGE_INTEGRITY','资料关系记录摘要异常',409)
++    return obj
++
++
++def _all(c,table,item_id):
++    return [_read(c,table,row['id']) for row in c.execute(f'SELECT id FROM {table} WHERE item_id=? ORDER BY rowid',(item_id,))]
++
++
++def _store(c,table,obj):
++    value={**obj,'content_sha256':digest(obj)}
++    c.execute(f'INSERT INTO {table} VALUES(?,?,?)',(value['id'],value['item_id'],json.dumps(value,ensure_ascii=False)))
++    return value
++
++
++def resolve_evidence(c,var,item_id,version_id,evidence_id):
++    """Resolve actual immutable source bytes without overwriting the version metadata."""
++    from . import document_jobs as docs
++    version=_get(c,'research_version',version_id)
++    if version['item_id']!=item_id: fail('LIBRARY_CROSS_VERSION','证据版本不属于条目',409)
++    verify_asset(Path(var),version)
++    docs.require_rights(version,'local_parse')
++    row=c.execute('SELECT data FROM evidence WHERE id=?',(evidence_id,)).fetchone()
++    if not row: fail('LIBRARY_EVIDENCE_MISSING','原文证据不存在',409)
++    evidence=json.loads(row['data'])
++    if evidence.get('item_id')!=item_id or evidence.get('version_id')!=version_id:
++        fail('LIBRARY_CROSS_VERSION','证据不属于条目固定版本',409)
++    snapshot={'id':evidence_id,'sha256':digest(evidence),'source_sha256':evidence.get('source_sha256')}
++    if evidence.get('parse_id'):
++        parsed=docs.published(var,'document_parse',evidence['parse_id'])
++        task=docs.read_catalog(var,'document_task',parsed['task_id'])
++        source=task['source']
++        docs.source_bytes(var,source)
++        if source.get('id'):
++            asset=docs.read_catalog(var,'document_asset',source['id'])
++            docs.source_bytes(var,asset)
++            if asset['version_id']!=version_id or asset['sha256']!=source['sha256']:
++                fail('LIBRARY_CROSS_VERSION','解析原件绑定变化',409)
++        if (parsed['version_id']!=version_id or task['version_id']!=version_id
++                or parsed['source_sha256']!=source['sha256'] or evidence.get('source_sha256')!=source['sha256']
++                or evidence.get('parse_result_sha256')!=parsed['result_sha256']
++                or evidence.get('source_asset_id')!=source.get('id')):
++            fail('LIBRARY_CROSS_VERSION','解析证据的原件或版本摘要不符',409)
++        segments=parsed['segments']
++        snapshot.update(parse_id=parsed['id'],parse_result_sha256=parsed['result_sha256'],
++            source_asset_id=source.get('id'),version_id=version_id,anchor=evidence['anchor'],
++            quote_sha256=digest(evidence['quote']))
++        version={**version,'sha256':source['sha256']}
++    else:
++        segments=version.get('segments',[])
++    segment=next((s for s in segments if s['anchor']==evidence.get('anchor')),None)
++    if evidence.get('source_sha256')!=version.get('sha256') or not segment or evidence.get('quote') not in segment['original']:
++        fail('LIBRARY_CROSS_VERSION','证据引文不属于固定原件',409)
++    return version,snapshot
++
++
++def source_eligibility(c,item_id,version_ids):
++    item=_get(c,'research_item',item_id)
++    reasons=[]
++    if item.get('status')=='REJECTED': reasons.append({'code':'LIBRARY_SOURCE_REJECTED','item_id':item_id})
++    wanted=set(version_ids)
++    for notice in _all(c,'library_source_changes',item_id):
++        if not wanted.intersection(notice['affected_version_ids']): continue
++        decisions=change_detail(c,notice['id'])['decisions']
++        if decisions and decisions[-1]['decision']=='CONFIRM_REVIEW_REQUIRED':
++            reasons.append({'code':'CONFIRMED_SOURCE_CHANGE','change_id':notice['id'],'kind':notice['kind'],
++                            'affected_version_ids':sorted(wanted.intersection(notice['affected_version_ids']))})
++    return {'eligible':not reasons,'status':'UNDER_REVIEW' if reasons else 'NO_CONFIRMED_SOURCE_BLOCK',
++            'reasons':reasons,'live_permission':False,'shadow_permission':False}
++
++
++def require_source_eligible(c,item_id,version_ids):
++    value=source_eligibility(c,item_id,version_ids)
++    if not value['eligible']:
++        fail('LIBRARY_SOURCE_REVIEW_REQUIRED','已确认来源变更或拒绝需要专项复核，禁止新的使用批准或执行',409)
++    return value
++
++
++def require_comparison_source_eligible(var,comparison_id):
++    from . import library_governance as governance
++    with database(var,CATALOG) as c:
++        for table in ('library_experiment_links','library_adoptions'):
++            for row in c.execute(f'SELECT id FROM {table}'):
++                obj=_read(c,table,row['id']) if table in TABLES else governance._read(c,table,row['id'])
++                if obj.get('comparison_id')!=comparison_id: continue
++                card=governance._card(c,var,obj['integration_card_id'])
++                require_source_eligible(c,card['item_id'],[card['version_id']])
++
++
++class Strict(BaseModel):
++    model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
++
++
++class ExperimentLink(Strict):
++    integration_card_id:str=Field(min_length=1,max_length=200)
++    comparison_id:str=Field(min_length=1,max_length=200)
++    track:Literal['A_SHARE_TRANSFER']
++    expected_version:int=Field(ge=0,strict=True)
++
++
++@router.post('/research-items/{item_id}/experiment-links',status_code=201)
++def create_experiment_link(item_id:str,body:ExperimentLink,request:Request):
++    _write_role(request)
++    from . import library_governance as governance
++    from .comparison_research import _current,_history
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        card=governance._card(c,var,body.integration_card_id)
++        if card['item_id']!=item_id: fail('LIBRARY_CROSS_ITEM','接入卡不属于资料条目',409)
++        require_source_eligible(c,item_id,[card['version_id']])
++        manifest,config,resolved=_current(var,body.comparison_id)
++        actual={'MODEL':resolved[-2]['id'],'PORTFOLIO':resolved[0]['inputs']['policy_id']}.get(card['target_module'])
++        if not actual or card.get('implementation_ref')!=actual:
++            fail('LIBRARY_IMPLEMENTATION_MISMATCH','卡片实现与真实比较配置不一致或暂不支持该模块',409)
++        old=next((obj for obj in _all(c,'library_experiment_links',item_id)
++                  if obj['integration_card_id']==card['id'] and obj['comparison_id']==body.comparison_id),None)
++        if old: return old
++        version=require_version(c,'experiment_links:'+item_id,request,body.expected_version,{},body.model_dump(),'experiment_link')
++        attempts,_=_history(var,body.comparison_id)
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('library_experiment'),'item_id':item_id,
++            'version':advance_version(c,'experiment_links:'+item_id,version),'created_at':now(),'submitted_by':actor(request),
++            'integration_card_sha256':card['content_sha256'],'source_version_id':card['version_id'],
++            'evidence_snapshots':card['evidence_snapshots'],'comparison_manifest_sha256':manifest['content_sha256'],
++            'comparison_config':manifest['content']['config'],'input_hashes':manifest['content']['input_hashes'],
++            'code_identity':manifest['content']['code_identity'],'environment':manifest['content']['environment'],
++            'implementation_ref':actual,'strategy_version':resolved[0]['target']['policy']['strategy_version'],
++            'registration_timing':'RETROSPECTIVE_ANNOTATION' if attempts else 'BEFORE_COMPARISON_RUN',
++            'method_selection_blind':False,'original_reproduction_status':'UNVERIFIED',
++            'run_path':'/api/v1/portfolio-comparisons/'+body.comparison_id+'/runs',
++            'scope':'REGISTERED_A_SHARE_COMPARISON_NOT_PAPER_REPRODUCTION_OR_LIVE_APPROVAL'}
++        result=_store(c,'library_experiment_links',value)
++        event(c,item_id,'experiment_link_created',{'experiment_link_id':result['id']})
++        return result
++
++
++def verify_experiment_link(c,var,obj):
++    from . import library_governance as governance
++    from .portfolio_research import read_object
++    card=governance._card(c,var,obj['integration_card_id'])
++    manifest=read_object(var,obj['comparison_id'],'comparison')
++    if (card['content_sha256']!=obj['integration_card_sha256'] or manifest['content_sha256']!=obj['comparison_manifest_sha256']
++            or manifest['content']['config']!=obj['comparison_config']):
++        fail('LIBRARY_FROZEN_EXPERIMENT_CHANGED','冻结接入卡或实验配置变化',409)
++    return {**obj,'current_eligibility':source_eligibility(c,obj['item_id'],[obj['source_version_id']])}
++
++
++class SourceChange(Strict):
++    kind:Literal['CORRECTION','RETRACTION','LICENSE_CHANGE','SECURITY_ADVISORY','MAJOR_REVISION']
++    affected_version_ids:list[str]=Field(min_length=1,max_length=100)
++    notice_url:str=Field(min_length=1,max_length=4000)
++    evidence_summary:str=Field(min_length=1,max_length=5000)
++    replacement_version_id:str|None=Field(default=None,max_length=200)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++class ChangeDecision(Strict):
++    decision:Literal['CONFIRM_REVIEW_REQUIRED','DISMISS']
++    reason:str=Field(min_length=1,max_length=5000)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++class ChangeReview(Strict):
++    object_type:Literal['CARD','COMPARISON','ADOPTION']
++    object_id:str=Field(min_length=1,max_length=200)
++    conclusion:Literal['NO_BEHAVIOR_CHANGE','REVALIDATION_REQUIRED']
++    reason:str=Field(min_length=1,max_length=5000)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++@router.post('/research-items/{item_id}/source-changes',status_code=201)
++def create_source_change(item_id:str,body:SourceChange,request:Request):
++    _write_role(request)
++    if len(set(body.affected_version_ids))!=len(body.affected_version_ids): fail('DUPLICATE_VERSION','影响版本不得重复',422)
++    notice=safe_url(body.notice_url)
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        version_snapshots=[]
++        for identifier in body.affected_version_ids:
++            version=_get(c,'research_version',identifier)
++            if version['item_id']!=item_id: fail('LIBRARY_CROSS_VERSION','影响版本必须属于当前资料',409)
++            version_snapshots.append({'version_id':identifier,'version_sha256':digest(version)})
++        if body.replacement_version_id:
++            replacement=_get(c,'research_version',body.replacement_version_id)
++            if replacement['item_id']!=item_id or body.replacement_version_id in body.affected_version_ids:
++                fail('LIBRARY_CROSS_VERSION','替代版本必须是同一资料的独立新版本',409)
++        version=require_version(c,'source_changes:'+item_id,request,body.expected_version,{},body.model_dump(),'source_change')
++        value={**body.model_dump(exclude={'expected_version'}),'notice_url':notice,'id':uid('source_change'),'item_id':item_id,
++            'version':advance_version(c,'source_changes:'+item_id,version),'version_snapshots':version_snapshots,
++            'created_at':now(),'submitted_by':actor(request),'status':'UNVERIFIED_NOTICE','notice_network_verified':False,
++            'automatic_trading_action':False}
++        result=_store(c,'library_source_changes',value)
++        event(c,item_id,'source_change_reported',{'change_id':result['id']})
++        return result
++
++
++def change_detail(c,identifier):
++    value=_read(c,'library_source_changes',identifier)
++    decisions=_all(c,'library_source_change_decisions',identifier)
++    reviews=_all(c,'library_source_change_reviews',identifier)
++    if any(obj.get('change_id')!=identifier or obj.get('source_change_sha256')!=value['content_sha256'] for obj in decisions+reviews):
++        fail('LIBRARY_LINEAGE_INTEGRITY','专项决定或复核引用的通知摘要异常',409)
++    return {**value,'decisions':decisions,'reviews':reviews,
++            'effective_status':decisions[-1]['decision'] if decisions else 'UNVERIFIED_NOTICE',
++            'current_version':current_version(c,'source_change_review:'+identifier)}
++
++
++@router.get('/research-items/{item_id}/source-changes')
++def source_changes(item_id:str,request:Request):
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        return {'items':[change_detail(c,x['id']) for x in _all(c,'library_source_changes',item_id)],
++                'version':current_version(c,'source_changes:'+item_id)}
++
++
++@router.post('/source-changes/{identifier}/decisions',status_code=201)
++def decide_source_change(identifier:str,body:ChangeDecision,request:Request):
++    _write_role(request,owner=True)
++    with db(request,CATALOG) as c:
++        change=change_detail(c,identifier)
++        if change['decisions']: fail('LIBRARY_DECISION_FINAL','专项核验决定不可覆盖',409)
++        if change['submitted_by']==actor(request) and body.decision=='CONFIRM_REVIEW_REQUIRED':
++            fail('LIBRARY_SELF_APPROVAL','通知提交角色不能自行核验确认',409)
++        version=require_version(c,'source_change_review:'+identifier,request,body.expected_version,{},body.model_dump(),'source_change_decision')
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('source_decision'),'item_id':identifier,
++            'change_id':identifier,'source_change_sha256':change['content_sha256'],'created_at':now(),'reviewed_by':actor(request),
++            'version':advance_version(c,'source_change_review:'+identifier,version),
++            'authority':'MANUAL_REVIEW_NOT_AUTOMATIC_SOURCE_VERIFICATION','automatic_trading_action':False}
++        result=_store(c,'library_source_change_decisions',value)
++        event(c,change['item_id'],'source_change_decided',{'change_id':identifier,'decision_id':result['id']})
++        return result
++
++
++def _impact(c,var,change):
++    from . import library_governance as governance
++    versions=set(change['affected_version_ids'])
++    result={key:[] for key in ('versions','assets','parses','evidence','cards','experiment_links','comparisons','adoptions','strategy_versions')}
++    result['versions']=sorted(versions)
++    for table,key in (('document_asset','assets'),('document_parse','parses'),('evidence','evidence')):
++        for row in c.execute(f'SELECT id,data FROM {table}'):
++            obj=json.loads(row['data'])
++            # parse rows are publication references: resolve only for the explicit version graph.
++            if table=='document_parse':
++                task=c.execute('SELECT data FROM document_task WHERE id=?',(obj.get('task_id'),)).fetchone()
++                version_id=json.loads(task['data']).get('version_id') if task else None
++            else: version_id=obj.get('version_id')
++            if version_id in versions: result[key].append(row['id'])
++    for row in c.execute('SELECT id FROM library_integration_cards WHERE item_id=?',(change['item_id'],)):
++        card=governance._read(c,'library_integration_cards',row['id'])
++        if card['version_id'] in versions: result['cards'].append(card['id'])
++    for obj in _all(c,'library_experiment_links',change['item_id']):
++        if obj['integration_card_id'] in result['cards']:
++            result['experiment_links'].append(obj['id']);result['comparisons'].append(obj['comparison_id'])
++            result['strategy_versions'].append(obj['strategy_version'])
++    for row in c.execute('SELECT id FROM library_adoptions WHERE item_id=?',(change['item_id'],)):
++        adoption=governance._read(c,'library_adoptions',row['id'])
++        if adoption['integration_card_id'] in result['cards']:
++            result['adoptions'].append(adoption['id']);result['comparisons'].append(adoption['comparison_id'])
++            result['strategy_versions'].append(adoption['strategy_version'])
++    return {key:sorted(set(value)) for key,value in result.items()}
++
++
++@router.get('/source-changes/{identifier}/impact')
++def source_change_impact(identifier:str,request:Request):
++    with db(request,CATALOG) as c:
++        change=change_detail(c,identifier)
++        return {'change':change,'decisions':change['decisions'],'reviews':change['reviews'],'current_version':change['current_version'],
++            'affected':_impact(c,request.app.state.var_dir,change),
++            'current_eligibility':source_eligibility(c,change['item_id'],change['affected_version_ids']),
++            'scope':'REGISTERED_REFERENCES_ONLY_NOT_GLOBAL_DEPENDENCY_COMPLETENESS','automatic_trading_action':False}
++
++
++@router.post('/source-changes/{identifier}/reviews',status_code=201)
++def review_source_change(identifier:str,body:ChangeReview,request:Request):
++    _write_role(request,owner=True)
++    with db(request,CATALOG) as c:
++        change=change_detail(c,identifier)
++        if change['effective_status']!='CONFIRM_REVIEW_REQUIRED': fail('SOURCE_CHANGE_NOT_CONFIRMED','先完成专项来源核验',409)
++        affected=_impact(c,request.app.state.var_dir,change)
++        field={'CARD':'cards','COMPARISON':'comparisons','ADOPTION':'adoptions'}[body.object_type]
++        if body.object_id not in affected[field]: fail('LIBRARY_UNRELATED_REVIEW','复核对象不属于实际影响链',409)
++        version=require_version(c,'source_change_review:'+identifier,request,body.expected_version,{},body.model_dump(),'source_change_review')
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('source_review'),'item_id':identifier,
++            'change_id':identifier,'source_change_sha256':change['content_sha256'],'created_at':now(),'reviewed_by':actor(request),
++            'version':advance_version(c,'source_change_review:'+identifier,version),'restores_eligibility':False,
++            'next_action':'CREATE_NEW_VERSION_AND_REVALIDATE_OR_SEPARATE_AUTHORIZED_RELEASE_REVIEW'}
++        result=_store(c,'library_source_change_reviews',value)
++        event(c,change['item_id'],'source_impact_reviewed',{'change_id':identifier,'review_id':result['id']})
++        return result
++
++
++@router.get('/research-versions/{version_id}/parses')
++def version_parses(version_id:str,request:Request):
++    from . import document_jobs as docs
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        version=_get(c,'research_version',version_id)
++        docs.require_rights(version,'local_parse')
++        ids=[row['id'] for row in c.execute("SELECT p.id FROM document_parse p JOIN document_task t ON p.task_id=t.id WHERE json_extract(t.data,'$.version_id')=?",(version_id,))]
++    items=[]
++    from fastapi import HTTPException
++    for identifier in ids:
++        try: items.append(docs.published(var,'document_parse',identifier))
++        except HTTPException as exc:
++            if isinstance(exc.detail,dict) and exc.detail.get('code') in {'ARTIFACT_PENDING','ARTIFACT_NOT_PUBLISHED'}: continue
++            raise
++    return {'items':items}
++
++
++@router.get('/research-items/{item_id}/lineage')
++def lineage(item_id:str,request:Request):
++    from . import library_governance as governance
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        _get(c,'research_item',item_id)
++        cards=[governance._card(c,var,row['id']) for row in c.execute('SELECT id FROM library_integration_cards WHERE item_id=?',(item_id,))]
++        return {'cards':cards,'experiment_links':[verify_experiment_link(c,var,obj) for obj in _all(c,'library_experiment_links',item_id)],
++            'adoptions':[governance._adoption(c,var,row['id']) for row in c.execute('SELECT id FROM library_adoptions WHERE item_id=?',(item_id,))],
++            'source_changes':[change_detail(c,obj['id']) for obj in _all(c,'library_source_changes',item_id)],
++            'current_eligibility':source_eligibility(c,item_id,[row['id'] for row in c.execute('SELECT id FROM research_version WHERE item_id=?',(item_id,))]),
++            'versions':{key:current_version(c,key+':'+item_id) for key in ('experiment_links','source_changes')}}
++
++
++@router.get('/research-adoptions/{identifier}/experiment-config')
++def adoption_experiment_config(identifier:str,request:Request):
++    from . import library_governance as governance
++    from .portfolio_research import read_object
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        adoption=governance._adoption(c,var,identifier)
++        manifest=read_object(var,adoption['comparison_id'],'comparison')
++        report=read_object(var,adoption['comparison_snapshot']['report_id'],'comparison_report')
++        links=[verify_experiment_link(c,var,obj) for obj in _all(c,'library_experiment_links',adoption['item_id'])
++               if obj['comparison_id']==adoption['comparison_id'] and obj['integration_card_id']==adoption['integration_card_id']]
++        return {'adoption_id':identifier,'comparison':manifest,'report':report,'experiment_links':links,
++            'current_eligibility':adoption['current_eligibility'],
++            'reproduce_path':'/api/v1/portfolio-comparisons/'+adoption['comparison_id']+'/reproduce',
++            'live_permission':False,'shadow_permission':False}
+--- /dev/null
++++ b/apps/api/library_retrieval.py
+@@ -0,0 +1,185 @@
++"""Explicit import of fenced, published search hits. No network or source execution."""
++from __future__ import annotations
++import json
++from fastapi import APIRouter, Request
++from pydantic import BaseModel, ConfigDict, Field, ValidationError
++from .core import db, database, digest, now, uid
++from .library import CATALOG, _get, import_item, ResearchImport, normalize_identity, fail, actor
++from .connectors import SearchInput, enqueue_search
++from .jobs import decode
++
++router = APIRouter()
++POLICY = 'selected-search-import-v1'
++
++class Strict(BaseModel):
++    model_config = ConfigDict(extra='forbid')
++class Selection(Strict):
++    record_ids: list[str] = Field(min_length=1, max_length=50)
++    result_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
++class Continue(Strict):
++    pass
++
++def init_db(var):
++    with database(var) as c:
++        c.execute('CREATE TABLE IF NOT EXISTS library_retrieval_runs(id TEXT PRIMARY KEY,data TEXT NOT NULL)')
++        c.execute('CREATE TABLE IF NOT EXISTS library_search_continuations(search_id TEXT PRIMARY KEY,data TEXT NOT NULL)')
++    with database(var,CATALOG) as c:
++        c.execute('CREATE TABLE IF NOT EXISTS library_search_imports(id TEXT PRIMARY KEY,search_id TEXT NOT NULL,record_id TEXT NOT NULL,data TEXT NOT NULL,UNIQUE(search_id,record_id))')
++        c.execute('CREATE TABLE IF NOT EXISTS library_imported_source_records(identity TEXT PRIMARY KEY,source_record_id TEXT NOT NULL,item_id TEXT NOT NULL)')
++        for verb in ('UPDATE','DELETE'):
++            c.execute(f"CREATE TRIGGER IF NOT EXISTS library_search_imports_{verb} BEFORE {verb} ON library_search_imports BEGIN SELECT RAISE(ABORT,'search import retained'); END")
++
++def _published(request, search_id):
++    with db(request) as c:
++        row=c.execute('SELECT * FROM connector_search_results WHERE id=?',(search_id,)).fetchone()
++        if not row:fail('SEARCH_NOT_FOUND','检索结果尚未发布',404)
++        jobs=c.execute("SELECT * FROM jobs WHERE kind='literature_search' AND json_extract(payload,'$.search_id')=?",(search_id,)).fetchall()
++        if len(jobs)!=1:fail('SEARCH_PUBLICATION_UNVERIFIED','缺少唯一的原始任务发布依据',409)
++        job=decode(jobs[0],request.app.state.var_dir)
++        result=json.loads(row['result']); payload=job['payload']
++        if job['status'] not in ('SUCCEEDED','FAILED') or not isinstance(job['result'],dict):
++            fail('SEARCH_PUBLICATION_UNVERIFIED','任务尚未提交可用检索结果',409)
++        if (job['result']!=result or payload.get('search_id')!=search_id or result.get('search_id')!=search_id
++            or result.get('request_hash')!=digest(payload.get('request')) or row['payload_hash']!=result['request_hash']
++            or result.get('source')!=payload['request'].get('source')):
++            fail('SEARCH_INTEGRITY','检索结果与任务请求或发布产物不一致',409)
++        if job['status']=='FAILED' and (result.get('status')=='COMPLETED' or not result.get('items')):
++            fail('SEARCH_NO_USABLE_RESULTS','失败任务没有已提交的部分结果',409)
++        return result,job
++
++def _record_id(record):return digest(record)
++
++def _receipts(c,search_id):
++    return [json.loads(r[0]) for r in c.execute('SELECT data FROM library_search_imports WHERE search_id=? ORDER BY rowid',(search_id,))]
++
++@router.get('/connectors/searches/{search_id}/selection')
++def selection(search_id:str,request:Request):
++    result,job=_published(request,search_id)
++    with db(request,CATALOG) as c:imports=_receipts(c,search_id)
++    prior={x['record_id']:x for x in imports}
++    return {'search_id':search_id,'result_sha256':digest(result),'result':result,'job_id':job['id'],'job_status':job['status'],
++        'request':job['payload']['request'],'publication_scope':'FENCED_TERMINAL_RESULT','imports':imports,
++        'items':[{'record_id':_record_id(r),'record':r,'imported':prior.get(_record_id(r))} for r in result['items']]}
++
++def _identities(record):
++    values=[record['external_id']]
++    identifiers=record.get('identifiers',{})
++    if identifiers.get('doi'):values.append('doi:'+identifiers['doi'])
++    if identifiers.get('arxiv'):values.append('arxiv:'+identifiers['arxiv'])
++    return list(dict.fromkeys(normalize_identity(x,record['source_url'])[0] for x in values))
++
++@router.post('/connectors/searches/{search_id}/imports')
++def import_selected(search_id:str,body:Selection,request:Request):
++    result,job=_published(request,search_id)
++    if digest(result)!=body.result_sha256:fail('SEARCH_SNAPSHOT_CONFLICT','检索快照摘要不一致',409)
++    if len(set(body.record_ids))!=len(body.record_ids):fail('DUPLICATE_SELECTION','重复选择结果',422)
++    records={_record_id(r):(i,r) for i,r in enumerate(result['items'])}
++    if any(x not in records for x in body.record_ids):fail('SEARCH_RECORD_NOT_FOUND','选择不属于服务端检索结果',409)
++    output=[]
++    with db(request,CATALOG) as c:
++        for rid in body.record_ids:
++            old=c.execute('SELECT data FROM library_search_imports WHERE search_id=? AND record_id=?',(search_id,rid)).fetchone()
++            if old:
++                saved=json.loads(old[0]);output.append({**saved,'status':'CONFLICT_REVIEW' if saved['status']=='CONFLICT_REVIEW' else 'DUPLICATE','replayed':True});continue
++            index,record=records[rid]; identities=_identities(record)
++            targets={r[0] for identity in identities for r in c.execute('SELECT item_id FROM external_identifier WHERE identity=?',(identity,))}
++            if len(targets)>1:
++                receipt={'id':uid('simport'),'search_id':search_id,'record_id':rid,'search_snapshot_sha256':digest(result),'status':'CONFLICT_REVIEW','item_id':None,'source_record_id':None,'version_id':None,'candidate_item_ids':sorted(targets),'identities':identities,'reason':'标识指向多个作品，等待人工核对','policy_version':POLICY,'actor':actor(request),'created_at':now(),'evidence_mode':result['evidence_mode']}
++                c.execute('INSERT INTO library_search_imports VALUES(?,?,?,?)',(receipt['id'],search_id,rid,json.dumps(receipt,ensure_ascii=False)))
++                output.append(receipt);continue
++            source_identity=digest({'source':record['source'],'external_id':record['external_id'],'version':record.get('version'),'raw_sha256':record['source_record']['raw_sha256']})
++            prior=c.execute('SELECT * FROM library_imported_source_records WHERE identity=?',(source_identity,)).fetchone()
++            if prior:
++                item_id=prior['item_id'];srid=prior['source_record_id'];duplicate=True;conflict=False
++                stored=json.loads(c.execute('SELECT data FROM source_record WHERE id=?',(srid,)).fetchone()[0])
++                conflict=stored.get('status')=='CONFLICT_REVIEW'
++            else:
++                external=record['external_id']
++                if targets:external=_get(c,'research_item',next(iter(targets)))['external_id']
++                args={'title':record['title'],'kind':record['kind'],'source_url':record['source_url'],'external_id':external,
++                      'abstract':record.get('abstract') or '', 'license':record.get('license') or 'UNKNOWN','authors':record.get('authors') or []}
++                published=str(record.get('published_at') or '')
++                if published[:4].isdigit() and 1800<=int(published[:4])<=2100:args['year']=int(published[:4])
++                try:validated=ResearchImport.model_validate(args)
++                except ValidationError:fail('NORMALIZED_METADATA_INVALID','来源元数据超出资料库字段约束，未导入；完整检索记录保留供人工核对',422)
++                item=import_item(validated,request);item_id=item['id'];duplicate=item['duplicate'];conflict=item['metadata_conflict']
++                # Original metadata retained; conflicts require review, never overwrite display fields.
++                if duplicate and ((item.get('authors') and args['authors'] and item['authors']!=args['authors']) or (item.get('year') and args.get('year') and item['year']!=args['year'])):conflict=True
++                sr=c.execute('SELECT id,data FROM source_record WHERE item_id=? ORDER BY rowid DESC LIMIT 1',(item_id,)).fetchone();srid=sr['id'];stored=json.loads(sr['data'])
++                stored.update(id=srid,source=record['source'],external_id=record['external_id'],source_version=record.get('version'),status='CONFLICT_REVIEW' if conflict else 'MATCHED',connector_record=record)
++                stored['connector_provenance']={'search_id':search_id,'search_snapshot_sha256':digest(result),'record_sha256':rid,'record_index':index,'external_id':record['external_id'],'source':record['source'],'source_version':record.get('version'),'request_hash':result['request_hash'],'request_evidence_id':record['source_record'].get('request_evidence_id'),'evidence_mode':result['evidence_mode'],'publication_scope':'FENCED_TERMINAL_RESULT','job_id':job['id'],'job_status':job['status']}
++                c.execute('UPDATE source_record SET data=? WHERE id=?',(json.dumps(stored,ensure_ascii=False),srid))
++                c.execute('INSERT INTO library_imported_source_records VALUES(?,?,?)',(source_identity,srid,item_id))
++                for identity in identities:c.execute('INSERT OR IGNORE INTO external_identifier VALUES(?,?)',(identity,item_id))
++            version_id=None;version=record.get('version')
++            if version:
++                row=c.execute('SELECT id FROM research_version WHERE item_id=? AND version=?',(item_id,version)).fetchone()
++                if row:version_id=row[0]
++                else:
++                    version_id=uid('rv');stamp=now()
++                    value={'id':version_id,'item_id':item_id,'version':version,'source_record_id':srid,'source_url':record['source_url'],'license':record.get('license','UNKNOWN'),'rights':record['rights'],'sha256':None,'content':'','asset_status':'NOT_REQUESTED','parse_status':'NOT_STARTED','created_at':stamp,'origin':'CONNECTOR_METADATA_ONLY'}
++                    c.execute('INSERT INTO research_version VALUES(?,?,?,?,?)',(version_id,item_id,version,stamp,json.dumps(value,ensure_ascii=False)))
++            receipt={'id':uid('simport'),'search_id':search_id,'record_id':rid,'search_snapshot_sha256':digest(result),'item_id':item_id,'source_record_id':srid,'version_id':version_id,'status':'CONFLICT_REVIEW' if conflict else 'DUPLICATE' if duplicate else 'IMPORTED','policy_version':POLICY,'actor':actor(request),'created_at':now(),'evidence_mode':result['evidence_mode']}
++            c.execute('INSERT INTO library_search_imports VALUES(?,?,?,?)',(receipt['id'],search_id,rid,json.dumps(receipt,ensure_ascii=False)))
++            output.append(receipt)
++    return {'items':output,'summary':{s:sum(x['status']==s for x in output) for s in ('IMPORTED','DUPLICATE','CONFLICT_REVIEW')},'scope':'METADATA_ONLY_NOT_ADOPTION'}
++
++@router.post('/connectors/searches/{search_id}/continue',status_code=202)
++def continue_search(search_id:str,body:Continue,request:Request):
++    result,job=_published(request,search_id)
++    if not result.get('next_cursor'):fail('SEARCH_EXHAUSTED','当前检索没有下一页游标',409)
++    with db(request) as c:
++        old=c.execute('SELECT data FROM library_search_continuations WHERE search_id=?',(search_id,)).fetchone()
++        if old:
++            from .jobs import get_job
++            saved=json.loads(old[0]);return {**saved,**get_job(saved['job_id'],request)}
++        submitted=enqueue_search(SearchInput.model_validate({**job['payload']['request'],'cursor':result['next_cursor']}),request)
++        value={**submitted,'previous_search_id':search_id}
++        c.execute('INSERT INTO library_search_continuations VALUES(?,?)',(search_id,json.dumps(value,ensure_ascii=False)))
++        return value
++
++def create_retrieval(body,request):
++    if len(set(body.source_ids))!=len(body.source_ids):fail('DUPLICATE_SOURCE','来源重复',422)
++    # Validation before effects; one bounded query per source, each has its own retained status.
++    try:
++        requests=[SearchInput(source=s,query=body.query,max_requests=body.max_requests,max_results=body.max_items) for s in body.source_ids]
++    except ValidationError:
++        fail('INVALID_SEARCH_INPUT','检索参数不符合来源契约',422)
++    from fastapi import HTTPException
++    with db(request) as c:
++        searches=[]
++        for query in requests:
++            try:
++                result=enqueue_search(query,request)
++                searches.append({'source':query.source,'job_id':result['job_id'],'search_id':result['search_id'],'status':result['status']})
++            except HTTPException as exc:
++                if exc.status_code not in (409,):raise
++                searches.append({'source':query.source,'job_id':None,'search_id':None,'status':'BLOCKED','error':exc.detail})
++        value={'id':uid('rr'),'created_at':now(),'request':body.model_dump(),'searches':searches,'status':'QUEUED' if any(x['job_id'] for x in searches) else 'BLOCKED','coverage':'EXPLICIT_SOURCES_ONLY','max_items_per_source':min(body.max_items,50)}
++        c.execute('INSERT INTO library_retrieval_runs VALUES(?,?)',(value['id'],json.dumps(value,ensure_ascii=False)))
++        return value
++
++def _run(c,value,var):
++    children=[]
++    for child in value['searches']:
++        child=dict(child)
++        if child['job_id']:
++            row=c.execute('SELECT * FROM jobs WHERE id=?',(child['job_id'],)).fetchone()
++            if row:
++                job=decode(row,var);child.update(status=job['status'],error=job['error'],result=job['result'])
++        children.append(child)
++    states=[x['status'] for x in children]
++    status='COMPLETED' if states and all(s=='SUCCEEDED' for s in states) else 'PARTIAL' if any(s=='SUCCEEDED' for s in states) else 'RUNNING' if any(s in ('QUEUED','RUNNING') for s in states) else 'BLOCKED_OR_FAILED'
++    return {**value,'searches':children,'status':status}
++
++def list_retrieval(request):
++    with db(request) as c:items=[_run(c,json.loads(r[0]),request.app.state.var_dir) for r in c.execute('SELECT data FROM library_retrieval_runs ORDER BY rowid DESC LIMIT 100')]
++    with db(request,CATALOG) as c:legacy=[json.loads(r[0]) for r in c.execute('SELECT data FROM retrieval_run ORDER BY created_at DESC LIMIT 100')]
++    return {'items':items+legacy}
++
++@router.get('/retrieval-runs/{run_id}')
++def get_retrieval(run_id:str,request:Request):
++    with db(request) as c:
++        row=c.execute('SELECT data FROM library_retrieval_runs WHERE id=?',(run_id,)).fetchone()
++        if not row:fail('RETRIEVAL_NOT_FOUND','检索运行不存在',404)
++        return _run(c,json.loads(row[0]),request.app.state.var_dir)
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -31,7 +31,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir)
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','shadow_runtime'):
++    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         for method in ('init_db','init_storage'):
+             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -26,6 +26,11 @@
+     if (re.fullmatch(r'/research-items/[^/]+/acquisition-versions',path)
+             or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
+             or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
++        return role in ('owner','researcher') or (read and role=='viewer')
++    if re.fullmatch(r'/source-changes/[^/]+/(decisions|reviews)',path):return role=='owner'
++    if re.fullmatch(r'/research-items/[^/]+/(experiment-links|source-changes)',path):
++        return role in ('owner','researcher') or (read and role=='viewer')
++    if path=='/retrieval-runs' or re.fullmatch(r'/connectors/searches/[^/]+/(selection|imports|continue)',path):
+         return role in ('owner','researcher') or (read and role=='viewer')
+     if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
+     if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
+--- a/apps/web/src/DataLibrary.tsx
++++ b/apps/web/src/DataLibrary.tsx
+@@ -1,3 +1,5 @@
++import { LibraryLineage } from './LibraryLineage';
++import { LibraryRetrieval } from './LibraryRetrieval';
+ import { LibraryAcquisition } from './LibraryAcquisition';
+ import { Quarantine, SnapshotEligibility } from './Quarantine';
+ import { LibraryBatch } from './LibraryBatch';
+@@ -29,10 +31,10 @@
+   const [reviewVersion,setReviewVersion] = useState<number | null>(null);
+   useEffect(() => {if (resource.data) setReviewVersion(v => v ?? resource.data?.review_version ?? 0);},[resource.data]);
+   const d = resource.data, versions: Row[] = d?.versions || []; const selectedVersion = versions.find(v => v.id === versionId) || versions[0];
+-  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3><LibraryAcquisition itemId={id} onCreated={resource.refresh}/>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256 || '尚无已获取原文摘要'}</p>{v.content && <pre className="original-text">{v.content}</pre>}<JsonDetails title="原文版本来源与许可登记" value={v}/><DocumentParsing versionId={v.id} remote={Boolean(v.acquisition || v.asset_kind || v.remote_url)}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/></>}</Panel>;
++  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3><LibraryAcquisition itemId={id} onCreated={resource.refresh}/>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256 || '尚无已获取原文摘要'}</p>{v.content && <pre className="original-text">{v.content}</pre>}<JsonDetails title="原文版本来源与许可登记" value={v}/><DocumentParsing versionId={v.id} remote={Boolean(v.acquisition || v.asset_kind || v.remote_url)}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/><LibraryLineage key={'lineage-'+id} itemId={id} versions={versions}/></>}</Panel>;
+ }
+ export function LibraryPage({id,navigate}: {id: string; navigate: Navigate}) {
+   const [query,setQuery] = useState(''), [search,setSearch] = useState(''), [showImport,setShowImport] = useState(false), [title,setTitle] = useState(''), [kind,setKind] = useState('paper'), [url,setUrl] = useState(''), [externalId,setExternalId] = useState(''), [abstract,setAbstract] = useState(''), [license,setLicense] = useState('unknown'), {busy,run} = useMutation();
+   const resource = useResource(`/research-items${search ? `?q=${encodeURIComponent(search)}` : ''}`);
+-  return <><PageTitle eyebrow="KNOWLEDGE / LIBRARY" title="技术资料库" description="保留原文身份、版本与证据，连接文献主张和独立实验。" action={<button className="button primary" onClick={() => setShowImport(x => !x)}><FilePlus2 size={16}/>导入资料</button>}/><Info>资料、原文、人工译文和复现是不同状态。当前支持手工登记、版本管理及受控解析；远程检索与全文下载默认未启用，真实接口未验证；原文解析需逐项核验许可。</Info><DocumentCapabilities/><LibraryBatch onImported={resource.refresh} navigate={navigate}/>{showImport && <Panel title="登记论文或开源项目" subtitle="仅导入元数据，不会访问受限资源或执行来源中的代码"><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api('/research-items/imports','POST',{title,kind,source_url:url,external_id:externalId || undefined,abstract,license});resource.refresh();navigate('library',result.id);setShowImport(false);return result;},'资料元数据已登记。');}}><div className="form-grid"><Field label="资料标题"><input required value={title} onChange={e => setTitle(e.target.value)}/></Field><Field label="资料类型"><select value={kind} onChange={e => setKind(e.target.value)}><option value="paper">论文</option><option value="repository">开源仓库</option></select></Field><Field label="原始 HTTPS 链接"><input required type="url" placeholder="https://arxiv.org/abs/..." value={url} onChange={e => setUrl(e.target.value)}/></Field><Field label="DOI / arXiv / 外部标识"><input value={externalId} onChange={e => setExternalId(e.target.value)}/></Field><Field label="许可"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="摘要与作者主张"><textarea value={abstract} onChange={e => setAbstract(e.target.value)} rows={4}/></Field><Submit busy={busy}>登记资料</Submit></form></Panel>}<Panel title="研究资料" subtitle="研究优先级不等于策略收益概率" action={<span className="count-chip">{items(resource.data).length} 条记录</span>}><form className="search-bar" onSubmit={e => {e.preventDefault();setSearch(query);}}><Search size={17}/><input aria-label="搜索资料" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索中文关键词、原文标题或摘要"/><button className="button secondary compact">检索</button></form><ResourceState resource={resource}/>{items(resource.data).length ? <div className="library-list">{items(resource.data).map(r => <div className="library-item" key={r.id}><div className="document-icon"><BookOpen size={22}/></div><div><div className="detail-meta"><Badge value={r.kind === 'paper' ? '论文' : '开源项目'}/><Badge value={r.status || 'METADATA_ONLY'}/></div><RowLink onClick={() => navigate('library',r.id)}>{r.title}</RowLink><p>{r.abstract || '暂无摘要；等待进一步证据。'}</p><small>许可：{r.license || '未知'} · {dateTime(r.created_at)}</small></div></div>)}</div> : !resource.loading && <Empty title={search ? '没有符合条件的资料' : '建立你的研究资料库'} detail="登记论文与开源项目，逐步保存原文版本、评审意见和复现证据。"/>}</Panel>{id && <LibraryDetail key={id} id={id}/>}</>;
++  return <><PageTitle eyebrow="KNOWLEDGE / LIBRARY" title="技术资料库" description="保留原文身份、版本与证据，连接文献主张和独立实验。" action={<button className="button primary" onClick={() => setShowImport(x => !x)}><FilePlus2 size={16}/>导入资料</button>}/><Info>资料、原文、人工译文和复现是不同状态。当前支持手工登记、版本管理及受控解析；远程检索与全文下载默认未启用，真实接口未验证；原文解析需逐项核验许可。</Info><DocumentCapabilities/><LibraryRetrieval onImported={resource.refresh} navigate={navigate}/><LibraryBatch onImported={resource.refresh} navigate={navigate}/>{showImport && <Panel title="登记论文或开源项目" subtitle="仅导入元数据，不会访问受限资源或执行来源中的代码"><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api('/research-items/imports','POST',{title,kind,source_url:url,external_id:externalId || undefined,abstract,license});resource.refresh();navigate('library',result.id);setShowImport(false);return result;},'资料元数据已登记。');}}><div className="form-grid"><Field label="资料标题"><input required value={title} onChange={e => setTitle(e.target.value)}/></Field><Field label="资料类型"><select value={kind} onChange={e => setKind(e.target.value)}><option value="paper">论文</option><option value="repository">开源仓库</option></select></Field><Field label="原始 HTTPS 链接"><input required type="url" placeholder="https://arxiv.org/abs/..." value={url} onChange={e => setUrl(e.target.value)}/></Field><Field label="DOI / arXiv / 外部标识"><input value={externalId} onChange={e => setExternalId(e.target.value)}/></Field><Field label="许可"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="摘要与作者主张"><textarea value={abstract} onChange={e => setAbstract(e.target.value)} rows={4}/></Field><Submit busy={busy}>登记资料</Submit></form></Panel>}<Panel title="研究资料" subtitle="研究优先级不等于策略收益概率" action={<span className="count-chip">{items(resource.data).length} 条记录</span>}><form className="search-bar" onSubmit={e => {e.preventDefault();setSearch(query);}}><Search size={17}/><input aria-label="搜索资料" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索中文关键词、原文标题或摘要"/><button className="button secondary compact">检索</button></form><ResourceState resource={resource}/>{items(resource.data).length ? <div className="library-list">{items(resource.data).map(r => <div className="library-item" key={r.id}><div className="document-icon"><BookOpen size={22}/></div><div><div className="detail-meta"><Badge value={r.kind === 'paper' ? '论文' : '开源项目'}/><Badge value={r.status || 'METADATA_ONLY'}/></div><RowLink onClick={() => navigate('library',r.id)}>{r.title}</RowLink><p>{r.abstract || '暂无摘要；等待进一步证据。'}</p><small>许可：{r.license || '未知'} · {dateTime(r.created_at)}</small></div></div>)}</div> : !resource.loading && <Empty title={search ? '没有符合条件的资料' : '建立你的研究资料库'} detail="登记论文与开源项目，逐步保存原文版本、评审意见和复现证据。"/>}</Panel>{id && <LibraryDetail key={id} id={id}/>}</>;
+ }
+--- a/apps/web/src/DocumentParsing.tsx
++++ b/apps/web/src/DocumentParsing.tsx
+@@ -10,7 +10,7 @@
+   const storageKey = `ashare.document-parse.${versionId}`, [jobId,setJobId] = useState(sessionStorage.getItem(storageKey) || ''), [assetId,setAssetId] = useState(sessionStorage.getItem(`${storageKey}.asset`) || ''), [file,setFile] = useState<File | null>(null), {busy,run} = useMutation();
+   const job = useResource(jobId ? `/jobs/${jobId}` : null,3000), resultId = job.data?.status === 'SUCCEEDED' ? job.data?.result?.id : '', parsed = useResource(resultId ? `/document-jobs/parses/${resultId}` : null), active = Boolean(jobId && (!job.data || ['QUEUED','RUNNING','CANCEL_REQUESTED'].includes(job.data.status))), p = parsed.data;
+   const parse = (pdf: boolean, selectedAssetId = assetId) => void run(async () => {const result = await api('/document-jobs/parse','POST',{version_id:versionId,...(pdf ? {asset_id:selectedAssetId} : {})});const next = result.job_id || result.id;sessionStorage.setItem(storageKey,next);setJobId(next);return result;},'解析任务已进入后台队列。解析完成仍需人工核对布局、公式和原文身份。');
+-  return <div className="document-parsing"><h3>版本解析与原件</h3>{remote && <Info>远程解析结果保留原文，不是中文译文。绑定解析片段的中文证据可经 API 提交 parse_id；本界面尚未接入该入口，不能用手工版本译文表单替代。</Info>}<VersionAcquisition versionId={versionId} remote={remote} onParse={id=>parse(true,id)} parseBusy={busy||active}/><Info warning>解析提取文字与页段锚点，不证明公式或排版正确。扫描件可能需要 OCR（本版未执行）。上传和解析均由后端核验本版本许可。</Info><div className="button-row"><button type="button" className="button secondary compact" disabled={busy || active || remote} onClick={() => parse(false)}><FileSearch size={14}/>创建原文解析任务</button>{jobId && <Badge value={job.data?.status || 'QUEUED'}/>}</div><form className="pdf-upload" onSubmit={e => {e.preventDefault();void run(async () => {if (!file) throw new Error('请选择本地 PDF 文件。');if (file.size > 5*1024*1024) throw new Error('单个 PDF 最大为 5 MiB。');const result = await api(`/research-versions/${versionId}/assets/pdf`,'POST',{content_base64:await readBase64(file),content_type:'application/pdf'});setAssetId(result.id);sessionStorage.setItem(`${storageKey}.asset`,result.id);return result;},'PDF 资产已登记；文件格式校验不代表原文身份或内容已核实。');}}><Field label="上传本版本的授权 PDF" hint="最大 5 MiB；必须持有允许保存与解析的明确许可。"><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] || null)}/></Field><div className="button-row"><Submit busy={busy} className="secondary compact"><Upload size={13}/>导入 PDF 原件</Submit>{assetId && <button type="button" className="button secondary compact" disabled={busy || active} onClick={() => parse(true)}><FileSearch size={14}/>创建 PDF 解析任务</button>}</div>{assetId && <p className="muted-note">当前 PDF 资产：{assetId}</p>}</form><ResourceState resource={job}/>{job.data?.error && <Info warning>{typeof job.data.error === 'string' ? job.data.error : JSON.stringify(job.data.error)}</Info>}<ResourceState resource={parsed}/>{p && <div className="parse-result"><div className="detail-meta"><Badge value={p.status}/><span>页数：{p.page_count ?? '手工文本无页码'}</span><span>段落：{p.segments?.length ?? 0}</span><span>公式：未核验</span><span>排版：未核验</span></div>{p.empty_pages?.length > 0 && <Info warning>未提取出文字的页：{p.empty_pages.join('、')}。不能用模型生成内容补作原文。</Info>}<Table headers={['页 / 段锚点','提取原文','质量']} rows={(p.segments || []).slice(0,30).map((segment: Row) => [<span>{segment.anchor}<small>{segment.page == null ? '原文段落 · 非译文' : `第 ${segment.page} 页`}</small></span>,<div className="parse-original">{segment.original}</div>,<span><Badge value={segment.quality_status}/>{segment.formula_uncertain && <small>含公式符号 · 必须复核</small>}</span>])} empty="没有可用文字段落"/>{p.segments?.length > 30 && <p className="muted-note">预览前 30 个段落；完整结果见下方证据。</p>}<JsonDetails title="完整解析产物、摘要与来源证据" value={p}/></div>}{jobId && <JsonDetails title="文档任务与真实执行状态" value={job.data}/>}</div>;
++  return <div className="document-parsing"><h3>版本解析与原件</h3>{remote && <Info>远程解析结果保留原文，不是中文译文。可在“从原文建立可追溯证据”中选择已发布解析并填写人工中文主张；不能用手工版本译文表单替代。</Info>}<VersionAcquisition versionId={versionId} remote={remote} onParse={id=>parse(true,id)} parseBusy={busy||active}/><Info warning>解析提取文字与页段锚点，不证明公式或排版正确。扫描件可能需要 OCR（本版未执行）。上传和解析均由后端核验本版本许可。</Info><div className="button-row"><button type="button" className="button secondary compact" disabled={busy || active || remote} onClick={() => parse(false)}><FileSearch size={14}/>创建原文解析任务</button>{jobId && <Badge value={job.data?.status || 'QUEUED'}/>}</div><form className="pdf-upload" onSubmit={e => {e.preventDefault();void run(async () => {if (!file) throw new Error('请选择本地 PDF 文件。');if (file.size > 5*1024*1024) throw new Error('单个 PDF 最大为 5 MiB。');const result = await api(`/research-versions/${versionId}/assets/pdf`,'POST',{content_base64:await readBase64(file),content_type:'application/pdf'});setAssetId(result.id);sessionStorage.setItem(`${storageKey}.asset`,result.id);return result;},'PDF 资产已登记；文件格式校验不代表原文身份或内容已核实。');}}><Field label="上传本版本的授权 PDF" hint="最大 5 MiB；必须持有允许保存与解析的明确许可。"><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] || null)}/></Field><div className="button-row"><Submit busy={busy} className="secondary compact"><Upload size={13}/>导入 PDF 原件</Submit>{assetId && <button type="button" className="button secondary compact" disabled={busy || active} onClick={() => parse(true)}><FileSearch size={14}/>创建 PDF 解析任务</button>}</div>{assetId && <p className="muted-note">当前 PDF 资产：{assetId}</p>}</form><ResourceState resource={job}/>{job.data?.error && <Info warning>{typeof job.data.error === 'string' ? job.data.error : JSON.stringify(job.data.error)}</Info>}<ResourceState resource={parsed}/>{p && <div className="parse-result"><div className="detail-meta"><Badge value={p.status}/><span>页数：{p.page_count ?? '手工文本无页码'}</span><span>段落：{p.segments?.length ?? 0}</span><span>公式：未核验</span><span>排版：未核验</span></div>{p.empty_pages?.length > 0 && <Info warning>未提取出文字的页：{p.empty_pages.join('、')}。不能用模型生成内容补作原文。</Info>}<Table headers={['页 / 段锚点','提取原文','质量']} rows={(p.segments || []).slice(0,30).map((segment: Row) => [<span>{segment.anchor}<small>{segment.page == null ? '原文段落 · 非译文' : `第 ${segment.page} 页`}</small></span>,<div className="parse-original">{segment.original}</div>,<span><Badge value={segment.quality_status}/>{segment.formula_uncertain && <small>含公式符号 · 必须复核</small>}</span>])} empty="没有可用文字段落"/>{p.segments?.length > 30 && <p className="muted-note">预览前 30 个段落；完整结果见下方证据。</p>}<JsonDetails title="完整解析产物、摘要与来源证据" value={p}/></div>}{jobId && <JsonDetails title="文档任务与真实执行状态" value={job.data}/>}</div>;
+ }
+ export function DocumentCapabilities() {
+   const capabilities = useResource('/document-jobs/capabilities'), translator = capabilities.data?.translator;
+--- a/apps/web/src/LibraryEvidence.tsx
++++ b/apps/web/src/LibraryEvidence.tsx
+@@ -1,10 +1,10 @@
+ import { useState } from 'react';
+-import { api } from './api';
++import { api, items, useResource } from './api';
+ import type { Row } from './api';
+-import { Field, Submit, useMutation } from './ui';
++import { Field, Info, ResourceState, Submit, useMutation } from './ui';
+ export function LibraryEvidence({itemId,versions,onCreated}: {itemId: string; versions: Row[]; onCreated: (id: string) => void}) {
+-  const [versionId,setVersionId] = useState(''), [anchor,setAnchor] = useState(''), [claim,setClaim] = useState(''), [kind,setKind] = useState('AUTHOR_CLAIM'), {busy,run} = useMutation();
+-  const version = versions.find(v => v.id === versionId) || versions[0], segments: Row[] = version?.segments || [], segment = segments.find(s => s.anchor === anchor) || segments[0];
++  const [versionId,setVersionId] = useState(''), [parseId,setParseId]=useState(''),[anchor,setAnchor] = useState(''), [claim,setClaim] = useState(''), [kind,setKind] = useState('AUTHOR_CLAIM'), {busy,run} = useMutation();
++  const version = versions.find(v => v.id === versionId) || versions[0], parses=useResource(version?`/research-versions/${version.id}/parses`:null),parsed=items(parses.data).find(p=>p.id===parseId),segments: Row[] = parsed?.segments || version?.segments || [], segment = segments.find(s => s.anchor === anchor) || segments[0];
+   if (!versions.length) return null;
+-  return <details className="editor-details"><summary>从原文建立可追溯证据</summary><form onSubmit={e => {e.preventDefault();void run(async () => {if (!segment) throw new Error('该版本没有可用原文段落。');const result = await api(`/research-items/${itemId}/evidence`,'POST',{version_id:version.id,anchor:segment.anchor,quote:segment.original,claim,claim_type:kind});onCreated(result.id);return result;},'证据已绑定原文版本与段落，并填入评审引用。');}}><Field label="证据原文版本"><select value={versionId || version?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据段落"><select value={anchor || segment?.anchor || ''} onChange={e => setAnchor(e.target.value)}>{segments.map(s => <option value={s.anchor} key={s.anchor}>{s.anchor}</option>)}</select></Field><Field label="绑定的精确原文"><textarea value={segment?.original || ''} readOnly rows={3}/></Field><Field label="证据类型"><select value={kind} onChange={e => setKind(e.target.value)}><option value="AUTHOR_CLAIM">作者主张</option><option value="REVIEWER_INFERENCE">评审者推断</option><option value="LIMITATION">局限</option><option value="COUNTEREVIDENCE">反例证据</option></select></Field><Field label="由原文支持的主张"><textarea required value={claim} onChange={e => setClaim(e.target.value)} rows={3}/></Field><Submit busy={busy}>保存证据引用</Submit></form></details>;
++  return <details className="editor-details"><summary>从原文建立可追溯证据</summary><form onSubmit={e => {e.preventDefault();void run(async () => {if (!segment) throw new Error('请选择有可用原文段落的版本或已发布解析。');const result = await api(`/research-items/${itemId}/evidence`,'POST',{version_id:version.id,...(parsed?{parse_id:parsed.id}:{}),anchor:segment.anchor,quote:segment.original,claim,claim_type:kind});onCreated(result.id);return result;},'人工证据已绑定原文版本与段落，并填入评审引用。');}}><Field label="证据原文版本"><select aria-label="证据原文版本" value={versionId || version?.id} onChange={e => {setVersionId(e.target.value);setParseId('');setAnchor('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><ResourceState resource={parses}/><Field label="证据原文解析"><select aria-label="证据原文解析" value={parseId} onChange={e=>{setParseId(e.target.value);setAnchor('');}}><option value="">手工版本原文（如有）</option>{items(parses.data).map(p=><option key={p.id} value={p.id}>{p.id} · {p.status} · {p.segments?.length||0} 段</option>)}</select></Field><Info>中文主张由填写者人工撰写，不是自动译文；系统核验精确引文、解析身份和原件 SHA，不自动证明主张成立。</Info><Field label="证据段落"><select aria-label="证据段落" value={anchor || segment?.anchor || ''} onChange={e => setAnchor(e.target.value)}>{segments.map(s => <option value={s.anchor} key={s.anchor}>{s.anchor}</option>)}</select></Field><Field label="绑定的精确原文"><textarea aria-label="绑定的精确原文" value={segment?.original || ''} readOnly rows={3}/></Field><Field label="证据类型"><select aria-label="证据类型" value={kind} onChange={e => setKind(e.target.value)}><option value="AUTHOR_CLAIM">作者主张</option><option value="REVIEWER_INFERENCE">评审者推断</option><option value="LIMITATION">局限</option><option value="COUNTEREVIDENCE">反例证据</option></select></Field><Field label="由原文支持的主张"><textarea aria-label="由原文支持的主张" required value={claim} onChange={e => setClaim(e.target.value)} rows={3}/></Field><Submit busy={busy}>保存证据引用</Submit></form></details>;
+ }
+--- /dev/null
++++ b/apps/web/src/LibraryLineage.tsx
+@@ -0,0 +1,15 @@
++import { useState } from 'react';
++import { api, ApiError, items, useResource } from './api';
++import type { Row } from './api';
++import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++
++export function LibraryLineage({itemId,versions}: {itemId:string;versions:Row[]}) {
++ const lineage=useResource(`/research-items/${itemId}/lineage`,4000),changes=useResource(`/research-items/${itemId}/source-changes`,4000),comparisons=useResource('/portfolio-comparisons');
++ const [card,setCard]=useState(''),[comparison,setComparison]=useState(''),[adoption,setAdoption]=useState(''),[kind,setKind]=useState('CORRECTION'),[affected,setAffected]=useState<string[]>([]),[notice,setNotice]=useState(''),[summary,setSummary]=useState(''),[replacement,setReplacement]=useState(''),[selected,setSelected]=useState(''),[reason,setReason]=useState(''),[objectType,setObjectType]=useState('CARD'),[objectId,setObjectId]=useState(''),[conclusion,setConclusion]=useState('REVALIDATION_REQUIRED'),[last,setLast]=useState<Row|null>(null),[pending,setPending]=useState<{path:string;body:Row}|null>(null),[linkBase,setLinkBase]=useState<number|null>(null),[changeBase,setChangeBase]=useState<number|null>(null),[decisionBase,setDecisionBase]=useState<number|null>(null),{busy,run}=useMutation();
++ const impact=useResource(selected?`/source-changes/${selected}/impact`:null,4000),config=useResource(adoption?`/research-adoptions/${adoption}/experiment-config`:null),data=lineage.data;
++ const refresh=()=>{lineage.refresh();changes.refresh();impact.refresh();config.refresh();};
++ const send=(path:string,body:Row)=>void run(async()=>{try{const result=await api(path,'POST',body);setPending(null);setLast(result);setLinkBase(null);setChangeBase(null);setDecisionBase(null);refresh();return result;}catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPending({path,body});throw error;}},'记录已保存；请检查当前资格与不可变历史，交易权限未改变。');
++ const touchLink=()=>setLinkBase(v=>v??data?.versions?.experiment_links??0),touchChange=()=>setChangeBase(v=>v??changes.data?.version??0),touchDecision=()=>setDecisionBase(v=>v??impact.data?.current_version??0);
++ return <section aria-label="资料实验关联与来源变更"><fieldset disabled={busy||Boolean(pending)}><legend>实验关联与来源复核</legend><Panel title="资料与真实实验配置关联" subtitle="引用现有不可变比较；不会自动执行或证明方法有效"><ResourceState resource={lineage}/><Info warning>只有在比较运行前建立的关联才标作运行前关联；已有结果后的关联是回溯注释，不能称为预注册。A股迁移不等于原论文复现；批准研究采用不开放影子或实盘。</Info>{data?.current_eligibility&&<Info warning={!data.current_eligibility.eligible}>来源当前资格：{data.current_eligibility.eligible?'无已确认来源阻塞':'需重新复核'}；{(data.current_eligibility.reasons||[]).map((r:Row)=>r.code).join('、')||'不代表策略有效或交易获批'}</Info>}{data?.current_eligibility&&<JsonDetails title="资料当前使用资格" value={data.current_eligibility}/>}<form onSubmit={e=>{e.preventDefault();send(`/research-items/${itemId}/experiment-links`,{integration_card_id:card,comparison_id:comparison,track:'A_SHARE_TRANSFER',expected_version:linkBase??data?.versions?.experiment_links??0});}}><Field label="实验关联接入卡"><select aria-label="实验关联接入卡" required disabled={busy} value={card} onChange={e=>{touchLink();setCard(e.target.value);}}><option value="">选择已保存接入卡</option>{(data?.cards||[]).map((c:Row)=><option key={c.id} value={c.id}>{c.id} · {c.target_module}</option>)}</select></Field><Field label="关联真实比较配置"><select aria-label="关联真实比较配置" required disabled={busy} value={comparison} onChange={e=>{touchLink();setComparison(e.target.value);}}><option value="">选择实际登记的比较</option>{items(comparisons.data).map(c=><option key={c.id} value={c.id}>{c.id}</option>)}</select></Field><ResourceState resource={comparisons}/><Submit busy={busy||lineage.loading}>绑定资料与比较配置</Submit></form><Table headers={['关联','接入卡 / 比较','关联时机']} rows={(data?.experiment_links||[]).map((l:Row)=>[l.id,<span>{l.integration_card_id}<small>{l.comparison_id}</small></span>,<span><Badge value={l.registration_timing==='BEFORE_COMPARISON_RUN'?'比较运行前关联':l.registration_timing==='RETROSPECTIVE_ANNOTATION'?'回溯注释 · 非预注册':'详见冻结关联'}/><JsonDetails title={'冻结实验关联 '+l.id} value={l}/></span>])}/><Field label="查看采用的冻结实验配置"><select aria-label="查看采用的冻结实验配置" value={adoption} onChange={e=>setAdoption(e.target.value)}><option value="">选择已登记采用申请</option>{(data?.adoptions||[]).map((a:Row)=><option key={a.id} value={a.id}>{a.id} · {a.effective_status||a.status}</option>)}</select></Field><ResourceState resource={config}/>{config.data&&<><Info>当前是否允许重现：{config.data.current_eligibility?.eligible===true?'允许仍需显式执行':'不可确认或受阻；请查看原因'}。读取配置不会自动启动实验；需显式提交重现请求。</Info><button disabled={busy||config.data.current_eligibility?.eligible!==true||!config.data.reproduce_path} onClick={()=>send(config.data!.reproduce_path.replace(/^\/api\/v1/,''),{})}>显式重现该比较实验</button><JsonDetails title="采用时冻结配置、报告及当前资格" value={config.data}/></>}</Panel>
++ <Panel title="来源修订与撤稿人工复核" subtitle="未核验通知不当作事实；确认后要求相关对象重审，保留历史结论"><ResourceState resource={changes}/><form onSubmit={e=>{e.preventDefault();if(!affected.length)return;send(`/research-items/${itemId}/source-changes`,{kind,affected_version_ids:affected,notice_url:notice,evidence_summary:summary,replacement_version_id:replacement||null,expected_version:changeBase??changes.data?.version??0});}}><Field label="来源变化类型"><select aria-label="来源变化类型" value={kind} onChange={e=>{touchChange();setKind(e.target.value);}}>{[['CORRECTION','更正'],['RETRACTION','撤稿通知'],['LICENSE_CHANGE','许可变化'],['SECURITY_ADVISORY','安全公告'],['MAJOR_REVISION','重大修订']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></Field><fieldset disabled={busy}><legend>明确受影响原文版本</legend>{versions.map(v=><label key={v.id}><input aria-label={'变更影响版本 '+v.id} type="checkbox" checked={affected.includes(v.id)} onChange={e=>{touchChange();setAffected(e.target.checked?[...affected,v.id]:affected.filter(id=>id!==v.id));}}/>{v.version} </label>)}</fieldset><Field label="来源通知 HTTPS 地址"><input aria-label="来源通知 HTTPS 地址" required type="url" value={notice} onChange={e=>{touchChange();setNotice(e.target.value);}}/></Field><Field label="人工通知证据说明"><textarea aria-label="人工通知证据说明" required value={summary} onChange={e=>{touchChange();setSummary(e.target.value);}}/></Field><Field label="替代原文版本"><select aria-label="替代原文版本" value={replacement} onChange={e=>{touchChange();setReplacement(e.target.value);}}><option value="">无明确替代版本</option>{versions.map(v=><option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Submit busy={busy||!affected.length}>登记待核验来源变化</Submit></form><Table headers={['通知','类型','状态']} rows={items(changes.data).map(c=>[<button className="text-button" onClick={()=>{setSelected(c.id);setReason('');setDecisionBase(null);}}>{c.id}</button>,c.kind,<Badge value={c.effective_status||c.status}/>])}/>{selected&&<><ResourceState resource={impact}/><Field label="来源变化独立复核理由"><textarea aria-label="来源变化独立复核理由" value={reason} onChange={e=>{touchDecision();setReason(e.target.value);}}/></Field><div className="button-row">{[['CONFIRM_REVIEW_REQUIRED','所有者确认需重审'],['DISMISS','所有者驳回未证实通知']].map(([decision,label])=><button key={decision} disabled={busy||!reason.trim()||impact.loading} onClick={()=>send(`/source-changes/${selected}/decisions`,{decision,reason,expected_version:decisionBase??impact.data?.current_version??0})}>{label}</button>)}</div><h3>实际引用影响范围</h3><Table headers={['对象类型','引用身份']} rows={Object.entries(impact.data?.affected||{}).map(([k,v])=>[k,<pre>{JSON.stringify(v,null,2)}</pre>])}/><Field label="专项复核对象类型"><select aria-label="专项复核对象类型" value={objectType} onChange={e=>{touchDecision();setObjectType(e.target.value);setObjectId('');}}><option value="CARD">接入卡</option><option value="COMPARISON">比较实验</option><option value="ADOPTION">采用申请</option></select></Field><Field label="专项复核对象 ID"><input aria-label="专项复核对象 ID" required value={objectId} onChange={e=>{touchDecision();setObjectId(e.target.value);}}/></Field><Field label="专项复核结论"><select aria-label="专项复核结论" value={conclusion} onChange={e=>{touchDecision();setConclusion(e.target.value);}}><option value="REVALIDATION_REQUIRED">需要重新验证</option><option value="NO_BEHAVIOR_CHANGE">未发现行为变化（仅记录，不自动解除）</option></select></Field><button disabled={busy||!reason.trim()||!objectId.trim()||impact.loading} onClick={()=>send(`/source-changes/${selected}/reviews`,{object_type:objectType,object_id:objectId,conclusion,reason,expected_version:decisionBase??impact.data?.current_version??0})}>保存对象专项复核记录</button><Info warning>专项复核只追加审计记录，不自动解除阻塞，不修改旧审批或交易开关。</Info><JsonDetails title="通知、独立决定、复核历史与当前资格" value={impact.data}/></>}</Panel>{last&&<JsonDetails title="最近实验关联或来源复核结果" value={last}/>}</fieldset>{pending&&<><Info warning>写入结果未确认，草稿已锁定。请沿用同一请求确认结果。</Info><button disabled={busy} onClick={()=>send(pending.path,pending.body)}>沿用原请求确认关联或复核</button></>}</section>;
++}
+--- /dev/null
++++ b/apps/web/src/LibraryRetrieval.tsx
+@@ -0,0 +1,18 @@
++import { useState } from 'react';
++import { api, ApiError, items, useResource } from './api';
++import type { Row } from './api';
++import type { Navigate } from './App';
++import { Badge, Field, Info, JsonDetails, Panel, ResourceState, RowLink, Submit, Table, useMutation } from './ui';
++
++function SearchSelection({searchId,navigate,onImported}: {searchId:string;navigate:Navigate;onImported:()=>void}) {
++ const resource=useResource(`/connectors/searches/${searchId}/selection`,4000),[chosen,setChosen]=useState<string[]>([]),[last,setLast]=useState<Row|null>(null),[nextJob,setNextJob]=useState(''),[pending,setPending]=useState<Row|null>(null),{busy,run}=useMutation();
++ const job=useResource(nextJob?`/jobs/${nextJob}`:null,3000),data=resource.data,result=data?.result,locked=busy||Boolean(pending);
++ const importSelected=()=>void run(async()=>{const body=pending||{record_ids:chosen,result_sha256:data?.result_sha256};try{const value=await api(`/connectors/searches/${searchId}/imports`,'POST',body);setPending(null);setLast(value);setChosen([]);resource.refresh();onImported();return value;}catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPending(body);throw error;}},'选择导入已返回，请逐项检查新增、重复和待人工核对结果。');
++ return <section aria-label="已发布检索结果"><ResourceState resource={resource}/>{data&&<><h3>已发布结果 · {searchId}</h3><div className="detail-meta"><Badge value={result?.status}/><Badge value={result?.evidence_mode||'来源模式未知'}/><span>来源：{result?.source}</span><span>原始查询：{result?.query}</span></div><Info warning>检索命中只是候选元数据。选择导入不会自动下载、复现、批准研究采用或开放交易。模拟 HTTP 结果不代表真实来源接口已通过。</Info><p>本次返回 {result?.completeness?.returned ?? '未知'} 项；来源报告总量 {result?.completeness?.provider_total ?? '未知'}；{result?.completeness?.exhausted===true?'该查询分页已耗尽（不代表全网覆盖）':'尚有未覆盖范围或覆盖未知'}；费用 {result?.usage?.cost_observed ?? '未知'}。</p>{result?.warnings?.map((w:string)=><Info key={w} warning>{w}</Info>)}{result?.error&&<Info warning>{JSON.stringify(result.error)}</Info>}<Table headers={['选择','候选资料','来源版本与许可','已导入']} rows={(data.items||[]).map((entry:Row)=>[<input aria-label={'选择检索记录 '+entry.record_id} type="checkbox" disabled={locked} checked={chosen.includes(entry.record_id)} onChange={e=>setChosen(e.target.checked?[...chosen,entry.record_id]:chosen.filter(id=>id!==entry.record_id))}/>,<span>{entry.record.title}<small>{entry.record.external_id}</small><small>{entry.record.source_url}</small></span>,<span>{entry.record.version||'版本未知'}<small>许可：{entry.record.license||'未知'}</small><small>{entry.record.source_record?.raw_sha256}</small></span>,entry.imported? <Badge value="已导入 · 可再次核对去重"/>:'尚未导入'])} empty="本次未返回候选；请查看真实错误与覆盖信息"/>{pending&&<Info warning>导入结果未确认，选择已锁定；重试沿用同一请求及幂等键。</Info>}<div className="button-row"><button className="button primary" disabled={busy||(!pending&&!chosen.length)} onClick={importSelected}>{pending?'沿用原选择确认导入结果':'导入选中的检索记录'}</button><button className="button secondary" disabled={locked||!result?.next_cursor} onClick={()=>void run(async()=>{const value=await api(`/connectors/searches/${searchId}/continue`,'POST',{});setNextJob(value.job_id||'');setLast(value);return value;},'下一页已显式提交；请在已发布检索页中读取结果。')}>按原查询继续下一页</button></div><ResourceState resource={job}/>{nextJob&&<p>下一页作业 {nextJob}：<Badge value={job.data?.status||'QUEUED'}/></p>}{job.data?.error&&<Info warning>{JSON.stringify(job.data.error)}</Info>}<Table headers={['记录','导入状态','资料','来源记录 / 版本']} rows={(last?.items||data.imports||[]).map((r:Row)=>[r.record_id,<Badge value={r.status}/>,r.item_id?<RowLink onClick={()=>navigate('library',r.item_id)}>{r.item_id}</RowLink>:'未导入',<span>{r.source_record_id||'—'}<small>{r.version_id||'无原文版本'}</small></span>])} empty="尚无选择导入记录"/><JsonDetails title="检索原始结果、覆盖、请求证据与导入历史" value={data}/>{last&&<JsonDetails title="最近选择导入或续页结果" value={last}/>}</>}</section>;
++}
++
++export function LibraryRetrieval({onImported,navigate}: {onImported:()=>void;navigate:Navigate}) {
++ const sources=useResource('/sources'),capabilities=useResource('/connectors/capabilities'),runs=useResource('/retrieval-runs',4000),searches=useResource('/connectors/searches',4000);
++ const [selectedSources,setSelectedSources]=useState<string[]>([]),[query,setQuery]=useState(''),[maxRequests,setMaxRequests]=useState(1),[maxItems,setMaxItems]=useState(20),[searchId,setSearchId]=useState(sessionStorage.getItem('ashare.library-search-selection')||''),[lastRun,setLastRun]=useState<Row|null>(null),[pendingRun,setPendingRun]=useState<Row|null>(null),{busy,run}=useMutation();
++ return <Panel title="来源检索与显式选择导入" subtitle="查询、分页、候选导入与研究采用分别留痕"><Info warning>远程检索{capabilities.data?.remote_enabled===true?'已配置，成功与否以实际作业为准':'默认关闭或未确认启用'}；本界面不改变远程配置。失败不表示没有相关资料，下一页必须明确提交。</Info><ResourceState resource={sources}/><form onSubmit={e=>{e.preventDefault();void run(async()=>{if(!selectedSources.length)throw new Error('请至少选择一个来源。');const body=pendingRun||{source_ids:selectedSources,query,max_requests:maxRequests,max_items:maxItems};try{const value=await api('/retrieval-runs','POST',body);setPendingRun(null);setLastRun(value);runs.refresh();return value;}catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPendingRun(body);throw error;}},'检索请求已记录，请查看各来源的真实作业或阻塞状态。');}}><fieldset disabled={busy||Boolean(pendingRun)}><legend>本次检索来源</legend>{items(sources.data).filter(s=>s.capabilities?.includes('search')).map(s=><label key={s.id}><input aria-label={'检索来源 '+s.id} type="checkbox" checked={selectedSources.includes(s.id)} onChange={e=>setSelectedSources(e.target.checked?[...selectedSources,s.id]:selectedSources.filter(v=>v!==s.id))}/>{s.name||s.id} </label>)}</fieldset><Field label="来源检索关键词"><input disabled={busy||Boolean(pendingRun)} aria-label="来源检索关键词" required maxLength={500} value={query} onChange={e=>setQuery(e.target.value)}/></Field><div className="form-grid"><Field label="请求次数上限"><input disabled={busy||Boolean(pendingRun)} aria-label="请求次数上限" type="number" min={1} max={10} required value={maxRequests} onChange={e=>setMaxRequests(Number(e.target.value))}/></Field><Field label="每次候选上限"><input disabled={busy||Boolean(pendingRun)} aria-label="每次候选上限" type="number" min={1} max={50} required value={maxItems} onChange={e=>setMaxItems(Number(e.target.value))}/></Field></div><Submit busy={busy}>{pendingRun?'沿用原查询确认任务':'提交来源检索'}</Submit>{pendingRun&&<Info warning>提交结果未确认，查询已锁定。重试沿用原请求与幂等键。</Info>}</form><ResourceState resource={runs}/><Table headers={['检索任务','关键词 / 覆盖','真实来源状态']} rows={items(runs.data).map(r=>[r.id,<span>{r.query}<small>{r.coverage||'见各来源范围'}</small></span>,<span><Badge value={r.status||'见来源作业'}/>{(r.searches||[]).map((part:Row)=><p key={part.source}>{part.source}：<Badge value={part.status||'状态未返回'}/>{part.job_id&&<small>作业 {part.job_id}</small>}{part.error&&<small>{typeof part.error==='string'?part.error:JSON.stringify(part.error)}</small>}</p>)}<JsonDetails title={'来源作业与错误 '+r.id} value={r}/></span>])} empty="尚无检索任务"/>{lastRun&&<JsonDetails title="本次检索提交结果" value={lastRun}/>}<ResourceState resource={searches}/><Field label="已发布检索页"><select aria-label="已发布检索页" value={searchId} onChange={e=>{setSearchId(e.target.value);sessionStorage.setItem('ashare.library-search-selection',e.target.value);}}><option value="">选择已发布页面查看或导入</option>{items(searches.data).map(s=><option key={s.id} value={s.id}>{s.source} · {s.result?.query} · {s.status} · {s.id}</option>)}</select></Field>{searchId&&<SearchSelection key={searchId} searchId={searchId} navigate={navigate} onImported={onImported}/>}</Panel>;
++}
+--- /dev/null
++++ b/scripts/browser-cont24-research-journey.cjs
+@@ -0,0 +1,65 @@
++// Real API and UI. Any prepared search material must retain its synthetic transport provenance.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR,tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json')));
++ const fixture=process.env.ASHARE_CONT24_FIXTURE?JSON.parse(fs.readFileSync(process.env.ASHARE_CONT24_FIXTURE)):null;
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
++ const headers={Authorization:'Bearer '+tokens.owner};
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix,status){const waiting=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await waiting;expect(r.status()).toBe(status);return r.json();}
++ try{
++  const before=await get('/runtime-controls');await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.researcher);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library');
++  const flows=[],evidence={};
++  if(!fixture){
++   expect((await get('/connectors/capabilities')).remote_enabled).toBe(false);
++   const sources=(await get('/sources')).items,source=sources.find(s=>s.id==='github'||s.id==='src_github'||s.name==='GitHub');if(!source)throw Error('Missing registered GitHub source');
++   await page.getByLabel('检索来源 '+source.id,{exact:true}).check();await page.getByLabel('来源检索关键词',{exact:true}).fill('CONT24 default-disabled synthetic acceptance query');
++   const run=await click('提交来源检索','/retrieval-runs',202);expect(run.id).toBeTruthy();
++   const detail=await get('/retrieval-runs/'+run.id);expect(JSON.stringify(detail)).toMatch(/BLOCKED|REMOTE_DISABLED/);
++   await page.reload();await expect(page.getByRole('cell',{name:run.id,exact:true})).toBeVisible();
++   await expect(page.getByRole('button',{name:'导入选中的检索记录',exact:true})).toHaveCount(0);
++   evidence.run=detail;flows.push('default-disabled-retrieval-persisted-and-refresh-no-false-results');
++  }else{
++   const selection=await get('/connectors/searches/'+fixture.search_id+'/selection');if(selection.result.evidence_mode!=='SYNTHETIC_FIXTURE')throw Error('Prepared fixture must retain synthetic transport label');
++   await page.getByLabel('已发布检索页',{exact:true}).selectOption(fixture.search_id);await expect(page.getByText('SYNTHETIC_FIXTURE',{exact:true})).toBeVisible();
++   const record=selection.items[0];if(!record)throw Error('Prepared result missing record');await page.getByLabel('选择检索记录 '+record.record_id,{exact:true}).check();
++   const imported=await click('导入选中的检索记录','/connectors/searches/'+fixture.search_id+'/imports',200);const row=imported.items[0];expect(row.item_id).toBeTruthy();expect(row.source_record_id).toBeTruthy();
++   await page.reload();await expect(page.getByLabel('已发布检索页',{exact:true})).toHaveValue(fixture.search_id);await page.getByLabel('选择检索记录 '+record.record_id,{exact:true}).check();
++   const repeated=await click('导入选中的检索记录','/connectors/searches/'+fixture.search_id+'/imports',200);expect(repeated.items[0].item_id).toBe(row.item_id);expect(repeated.items[0].source_record_id).toBe(row.source_record_id);
++   evidence.selection=selection;evidence.imported=imported;evidence.repeated=repeated;flows.push('published-search-explicit-selection-import-and-permanent-dedup-refresh');
++   if(fixture.second_search_id){
++    const next=await click('按原查询继续下一页','/connectors/searches/'+fixture.search_id+'/continue',202);expect(next.search_id).toBe(fixture.second_search_id);evidence.continuation=next;
++    await page.getByLabel('已发布检索页',{exact:true}).selectOption(fixture.second_search_id);
++    const second=await get('/connectors/searches/'+fixture.second_search_id+'/selection');await page.getByLabel('选择检索记录 '+second.items[0].record_id,{exact:true}).check();
++    evidence.second_import=await click('导入选中的检索记录','/connectors/searches/'+fixture.second_search_id+'/imports',200);expect(evidence.second_import.items[0].item_id).toBe(row.item_id);expect(evidence.second_import.items[0].source_record_id).toBe(row.source_record_id);
++    flows.push('second-published-page-explicit-import-preserves-work-identity');
++   }
++   await page.goto(base+'/#library?id='+row.item_id);await page.getByText('从原文建立可追溯证据',{exact:true}).click();await page.getByLabel('证据原文版本',{exact:true}).selectOption(fixture.version_id);await page.getByLabel('证据原文解析',{exact:true}).selectOption(fixture.parse_id);
++   const original=await page.getByLabel('绑定的精确原文',{exact:true}).inputValue();expect(original.length).toBeGreaterThan(0);await page.getByLabel('证据类型',{exact:true}).selectOption('LIMITATION');await page.getByLabel('由原文支持的主张',{exact:true}).fill('人工中文工程验收注释：README说明项目，不证明本地组合盈利；此为角色操作测试，尚无人类语义复核。');
++   const quote=await click('保存证据引用','/research-items/'+row.item_id+'/evidence',201);expect(quote.parse_id).toBe(fixture.parse_id);expect(JSON.stringify(quote)).toContain(fixture.source_sha256);
++   await page.getByLabel('接入卡原文版本',{exact:true}).selectOption(fixture.version_id);await page.getByLabel('技术接入目标模块',{exact:true}).selectOption('PORTFOLIO');await page.getByLabel('接入卡实际实现版本',{exact:true}).selectOption(fixture.policy_id);
++   const texts={'输入数据':'真实公开README与明确合成市场夹具','数据可用时点与约束':'仅冻结实验时点数据；公开原文并非历史盲测证据','输出类型':'原件证据与固定政策配置引用','与现有方法的差异':'无方法改进声明，只演示软件引用流程','额外依赖':'不执行Qlib来源代码，无新增依赖','计算成本与预算':'本地有界比较，无外部模型付费','预期研究或工程效果':'仅工程可追溯，不预期盈利','失败条件':'绑定、摘要或来源资格不一致即阻止','明确回退目标':fixture.policy_id,'原文方法与公式条件':original,'本系统适配假设':'未完成原论文复现，合成行情不能证明实盘表现'};
++   for(const [label,value] of Object.entries(texts))await page.getByLabel('接入卡：'+label,{exact:true}).fill(value);
++   await page.getByLabel(/^接入卡原文证据 ID/).fill(quote.id);const card=await click('发布版本化技术接入卡','/research-items/'+row.item_id+'/integration-cards',201);
++   await page.getByLabel('实验关联接入卡',{exact:true}).selectOption(card.id);await page.getByLabel('关联真实比较配置',{exact:true}).selectOption(fixture.comparison_id);const link=await click('绑定资料与比较配置','/research-items/'+row.item_id+'/experiment-links',201);expect(link.registration_timing).toBe('RETROSPECTIVE_ANNOTATION');
++   await page.getByLabel('申请使用的接入卡',{exact:true}).selectOption(card.id);await page.getByLabel('采用申请实验比较',{exact:true}).selectOption(fixture.comparison_id);
++   for(const [label,value] of [['比较绑定的策略版本',fixture.strategy_version],['实际资源成本','实际本地比较，外部费用未发生'],['兼容性','绑定同一真实冻结政策'],['采用风险','真实README不证明合成实验有效'],['采用回退目标',fixture.policy_id]])await page.getByLabel(label,{exact:true}).fill(value);
++   await page.getByLabel('申请证据等级',{exact:true}).selectOption('E0');await page.getByLabel('申请结果状态',{exact:true}).selectOption('RESEARCH_ONLY');const proposal=await click('提交技术采用申请','/research-items/'+row.item_id+'/adoptions',201);expect(proposal.status).toBe('REQUESTED');
++   await page.getByLabel('来源变化类型',{exact:true}).selectOption('MAJOR_REVISION');await page.getByLabel('变更影响版本 '+fixture.version_id,{exact:true}).check();await page.getByLabel('来源通知 HTTPS 地址',{exact:true}).fill('https://example.com/cont24/synthetic-review-notice');await page.getByLabel('人工通知证据说明',{exact:true}).fill('明确合成工程测试通知，非Qlib真实撤稿或修订声明；用于演示待核验→独立角色确认与影响链。');const change=await click('登记待核验来源变化','/research-items/'+row.item_id+'/source-changes',201);
++   const beforeReview=await get('/research-items/'+row.item_id+'/lineage');expect(beforeReview.current_eligibility.eligible).toBe(true);
++   await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library?id='+row.item_id);
++   await page.getByRole('button',{name:proposal.id,exact:true}).click();await page.getByLabel('所有者独立决定理由',{exact:true}).fill('角色分离工程验收，仅研究使用，不认定两名自然人或盈利。');await click('所有者批准研究申请','/research-adoptions/'+proposal.id+'/decisions',201);
++   await page.getByLabel('查看采用的冻结实验配置',{exact:true}).selectOption(proposal.id);await expect(page.getByText('采用时冻结配置、报告及当前资格',{exact:true})).toBeVisible();const frozen=await get('/research-adoptions/'+proposal.id+'/experiment-config');expect(frozen.comparison.id).toBe(fixture.comparison_id);
++   await page.getByRole('button',{name:change.id,exact:true}).click();await page.getByLabel('来源变化独立复核理由',{exact:true}).fill('合成通知角色审核测试，确认本夹具必须重审；并非对Qlib公开事实的判断。');await click('所有者确认需重审','/source-changes/'+change.id+'/decisions',201);
++   await page.reload();const afterChange=await get('/research-adoptions/'+proposal.id+'/experiment-config');expect(afterChange.current_eligibility.eligible).toBe(false);expect(afterChange.report.id).toBe(frozen.report.id);const blockedReproduce=await page.request.post(base+afterChange.reproduce_path,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:{}});expect(blockedReproduce.status()).toBe(409);evidence.blocked_reproduce=await blockedReproduce.json();await page.getByLabel('查看采用的冻结实验配置',{exact:true}).selectOption(proposal.id);await expect(page.getByRole('button',{name:'显式重现该比较实验',exact:true})).toBeDisabled();
++   const history=await get('/research-adoptions/'+proposal.id);expect(history.decisions.some(d=>d.decision==='APPROVE')).toBe(true);
++   await page.getByRole('button',{name:change.id,exact:true}).click();await page.getByLabel('来源变化独立复核理由',{exact:true}).fill('保留已有批准历史；需要重新验证，不自动解除。');await page.getByLabel('专项复核对象类型',{exact:true}).selectOption('ADOPTION');await page.getByLabel('专项复核对象 ID',{exact:true}).fill(proposal.id);await click('保存对象专项复核记录','/source-changes/'+change.id+'/reviews',201);
++   const impact=await get('/source-changes/'+change.id+'/impact');expect(impact.affected.adoptions).toContain(proposal.id);expect(impact.current_eligibility.eligible).toBe(false);
++   Object.assign(evidence,{quote,card,link,proposal,change,frozen,afterChange,history,impact});flows.push('real-published-parse-manual-chinese-evidence-card-and-retrospective-link','researcher-request-owner-decision-frozen-real-config','unverified-notice-no-block-confirmed-impact-preserves-approval-and-requires-review');
++
++  }
++  const after=await get('/runtime-controls');expect(after.live_enabled).toBe(false);expect(after.stopped).toBe(before.stopped);expect(errors).toEqual([]);
++  fs.writeFileSync(path.join(out,'cont24-research-journey-summary.json'),JSON.stringify({status:'PASS',scope:fixture?'SYNTHETIC_TRANSPORT_PREPARED_RESULTS':'DEFAULT_REMOTE_DISABLED',flows,evidence,page_errors:errors},null,2));console.log('PASS CONT24 research journey '+flows.length+' flow groups');
++ }catch(e){await page.screenshot({path:path.join(out,'cont24-research-journey-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -49,6 +49,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-shadow-continuity-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-library-governance.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-library-acquisition.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-cont24-research-journey.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -103,7 +103,7 @@
+                 'browser-shadow-daily-test.cjs',
+                 'browser-shadow-continuity-test.cjs',
+                 'browser-library-governance.cjs',
+-                'browser-library-acquisition.cjs',
++                'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont24_governance.py
+@@ -0,0 +1,214 @@
++"""Bounded local evidence/experiment/review loop; no live retrieval claim."""
++import json
++import sqlite3
++from uuid import uuid4
++import pytest
++from apps.api.core import database
++from apps.api.library import CATALOG
++from apps.api import library_lineage as lineage, document_jobs as docs
++from tests.test_library_governance import (adoption_fixture, post, as_role, submit, decide, card_body)
++from tests.test_cont23_acquisition import downloaded
++from tests.test_document_jobs import write, claim as document_claim, complete as document_complete
++
++
++def notice(client,app,fixture,kind='RETRACTION'):
++    source,card,_,_,_=fixture
++    as_role(client,app,'researcher')
++    response=post(client,'/research-items/'+source['id']+'/source-changes',{
++        'kind':kind,'affected_version_ids':[card['version_id']],
++        'notice_url':'https://example.com/cont24-notice','evidence_summary':'Synthetic manual notice, not a verified remote retraction.',
++        'expected_version':0})
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def confirm(client,app,change):
++    as_role(client,app,'owner')
++    response=post(client,'/source-changes/'+change['id']+'/decisions',{
++        'decision':'CONFIRM_REVIEW_REQUIRED','reason':'Independent role checked synthetic test notice; no live claim.','expected_version':0})
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def link(client,app,fixture):
++    source,card,_,_,manifest=fixture
++    as_role(client,app,'researcher')
++    response=post(client,'/research-items/'+source['id']+'/experiment-links',{
++        'integration_card_id':card['id'],'comparison_id':manifest['id'],'track':'A_SHARE_TRANSFER','expected_version':0})
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def test_actual_registered_config_adoption_and_confirmed_change_preserve_history(client,app,adoption_fixture):
++    source,card,_,_,manifest=adoption_fixture
++    relation=link(client,app,adoption_fixture)
++    assert relation['registration_timing']=='RETROSPECTIVE_ANNOTATION'
++    assert relation['comparison_manifest_sha256']==manifest['content_sha256']
++    application=submit(client,app,adoption_fixture).json()
++    assert decide(client,app,application['id']).status_code==201
++    change=notice(client,app,adoption_fixture)
++    # Unverified notice is not confirmed revocation and does not drive trading.
++    lineage.require_comparison_source_eligible(app.state.var_dir,manifest['id'])
++    before=client.get('/api/v1/research-adoptions/'+application['id']).json()
++    assert before['effective_status']=='APPROVED_RESEARCH_ONLY'
++    confirm(client,app,change)
++    history=client.get('/api/v1/research-adoptions/'+application['id'])
++    assert history.status_code==200,history.text
++    history=history.json()
++    assert history['decisions']==before['decisions']
++    assert history['effective_status']=='SOURCE_REVIEW_REQUIRED'
++    assert history['current_eligibility']['eligible'] is False
++    config=client.get('/api/v1/research-adoptions/'+application['id']+'/experiment-config')
++    assert config.status_code==200,config.text
++    assert config.json()['comparison']['content_sha256']==manifest['content_sha256']
++    assert config.json()['report']['id']==application['comparison_snapshot']['report_id']
++    blocked=post(client,'/portfolio-comparisons/'+manifest['id']+'/reproduce',{})
++    assert blocked.status_code==409 and blocked.json()['error']['code']=='LIBRARY_SOURCE_REVIEW_REQUIRED'
++    impact=client.get('/api/v1/source-changes/'+change['id']+'/impact').json()
++    assert card['id'] in impact['affected']['cards']
++    assert application['id'] in impact['affected']['adoptions']
++    assert manifest['id'] in impact['affected']['comparisons']
++    assert relation['id'] in impact['affected']['experiment_links']
++    assert impact['automatic_trading_action'] is False
++    review=post(client,'/source-changes/'+change['id']+'/reviews',{
++        'object_type':'COMPARISON','object_id':manifest['id'],'conclusion':'NO_BEHAVIOR_CHANGE',
++        'reason':'Audit observation only; no eligibility restoration approved.','expected_version':1})
++    assert review.status_code==201,review.text
++    assert review.json()['restores_eligibility'] is False
++    with pytest.raises(Exception,match='LIBRARY_SOURCE_REVIEW_REQUIRED'):
++        lineage.require_comparison_source_eligible(app.state.var_dir,manifest['id'])
++
++
++def test_confirmed_change_blocks_new_approval_but_allows_rejection(client,app,adoption_fixture):
++    application=submit(client,app,adoption_fixture).json()
++    change=notice(client,app,adoption_fixture,'CORRECTION')
++    confirm(client,app,change)
++    response=decide(client,app,application['id'])
++    assert response.status_code==409 and response.json()['error']['code']=='LIBRARY_SOURCE_REVIEW_REQUIRED'
++    assert decide(client,app,application['id'],decision='REJECT').status_code==201
++    assert submit(client,app,adoption_fixture,expected_version=1).status_code==409
++
++
++def test_notification_role_cas_and_immutability(client,app,adoption_fixture):
++    change=notice(client,app,adoption_fixture)
++    attempted=post(client,'/source-changes/'+change['id']+'/decisions',{'decision':'CONFIRM_REVIEW_REQUIRED',
++        'reason':'Submitter cannot confirm','expected_version':0})
++    assert attempted.status_code==403
++    confirm(client,app,change)
++    repeated=post(client,'/source-changes/'+change['id']+'/decisions',{'decision':'DISMISS','reason':'Cannot rewrite','expected_version':1})
++    assert repeated.status_code==409
++    with pytest.raises(sqlite3.IntegrityError,match='immutable'):
++        with database(app.state.var_dir,CATALOG) as c:
++            c.execute('DELETE FROM library_source_changes WHERE id=?',(change['id'],))
++
++
++def test_parsed_remote_evidence_can_create_card_with_frozen_original_bytes(client,app,monkeypatch):
++    item,version,asset,_,_=downloaded(client,monkeypatch)
++    write(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':asset['id']})
++    job=document_claim(client)
++    parsed=docs.execute_parse(job['payload'],app.state.var_dir)
++    document_complete(client,job,parsed)
++    listing=client.get('/api/v1/research-versions/'+version['id']+'/parses')
++    assert listing.status_code==200 and listing.json()['items'][0]['id']==parsed['id']
++    evidence=write(client,'/research-items/'+item['id']+'/evidence',{'version_id':version['id'],
++        'parse_id':parsed['id'],'anchor':parsed['segments'][0]['anchor'],'quote':parsed['segments'][0]['original'],
++        'claim':'Synthetic parsed evidence, not method effectiveness.'}).json()
++    as_role(client,app,'researcher')
++    response=post(client,'/research-items/'+item['id']+'/integration-cards',card_body(version,evidence))
++    assert response.status_code==201,response.text
++    card=response.json()
++    assert card['source_version_sha256']==asset['sha256']
++    snapshot=card['evidence_snapshots'][0]
++    assert snapshot['parse_id']==parsed['id'] and snapshot['source_asset_id']==asset['id']
++    detail=client.get('/api/v1/research-items/'+item['id']).json()
++    original=next(v for v in detail['versions'] if v['id']==version['id'])
++    assert original['sha256'] is None  # Never rewrite remote metadata into invented manual original.
++    with database(app.state.var_dir,CATALOG) as c:
++        row=c.execute('SELECT data FROM evidence WHERE id=?',(evidence['id'],)).fetchone()
++        changed=json.loads(row['data']);changed['parse_result_sha256']='forged'
++        c.execute('UPDATE evidence SET data=? WHERE id=?',(json.dumps(changed),evidence['id']))
++    assert client.get('/api/v1/research-items/'+item['id']+'/integration-cards').status_code==409
++
++
++def test_experiment_link_rejects_unregistered_or_unrelated_identity(client,app,adoption_fixture):
++    source,card,_,_,_=adoption_fixture
++    response=post(client,'/research-items/'+source['id']+'/experiment-links',{
++        'integration_card_id':card['id'],'comparison_id':'arbitrary-nonexistent-id','track':'A_SHARE_TRANSFER','expected_version':0})
++    assert response.status_code in (404,409)
++    assert post(client,'/research-items/'+source['id']+'/experiment-links',{
++        'integration_card_id':card['id'],'comparison_id':'arbitrary','track':'ORIGINAL_REPRODUCTION','expected_version':0}).status_code==422
++
++
++def test_configuration_environment_change_does_not_erase_historical_decision(client,app,adoption_fixture,monkeypatch):
++    application=submit(client,app,adoption_fixture).json()
++    assert decide(client,app,application['id']).status_code==201
++    from apps.api import comparison_research
++    monkeypatch.setattr(comparison_research,'code_identity',lambda:{'changed':'new-content'})
++    response=client.get('/api/v1/research-adoptions/'+application['id'])
++    assert response.status_code==200,response.text
++    value=response.json()
++    assert value['decisions'][0]['decision']=='APPROVE'
++    assert value['current_eligibility']['eligible'] is False
++    assert value['comparison_snapshot']['report_id']==application['comparison_snapshot']['report_id']
++
++
++def test_before_run_link_executes_registered_config_without_inventing_preregistration(client,app):
++    from tests.test_library_governance import evidence_fixture
++    from tests.test_comparison_research import prepare_comparison, claim, complete
++    from apps.api.comparison_research import _current, execute_comparison
++    source,version,evidence=evidence_fixture(client)
++    manifest,_,_=prepare_comparison(client,app)
++    _,_,resolved=_current(app.state.var_dir,manifest['id'])
++    as_role(client,app,'researcher')
++    card=post(client,'/research-items/'+source['id']+'/integration-cards',card_body(version,evidence,resolved[-2]['id'])).json()
++    body={'integration_card_id':card['id'],'comparison_id':manifest['id'],'track':'A_SHARE_TRANSFER','expected_version':0}
++    response=post(client,'/research-items/'+source['id']+'/experiment-links',body)
++    assert response.status_code==201,response.text
++    relation=response.json()
++    assert relation['registration_timing']=='BEFORE_COMPARISON_RUN'
++    assert relation['method_selection_blind'] is False
++    assert relation['original_reproduction_status']=='UNVERIFIED'
++    repeated=post(client,'/research-items/'+source['id']+'/experiment-links',body)
++    assert repeated.status_code==201 and repeated.json()['id']==relation['id']
++    job=claim(client,app,manifest)
++    result=execute_comparison(job['payload'],app.state.var_dir)
++    assert complete(client,app,job,result).status_code==200
++    as_role(client,app,'owner')
++    graph=client.get('/api/v1/research-items/'+source['id']+'/lineage')
++    assert graph.status_code==200,graph.text
++    assert graph.json()['experiment_links'][0]['comparison_config']==manifest['content']['config']
++    assert graph.json()['experiment_links'][0]['registration_timing']=='BEFORE_COMPARISON_RUN'
++
++
++def test_change_cannot_target_foreign_version_or_unrelated_review(client,app,adoption_fixture):
++    source,card,_,_,manifest=adoption_fixture
++    response=post(client,'/research-items/'+source['id']+'/source-changes',{
++        'kind':'RETRACTION','affected_version_ids':['missing-version'],
++        'notice_url':'https://example.com/notice','evidence_summary':'Synthetic fixture','expected_version':0})
++    assert response.status_code==404
++    change=notice(client,app,adoption_fixture)
++    confirm(client,app,change)
++    response=post(client,'/source-changes/'+change['id']+'/reviews',{
++        'object_type':'COMPARISON','object_id':'unrelated-id','conclusion':'NO_BEHAVIOR_CHANGE',
++        'reason':'Cannot review something not linked','expected_version':1})
++    assert response.status_code==409 and response.json()['error']['code']=='LIBRARY_UNRELATED_REVIEW'
++
++
++def test_link_and_notice_write_roles_and_tamper_are_fail_closed(client,app,adoption_fixture):
++    source,card,_,_,manifest=adoption_fixture
++    for role in ('viewer','library_worker','research_worker','evaluator'):
++        as_role(client,app,role)
++        response=post(client,'/research-items/'+source['id']+'/experiment-links',{
++            'integration_card_id':card['id'],'comparison_id':manifest['id'],'track':'A_SHARE_TRANSFER','expected_version':0})
++        assert response.status_code==403
++    link(client,app,adoption_fixture)
++    change=notice(client,app,adoption_fixture)
++    confirm(client,app,change)
++    with database(app.state.var_dir,CATALOG) as c:
++        c.execute('DROP TRIGGER library_source_changes_update')
++        changed={**change,'kind':'CORRECTION'}
++        c.execute('UPDATE library_source_changes SET data=? WHERE id=?',(json.dumps(changed),change['id']))
++    response=client.get('/api/v1/source-changes/'+change['id']+'/impact')
++    assert response.status_code==409 and response.json()['error']['code']=='LIBRARY_LINEAGE_INTEGRITY'
++    with pytest.raises(Exception,match='LIBRARY_LINEAGE_INTEGRITY'):
++        lineage.require_comparison_source_eligible(app.state.var_dir,manifest['id'])
+--- /dev/null
++++ b/tests/test_cont24_independent.py
+@@ -0,0 +1,220 @@
++"""CONT24 independent flow goldens. Synthetic HTTP is not human or live-source acceptance."""
++import json
++import pytest
++from apps.api.core import database
++from apps.api.library import CATALOG
++from tests.test_cont24_retrieval import published,post,select
++
++
++def repo(identifier,name):
++    return {'id':identifier,'full_name':name,'default_branch':'main','license':{'spdx_id':'MIT'}}
++
++
++def repos(*items,total=None):
++    return {'total_count':len(items) if total is None else total,'incomplete_results':False,'items':list(items)}
++
++
++def test_independent_only_explicit_selection_imports_and_three_distinct_keys_do_not_duplicate(client,app,monkeypatch):
++    result=published(client,app,monkeypatch,payload=repos(repo(110,'golden/first'),repo(220,'golden/second')))
++    selected=result['items'][1]['record_id']
++    path='/connectors/searches/'+result['search_id']+'/imports'
++    ids=[]
++    for _ in range(3):
++        response=post(client,path,{'record_ids':[selected],'result_sha256':result['result_sha256']})
++        assert response.status_code==200,response.text
++        ids.append(response.json()['items'][0]['item_id'])
++    assert len(set(ids))==1
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT count(*) FROM research_item').fetchone()[0]==1
++        assert conn.execute('SELECT count(*) FROM source_record').fetchone()[0]==1
++        assert conn.execute('SELECT count(*) FROM research_version').fetchone()[0]==1
++    imported=client.get('/api/v1/connectors/searches/'+result['search_id']+'/selection').json()
++    assert imported['items'][0]['imported'] is None
++    assert imported['items'][1]['imported']['item_id']==ids[0]
++
++
++def test_independent_identifiers_pointing_to_two_existing_works_never_merge_and_keep_conflict(client,app,monkeypatch):
++    for external,url,title in [('doi:10.1234/FIXTURE','https://doi.org/10.1234/FIXTURE','DOI work'),
++                               ('arxiv:2401.12345v1','https://arxiv.org/abs/2401.12345v1','Other arxiv work')]:
++        r=post(client,'/research-items/imports',{'external_id':external,'source_url':url,'title':title,'license':'UNKNOWN'})
++        assert r.status_code==201,r.text
++    result=published(client,app,monkeypatch,source='arxiv')
++    response=select(client,result);assert response.status_code==200,response.text
++    assert response.json()['items'][0]['status']=='CONFLICT_REVIEW'
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT count(*) FROM research_item').fetchone()[0]==2
++        assert conn.execute('SELECT count(*) FROM source_record').fetchone()[0]==2
++    saved=client.get('/api/v1/connectors/searches/'+result['search_id']+'/selection').json()
++    assert saved['items'][0]['imported'] is not None,'Identity conflict must remain visible after refresh, not only in transient response'
++    assert saved['items'][0]['imported']['status']=='CONFLICT_REVIEW'
++
++
++@pytest.mark.parametrize('status',['RUNNING','QUEUED','CANCELLED'])
++def test_independent_nonterminal_or_cancelled_job_cannot_supply_selected_metadata(client,app,monkeypatch,status):
++    result=published(client,app,monkeypatch)
++    with database(app.state.var_dir) as conn:
++        conn.execute('UPDATE jobs SET status=? WHERE id=?',(status,result['job_id']))
++    response=select(client,result)
++    assert response.status_code==409,response.text
++    assert client.get('/api/v1/research-items').json()['items']==[]
++
++
++def test_independent_same_title_different_stable_ids_stay_separate(client,app,monkeypatch):
++    result=published(client,app,monkeypatch,payload=repos(repo(301,'same/title'),repo(302,'same/title')))
++    response=select(client,result);assert response.status_code==200,response.text
++    assert len({row['item_id'] for row in response.json()['items']})==2
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT count(*) FROM research_item').fetchone()[0]==2
++
++
++def test_independent_continuation_cannot_change_query_or_cursor(client,app,monkeypatch):
++    result=published(client,app,monkeypatch,payload=repos(repo(410,'page/first'),total=2),max_results=1)
++    path='/connectors/searches/'+result['search_id']+'/continue'
++    assert post(client,path,{'query':'replacement'}).status_code==422
++    assert post(client,path,{'cursor':'fabricated'}).status_code==422
++    first=post(client,path,{});second=post(client,path,{})
++    assert first.status_code==second.status_code==202
++    assert first.json()['job_id']==second.json()['job_id']
++    actual=first.json()['payload']['request']
++    assert actual['query']==result['request']['query'] and actual['max_results']==1
++    assert actual['cursor']==result['result']['next_cursor']
++
++
++from tests.test_library_governance import adoption_fixture,as_role,submit,decide
++
++
++def notice(client,app,source,version_id,*,role='researcher',expected_version=0):
++    as_role(client,app,role)
++    response=post(client,f"/research-items/{source['id']}/source-changes",{
++        'kind':'RETRACTION','affected_version_ids':[version_id],
++        'notice_url':'https://example.com/independent-synthetic-notice',
++        'evidence_summary':'Synthetic role-workflow test; not a verified real-world retraction',
++        'expected_version':expected_version})
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def confirm(client,app,change):
++    as_role(client,app,'owner')
++    return post(client,f"/source-changes/{change['id']}/decisions",{
++        'decision':'CONFIRM_REVIEW_REQUIRED','reason':'Synthetic separate-role confirmation only',
++        'expected_version':0})
++
++
++def test_independent_unverified_notice_then_confirm_preserves_approval_and_blocks_new_run(client,app,adoption_fixture):
++    source,card,_,_,manifest=adoption_fixture
++    application=submit(client,app,adoption_fixture);assert application.status_code==201,application.text
++    approved=decide(client,app,application.json()['id']);assert approved.status_code==201,approved.text
++    path='/api/v1/research-adoptions/'+application.json()['id']
++    before=client.get(path).json();assert before['effective_status']=='APPROVED_RESEARCH_ONLY'
++    change=notice(client,app,source,card['version_id'])
++    unconfirmed=client.get(path).json()
++    assert unconfirmed['effective_status']=='APPROVED_RESEARCH_ONLY'
++    assert unconfirmed['decisions']==before['decisions']
++    decision=confirm(client,app,change);assert decision.status_code==201,decision.text
++    after=client.get(path);assert after.status_code==200,after.text
++    assert after.json()['decisions']==before['decisions']
++    assert after.json()['current_eligibility']['eligible'] is False
++    assert after.json()['effective_status']!='APPROVED_RESEARCH_ONLY'
++    history=client.get(path+'/experiment-config');assert history.status_code==200,history.text
++    assert history.json()['comparison']['id']==manifest['id']
++    assert history.json()['report']['id']==before['comparison_snapshot']['report_id']
++    as_role(client,app,'researcher')
++    blocked=post(client,f"/portfolio-comparisons/{manifest['id']}/runs",{})
++    assert blocked.status_code==409 and 'LIBRARY_SOURCE_REVIEW_REQUIRED' in blocked.text,blocked.text
++    as_role(client,app,'owner')
++    review=post(client,f"/source-changes/{change['id']}/reviews",{
++        'object_type':'ADOPTION','object_id':application.json()['id'],
++        'conclusion':'NO_BEHAVIOR_CHANGE','reason':'Comment alone cannot restore revoked eligibility','expected_version':1})
++    assert review.status_code==201 and review.json()['restores_eligibility'] is False,review.text
++    assert client.get(path).json()['current_eligibility']['eligible'] is False
++
++
++def test_independent_notice_self_confirmation_denied_and_unaffected_version_stays_eligible(client,app,adoption_fixture):
++    from tests.test_library import version
++    source,card,_,_,_=adoption_fixture
++    as_role(client,app,'owner')
++    second=version(client,source['id'],version='v2',content='Distinct synthetic unaffected method version.')
++    change=notice(client,app,source,second['id'],role='owner')
++    rejected=confirm(client,app,change)
++    assert rejected.status_code==409 and 'LIBRARY_SELF_APPROVAL' in rejected.text,rejected.text
++    # A different research-role notice may be confirmed, but targets only v2.
++    separate=notice(client,app,source,second['id'],expected_version=1)
++    assert confirm(client,app,separate).status_code==201
++    submitted=submit(client,app,adoption_fixture);assert submitted.status_code==201,submitted.text
++    assert decide(client,app,submitted.json()['id']).status_code==201
++    status=client.get('/api/v1/research-adoptions/'+submitted.json()['id']).json()
++    assert status['current_eligibility']['eligible'] is True
++    assert status['effective_status']=='APPROVED_RESEARCH_ONLY'
++
++
++def test_independent_actual_config_link_is_retrospective_and_retained(client,app,adoption_fixture):
++    source,card,_,_,manifest=adoption_fixture
++    as_role(client,app,'researcher')
++    path=f"/research-items/{source['id']}/experiment-links"
++    body={'integration_card_id':card['id'],'comparison_id':manifest['id'],'track':'A_SHARE_TRANSFER','expected_version':0}
++    linked=post(client,path,body);assert linked.status_code==201,linked.text
++    obj=linked.json()
++    assert obj['registration_timing']=='RETROSPECTIVE_ANNOTATION' and obj['method_selection_blind'] is False
++    assert obj['original_reproduction_status']=='UNVERIFIED'
++    assert obj['comparison_manifest_sha256']==manifest['content_sha256']
++    assert obj['comparison_config']==manifest['content']['config']
++    replay=post(client,path,body);assert replay.status_code==201 and replay.json()['id']==obj['id']
++    shown=client.get(f"/api/v1/research-items/{source['id']}/lineage").json()
++    assert len(shown['experiment_links'])==1
++    assert shown['experiment_links'][0]['comparison_config']==obj['comparison_config']
++
++
++def test_independent_confirmation_between_calculation_and_publication_rejects_new_report(client,app,adoption_fixture):
++    from tests.test_comparison_research import claim,complete
++    from apps.api.comparison_research import execute_comparison
++    source,card,_,_,manifest=adoption_fixture
++    submitted=submit(client,app,adoption_fixture);assert submitted.status_code==201,submitted.text
++    before=client.get(f"/api/v1/portfolio-comparisons/{manifest['id']}/report").json()
++    as_role(client,app,'owner')
++    job=claim(client,app,manifest,'reproduce')
++    result=execute_comparison(job['payload'],app.state.var_dir)
++    change=notice(client,app,source,card['version_id'])
++    assert confirm(client,app,change).status_code==201
++    rejected=complete(client,app,job,result)
++    assert rejected.status_code==409 and 'LIBRARY_SOURCE_REVIEW_REQUIRED' in rejected.text,rejected.text
++    after=client.get(f"/api/v1/portfolio-comparisons/{manifest['id']}/report").json()
++    assert after['id']==before['id'] and after['content_sha256']==before['content_sha256']
++
++
++def test_independent_published_pdf_parse_evidence_card_binds_actual_asset_not_version_text(client,app):
++    import base64
++    from tests.test_document_jobs import source,pdf_bytes
++    from tests.test_cont23_independent import claim_download,finish_download
++    from tests.test_library_governance import card_body
++    from apps.api import document_jobs
++    original=source(client,content='Different manual version text; not the PDF assertion.')
++    imported=post(client,f"/research-versions/{original['id']}/assets/pdf",{
++        'content_base64':base64.b64encode(pdf_bytes('Independent PDF evidence is not evidence of profit.')).decode()})
++    assert imported.status_code==201,imported.text
++    asset=imported.json()
++    queued=post(client,'/document-jobs/parse',{'version_id':original['id'],'asset_id':asset['id']})
++    assert queued.status_code==202,queued.text
++    job=claim_download(client);parsed=document_jobs.execute_parse(job['payload'],app.state.var_dir)
++    assert finish_download(client,job,parsed).status_code==200
++    segment=parsed['segments'][0]
++    evidence=post(client,f"/research-items/{original['item_id']}/evidence",{
++        'version_id':original['id'],'parse_id':parsed['id'],'anchor':segment['anchor'],
++        'quote':segment['original'],'claim':'Bound PDF observation, not a profit conclusion','claim_type':'AUTHOR_CLAIM'})
++    assert evidence.status_code==201,evidence.text
++    as_role(client,app,'researcher')
++    card=post(client,f"/research-items/{original['item_id']}/integration-cards",card_body(original,evidence.json()))
++    assert card.status_code==201,card.text
++    snapshot=card.json()['evidence_snapshots'][0]
++    assert snapshot['source_sha256']==asset['sha256']!=original['sha256']
++    assert snapshot['parse_result_sha256']==parsed['result_sha256'] and snapshot['source_asset_id']==asset['id']
++
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_independent_lineage_mutation_roles_rejected_before_lookup(client,app,role):
++    as_role(client,app,role)
++    for path,body in [('/research-items/missing/experiment-links',{
++        'integration_card_id':'card','comparison_id':'cmp','track':'A_SHARE_TRANSFER','expected_version':0}),
++        ('/source-changes/missing/decisions',{'decision':'CONFIRM_REVIEW_REQUIRED','reason':'denied','expected_version':0})]:
++        result=post(client,path,body)
++        assert result.status_code==403,result.text
+--- /dev/null
++++ b/tests/test_cont24_retrieval.py
+@@ -0,0 +1,130 @@
++"""Published source selection contracts; synthetic HTTP, actual queue/publication/catalogue."""
++import uuid,json
++import httpx,pytest
++from apps.api import connectors
++from apps.api.core import digest,database
++from apps.api.library import CATALOG
++from tests.test_connectors import CONFIG,PUBLIC,response_for,atom
++
++def post(client,path,body):return client.post('/api/v1'+path,json=body,headers={'Idempotency-Key':str(uuid.uuid4())})
++
++def published(client,app,monkeypatch,source='github',payload=None,**fields):
++    monkeypatch.setattr(connectors.ConnectorConfig,'from_env',classmethod(lambda cls:CONFIG))
++    body={'source':source,'query':'bounded CONT24 fixture',**fields}
++    response=post(client,'/connectors/search',body);assert response.status_code==202,response.text
++    submission=response.json();prior=client.headers['Authorization'];client.headers['Authorization']='Bearer '+app.state.tokens['research_worker']
++    claimed=post(client,'/internal/jobs/claim',{'worker_id':'cont24-fixture'}).json()['job'];assert claimed['id']==submission['job_id']
++    request=connectors.SearchInput.model_validate(claimed['payload']['request'])
++    result=connectors.search_records(request,CONFIG,transport=httpx.MockTransport(lambda r:response_for(source,payload)),resolver=PUBLIC,sleep=lambda _:None)
++    result.update(search_id=submission['search_id'],request_hash=digest(request.model_dump()))
++    response=post(client,'/internal/jobs/'+claimed['id']+'/complete',{'worker_id':'cont24-fixture','fence':claimed['fence'],'result':result})
++    assert response.status_code==200,response.text
++    client.headers['Authorization']=prior
++    selection=client.get('/api/v1/connectors/searches/'+submission['search_id']+'/selection')
++    assert selection.status_code==200,selection.text
++    return selection.json()
++
++def select(client,value):
++    return post(client,'/connectors/searches/'+value['search_id']+'/imports',{'record_ids':[x['record_id'] for x in value['items']],'result_sha256':value['result_sha256']})
++
++def test_retained_blocked_sources_no_false_success(client):
++    response=post(client,'/retrieval-runs',{'source_ids':['arxiv','github'],'query':'factor'})
++    assert response.status_code==202,response.text
++    run=response.json();assert run['status']=='BLOCKED'
++    assert all(x['job_id'] is None and x['error']['code']=='REMOTE_DISABLED' for x in run['searches'])
++    assert client.get('/api/v1/retrieval-runs/'+run['id']).json()['searches']==run['searches']
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_selection_write_forbidden_roles(client,app,role):
++    client.headers['Authorization']='Bearer '+app.state.tokens[role]
++    for path,body in [('/retrieval-runs',{'source_ids':['github'],'query':'q'}),('/connectors/searches/missing/imports',{'record_ids':['x'],'result_sha256':'a'*64}),('/connectors/searches/missing/continue',{})]:
++        assert post(client,path,body).status_code==403
++
++def test_selected_import_replays_without_more_source_rows(client,app,monkeypatch):
++    value=published(client,app,monkeypatch)
++    for i in range(3):
++        result=select(client,value);assert result.status_code==200,result.text
++        row=result.json()['items'][0]
++        assert row['status']==('IMPORTED' if i==0 else 'DUPLICATE')
++    detail=client.get('/api/v1/research-items/'+row['item_id']).json()
++    assert len(detail['source_records'])==1
++    assert detail['source_records'][0]['connector_provenance']['record_sha256']==value['items'][0]['record_id']
++    assert detail['source_records'][0]['connector_provenance']['evidence_mode']=='SYNTHETIC_FIXTURE'
++
++def test_cross_search_same_source_bytes_reuses_source_record(client,app,monkeypatch):
++    first=select(client,published(client,app,monkeypatch)).json()['items'][0]
++    second=select(client,published(client,app,monkeypatch)).json()['items'][0]
++    assert first['item_id']==second['item_id'] and first['source_record_id']==second['source_record_id']
++
++def test_doi_cross_source_and_arxiv_versions_retained(client,app,monkeypatch):
++    first=select(client,published(client,app,monkeypatch,'arxiv',atom(1,('2401.12345v1',)))).json()['items'][0]
++    second=select(client,published(client,app,monkeypatch,'arxiv',atom(1,('2401.12345v2',)))).json()['items'][0]
++    third=select(client,published(client,app,monkeypatch,'crossref')).json()['items'][0]
++    assert first['item_id']==second['item_id']==third['item_id']
++    assert first['version_id']!=second['version_id']
++    d=client.get('/api/v1/research-items/'+first['item_id']).json()
++    assert {v['version'] for v in d['versions']}=={'v1','v2'} and len(d['source_records'])==3
++
++def test_renamed_repo_is_conflict_same_numeric_identity(client,app,monkeypatch):
++    first=select(client,published(client,app,monkeypatch)).json()['items'][0]
++    payload={'total_count':1,'incomplete_results':False,'items':[{'id':42,'full_name':'renamed/research','description':'Synthetic','default_branch':'main'}]}
++    second=select(client,published(client,app,monkeypatch,payload=payload)).json()['items'][0]
++    assert first['item_id']==second['item_id'] and second['status']=='CONFLICT_REVIEW'
++    assert first['source_record_id']!=second['source_record_id']
++
++def test_partial_terminal_search_import_and_server_cursor(client,app,monkeypatch):
++    payload={'total_count':2,'incomplete_results':False,'items':[{'id':42,'full_name':'example/research','default_branch':'main'}]}
++    value=published(client,app,monkeypatch,payload=payload,max_results=1)
++    assert value['job_status']=='FAILED' and value['result']['status']=='PARTIAL'
++    assert select(client,value).status_code==200
++    first=post(client,'/connectors/searches/'+value['search_id']+'/continue',{});assert first.status_code==202,first.text
++    second=post(client,'/connectors/searches/'+value['search_id']+'/continue',{})
++    assert first.json()['job_id']==second.json()['job_id']
++    request=first.json()['payload']['request'];assert request['cursor']==value['result']['next_cursor'] and request['max_results']==1
++
++def test_client_cannot_replace_server_result_or_snapshot(client,app,monkeypatch):
++    value=published(client,app,monkeypatch);path='/connectors/searches/'+value['search_id']+'/imports'
++    body={'record_ids':[value['items'][0]['record_id']],'result_sha256':value['result_sha256']}
++    assert post(client,path,{**body,'title':'override'}).status_code==422
++    assert post(client,path,{**body,'result_sha256':'0'*64}).status_code==409
++    assert post(client,path,{**body,'record_ids':['invented']}).status_code==409
++    with database(app.state.var_dir) as c:
++        modified={**value['result'],'query':'changed'}
++        c.execute('UPDATE connector_search_results SET result=? WHERE id=?',(json.dumps(modified),value['search_id']))
++    assert post(client,path,body).status_code==409
++    assert client.get('/api/v1/research-items').json()['items']==[]
++
++def test_publisher_without_job_cannot_be_imported(client,app):
++    request=connectors.SearchInput(source='github',query='q').model_dump()
++    payload={'search_id':'orphan','request':request,'config_version':connectors.VERSION}
++    result={'search_id':'orphan','request_hash':digest(request),'source':'github','status':'COMPLETED','items':[]}
++    connectors.publish_search(payload,result,app.state.var_dir)
++    assert client.get('/api/v1/connectors/searches/orphan/selection').status_code==409
++
++@pytest.mark.parametrize('body',[{'source_ids':['github'],'query':'  '},{'source_ids':['github'],'query':'q','max_requests':11},{'source_ids':['missing'],'query':'q'},{'source_ids':['github','github'],'query':'q'}])
++def test_bad_retrieval_input_is_422_without_jobs(client,body):
++    assert post(client,'/retrieval-runs',body).status_code==422
++    assert client.get('/api/v1/jobs').json()['items']==[]
++
++@pytest.mark.parametrize('source',connectors.SOURCES)
++def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
++    value=published(client,app,monkeypatch,source)
++    response=select(client,value);assert response.status_code==200,response.text
++    assert response.json()['items'][0]['item_id']
++
++
++def test_selected_batch_invalid_normalized_metadata_is_422_and_atomic(client,app,monkeypatch):
++    payload={'total_count':2,'incomplete_results':False,'items':[
++        {'id':601,'full_name':'valid/first','default_branch':'main'},
++        {'id':602,'full_name':'x'*1200,'default_branch':'main'}]}
++    value=published(client,app,monkeypatch,payload=payload)
++    response=select(client,value)
++    assert response.status_code==422,response.text
++    assert response.json()['error']['code']=='NORMALIZED_METADATA_INVALID'
++    assert client.get('/api/v1/connectors/searches/'+value['search_id']+'/selection').json()['imports']==[]
++    with database(app.state.var_dir,CATALOG) as c:
++        for table in ('research_item','source_record','research_version','external_identifier','library_imported_source_records','library_search_imports'):
++            assert c.execute('SELECT COUNT(*) FROM '+table).fetchone()[0]==0
++    current=client.get('/api/v1/connectors/searches/'+value['search_id']+'/selection').json()
++    assert current['result_sha256']==value['result_sha256']
++    assert current['items'][1]['record']['title']=='x'*1200
+--- a/tests/test_library.py
++++ b/tests/test_library.py
+@@ -34,8 +34,9 @@
+     assert {'arxiv', 'openalex', 'crossref', 'github'} <= {s['id'] for s in sources}
+     assert all(not s['connector_implemented'] and not s['network_probe_passed'] and not s['business_acceptance_passed'] for s in sources)
+     run = post(client, '/retrieval-runs', {'source_ids': ['arxiv'], 'query': 'stock prediction'}).json()
+-    assert run['status'] == 'BLOCKED_NOT_IMPLEMENTED'
+-    assert run['request_count'] == 0 and run['cost_observed'] is None
++    assert run['status'] == 'BLOCKED'
++    assert run['searches'][0]['job_id'] is None
++    assert run['searches'][0]['error']['code'] == 'REMOTE_DISABLED'
+ 
+ 
+ def test_arxiv_versions_dedup_work_but_preserve_version_and_source_records(client):

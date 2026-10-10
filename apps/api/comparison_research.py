@@ -152,7 +152,10 @@ def comparison(identifier:str,request:Request):
 
 def _queue(identifier,request,kind):
     from .jobs import enqueue,get_job
-    var=request.app.state.var_dir;require_running(var);obj,config,_=_current(var,identifier)
+    var=request.app.state.var_dir
+    from .library_lineage import require_comparison_source_eligible
+    require_comparison_source_eligible(var,identifier)
+    require_running(var);obj,config,_=_current(var,identifier)
     with db(request) as c:
         attempts,_=_history(var,identifier)
         if kind=='PRIMARY' and attempts:return {**get_job(attempts[0]['job_id'],request),'job_id':attempts[0]['job_id']}
@@ -169,6 +172,8 @@ def run(identifier:str,request:Request):return _queue(identifier,request,'PRIMAR
 def reproduce(identifier:str,request:Request):return _queue(identifier,request,'REPRODUCE')
 
 def execute_comparison(payload,var):
+    from .library_lineage import require_comparison_source_eligible
+    require_comparison_source_eligible(var,payload['comparison_id'])
     require_running(var);started=time.monotonic();obj,config,resolved=_current(var,payload['comparison_id']);content=obj['content']
     if payload.get('code_sha256')!=digest(code_identity()):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
     with database(var) as c:

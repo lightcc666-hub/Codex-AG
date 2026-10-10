@@ -1,0 +1,17 @@
+# CONT24 独立发布审核
+
+PASS：批准有界软件流程版本0.24.0-rc.1进入私有仓库同步步骤；此处未执行发布，也未验证尚未产生的远端提交。预期父提交7f0863a357016aff59d7849a91ea71fc8aa4b45a。核心验收文件未修改。
+
+实际核查最终40aa8c5d17e23ae7ff66e970d58059d23f437db780090da5231cf92b3a3be7c2源码身份：218文件，19处变化。全量后端JUnit1521 tests/0 failures/0 errors，wrapper397.952秒；隔离JUnit277/0/0，wrapper117.007秒，实际隔离源码但复用已锁定venv。前端10项及build通过。以上执行记录退出0、源码身份及日志SHA均与实际文件一致。独立21项为后端子集，不重复相加。
+
+完整浏览器24个summary全部PASS，实际累计103个记录流程，managed wrapper266.785秒；包括原有API组，不称103个纯UI业务。另prepared实际素材分支5组用户流程单列；额外当前索引浏览器3流程16.007秒单列，不加入103。最终source的成功与previous-source历史记录区分；后期1200字符元数据500已用422原子批次回滚修复并重跑最终全量，不借旧1520成功证明新1521版本。
+
+工程记录机械检查为75风险记录、234条路由、3冲突通过；此次按已有风险归属及最终执行记录承接，独立重点审查本轮冲突保留、来源确认发表竞态和原子错误边界，不声称重新完整审计75项全部设计。补丁3ba90948e5313907741f207bbe0a974d8cc86d4b685e80459e9d2f27d0e0574a记录实际应用v23基线后218文件核对成功。
+
+实际静态stage审核：/workspace/github-upload-v0.24.0-rc.1，3663文件含manifest，3662清单项。纯pathlib/json/hashlib/regex读取，没有导入或执行stage项目。每项文件大小/SHA、完整集合均一致，无extra/missing；218源码逐项匹配。VERSION/RELEASE、中文版本说明、矩阵、core、当前index与浏览器副本与主目录一致。manifest SHA e5de04133a63b170e25c024cc99c6072436a75f58e29ceee7e4bfdd641bf87a9。原交付ZIP仍e0f5aeb5821051bc9a2ad3e7f2602b86a56b862698ae852b858d949cf53dfa1e。
+
+独立静态扫描未发现运行库/凭据文件/进程文件、符号链接或通用私钥令牌模式。另已读root stage-secret-check：63运行时凭据文件、378个实际值、0命中，值未记录；范围明确不含临时pytest夹具身份，不宣称能发现任何任意秘密。独立收据：review/stage-audit.json及/workspace/deliverables/cont24/independent-stage-audit.json。
+
+需求矩阵234=14已实现/180部分/35未实现/5阻塞；无新增整条完成，R16纠正partial，R54推进partial。index26有效/14完成/0issues，与fresh浏览器一致。RELEASE/CHECKPOINT/中文说明如实区分下载器工程已实现与原始真实集成未验；检索/HTTP/行情合成、真文档本地解析、研究审批角色分离、助手拟中文不等真人审校、修订通知非真实Qlib事件、比较INCONCLUSIVE均保留。真实前向0天，Windows/LIVE产品下载未验、实盘关闭。后续工程不需新增用户权限；真实验收输入按已允许网络/既有服务预算/真人金标准/已授权数据及目标环境实测逐项提供，不自行扩权。
+
+root可在此审计后追加本审核、扫描收据与verification-notes最终21项说明，重建manifest；这些元数据会改变清单摘要和文件数，冻结源码不能变化。最终远端tree需对最终stage重新核对。只同步私有lightcc666-hub/Codex-AG，不改已发布v23；本次未创建标签或GitHub Release。发布后远端独立读回另存收据，不回写本核心验收。

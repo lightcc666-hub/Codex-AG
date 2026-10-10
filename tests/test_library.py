@@ -34,8 +34,9 @@ def test_source_capabilities_never_claim_provider_success(client):
     assert {'arxiv', 'openalex', 'crossref', 'github'} <= {s['id'] for s in sources}
     assert all(not s['connector_implemented'] and not s['network_probe_passed'] and not s['business_acceptance_passed'] for s in sources)
     run = post(client, '/retrieval-runs', {'source_ids': ['arxiv'], 'query': 'stock prediction'}).json()
-    assert run['status'] == 'BLOCKED_NOT_IMPLEMENTED'
-    assert run['request_count'] == 0 and run['cost_observed'] is None
+    assert run['status'] == 'BLOCKED'
+    assert run['searches'][0]['job_id'] is None
+    assert run['searches'][0]['error']['code'] == 'REMOTE_DISABLED'
 
 
 def test_arxiv_versions_dedup_work_but_preserve_version_and_source_records(client):

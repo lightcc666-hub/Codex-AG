@@ -1,0 +1,34 @@
+.F.....                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_independent_identifiers_pointing_to_two_existing_works_never_merge_and_keep_conflict _
+
+client = <starlette.testclient.TestClient object at 0x7fa9531db320>
+app = <fastapi.applications.FastAPI object at 0x7fa9536fb680>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa9530d4950>
+
+    def test_independent_identifiers_pointing_to_two_existing_works_never_merge_and_keep_conflict(client,app,monkeypatch):
+        for external,url,title in [('doi:10.1234/FIXTURE','https://doi.org/10.1234/FIXTURE','DOI work'),
+                                   ('arxiv:2401.12345v1','https://arxiv.org/abs/2401.12345v1','Other arxiv work')]:
+            r=post(client,'/research-items/imports',{'external_id':external,'source_url':url,'title':title,'license':'UNKNOWN'})
+            assert r.status_code==201,r.text
+        result=published(client,app,monkeypatch,source='arxiv')
+        response=select(client,result);assert response.status_code==200,response.text
+        assert response.json()['items'][0]['status']=='CONFLICT_REVIEW'
+        with database(app.state.var_dir,CATALOG) as conn:
+            assert conn.execute('SELECT count(*) FROM research_item').fetchone()[0]==2
+            assert conn.execute('SELECT count(*) FROM source_record').fetchone()[0]==2
+        saved=client.get('/api/v1/connectors/searches/'+result['search_id']+'/selection').json()
+>       assert saved['items'][0]['imported'] is not None,'Identity conflict must remain visible after refresh, not only in transient response'
+E       AssertionError: Identity conflict must remain visible after refresh, not only in transient response
+E       assert None is not None
+
+tests/test_cont24_independent.py:48: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont24_independent.py::test_independent_identifiers_pointing_to_two_existing_works_never_merge_and_keep_conflict
+1 failed, 6 passed, 1 warning in 1.47s

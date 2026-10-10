@@ -683,29 +683,22 @@ def create_review(item_id: str, body: ReviewCreate, request: Request):
 
 class RetrievalCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    source_ids: list[str] = Field(min_length=1, max_length=10)
-    query: str = Field(min_length=1, max_length=2000)
-    max_requests: int = Field(default=1, ge=1, le=100)
-    max_items: int = Field(default=20, ge=1, le=1000)
+    source_ids: list[Literal["arxiv","openalex","crossref","github","semantic_scholar","openreview"]] = Field(min_length=1, max_length=10)
+    query: str = Field(min_length=1, max_length=500)
+    max_requests: int = Field(default=1, ge=1, le=10)
+    max_items: int = Field(default=20, ge=1, le=50)
 
 
-@router.post("/retrieval-runs", status_code=201)
+@router.post("/retrieval-runs", status_code=202)
 def create_retrieval(body: RetrievalCreate, request: Request):
-    with db(request, CATALOG) as conn:
-        ensure_schema(conn)
-        for source_id in body.source_ids:
-            _get(conn, "source", source_id)
-        record = {**body.model_dump(), "id": uid("rr"), "created_at": now(), "status": "BLOCKED_NOT_IMPLEMENTED", "request_count": 0,
-            "completed_items": 0, "cost_observed": None, "cursor": None, "coverage": "NOT_EXECUTED", "warnings": ["外部检索连接器尚未实现；可继续人工导入已授权书目和文本"]}
-        conn.execute("INSERT INTO retrieval_run VALUES (?,?,?)", (record["id"], record["created_at"], json.dumps(record, ensure_ascii=False)))
-        return record
+    from .library_retrieval import create_retrieval as create
+    return create(body, request)
 
 
 @router.get("/retrieval-runs")
 def retrieval_runs(request: Request):
-    with db(request, CATALOG) as conn:
-        ensure_schema(conn)
-        return {"items": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM retrieval_run ORDER BY created_at DESC")]}
+    from .library_retrieval import list_retrieval
+    return list_retrieval(request)
 
 
 class DownloadSubmission(BaseModel):

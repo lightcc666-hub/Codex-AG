@@ -27,6 +27,11 @@ def permitted(role,method,path):
             or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
             or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
         return role in ('owner','researcher') or (read and role=='viewer')
+    if re.fullmatch(r'/source-changes/[^/]+/(decisions|reviews)',path):return role=='owner'
+    if re.fullmatch(r'/research-items/[^/]+/(experiment-links|source-changes)',path):
+        return role in ('owner','researcher') or (read and role=='viewer')
+    if path=='/retrieval-runs' or re.fullmatch(r'/connectors/searches/[^/]+/(selection|imports|continue)',path):
+        return role in ('owner','researcher') or (read and role=='viewer')
     if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
     if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
         return role in ('owner','researcher') or (read and role=='viewer')

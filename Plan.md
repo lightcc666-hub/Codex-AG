@@ -965,3 +965,8 @@ RQ-E052/RQ-E058仅补充已验的Linux子集，完整234项状态仍为5 impleme
 ## CONT23 原件获取与解析证据
 
 本轮限定R16工程及R23/R56子流程，逐条判定、真实输入限制、测试与下一计划见docs/continuation/cont23/CHECKPOINT.md。原件公共HTTP受代理403限制，真实素材重放不冒充LIVE；实盘关闭，全量需求未完成。
+
+
+## CONT24 检索导入与研究采用
+
+已验收有界软件流程，原始PRD没有新增整条完成。R16工程已实现但真实网络集成未验，单status纠正partial；R54手工影响闭环partial。实际测试、矩阵与缺口见docs/continuation/cont24/CHECKPOINT.md，下一步骤及真正外部输入见NEXT-SLICE.md。无实盘/付费/权限扩展。

@@ -89,19 +89,14 @@ def _read(c,table,identifier):
 
 
 def _evidence(c,var,item_id,version_id,ids):
-    version=_get(c,'research_version',version_id)
-    if version['item_id']!=item_id:fail('LIBRARY_CROSS_VERSION','原件版本不属于条目',409)
-    verify_asset(Path(var),version)
-    if version.get('rights',{}).get('local_parse')!='ALLOW':fail('LIBRARY_RIGHTS_REQUIRED','原文证据读取权限不足',409)
-    result=[]
+    from .library_lineage import resolve_evidence
+    result=[];version=None
     for identifier in ids:
-        row=c.execute('SELECT data FROM evidence WHERE id=?',(identifier,)).fetchone()
-        if not row:fail('LIBRARY_EVIDENCE_MISSING','原文证据不存在',409)
-        e=json.loads(row[0])
-        segment=next((s for s in version.get('segments',[]) if s['anchor']==e.get('anchor')),None)
-        if e.get('item_id')!=item_id or e.get('version_id')!=version_id or e.get('source_sha256')!=version['sha256'] or not segment or e.get('quote') not in segment['original']:
-            fail('LIBRARY_CROSS_VERSION','证据必须属于同一固定原件版本',409)
-        result.append({'id':identifier,'sha256':digest(e),'source_sha256':e['source_sha256']})
+        resolved,snapshot=resolve_evidence(c,var,item_id,version_id,identifier)
+        if version is not None and resolved['sha256']!=version['sha256']:
+            fail('LIBRARY_CROSS_VERSION','接入卡不能混用不同原件字节的证据',409)
+        version=resolved;result.append(snapshot)
+    if version is None:fail('LIBRARY_EVIDENCE_MISSING','接入卡必须有固定证据',409)
     return version,result
 
 
@@ -125,6 +120,8 @@ def create_card(item_id:str,body:IntegrationCard,request:Request):
         _get(c,'research_item',item_id)
         v=require_version(c,'integration:'+item_id,request,body.expected_version,{},body.model_dump(),'integration_card')
         version,evidence=_evidence(c,request.app.state.var_dir,item_id,body.version_id,body.evidence_ids)
+        from .library_lineage import require_source_eligible
+        require_source_eligible(c,item_id,[body.version_id])
         value={**body.model_dump(exclude={'expected_version'}),'id':uid('intake'),'item_id':item_id,'version':advance_version(c,'integration:'+item_id,v),
                'source_version_sha256':version['sha256'],'evidence_snapshots':evidence,'created_at':now(),'submitted_by':actor(request)}
         stored=_store(c,'library_integration_cards',value);event(c,item_id,'integration_card_created',{'card_id':stored['id']})
@@ -147,19 +144,57 @@ def _comparison(var,identifier,card,strategy_version):
             'supported_implementation_binding':binding,'authority':'ACTUALLY_PUBLISHED_COMPARISON'},binding
 
 
+def _frozen_comparison(var,snapshot,card):
+    from .portfolio_research import read_object
+    manifest=read_object(var,snapshot['comparison_id'],'comparison')
+    report=read_object(var,snapshot['report_id'],'comparison_report')
+    if (manifest['content_sha256']!=snapshot['manifest_sha256'] or report['content_sha256']!=snapshot['report_sha256']
+            or report['content'].get('comparison_id')!=manifest['id'] or report['content'].get('manifest_hash')!=manifest['content_sha256']):
+        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请固定配置或历史报告摘要异常',409)
+    content=manifest['content']
+    actual={'MODEL':content['model_diagnostics']['model_id'],'PORTFOLIO':content['target_bindings']['policy_id']}.get(card['target_module'])
+    observed={'comparison_id':manifest['id'],'manifest_sha256':manifest['content_sha256'],
+        'report_id':report['id'],'report_sha256':report['content_sha256'],
+        'strategy_version':content['common_conditions']['portfolio_policy']['strategy_version'],
+        'implementation_ref':actual,'actual_decision':report['content'].get('comparison',{}).get('decision','INCONCLUSIVE'),
+        'market':content['common_conditions']['market'],'historical_claim':content['config']['historical_claim'],
+        'supported_implementation_binding':bool(actual and card['implementation_ref']),
+        'authority':'ACTUALLY_PUBLISHED_COMPARISON'}
+    if observed!=snapshot or actual and card.get('implementation_ref') and actual!=card['implementation_ref']:
+        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','冻结比较与原接入卡不一致',409)
+    return manifest
+
+
 def _adoption(c,var,identifier):
+    from .library_lineage import source_eligibility
+    from .comparison_research import _current
+    from fastapi import HTTPException
     item=_read(c,'library_adoptions',identifier)
     card=_card(c,var,item['integration_card_id'])
-    observed,_=_comparison(var,item['comparison_id'],card,item['strategy_version'])
+    _frozen_comparison(var,item['comparison_snapshot'],card)
     current_item=_get(c,'research_item',item['item_id'])
-    if item['evidence_level'] not in current_item['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_CHANGED','已取得证据等级不再有效',409)
-    if item['integration_card_sha256']!=card['content_sha256'] or observed!=item['comparison_snapshot']:fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结引用变化，须新申请',409)
+    if item['integration_card_sha256']!=card['content_sha256']:
+        fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结接入卡变化',409)
+    eligibility=source_eligibility(c,item['item_id'],[card['version_id']])
+    if item['evidence_level'] not in current_item['achieved_evidence_levels']:
+        eligibility['reasons'].append({'code':'LIBRARY_EVIDENCE_LEVEL_CHANGED'})
+    try: _current(var,item['comparison_id'])
+    except HTTPException as exc:
+        code=exc.detail.get('code','COMPARISON_NOT_CURRENT') if isinstance(exc.detail,dict) else 'COMPARISON_NOT_CURRENT'
+        if code not in {'COMPARISON_CODE_ENVIRONMENT_CHANGED','COMPARISON_INPUT_CHANGED','DATASET_REVOKED',
+                        'CORPORATE_ACTION_REVIEW_REQUIRED','MODEL_DATASET_REVOKED','DATASET_WITHDRAWN'}: raise
+        eligibility['reasons'].append({'code':code})
+    eligibility['eligible']=not eligibility['reasons']
+    eligibility['status']='UNDER_REVIEW' if eligibility['reasons'] else 'NO_CONFIRMED_SOURCE_BLOCK'
     decisions=[_read(c,'library_adoption_decisions',r[0]) for r in c.execute('SELECT id FROM library_adoption_decisions WHERE item_id=? ORDER BY rowid',(identifier,))]
     effective=('APPROVED_RESEARCH_ONLY' if decisions[-1]['decision']=='APPROVE' else 'REJECTED') if decisions else item['status']
     if current_item.get('status')=='REJECTED' and effective=='APPROVED_RESEARCH_ONLY':
         effective='SOURCE_REJECTED_REVIEW_REQUIRED'
+    elif not eligibility['eligible'] and effective=='APPROVED_RESEARCH_ONLY':
+        effective='SOURCE_REVIEW_REQUIRED'
     return {**item,'decisions':decisions,'current_version':current_version(c,'adoption_decision:'+identifier),
-            'source_current_status':current_item.get('status'),'effective_status':effective}
+            'source_current_status':current_item.get('status'),'effective_status':effective,
+            'current_eligibility':eligibility,'historical_report_preserved':True}
 
 
 @router.post('/research-items/{item_id}/adoptions',status_code=201)
@@ -168,6 +203,8 @@ def create_adoption(item_id:str,body:AdoptionInput,request:Request):
     with db(request,CATALOG) as c:
         source=_get(c,'research_item',item_id);card=_card(c,var,body.integration_card_id)
         if card['item_id']!=item_id:fail('LIBRARY_CROSS_ITEM','接入卡不属于当前条目',409)
+        from .library_lineage import require_source_eligible
+        require_source_eligible(c,item_id,[card['version_id']])
         if body.evidence_level not in source['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_UNATTAINED','不能自行提升证据等级',409)
         version=require_version(c,'adoptions:'+item_id,request,body.expected_version,{},body.model_dump(),'adoption_request')
         comparison,supported=_comparison(var,body.comparison_id,card,body.strategy_version)
@@ -208,6 +245,9 @@ def decide(identifier:str,body:DecisionInput,request:Request):
             card=_card(c,request.app.state.var_dir,item['integration_card_id'])
             if item['submitted_by']==actor(request) or card['submitted_by']==actor(request):fail('LIBRARY_SELF_APPROVAL','接入卡或申请提交角色不能自行批准',409)
             if _get(c,'research_item',item['item_id']).get('status')=='REJECTED':fail('LIBRARY_SOURCE_REJECTED','资料候选已明确拒绝，不可批准研究采用',409)
+            if not item['current_eligibility']['eligible']:fail('LIBRARY_SOURCE_REVIEW_REQUIRED','当前来源或实验资格需要重新复核',409)
+            observed,_=_comparison(request.app.state.var_dir,item['comparison_id'],card,item['strategy_version'])
+            if observed!=item['comparison_snapshot']:fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','批准前比较结果变化，须新申请',409)
             if item['status']=='BLOCKED' or item['requested_scope']!='RESEARCH' or item['result_status']!='RESEARCH_ONLY':fail('LIBRARY_ADOPTION_BLOCKED','仅合格的研究用途申请可批准',409)
         value={'id':uid('adoption_decision'),'item_id':identifier,'adoption_id':identifier,**body.model_dump(exclude={'expected_version'}),
                'version':advance_version(c,'adoption_decision:'+identifier,version),'reviewed_by':actor(request),'created_at':now(),

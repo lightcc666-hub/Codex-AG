@@ -1,0 +1,36 @@
+........F.........................                                       [100%]
+=================================== FAILURES ===================================
+_________ test_link_and_notice_write_roles_and_tamper_are_fail_closed __________
+
+client = <starlette.testclient.TestClient object at 0x7f48b94f7ad0>
+app = <fastapi.applications.FastAPI object at 0x7f48b9920770>
+adoption_fixture = ({'a_share_migration_status': 'UNVERIFIED', 'abstract': '量化研究方法', 'achieved_evidence_levels': ['E0'], 'asset_status': ...2f46746b3376c4a63ecdabec1f4235568fe4594cb', 'id': 'pf_comparison_3299962280491c4849dbaad2', 'kind': 'comparison', ...})
+
+    def test_link_and_notice_write_roles_and_tamper_are_fail_closed(client,app,adoption_fixture):
+        source,card,_,_,manifest=adoption_fixture
+        for role in ('viewer','library_worker','research_worker','evaluator'):
+            as_role(client,app,role)
+            response=post(client,'/research-items/'+source['id']+'/experiment-links',{
+                'integration_card_id':card['id'],'comparison_id':manifest['id'],'track':'A_SHARE_TRANSFER','expected_version':0})
+            assert response.status_code==403
+        change=notice(client,app,adoption_fixture)
+        confirm(client,app,change)
+        with database(app.state.var_dir,CATALOG) as c:
+            c.execute('DROP TRIGGER library_source_changes_update')
+            changed={**change,'kind':'CORRECTION'}
+            c.execute('UPDATE library_source_changes SET data=? WHERE id=?',(json.dumps(changed),change['id']))
+        response=client.get('/api/v1/source-changes/'+change['id']+'/impact')
+        assert response.status_code==409 and response.json()['error']['code']=='LIBRARY_LINEAGE_INTEGRITY'
+>       with pytest.raises(Exception,match='LIBRARY_LINEAGE_INTEGRITY'):
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_cont24_governance.py:212: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont24_governance.py::test_link_and_notice_write_roles_and_tamper_are_fail_closed
+1 failed, 33 passed, 1 warning in 41.35s
