@@ -980,3 +980,8 @@ RQ-R33软件条款闭合；RQ-E064译文影响子链partial。R16仍partial，�
 ## CONT26 来源裁决与可撤销归组、重解析映射
 
 有界完整软件流程已通过四轮及独立验证；R20/R21推进partial，不把真实身份样本替换为合成案例。矩阵15/182/32/5及证据见docs/continuation/cont26/CHECKPOINT.md。紧接CONT27转P008/E069研究工程指标；CONT28 E059整应用升级回滚；CONT29 Q34离线分钟研究。详见BALANCED-ROADMAP.md，不以外部阻塞拖延可做工程。
+
+
+## CONT27 研究与工程运营指标
+
+P008/E069原始软件条款通过四轮与独立26维度审查；17/182/30/5。固定报告、真实对象与失败重试；不把工程测试或未知值当业务成效。证据docs/continuation/cont27/CHECKPOINT.md。紧接CONT28整应用升级与回滚，不做用户设备安装或外部部署。

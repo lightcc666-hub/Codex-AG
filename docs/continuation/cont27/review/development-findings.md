@@ -1,0 +1,10 @@
+# CONT27 independent developmental findings
+
+No final acceptance: producer and report implementation are still developing.
+
+1. Actual backup-schema defect reproduced through HTTP: create a real local backup, run isolated restore successfully, change only manifest schema_version to 999, run drill again. It incorrectly returned SUCCESS. Record `evidence/round-2/independent-observations-first.json`: 6 passed / 1 failed. Root added strict schema validation. `independent-backup-fix`: 7 passed; the malformed backup now yields a persisted FAILURE without erasing the earlier successful observation. Symlink and permission probes also pass.
+2. Compatibility outcomes originally relied on acceptance-index validity, which can exclude failed runs and inflate a success denominator. A stub of a valid failed outcome first returned UNKNOWN; its record is preserved. Root introduced verification of failed execution facts independently from acceptance validity. Independent actual subprocess deliberately failing a contract assertion produced a real log/JUnit/source-bound run; the collector now retains FAILURE as ENGINEERING_TEST. Mutating source afterward changes it to UNKNOWN, not a current failure/success claim.
+3. `independent-engineering-integrity` records 10 passed (1.76 seconds pytest / 2.871 seconds wrapper), including actual restore, schema/symlink failure, five owner-only roles, append-only database guards, compatibility stub and real failed-run/source-staleness checks. Tests use synthetic local fixtures, not production incident claims.
+4. Report contract tests and a hand-computed 2/3 population/window/provenance golden have been authored but final integration is pending callable completed adapters. Open concern: failed source reads must invalidate dependent aggregate completeness rather than masquerade as empty sources; independent SQLite/report snapshot consistency and export parity remain to be tested.
+
+No production source was edited by the reviewer. Original failing evidence and test expectations remain retained. These observations do not establish original P008/E069 full completion.

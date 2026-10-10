@@ -1,0 +1,32 @@
+..........F.....................                                         [100%]
+=================================== FAILURES ===================================
+_ test_independent_download_same_frozen_payload_and_every_drilldown_key_resolves _
+
+client = <starlette.testclient.TestClient object at 0x7f0271297920>
+
+    def test_independent_download_same_frozen_payload_and_every_drilldown_key_resolves(client):
+        report=create(client);base='/api/v1/operational-metrics/reports/'+report['id']
+        fetched=client.get(base);assert fetched.status_code==200,fetched.text
+        export=client.get(base+'/download');assert export.status_code==200,export.text
+>       assert export.json()==fetched.json()
+E       AssertionError: assert {'capture': {...hort-v1', ...} == {'capture': {...hort-v1', ...}
+E         
+E         Omitting 12 identical items, use -vv to show
+E         Right contains 1 more item:
+E         {'publication_ref': {'manifest_path': 'artifact_manifests/pub_77fc4eb69af647a7b39b6129dbe4e300.json',
+E                              'manifest_sha256': '0b842db2cb486530ef82eb25cac779a435908377fdd4113385bf112b933f5512',
+E                              'path': 'artifact_objects/pub_77fc4eb69af647a7b39b6129dbe4e300/payload.json',
+E                              'publication_id': 'pub_77fc4eb69af647a7b39b6129dbe4e300',
+E                              'sha256': 'd636d56f5b7c71945bd366cc9c8a4d35a3932816c4647d3d719df4eba1c0cf2a'}}
+E         Use -v to get more diff
+
+tests/test_cont27_independent.py:62: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont27_independent.py::test_independent_download_same_frozen_payload_and_every_drilldown_key_resolves
+1 failed, 31 passed, 1 warning in 15.36s

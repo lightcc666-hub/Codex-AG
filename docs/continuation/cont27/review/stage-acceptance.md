@@ -1,0 +1,15 @@
+# CONT27 independent stage acceptance
+
+Status: PASS for the audited prepublication stage, reviewed 2026-10-10. This is a static packaging review, not remote publication verification.
+
+The independent audit of `/workspace/github-upload-v0.27.0-rc.1` checked 4,306 files including the manifest (4,305 manifest entries). Every listed byte length and SHA matched; there were no unlisted files, source mismatches, critical primary/stage document differences, symlinks, forbidden runtime paths, or credential-pattern hits. All 236 source files match frozen source `46d9cbf1ee55da9796e787ca318e23e754e26b7e7f1f0dbe6130b352e1952fa1`. Version is `0.27.0-rc.1`; declared parent is `705aef6033cf9f931a2f18539f69e8e16bf313f0`. The original archive remains SHA-256 `e0f5aeb5821051bc9a2ad3e7f2602b86a56b862698ae852b858d949cf53dfa1e`.
+
+The audit used only static file reads, hashing and JSON inspection; no project code was imported or executed in the stage. The separate root credential scan reports 96 runtime credential files and 576 actual values checked against these 4,306 files, with zero hits; values were not recorded. That scan is separate evidence, not an independently repeated secret-value comparison.
+
+Final frozen-source evidence reviewed: backend 1,631 passed; frontend 10 passed and build passed; managed browser 27 scripts / 114 recorded flows passed; isolated subset 74 passed using an existing locked environment, not a fresh dependency installation. The current evidence browser's additional three flows and the prepared storage-fault five groups are separate from the 114 managed flows. Independent final-source verification contains 32 passed (28 domain plus four release checks). The earlier browser selector failure and pre-refreeze records remain historical evidence; current records bind the final source.
+
+The release notes, matrix and index agree: 234 requirements comprise 17 implemented, 182 partial, 30 not implemented and five blocked; the current index has 29 valid entries, 17 completed requirements and zero issues. P008 and E069 are accepted within the original software measurement scope documented in the stable core and clause assessments. Missing observations remain explicit; engineering-test, synthetic and real provenance remain distinguished. No real market/model, human translation, Windows deployment, profitability or live-trading acceptance follows from this release. R16 remains partial following the preserved earlier correction. CONT28 upgrade work is outside this release.
+
+The stage is suitable for the authorized private publication after the root copies final review/scan metadata and regenerates the manifest. That metadata overlay will change the manifest digest and file count; the root must recheck the final manifest while preserving source, indexed artifacts and original archive bytes. Remote refs, commit and release-file readback remain a separate postpublication gate.
+
+Evidence: `stage-audit.json`, `/workspace/deliverables/cont27/independent-stage-audit.json`, `../stage-secret-check.json`, the final round-3/round-4 verification records, and the unchanged `core-acceptance.md` and `clause-assessment.md`.

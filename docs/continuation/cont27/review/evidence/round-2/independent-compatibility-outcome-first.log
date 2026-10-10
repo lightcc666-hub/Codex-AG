@@ -1,0 +1,37 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___ test_independent_valid_integrity_failed_compatibility_run_is_not_success ___
+
+app = <fastapi.applications.FastAPI object at 0x7f0c5e0e1b20>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0c5ddae060>
+
+    def test_independent_valid_integrity_failed_compatibility_run_is_not_success(app,monkeypatch):
+        from types import SimpleNamespace
+        from apps.api import evidence_index as index
+        from apps.api.operational_observations import collect_engineering
+        class Record(SimpleNamespace):
+            def model_dump(self,**kwargs):return {'evidence_id':'independent-failed-contract','result':'FAIL'}
+        entry=Record(evidence_id='independent-failed-contract',case_ids=['tests/test_contract.py::test_reject'],
+            started_at='2026-01-01T00:00:00Z',result='FAIL',code_version='frozen-fixture',run_record=Record())
+        monkeypatch.setattr(index,'inspect_index',lambda root:{'entries':[{'evidence_id':entry.evidence_id,'integrity_status':'PASS'}]})
+        monkeypatch.setattr(index,'read_bounded',lambda path:b'fixture; no real run claim')
+        monkeypatch.setattr(index,'decode',lambda raw:[entry])
+        result=collect_engineering(app.state.var_dir,app.state.var_dir)
+        observation=result['interface_compatibility']['objects'][0]
+        assert observation['provenance']=='ENGINEERING_TEST'
+>       assert observation['outcome']=='FAILURE'
+E       AssertionError: assert 'UNKNOWN' == 'FAILURE'
+E         
+E         - FAILURE
+E         + UNKNOWN
+
+tests/test_cont27_independent.py:125: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont27_independent.py::test_independent_valid_integrity_failed_compatibility_run_is_not_success
+1 failed, 18 deselected, 1 warning in 0.22s

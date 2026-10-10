@@ -1,0 +1,1467 @@
+--- a/apps/api/artifact_publication.py
++++ b/apps/api/artifact_publication.py
+@@ -270,6 +270,7 @@
+ 
+ TARGET_KEYS = {'api_response': 'scope'}
+ DOMAIN_TARGETS = {
++    'operational_metrics_report': ('business.sqlite','operational_metrics_reports','data'),
+     'portfolio_object': ('business.sqlite','portfolio_objects','data'),
+     'prediction': ('business.sqlite','prediction_batches','data'),
+     'dataset': ('business.sqlite', 'datasets', 'metadata'),
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -31,7 +31,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir)
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
++    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         for method in ('init_db','init_storage'):
+             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+--- /dev/null
++++ b/apps/api/operational_metrics.py
+@@ -0,0 +1,523 @@
++"""Frozen operating observations, with explicit cohorts, denominators and provenance.
++
++These metrics do not certify strategy profitability, real-market evidence or humans.
++"""
++from __future__ import annotations
++from contextlib import ExitStack
++from datetime import datetime,timezone
++from decimal import Decimal,localcontext
++import json
++from pathlib import Path
++import sqlite3
++from fastapi import APIRouter,Request,Response,HTTPException
++from pydantic import BaseModel,ConfigDict,model_validator
++from .core import database,db,digest,now,uid,storage_coordinator
++from .library import CATALOG,actor,fail
++from .artifact_publication import stage_json,bind_after_commit,owner_reference,register_owner,pending_guard,verify_publication
++
++router=APIRouter()
++VERSION='operational-created-cohort-v1'
++LIMIT=10000
++DEFINITIONS={
++ 'journey_completion':('P008','已登记关键旅程完成率','FRACTION','实际数据导入、固定比较、资料解析旅程；终态完成不表示策略有效'),
++ 'data_anomaly_locatability':('P008','数据异常可定位率','FRACTION','质量异常带原始行号或证券与日期位置；无异常样本不等于100%'),
++ 'experiment_reproducibility':('P008','实验同环境复现率','FRACTION','实际复现报告经济摘要相等；非干净安装认证'),
++ 'unexplained_accounting_differences':('P008','尚存账务差异项','DIFFERENCE_COUNT','每账户最新实际对账差异项；自由备注不视为已解释'),
++ 'failure_recovery':('P008','失败恢复结果','FRACTION','有租约过期事实且后续尝试成功；取消不等于恢复'),
++ 'research_evidence_completeness':('P008','已登记研究材料完整度','FRACTION','接入卡及固定证据可核验且当前可用；不是科学结论证明'),
++ 'traceable_items':('LIBRARY','条目来源可追溯率','FRACTION','存在保留来源记录与来源入口；手工元数据不是独立身份核验'),
++ 'version_conflicts':('LIBRARY','未裁决来源冲突','COUNT','原始冲突事实与已登记裁决分别保留'),
++ 'fulltext_availability':('LIBRARY','登记原件可得率','FRACTION','固定版本存在可校验原件且允许本地处理；README不等于论文全文'),
++ 'parse_quality':('LIBRARY','解析机械可读率','FRACTION','已发表解析含非空正文；不证明版面、公式或语义全部正确'),
++ 'translation_quality':('LIBRARY','译文机械审核可用率','FRACTION','固定版次通过机械检查和独立角色声明；不是真人语义黄金'),
++ 'source_failures':('LIBRARY','来源失败或部分失败','COUNT','各来源检索任务失败或PARTIAL；零命中不等于来源失败'),
++ 'acquisition_backlog':('LIBRARY','已登记补采积压','COUNT','未完成检索、下载、解析、翻译任务；未登记计划不推测'),
++ 'unit_document_cost':('LIBRARY','已登记文档任务单位成本','CNY_PER_DOCUMENT_TASK','绑定预算的文档任务实际成本；估算与待结算不视为零'),
++ 'effective_evidence':('LIBRARY','当前可核验原文证据数','COUNT','原件、引文、译文和来源门禁可核验；数量不是有效策略证明'),
++ 'candidate_waiting':('RESEARCH','候选待实验数','COUNT','接入卡没有已登记实验或采用引用；等待秒数随快照冻结'),
++ 'reproduction_differences':('RESEARCH','复现差异或失败次数','COUNT','实际复现尝试，不将原始运行成功当作复现成功'),
++ 'negative_results':('RESEARCH','已发表明确负结果','COUNT','比较评价明确FAIL；INCONCLUSIVE既不是成功也不是负面策略结论'),
++ 'a_share_migration':('RESEARCH','已登记迁移候选待核验条目','COUNT','存在实际接入卡及适配假设的条目计入待核验；实验结果另列，不计为迁移已完成'),
++ 'independent_evaluation':('RESEARCH','独立账本评价可核验率','FRACTION','已发表比较各分支的确定性独立评价；非独立自然人认证'),
++ 'adoption_decisions':('RESEARCH','研究采用决定','COUNT','当前有效研究批准；拒绝、待审、失效均保留，不授权影子或实盘'),
++ 'task_recovery':('ENGINEERING','任务恢复结果','FRACTION','实际租约恢复事件；工程运行不代表真实市场输入'),
++ 'severe_defects':('ENGINEERING','登记未关闭严重缺陷','COUNT','显式角色定级及恢复证据；不自动将测试失败定为严重缺陷'),
++ 'backup_drills':('ENGINEERING','实际备份恢复演练率','FRACTION','隔离恢复演练记录；备份创建不等于恢复成功'),
++ 'interface_compatibility':('ENGINEERING','已核验接口兼容用例率','FRACTION','明确ENGINEERING_TEST范围，不能作为业务旅程成功'),
++ 'budgets':('ENGINEERING','登记预算占用','CNY','当前已用加预留；与实际费用、收益分开'),
++}
++
++
++def stamp(value):
++    if not isinstance(value,str):raise ValueError('missing timestamp')
++    parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
++    if parsed.tzinfo is None:raise ValueError('timezone required')
++    return parsed.astimezone(timezone.utc)
++
++
++class ReportInput(BaseModel):
++    model_config=ConfigDict(extra='forbid')
++    window_start:str
++    window_end:str
++    @model_validator(mode='after')
++    def valid(self):
++        if stamp(self.window_start)>=stamp(self.window_end):raise ValueError('start must precede end')
++        return self
++
++
++def owner(var,record):
++    with sqlite3.connect((Path(var).resolve()/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c:
++        row=c.execute('SELECT data FROM operational_metrics_reports WHERE id=?',(record['owner_id'],)).fetchone()
++    return 'COMMITTED' if row and owner_reference(json.loads(row[0])).get('publication_id')==record['id'] else 'ORPHAN'
++register_owner('operational_metrics_report',owner)
++
++
++def init_db(var):
++    with database(var) as c:
++        c.execute('CREATE TABLE IF NOT EXISTS operational_metrics_reports(id TEXT PRIMARY KEY,created_at TEXT NOT NULL,data TEXT NOT NULL)')
++        c.execute("CREATE TRIGGER IF NOT EXISTS operational_metrics_reports_delete BEFORE DELETE ON operational_metrics_reports BEGIN SELECT RAISE(ABORT,'metrics snapshot immutable'); END")
++        c.execute("""CREATE TRIGGER IF NOT EXISTS operational_metrics_reports_update BEFORE UPDATE ON operational_metrics_reports
++        WHEN NOT COALESCE((OLD.id=NEW.id AND OLD.created_at=NEW.created_at
++        AND json_extract(OLD.data,'$.publication_intent') IS NOT NULL AND json_extract(OLD.data,'$.publication_ref') IS NULL
++        AND json_extract(NEW.data,'$.publication_intent') IS NULL
++        AND json_extract(OLD.data,'$.publication_intent')=json_extract(NEW.data,'$.publication_ref.publication_id')
++        AND json_remove(OLD.data,'$.publication_intent')=json_remove(NEW.data,'$.publication_ref')),0)
++        BEGIN SELECT RAISE(ABORT,'metrics snapshot immutable'); END""")
++
++
++def read_rows(c,table):
++    rows=[dict(r) for r in c.execute('SELECT * FROM '+table+' ORDER BY rowid LIMIT ?',(LIMIT+1,))]
++    if len(rows)>LIMIT:fail('METRICS_SCAN_BUDGET','指标来源超过10000对象，未发布截断报告',422)
++    return rows
++
++
++def error_code(exc):
++    if isinstance(exc,HTTPException) and isinstance(exc.detail,dict):return exc.detail.get('code','SOURCE_VALIDATION_FAILED')
++    return type(exc).__name__
++
++
++class Collector:
++    def __init__(self,body,observed_at):
++        self.start=stamp(body.window_start);self.end=stamp(body.window_end);self.observed=stamp(observed_at)
++        self.objects={};self.inventory=[];self.cache={};self.missing={}
++    def rows(self,c,table,name):
++        key=name+':'+table
++        if key in self.cache:return self.cache[key]
++        invalid=[]
++        try:
++            rows=read_rows(c,table);availability='AVAILABLE';error=None
++            for row in rows:
++                for column in ('data','details','metadata','payload','result','differences','expected','actual'):
++                    if row.get(column) is None:continue
++                    try:
++                        parsed=json.loads(row[column])
++                        if not isinstance(parsed,list if column=='differences' else dict):raise ValueError('unexpected source shape')
++                    except (TypeError,ValueError):
++                        invalid.append(str(row.get('id',row.get('job_id',row.get('category','UNKNOWN')))))
++            if invalid:availability='UNAVAILABLE';error='SOURCE_ROW_INVALID_JSON'
++        except sqlite3.Error:
++            rows=[];availability='UNAVAILABLE';error='SOURCE_TABLE_UNAVAILABLE'
++        self.inventory.append({'source':key,'rows':len(rows),'sha256':digest(rows),'availability':availability,'error_code':error,'invalid_row_ids':sorted(set(invalid))})
++        self.cache[key]=rows if availability=='AVAILABLE' else []
++        return self.cache[key]
++    def unavailable(self,metrics,reason):
++        for metric in metrics:self.missing[metric]=reason
++    def add(self,metric,kind,identifier,created,outcome,raw,*,facts=None,reason=None,provenance='UNKNOWN',api_path=None,current_snapshot=False):
++        if outcome not in {'SUCCESS','FAILURE','EXCLUDED','UNKNOWN'}:raise ValueError('invalid outcome')
++        reasons=[reason] if reason else []
++        try:
++            time=stamp(created)
++            if not current_snapshot and not self.start<=time<self.end:
++                outcome='EXCLUDED';reasons.append('OUTSIDE_CREATED_COHORT')
++            if time>self.observed:outcome='EXCLUDED';reasons.append('FUTURE_EVENT')
++        except (ValueError,TypeError):outcome='EXCLUDED';reasons.append('MISSING_EVENT_TIME')
++        key=digest({'metric':metric,'kind':kind,'id':identifier})
++        self.objects[key]={'key':key,'metric_id':metric,'kind':kind,'id':identifier,'created_at':created,
++            'classification':outcome,'reason_codes':reasons,'source_sha256':digest(raw),'api_path':api_path,
++            'facts':facts or {},'provenance':provenance}
++    def metrics(self):
++        result=[]
++        for identifier,(category,label,unit,definition) in DEFINITIONS.items():
++            objects=[v for v in self.objects.values() if v['metric_id']==identifier]
++            def summary(values):
++                success=[v for v in values if v['classification']=='SUCCESS'];failure=[v for v in values if v['classification']=='FAILURE']
++                excluded=[v for v in values if v['classification'] in {'EXCLUDED','UNKNOWN'}]
++                denominator=len(success)+len(failure);value=None
++                if denominator:
++                    if unit=='FRACTION':
++                        with localcontext() as ctx:ctx.prec=28;value=str(Decimal(len(success))/denominator)
++                    elif unit=='DIFFERENCE_COUNT':value=str(sum(v['facts'].get('difference_count',0) for v in success+failure))
++                    elif unit=='CNY':value=str(sum((Decimal(v['facts']['occupied_cny']) for v in success+failure),Decimal(0)))
++                    elif unit=='CNY_PER_DOCUMENT_TASK':
++                        if not any(v['facts'].get('actual_cost_unknown') and 'OUTSIDE_CREATED_COHORT' not in v['reason_codes'] and 'FUTURE_EVENT' not in v['reason_codes'] for v in values):value=str(sum((Decimal(v['facts']['actual_cny']) for v in success),Decimal(0))/denominator)
++                    else:value=str(len(success))
++                return {'value':value,'numerator':len(success),'denominator':denominator,'excluded':len(excluded)}
++            computed=summary(objects)
++            reason=self.missing.get(identifier)
++            if reason:computed['value']=None
++            status='AVAILABLE' if computed['value'] is not None else 'NOT_INSTRUMENTED' if reason and reason.startswith('NOT_INSTRUMENTED') else 'INSUFFICIENT_EVIDENCE'
++            result.append({'id':identifier,'label':label,'category':category,'unit':unit,'status':status,**computed,
++                'definition':definition,'classification_semantics':'OBSERVED_OUTCOME' if unit=='FRACTION' else 'PREDICATE_MEMBERSHIP_NOT_SUCCESS','aggregate_scope':'ALL_OBSERVED_PROVENANCE_NOT_REAL_WORLD_SUCCESS_RATE','source_availability':'UNAVAILABLE' if reason and not reason.startswith('NOT_INSTRUMENTED') else 'NOT_INSTRUMENTED' if reason else 'AVAILABLE','denominator_scope':'CREATED_COHORT_CURRENT_OBSERVED_STATE; SUCCESS+FAILURE; EXCLUDED/UNKNOWN_RETAINED',
++                'missing_reason':reason or ('NO_APPLICABLE_OBSERVATIONS_OR_UNKNOWN_ACTUAL_COST' if computed['value'] is None else None),
++                'required_next_evidence':None if computed['value'] is not None else '生成对应真实业务对象或补齐缺失的权威观察；测试计数不能替代',
++                'success_object_keys':[v['key'] for v in objects if v['classification']=='SUCCESS'],
++                'failure_object_keys':[v['key'] for v in objects if v['classification']=='FAILURE'],
++                'excluded_object_keys':[v['key'] for v in objects if v['classification'] in {'EXCLUDED','UNKNOWN'}],
++                'distribution':{state:sum(v['facts'].get('state')==state for v in objects) for state in sorted({v['facts'].get('state') for v in objects if isinstance(v['facts'].get('state'),str)})},
++                'provenance_breakdown':{p:summary([v for v in objects if v['provenance']==p]) for p in sorted({v['provenance'] for v in objects})}})
++        return result
++
++
++def collect_report(var,project_root,body):
++    from . import document_jobs as docs,library_governance as governance,library_lineage as lineage,library_translations as translations
++    from .data import get_dataset_manifest
++    from .portfolio_research import read_object
++    observed_at=now();result=Collector(body,observed_at)
++    if result.end>result.observed:fail('METRICS_FUTURE_WINDOW','统计窗口结束不能晚于当前服务器时间',422)
++    capture_started=now()
++    # Acquire real SQLite writer guards in a fixed order. Canonical adapters reuse
++    # these active transactions; no network/model work occurs inside this snapshot.
++    with storage_coordinator(var),ExitStack() as stack:
++        connections={name:stack.enter_context(database(var,name)) for name in sorted(('business.sqlite',CATALOG,'ledger_shadow.sqlite'))}
++        business=connections['business.sqlite'];catalog=connections[CATALOG];ledger=connections['ledger_shadow.sqlite']
++        datasets={r['id']:r for r in result.rows(business,'datasets','business')}
++        def dataset_provenance(identifier):
++            row=datasets.get(identifier)
++            return 'SYNTHETIC' if row and row['synthetic'] else 'NON_SYNTHETIC_RECORDED' if row else 'UNKNOWN'
++        jobs={r['id']:r for r in result.rows(business,'jobs','business')}
++        events=result.rows(business,'job_events','business')
++        ingestion=result.rows(business,'data_ingestion_runs','business')
++        for run in ingestion:
++            details=json.loads(run['details']);quality=details.get('quality_report',details)
++            facts={'state':run['status'],'journey':'DATA_INGESTION'};provenance=dataset_provenance(run['dataset_id'])
++            invalid=None
++            if run['status']=='COMPLETED':
++                try:get_dataset_manifest(var,run['dataset_id'],allow_withdrawn=True)
++                except (HTTPException,ValueError,OSError) as exc:invalid=error_code(exc)
++            outcome='SUCCESS' if run['status']=='COMPLETED' else 'FAILURE' if run['status'] in {'FAILED','REJECTED'} else 'EXCLUDED'
++            if invalid:outcome='FAILURE'
++            result.add('journey_completion','data_ingestion',run['id'],run['started_at'],outcome,run,facts=facts,reason=invalid,provenance=provenance,api_path='/api/v1/data/ingestion-runs')
++            for index,issue in enumerate(quality.get('issues',[])):
++                located=isinstance(issue.get('row'),int) or bool(issue.get('symbol') and issue.get('date'))
++                result.add('data_anomaly_locatability','data_issue',run['id']+':'+str(index),run['started_at'],'SUCCESS' if located else 'FAILURE',issue,
++                    facts={'run_id':run['id'],'code':issue.get('code'),'row':issue.get('row'),'symbol':issue.get('symbol'),'date':issue.get('date')},provenance=provenance,api_path='/api/v1/data/ingestion-runs')
++        attempts=result.rows(business,'comparison_runs','business');reports={r['job_id']:r for r in result.rows(business,'comparison_reports','business')}
++        for attempt in attempts:
++            job=jobs.get(attempt['job_id']);state=job['status'] if job else 'MISSING_JOB';report=None;reason=None;provenance='UNKNOWN'
++            try:
++                manifest=read_object(var,attempt['comparison_id'],'comparison')['content']
++                target=manifest.get('target_bindings',{})
++                # The actual fixed comparison currently uses synthetic research inputs;
++                # infer provenance only from registered target dataset, never its success.
++                dataset_id=target.get('dataset_id') if isinstance(target,dict) else None
++                provenance=dataset_provenance(dataset_id)
++                if attempt['job_id'] in reports:report=read_object(var,reports[attempt['job_id']]['report_id'],'comparison_report')['content']
++            except (HTTPException,ValueError,KeyError) as exc:reason=error_code(exc)
++            outcome='SUCCESS' if state=='SUCCEEDED' and report and not reason else 'FAILURE' if state in {'FAILED','CANCELLED'} or reason else 'EXCLUDED'
++            facts={'state':state,'journey':'FIXED_COMPARISON','comparison_id':attempt['comparison_id'],'run_kind':attempt['run_kind'],'attempt_no':attempt['attempt_no']}
++            path='/api/v1/jobs/'+attempt['job_id']
++            result.add('journey_completion','comparison_attempt',attempt['job_id'],attempt['created_at'],outcome,attempt,facts=facts,reason=reason,provenance=provenance,api_path=path)
++            reproduction=(report or {}).get('reproducibility',{})
++            is_reproduction=bool(attempt.get('prior_report_id'))
++            reproduced=is_reproduction and reproduction.get('status')=='EXACT_SAME_ENVIRONMENT' and reproduction.get('prior_economic_sha256')==reproduction.get('current_economic_sha256') and bool(reproduction.get('prior_economic_sha256'))
++            replay_outcome='SUCCESS' if reproduced and outcome=='SUCCESS' else 'FAILURE' if is_reproduction and outcome=='FAILURE' or is_reproduction and report and not reproduced else 'EXCLUDED'
++            replayfacts={**facts,'reproduction_status':reproduction.get('status','NOT_REQUESTED'),'prior_economic_sha256':reproduction.get('prior_economic_sha256'),'current_economic_sha256':reproduction.get('current_economic_sha256')}
++            result.add('experiment_reproducibility','comparison_attempt',attempt['job_id'],attempt['created_at'],replay_outcome,attempt,facts=replayfacts,reason=reason or ('NOT_REQUESTED_OR_PENDING' if replay_outcome=='EXCLUDED' else None),provenance=provenance,api_path=path)
++            result.add('reproduction_differences','comparison_attempt',attempt['job_id'],attempt['created_at'],'SUCCESS' if replay_outcome=='FAILURE' else 'FAILURE' if replay_outcome=='SUCCESS' else 'EXCLUDED',attempt,facts=replayfacts,provenance=provenance,api_path=path)
++            decision=(report or {}).get('comparison',{}).get('decision')
++            result.add('negative_results','comparison_attempt',attempt['job_id'],attempt['created_at'],'SUCCESS' if decision=='FAIL' else 'EXCLUDED' if decision in (None,'INCONCLUSIVE') else 'FAILURE',attempt,
++                facts={**facts,'decision':decision},reason='JOB_FAILURE_IS_NOT_NEGATIVE_STRATEGY_RESULT' if not report else None,provenance=provenance,api_path=path)
++            arms=(report or {}).get('arms',[])
++            exact=bool(arms) and all(a.get('status')=='COMPLETED' and a.get('metrics',{}).get('evaluation',{}).get('status')=='EXACT' for a in arms)
++            result.add('independent_evaluation','comparison_attempt',attempt['job_id'],attempt['created_at'],'SUCCESS' if exact else 'FAILURE' if report else 'EXCLUDED',attempt,
++                facts={**facts,'all_arms_exact':exact,'natural_person_independence_verified':False},provenance=provenance,api_path=path)
++        recons=result.rows(ledger,'reconciliations','ledger_shadow');latest={}
++        for row in sorted(recons,key=lambda r:(r['created_at'],r['id'])):latest[row['account_id']]=row['id']
++        for row in recons:
++            differences=json.loads(row['differences']);outcome='SUCCESS' if differences else 'FAILURE'
++            if latest[row['account_id']]!=row['id']:outcome='EXCLUDED'
++            result.add('unexplained_accounting_differences','reconciliation',row['id'],row['created_at'],outcome,row,
++                facts={'state':row['status'],'account_id':row['account_id'],'difference_count':len(differences),'is_latest_for_account':latest[row['account_id']]==row['id']},
++                reason='SUPERSEDED_RECONCILIATION' if outcome=='EXCLUDED' else None,provenance='OPERATIONAL',api_path='/api/v1/accounts/'+row['account_id']+'/reconciliations')
++        for job in jobs.values():
++            expired=[e for e in events if e['job_id']==job['id'] and e['event']=='LEASE_EXPIRED']
++            outcome='SUCCESS' if expired and job['status']=='SUCCEEDED' and job['attempt']>1 else 'FAILURE' if expired and job['status'] in {'FAILED','CANCELLED'} else 'EXCLUDED'
++            facts={'state':job['status'],'attempts':job['attempt'],'lease_expired_events':len(expired),'kind':job['kind']}
++            for metric in ('failure_recovery','task_recovery'):
++                result.add(metric,'job',job['id'],job['created_at'],outcome,job,facts=facts,reason='NO_RECOVERY_EVENT_OR_PENDING' if outcome=='EXCLUDED' else None,provenance='OPERATIONAL',api_path='/api/v1/jobs/'+job['id']+'/events')
++            if job['kind'] in {'literature_search','document_parse','document_translate','document_download'}:
++                pending=job['status']!='SUCCEEDED'
++                result.add('acquisition_backlog','job',job['id'],job['created_at'],'SUCCESS' if pending else 'FAILURE',job,facts=facts,provenance='UNKNOWN',api_path='/api/v1/jobs/'+job['id'])
++            if job['kind']=='literature_search':
++                from .jobs import decode
++                try:
++                    output=decode(job,var).get('result') or {};bad=job['status']=='FAILED' or output.get('status')=='PARTIAL'
++                    mode=output.get('evidence_mode','UNKNOWN');provenance='SYNTHETIC' if mode=='SYNTHETIC_FIXTURE' else 'UNKNOWN'
++                    result.add('source_failures','job',job['id'],job['created_at'],'SUCCESS' if bad else 'FAILURE' if job['status']=='SUCCEEDED' else 'EXCLUDED',job,
++                        facts={**facts,'source_status':output.get('status'),'next_cursor_present':bool(output.get('next_cursor'))},provenance=provenance,api_path='/api/v1/jobs/'+job['id'])
++                except HTTPException as exc:result.add('source_failures','job',job['id'],job['created_at'],'SUCCESS',job,reason=error_code(exc),api_path='/api/v1/jobs/'+job['id'])
++        for row in result.rows(business,'library_retrieval_runs','business'):
++            retrieval=json.loads(row['data'])
++            for index,child in enumerate(retrieval.get('searches',[])):
++                # Children with jobs are already counted above. Configuration/rights
++                # refusal can precede job creation and must remain observable.
++                if child.get('job_id'):continue
++                state=child.get('status','UNKNOWN');code=(child.get('error') or {}).get('code')
++                outcome='SUCCESS' if state=='BLOCKED' else 'EXCLUDED'
++                for metric in ('source_failures','acquisition_backlog'):
++                    result.add(metric,'retrieval_source',retrieval['id']+':'+str(index),retrieval.get('created_at'),'EXCLUDED' if metric=='source_failures' else outcome,child,
++                        facts={'state':state,'source':child.get('source'),'retrieval_run_id':retrieval['id'],'job_created':False},
++                        reason=code or 'NO_CHILD_JOB',provenance='OPERATIONAL',api_path='/api/v1/retrieval-runs/'+retrieval['id'])
++        _library(result,var,catalog,business,jobs,docs,governance,lineage,translations)
++        _engineering(result,var,project_root,business)
++        dependencies={
++            'business:datasets':['journey_completion','data_anomaly_locatability','experiment_reproducibility','negative_results','independent_evaluation'],
++            'business:data_ingestion_runs':['journey_completion','data_anomaly_locatability'],
++            'business:jobs':['journey_completion','experiment_reproducibility','reproduction_differences','failure_recovery','task_recovery','source_failures','acquisition_backlog','parse_quality','unit_document_cost'],
++            'business:job_events':['failure_recovery','task_recovery'],
++            'business:library_retrieval_runs':['source_failures','acquisition_backlog'],
++            'business:comparison_runs':['journey_completion','experiment_reproducibility','reproduction_differences','negative_results','independent_evaluation'],
++            'business:comparison_reports':['journey_completion','experiment_reproducibility','reproduction_differences','negative_results','independent_evaluation'],
++            'ledger_shadow:reconciliations':['unexplained_accounting_differences'],
++            'catalog:research_item':['traceable_items','a_share_migration','effective_evidence','research_evidence_completeness','adoption_decisions'],
++            'catalog:source_record':['traceable_items','version_conflicts'],
++            'catalog:research_version':['fulltext_availability','effective_evidence','research_evidence_completeness'],
++            'catalog:document_asset':['fulltext_availability'],
++            'catalog:document_task':['parse_quality','journey_completion','unit_document_cost','acquisition_backlog'],
++            'catalog:document_parse':['parse_quality','journey_completion'],
++            'catalog:library_translation_editions':['translation_quality','effective_evidence','research_evidence_completeness'],
++            'catalog:evidence':['effective_evidence','research_evidence_completeness'],
++            'catalog:library_integration_cards':['candidate_waiting','research_evidence_completeness','a_share_migration'],
++            'catalog:library_experiment_links':['candidate_waiting','a_share_migration'],
++            'catalog:library_adoptions':['candidate_waiting','adoption_decisions'],
++            'catalog:library_field_decisions':['version_conflicts'],'catalog:library_search_imports':['version_conflicts'],
++            'business:budget_reservations':['unit_document_cost'],'business:budgets':['budgets']}
++        for source in result.inventory:
++            if source['availability']!='AVAILABLE':
++                affected=dependencies.get(source['source'],[])
++                result.unavailable(affected,'SOURCE_UNAVAILABLE:'+source['source'])
++                for metric in affected:
++                    result.add(metric,'unavailable_source',source['source'],observed_at,'UNKNOWN',source,
++                        facts={'state':'UNAVAILABLE','invalid_row_ids':source.get('invalid_row_ids',[]),'source':source['source']},reason=source['error_code'],provenance='OPERATIONAL',current_snapshot=True)
++        capture_finished=now()
++    metrics=result.metrics()
++    return {'id':uid('omr'),'created_at':now(),'observed_at':observed_at,'window':{'start':body.window_start,'end':body.window_end,'basis':'CREATED_COHORT_CURRENT_STATE'},
++        'definition_version':VERSION,'source_inventory':result.inventory,'metrics':metrics,'objects':result.objects,
++        'capture':{'started_at':capture_started,'finished_at':capture_finished,'consistency':'COORDINATED_SQLITE_WRITER_GUARDS; ENGINEERING_FILES_CAPTURED_WITH_HASH'},
++        'limitations':['INSTRUMENTED_JOURNEYS_ONLY_NOT_ALL_PRODUCT_JOURNEYS','NO_PROFITABILITY_OR_LIVE_ACCEPTANCE','CURRENT_STATE_OF_CREATED_COHORT_NOT_HISTORICAL_AS_OF',
++            'SAME_ENVIRONMENT_REPLAY_NOT_CLEAN_INSTALL','ROLE_ATTESTATION_NOT_HUMAN_SEMANTIC_GOLDEN','UNKNOWN_PROVENANCE_NOT_REAL_DATA'], 'live_permission':False}
++
++
++def _library(result,var,c,business,jobs,docs,governance,lineage,translations):
++    from .library import _get,verify_asset
++    raw_items=result.rows(c,'research_item','catalog');source_rows=result.rows(c,'source_record','catalog')
++    versions=result.rows(c,'research_version','catalog');asset_rows=result.rows(c,'document_asset','catalog')
++    evidence_rows=result.rows(c,'evidence','catalog');cards=result.rows(c,'library_integration_cards','catalog')
++    links=result.rows(c,'library_experiment_links','catalog');adoptions=result.rows(c,'library_adoptions','catalog')
++    field_decisions=result.rows(c,'library_field_decisions','catalog')
++    for row in raw_items:
++        value=json.loads(row['data']);sources=[s for s in source_rows if s['item_id']==row['id']]
++        traceable=bool(sources) and all(json.loads(s['data']).get('source_url') for s in sources)
++        modes={json.loads(s['data']).get('connector_provenance',{}).get('evidence_mode') for s in sources}
++        provenance='SYNTHETIC' if modes=={'SYNTHETIC_FIXTURE'} else 'UNKNOWN'
++        result.add('traceable_items','research_item',row['id'],row['created_at'],'SUCCESS' if traceable else 'FAILURE',row,
++            facts={'source_record_ids':[s['id'] for s in sources],'verification':'RETAINED_METADATA_PROVENANCE_NOT_REAL_IDENTITY_CERTIFICATION'},provenance=provenance,api_path='/api/v1/research-items/'+row['id'])
++        item_cards=[card['id'] for card in cards if card['item_id']==row['id']]
++        card_facts=[]
++        for card_id in item_cards:
++            try:
++                card=governance._card(c,var,card_id)
++                card_facts.append({'card_id':card_id,'target_module':card['target_module'],
++                    'adaptation_hypothesis_sha256':digest(card['adaptation_hypotheses']),
++                    'original_method_sha256':digest(card['original_method']),'content_sha256':card['content_sha256']})
++            except (HTTPException,ValueError,KeyError,OSError):pass
++        item_links=[link for link in links if link['item_id']==row['id']]
++        comparison_ids=[];link_errors=[];comparison_facts=[]
++        for link in item_links:
++            try:
++                registered=lineage._read(c,'library_experiment_links',link['id'])
++                lineage.verify_experiment_link(c,var,registered)
++                comparison_ids.append(registered['comparison_id'])
++                from .comparison_research import _report
++                outcome={'comparison_id':registered['comparison_id'],'manifest_sha256':registered['comparison_manifest_sha256'],
++                    'config_sha256':digest(registered['comparison_config']),'state':'NOT_RUN','decision':None}
++                try:
++                    published=_report(var,registered['comparison_id'])
++                    outcome.update(state=published['content']['status'],decision=published['content']['comparison']['decision'],
++                        report_id=published['id'],report_sha256=published['content_sha256'])
++                except HTTPException as exc:
++                    if not isinstance(exc.detail,dict) or exc.detail.get('code')!='COMPARISON_REPORT_NOT_READY':raise
++                comparison_facts.append(outcome)
++            except (HTTPException,ValueError,KeyError,OSError) as exc:link_errors.append(error_code(exc))
++        result.add('a_share_migration','research_item',row['id'],row['created_at'],'SUCCESS' if card_facts else 'EXCLUDED',row,
++            facts={'state':'PENDING_VERIFICATION_WITH_REGISTERED_EXPERIMENT' if comparison_ids else 'PENDING_VERIFICATION',
++                'declared_status':value.get('a_share_migration_status','UNVERIFIED'),'verification':'DECLARED_LABEL_NOT_ACCEPTANCE',
++                'integration_card_ids':item_cards,'registered_card_facts':card_facts,'registered_comparison_facts':comparison_facts,'experiment_link_ids':[link['id'] for link in item_links],
++                'verified_comparison_ids':comparison_ids,'lineage_error_codes':link_errors,'migration_acceptance_verified':False},
++            reason='AUTHORITATIVE_MIGRATION_ACCEPTANCE_MISSING' if card_facts else 'NO_VERIFIED_REGISTERED_ADAPTATION_CARD',provenance=provenance,api_path='/api/v1/research-items/'+row['id'])
++    for row in source_rows:
++        value=json.loads(row['data'])
++        if value.get('status')!='CONFLICT_REVIEW':continue
++        # Field decisions never erase the source-wide conflict: resolving one title
++        # cannot silently resolve author/date/identifier conflicts.
++        result.add('version_conflicts','source_record',row['id'],row['created_at'],'SUCCESS',row,
++            facts={'state':'CONFLICT_REVIEW','item_id':row['item_id'],'field_decision_count':sum(r['item_id']==row['item_id'] for r in field_decisions)},reason='SOURCE_WIDE_CONFLICT_NOT_AUTOCLEARED_BY_ONE_FIELD',api_path='/api/v1/research-items/'+row['item_id']+'/identity')
++    for receipt in result.rows(c,'library_search_imports','catalog'):
++        value=json.loads(receipt['data'])
++        if not value.get('candidate_item_ids'):continue
++        from .library_identity import conflict_view
++        try:resolved=conflict_view(c,value)['current_status']=='ADJUDICATED';reason=None
++        except HTTPException as exc:resolved=False;reason=error_code(exc)
++        result.add('version_conflicts','search_import',receipt['id'],value.get('created_at'),'FAILURE' if resolved else 'SUCCESS',receipt,
++            facts={'state':'ADJUDICATED' if resolved else 'CONFLICT_REVIEW'},reason=reason,api_path='/api/v1/research-import-conflicts/'+receipt['id'])
++    for row in versions:
++        good=False;reason='NO_LEGAL_ACCESSIBLE_ORIGINAL';value=json.loads(row['data'])
++        try:
++            value=_get(c,'research_version',row['id']);docs.require_rights(value,'local_parse')
++            if value.get('sha256'):verify_asset(Path(var),value);good=True
++            for asset in asset_rows:
++                if asset['version_id']==row['id']:
++                    supplied=json.loads(asset['data']);docs.source_bytes(var,supplied)
++                    if supplied.get('status') in {'VERIFIED_READABLE','VERIFIED'}:good=True
++            if good:reason=None
++        except (HTTPException,ValueError,OSError) as exc:reason=error_code(exc);good=False
++        result.add('fulltext_availability','research_version',row['id'],row['created_at'],'SUCCESS' if good else 'FAILURE',row,
++            facts={'state':'AVAILABLE_ORIGINAL' if good else 'UNAVAILABLE','item_id':row['item_id'],'asset_scope':'REGISTERED_ORIGINAL_NOT_ASSUMED_FULL_PAPER'},reason=reason,api_path='/api/v1/research-items/'+row['item_id'])
++    tasks={r['id']:json.loads(r['data']) for r in result.rows(c,'document_task','catalog')}
++    parsed_tasks={}
++    for row in result.rows(c,'document_parse','catalog'):
++        value=json.loads(row['data']);task=tasks.get(value.get('task_id'),{});reason=None;good=False
++        try:
++            parsed=docs.published(var,'document_parse',row['id']);task=tasks.get(parsed['task_id'],{})
++            good=bool(parsed.get('segments')) and parsed.get('status') not in {'FAILED','NEEDS_OCR','PARTIAL'}
++        except (HTTPException,ValueError,OSError) as exc:parsed={};reason=error_code(exc)
++        parsed_tasks[task.get('id')]=good
++        created=task.get('created_at') or (jobs.get(task.get('job_id')) or {}).get('created_at')
++        result.add('parse_quality','document_parse',row['id'],created,'SUCCESS' if good else 'FAILURE',row,
++            facts={'state':parsed.get('status','UNVERIFIED'),'segments':len(parsed.get('segments',[])),'semantic_quality_verified':False},reason=reason,api_path='/api/v1/document-jobs/parses/'+row['id'])
++    for task in tasks.values():
++        job=jobs.get(task.get('job_id'),{});state=job.get('status','MISSING_JOB');created=task.get('created_at') or job.get('created_at')
++        if task.get('kind')=='document_parse':
++            result.add('journey_completion','document_task',task['id'],created,'SUCCESS' if state=='SUCCEEDED' and parsed_tasks.get(task['id']) else 'FAILURE' if state in {'FAILED','CANCELLED','SUCCEEDED'} else 'EXCLUDED',task,
++                facts={'state':state,'journey':'LEGAL_ORIGINAL_TO_PUBLISHED_PARSE'},api_path='/api/v1/jobs/'+task.get('job_id','missing'))
++    for row in result.rows(c,'library_translation_editions','catalog'):
++        good=False;reason=None;value={}
++        try:value=translations._view(c,var,row['id']);good=value['current_eligibility']['eligible']
++        except (HTTPException,ValueError,OSError) as exc:reason=error_code(exc)
++        result.add('translation_quality','translation_edition',row['id'],value.get('created_at'),'SUCCESS' if good else 'FAILURE',row,
++            facts={'state':value.get('status','UNVERIFIED'),'human_semantic_goldens_verified':False,'coverage':value.get('coverage')},reason=reason,
++            provenance='SYNTHETIC' if value.get('origin')=='SYNTHETIC_FIXTURE' else 'UNKNOWN',api_path='/api/v1/translation-editions/'+row['id'])
++    for row in evidence_rows:
++        value=json.loads(row['data']);reason=None
++        try:
++            lineage.resolve_evidence(c,var,value['item_id'],value['version_id'],row['id'])
++            current=lineage.source_eligibility(c,value['item_id'],[value['version_id']])
++            good=current['eligible'] and translations.evidence_eligibility(c,var,[row['id']])['eligible']
++        except (HTTPException,ValueError,KeyError,OSError) as exc:good=False;reason=error_code(exc)
++        result.add('effective_evidence','evidence',row['id'],value.get('created_at'),'SUCCESS' if good else 'FAILURE',row,
++            facts={'state':'CURRENT' if good else 'REVIEW_REQUIRED','item_id':value.get('item_id'),'version_id':value.get('version_id')},reason=reason,api_path='/api/v1/research-items/'+str(value.get('item_id')))
++    linked={json.loads(r['data']).get('integration_card_id') for r in links+adoptions}
++    for row in cards:
++        value=json.loads(row['data']);reason=None
++        try:
++            value=governance._card(c,var,row['id']);good=lineage.source_eligibility(c,value['item_id'],[value['version_id']])['eligible'] and translations.evidence_eligibility(c,var,value['evidence_ids'])['eligible']
++        except (HTTPException,ValueError,KeyError,OSError) as exc:good=False;reason=error_code(exc)
++        result.add('research_evidence_completeness','integration_card',row['id'],value.get('created_at'),'SUCCESS' if good else 'FAILURE',row,
++            facts={'state':'FIXED_DOSSIER_CURRENT' if good else 'INCOMPLETE_OR_REVIEW_REQUIRED','evidence_ids':value.get('evidence_ids',[])},reason=reason,api_path='/api/v1/research-items/'+row['item_id']+'/integration-cards')
++        try:waiting_seconds=max(0,int((result.observed-stamp(value['created_at'])).total_seconds()))
++        except (ValueError,KeyError):waiting_seconds=None
++        result.add('candidate_waiting','integration_card',row['id'],value.get('created_at'),'SUCCESS' if row['id'] not in linked else 'FAILURE',row,
++            facts={'state':'WAITING' if row['id'] not in linked else 'LINKED','waiting_seconds':waiting_seconds},api_path='/api/v1/research-items/'+row['item_id']+'/integration-cards')
++    for row in adoptions:
++        value=json.loads(row['data']);reason=None
++        try:value=governance._adoption(c,var,row['id']);state=value['effective_status']
++        except (HTTPException,ValueError,KeyError,OSError) as exc:state='INTEGRITY_FAILURE';reason=error_code(exc)
++        result.add('adoption_decisions','adoption',row['id'],value.get('created_at'),'SUCCESS' if state=='APPROVED_RESEARCH_ONLY' else 'EXCLUDED' if state=='REQUESTED' else 'FAILURE',row,
++            facts={'state':state,'live_permission':False,'shadow_permission':False},reason=reason,api_path='/api/v1/research-adoptions/'+row['id'])
++    reservations={r['id']:r for r in result.rows(business,'budget_reservations','business')}
++    for task in tasks.values():
++        reservation=reservations.get(task.get('budget_reservation_id'));created=task.get('created_at') or (jobs.get(task.get('job_id')) or {}).get('created_at')
++        known=bool(reservation and reservation['actual_cents'] is not None)
++        result.add('unit_document_cost','document_task',task['id'],created,'SUCCESS' if known else 'EXCLUDED',task,
++            facts={'state':reservation['status'] if reservation else 'NO_COST_OBSERVATION','actual_cost_unknown':not known,
++                'actual_cny':str(Decimal(reservation['actual_cents'])/100) if known else None,
++                'estimate_cny':str(Decimal(reservation['estimate_cents'])/100) if reservation else None},reason=None if known else 'ACTUAL_COST_UNKNOWN',api_path='/api/v1/jobs/'+task.get('job_id','missing'))
++
++
++def _engineering(result,var,project_root,c):
++    from .operational_observations import collect_engineering
++    engineering=collect_engineering(var,project_root)
++    for metric in ('severe_defects','backup_drills','interface_compatibility'):
++        source=engineering.get(metric,{'availability':'UNAVAILABLE','objects':[]})
++        values=source.get('objects',[])
++        if len(values)>LIMIT:fail('METRICS_SCAN_BUDGET','工程指标对象超过预算',422)
++        result.inventory.append({'source':'engineering:'+metric,'rows':len(values),'sha256':digest(values),'availability':source['availability'],'error_code':source.get('reason')})
++        if source['availability']!='AVAILABLE':result.unavailable([metric],source.get('reason','ENGINEERING_SOURCE_UNAVAILABLE'))
++        for value in values:
++            outcome=value['outcome'];rawfacts=value.get('facts',{})
++            # No free-form triage reason, arbitrary error message, token or provider
++            # configuration is copied into downloadable operating reports.
++            facts={key:rawfacts[key] for key in ('severity','backup_id','scope','result','case_ids','code_version','manifest_sha256','restored_file_count') if key in rawfacts}
++            facts['state']=outcome
++            if metric=='severe_defects':outcome='SUCCESS' if outcome=='FAILURE' else 'FAILURE' if outcome=='SUCCESS' else outcome
++            path=value.get('api_path');path='/api/v1'+path if path and not path.startswith('/api/v1/') else path
++            result.add(metric,'engineering_observation',value['id'],value.get('occurred_at'),outcome,value,facts=facts,
++                reason=','.join(value.get('reason_codes',[])) or None,provenance=value.get('provenance','UNKNOWN'),api_path=path)
++    for row in result.rows(c,'budgets','business'):
++        result.add('budgets','budget',row['category'],result.observed.isoformat(),'SUCCESS',row,
++            facts={'state':'CURRENT_BUDGET','limit_cny':str(Decimal(row['limit_cents'])/100),'spent_cny':str(Decimal(row['spent_cents'])/100),
++                'reserved_cny':str(Decimal(row['reserved_cents'])/100),'occupied_cny':str(Decimal(row['spent_cents']+row['reserved_cents'])/100),
++                'window_scope':'CURRENT_SNAPSHOT_NOT_HISTORICAL_COHORT'},provenance='OPERATIONAL',api_path='/api/v1/budgets',current_snapshot=True)
++
++
++def read_report(var,identifier):
++    with database(var) as c:
++        row=c.execute('SELECT data FROM operational_metrics_reports WHERE id=?',(identifier,)).fetchone()
++    if not row:fail('METRICS_REPORT_NOT_FOUND','运营快照不存在',404)
++    envelope=json.loads(row['data']);pending_guard(envelope)
++    if set(envelope)!={'id','publication_ref'} or envelope['id']!=identifier:fail('METRICS_REPORT_INTEGRITY','指标快照引用异常',409)
++    manifest=verify_publication(var,envelope['publication_ref'])
++    if manifest['owner_kind']!='operational_metrics_report' or manifest['owner_id']!=identifier:fail('METRICS_REPORT_INTEGRITY','指标快照发布身份异常',409)
++    raw=(Path(var)/manifest['path']).read_bytes();value=json.loads(raw)
++    if value.get('id')!=identifier or value.get('content_sha256')!=digest({k:v for k,v in value.items() if k!='content_sha256'}):fail('METRICS_REPORT_INTEGRITY','指标快照摘要异常',409)
++    return {**value,'publication_ref':envelope['publication_ref']},raw
++
++
++@router.post('/operational-metrics/reports',status_code=201)
++def create(body:ReportInput,request:Request):
++    if actor(request) not in {'owner','researcher'}:fail('FORBIDDEN','仅研究者或所有者可生成运营快照',403)
++    var=request.app.state.var_dir;root=Path(getattr(request.app.state,'project_root',Path(__file__).resolve().parents[2]))
++    value=collect_report(var,root,body);value['content_sha256']=digest(value)
++    with db(request) as c:
++        reference=stage_json(var,'operational_metrics_report',value['id'],uid('manual'),value)
++        c.execute('INSERT INTO operational_metrics_reports VALUES(?,?,?)',(value['id'],value['created_at'],json.dumps({'id':value['id'],'publication_intent':reference['publication_id']})))
++        bind_after_commit(var,reference['publication_id'])
++    return {**value,'publication_ref':reference}
++
++
++@router.get('/operational-metrics/reports')
++def listing(request:Request):
++    with db(request) as c:ids=[r['id'] for r in c.execute('SELECT id FROM operational_metrics_reports ORDER BY created_at DESC')]
++    items=[]
++    for identifier in ids:
++        value,_=read_report(request.app.state.var_dir,identifier)
++        items.append({key:value[key] for key in ('id','created_at','window','definition_version','content_sha256')})
++    return {'items':items}
++
++
++@router.get('/operational-metrics/reports/{identifier}')
++def report(identifier:str,request:Request):return read_report(request.app.state.var_dir,identifier)[0]
++
++
++@router.get('/operational-metrics/reports/{identifier}/download')
++def download(identifier:str,request:Request):
++    value,_=read_report(request.app.state.var_dir,identifier)
++    raw=json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()
++    return Response(raw,media_type='application/json',headers={'Content-Disposition':'attachment; filename="'+identifier+'.json"'})
++
++
++@router.get('/operational-metrics/reports/{identifier}/objects/{key}')
++def object_detail(identifier:str,key:str,request:Request):
++    value,_=read_report(request.app.state.var_dir,identifier)
++    if key not in value['objects']:fail('METRICS_OBJECT_NOT_FOUND','对象不属于该指标快照',404)
++    return value['objects'][key]
+--- /dev/null
++++ b/apps/api/operational_observations.py
+@@ -0,0 +1,229 @@
++"""Small immutable engineering observations, separate from business-effect claims."""
++from __future__ import annotations
++import json
++import sqlite3
++import tempfile
++from pathlib import Path
++from typing import Literal
++from fastapi import APIRouter, HTTPException, Request
++from pydantic import BaseModel, ConfigDict, Field
++from .core import database, digest, now, uid
++
++router = APIRouter()
++TABLE = 'engineering_observations'
++
++
++def init_db(var):
++    with database(var) as c:
++        c.execute('CREATE TABLE IF NOT EXISTS engineering_observations(id TEXT PRIMARY KEY,kind TEXT NOT NULL,parent_id TEXT,data TEXT NOT NULL,sha256 TEXT NOT NULL)')
++        for action in ('UPDATE', 'DELETE'):
++            c.execute(f"CREATE TRIGGER IF NOT EXISTS engineering_observations_no_{action.lower()} BEFORE {action} ON engineering_observations BEGIN SELECT RAISE(ABORT,'immutable observation'); END")
++        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS engineering_defect_resolution_once ON engineering_observations(parent_id) WHERE kind='DEFECT_RESOLUTION'")
++
++
++def _read(row):
++    value = json.loads(row['data'])
++    if digest(value) != row['sha256']:
++        raise HTTPException(409, '工程记录摘要不匹配')
++    return {**value, 'source_sha256': row['sha256']}
++
++
++def _append(c, kind, actor, facts, outcome, parent_id=None):
++    obj = dict(id=uid('engobs'), kind=kind, occurred_at=now(), actor=actor,
++               provenance='OPERATIONAL', outcome=outcome, facts=facts, parent_id=parent_id)
++    c.execute('INSERT INTO engineering_observations VALUES(?,?,?,?,?)',
++              (obj['id'], kind, parent_id, json.dumps(obj, ensure_ascii=False), digest(obj)))
++    return {**obj, 'source_sha256': digest(obj)}
++
++
++def _job(c, identifier):
++    row = c.execute('SELECT id,kind,status,created_at,updated_at,attempt FROM jobs WHERE id=?', (identifier,)).fetchone()
++    if not row:
++        raise HTTPException(404, '任务不存在')
++    return dict(row)
++
++
++class Strict(BaseModel):
++    model_config = ConfigDict(extra='forbid')
++
++
++class Defect(Strict):
++    job_id: str = Field(pattern=r'^job_[a-f0-9]{32}$')
++    severity: Literal['S0', 'S1', 'S2', 'S3']
++    reason: str = Field(min_length=8, max_length=1000)
++
++
++class Resolution(Strict):
++    verification_job_id: str = Field(pattern=r'^job_[a-f0-9]{32}$')
++    reason: str = Field(min_length=8, max_length=1000)
++
++
++class Drill(Strict):
++    backup_id: str = Field(pattern=r'^backup_[a-f0-9]{32}$')
++
++
++@router.post('/engineering/defects', status_code=201)
++def defect(body: Defect, request: Request):
++    with database(request.app.state.var_dir) as c:
++        job = _job(c, body.job_id)
++        if job['status'] != 'FAILED':
++            raise HTTPException(409, '缺陷登记必须关联实际失败任务；严重程度由所有者判断')
++        # Repeated triage of the same failure is not a second incident.
++        if c.execute("SELECT 1 FROM engineering_observations WHERE kind='DEFECT' AND json_extract(data,'$.facts.job.id')=?", (body.job_id,)).fetchone():
++            raise HTTPException(409, '该失败任务已登记缺陷')
++        return _append(c, 'DEFECT', request.state.actor,
++                       {'job': job, 'severity': body.severity, 'reason': body.reason,
++                        'triage_basis': 'OWNER_DECLARED_LINKED_ACTUAL_FAILURE'}, 'FAILURE')
++
++
++@router.post('/engineering/defects/{identifier}/resolutions', status_code=201)
++def resolve(identifier: str, body: Resolution, request: Request):
++    with database(request.app.state.var_dir) as c:
++        row = c.execute("SELECT * FROM engineering_observations WHERE id=? AND kind='DEFECT'", (identifier,)).fetchone()
++        if not row:
++            raise HTTPException(404, '缺陷不存在')
++        old = _read(row)
++        if c.execute("SELECT 1 FROM engineering_observations WHERE parent_id=? AND kind='DEFECT_RESOLUTION'", (identifier,)).fetchone():
++            raise HTTPException(409, '该缺陷已有关闭记录')
++        job = _job(c, body.verification_job_id)
++        if job['status'] != 'SUCCEEDED' or job['kind'] != old['facts']['job']['kind'] or job['created_at'] <= old['facts']['job']['updated_at']:
++            raise HTTPException(409, '关闭需要后续同类成功任务及所有者复核理由')
++        return _append(c, 'DEFECT_RESOLUTION', request.state.actor,
++                       {'job': job, 'reason': body.reason,
++                        'scope': 'OWNER_TRIAGE_WITH_SUCCESSFUL_RECHECK_NOT_PROOF_ALL_DEFECTS_FIXED'}, 'SUCCESS', identifier)
++
++
++@router.post('/engineering/backup-drills', status_code=201)
++def backup_drill(body: Drill, request: Request):
++    from .platform import restore_backup
++    var = Path(request.app.state.var_dir)
++    source = var/'backups'/body.backup_id
++    if not source.is_dir() or source.is_symlink() or source.parent.is_symlink():
++        raise HTTPException(404, '指定备份不存在')
++    started = now()
++    # Caller selects only an existing server backup ID; never an arbitrary path.
++    facts = dict(backup_id=body.backup_id, started_at=started,
++                 scope='ISOLATED_LOCAL_RESTORE_NO_ACTIVE_RUNTIME_REPLACEMENT', credentials_restored=False)
++    try:
++        if any(p.is_symlink() for p in source.rglob('*')):
++            raise ValueError('symlink')
++        raw = (source/'manifest.json').read_bytes()
++        manifest = json.loads(raw)
++        if manifest.get('id') != body.backup_id or manifest.get('status') != 'VERIFIED' or manifest.get('schema_version') != 1:
++            raise ValueError('identity')
++        names = [x['path'] for x in manifest['files']]
++        if len(names) != len(set(names)) or not {'business.sqlite','research_catalog.sqlite'}.issubset(names):
++            raise ValueError('required databases')
++        facts['manifest_sha256'] = digest(raw)
++        with tempfile.TemporaryDirectory(prefix='ashare-metrics-drill-') as temporary:
++            target = Path(temporary)/'restored'
++            restore_backup(source, target)
++            facts['verified_files'] = len(names)
++            facts['database_integrity'] = 'PASS'
++        outcome = 'SUCCESS'
++    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
++        outcome = 'FAILURE'
++        facts['failure_code'] = 'BACKUP_RESTORE_VERIFICATION_FAILED'
++    facts['finished_at'] = now()
++    with database(var) as c:
++        return _append(c, 'BACKUP_DRILL', request.state.actor, facts, outcome)
++
++
++@router.get('/engineering/observations')
++def observations(request: Request):
++    with database(request.app.state.var_dir) as c:
++        return {'items': [_read(r) for r in c.execute('SELECT * FROM engineering_observations ORDER BY rowid DESC')]}
++
++
++@router.get('/engineering/observations/{identifier}')
++def observation(identifier: str, request: Request):
++    with database(request.app.state.var_dir) as c:
++        row = c.execute('SELECT * FROM engineering_observations WHERE id=?', (identifier,)).fetchone()
++        if not row:
++            raise HTTPException(404, '工程观察记录不存在')
++        return _read(row)
++
++
++def _compatibility_outcome(entry, checked, root, cases):
++    if checked.get('integrity_status') == 'PASS':
++        return {'PASS':'SUCCESS', 'FAIL':'FAILURE'}.get(entry.result, 'UNKNOWN')
++    # The requirement index intentionally rejects failed runs as acceptance evidence.
++    # A metrics denominator must still retain an independently verifiable failed run.
++    if entry.result != 'FAIL':
++        return 'UNKNOWN'
++    try:
++        import xml.etree.ElementTree as ET
++        from scripts.check_evidence import safe_path, sha, check_record, junit_node_id
++        path = safe_path(root, entry.run_record.path)
++        if sha(path) != entry.run_record.sha256:
++            return 'UNKNOWN'
++        run = json.loads(path.read_text())
++        check = check_record(path, root)
++        if check['unverifiable'] or set(check['errors']) != {'command:not_successful'}:
++            return 'UNKNOWN'
++        if type(run['exit_code']) is not int or run['exit_code'] == 0:
++            return 'UNKNOWN'
++        if (entry.code_version != run['source_sha256'] or entry.environment != run['environment']
++                or entry.started_at != run['started_at'] or entry.command != run['command']
++                or entry.data_version != run['data_version']):
++            return 'UNKNOWN'
++        found = {}
++        for artifact in entry.artifacts:
++            file = safe_path(root, artifact.path)
++            if sha(file) != artifact.sha256:
++                return 'UNKNOWN'
++            if file.suffix == '.xml':
++                for case in ET.parse(file).iter('testcase'):
++                    key = junit_node_id(case.attrib.get('classname',''),case.attrib.get('name',''),root)
++                    found[key] = any(case.find(tag) is not None for tag in ('failure','error'))
++        return 'FAILURE' if set(cases).issubset(found) and any(found[x] for x in cases) else 'UNKNOWN'
++    except (OSError, ValueError, KeyError, TypeError, ET.ParseError):
++        return 'UNKNOWN'
++
++
++def collect_engineering(var, project_root):
++    """Read immutable observations and separately verified engineering case evidence."""
++    output = {n: {'availability':'AVAILABLE', 'objects':[]} for n in ('severe_defects','backup_drills','interface_compatibility')}
++    try:
++        with sqlite3.connect((Path(var)/'business.sqlite').resolve().as_uri()+'?mode=ro', uri=True) as c:
++            c.row_factory = sqlite3.Row
++            rows = [_read(x) for x in c.execute('SELECT * FROM engineering_observations LIMIT 10001')]
++        if len(rows) > 10000:
++            raise ValueError('observation budget')
++        closed = {x['parent_id']:x for x in rows if x['kind']=='DEFECT_RESOLUTION'}
++        for row in rows:
++            if row['kind'] not in ('DEFECT','BACKUP_DRILL'):
++                continue
++            category = 'severe_defects' if row['kind']=='DEFECT' else 'backup_drills'
++            obj = {k:row[k] for k in ('id','occurred_at','outcome','provenance','source_sha256','facts')}
++            obj.update(api_path='/engineering/observations/'+row['id'], reason_codes=[])
++            if row['kind']=='DEFECT':
++                if row['facts']['severity'] not in ('S0','S1'):
++                    obj.update(outcome='EXCLUDED', reason_codes=['BELOW_SEVERE_THRESHOLD'])
++                elif row['id'] in closed:
++                    obj.update(outcome='SUCCESS', reason_codes=['OWNER_CLOSED_WITH_LATER_SUCCESSFUL_RECHECK'])
++                    obj['facts'] = {**obj['facts'], 'resolution':closed[row['id']]}
++            output[category]['objects'].append(obj)
++    except (OSError, ValueError, KeyError, sqlite3.Error, HTTPException):
++        for category in ('severe_defects','backup_drills'):
++            output[category] = {'availability':'UNAVAILABLE', 'objects':[], 'reason':'ENGINEERING_REGISTRY_UNREADABLE'}
++    try:
++        from .evidence_index import inspect_index, decode, read_bounded, INDEX
++        root = Path(project_root)
++        report = inspect_index(root)
++        checked = {e['evidence_id']:e for e in report['entries']}
++        entries = decode(read_bounded(root/INDEX))
++        for e in entries:
++            cases = [s for s in e.case_ids if any(t in s.lower() for t in ('contract','compatib','legacy'))]
++            if not cases:
++                continue
++            outcome = _compatibility_outcome(e, checked.get(e.evidence_id, {}), root, cases)
++            output['interface_compatibility']['objects'].append(dict(
++                id=e.evidence_id, occurred_at=e.started_at, outcome=outcome,
++                provenance='ENGINEERING_TEST', api_path='/engineering/evidence/report',
++                source_sha256=digest(e.model_dump(mode='json')), reason_codes=[] if outcome!='UNKNOWN' else ['CURRENT_EVIDENCE_INVALID'],
++                facts={'case_ids':cases, 'result':e.result, 'code_version':e.code_version,
++                       'scope':'RECORDED_COMPATIBILITY_CASES_NOT_PRODUCTION_SLA', 'run_record':e.run_record.model_dump()}))
++    except (OSError, ValueError, KeyError, TypeError):
++        output['interface_compatibility'] = {'availability':'UNAVAILABLE','objects':[], 'reason':'EVIDENCE_INDEX_UNREADABLE'}
++    return output
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -23,6 +23,10 @@
+ 
+ def permitted(role,method,path):
+     read=method in ('GET','HEAD')
++    if path.startswith(('/engineering/observations','/engineering/defects','/engineering/backup-drills')):
++        return role=='owner' or (read and role in ('researcher','viewer'))
++    if path.startswith('/operational-metrics/'):
++        return role in ('owner','researcher') or (read and role=='viewer')
+     if (re.fullmatch(r'/research-items/[^/]+/identity-relations',path)
+             or path.startswith('/identity-relations/') or path.startswith('/research-import-conflicts/')):
+         return role=='owner' or (read and role in ('researcher','viewer'))
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -5,6 +5,7 @@
+ import { Badge, dateTime, Empty, Info, NoticeContext, PageTitle, Panel, ResourceState, RowLink, Stat } from './ui';
+ import type { Notice } from './ui';
+ import { DataPage, LibraryPage } from './DataLibrary';
++import { OperationalMetrics } from './OperationalMetrics';
+ import { ShadowDaily } from './ShadowDaily';
+ import { PortfolioResearch } from './PortfolioResearch';
+ import { ExperimentsPage } from './Experiments';
+@@ -21,6 +22,7 @@
+   {id:'shadow-daily',title:'日线影子运行',icon:Activity},
+   {id:'orders',title:'订单与对账',icon:ChartNoAxesCombined},
+   {id:'risk',title:'风控与运行',icon:ShieldCheck},
++  {id:'operational-metrics',title:'运行成效指标',icon:Activity},
+   {id:'settings',title:'设置与审计',icon:Settings2},
+ ];
+ export type Navigate = (page: string, id?: string) => void;
+@@ -42,6 +44,6 @@
+   useEffect(() => { setNotice(null); }, [route.page]);
+   const navigate: Navigate = (page,id) => { location.hash = `${page}${id ? `?id=${encodeURIComponent(id)}` : ''}`; };
+   const pageTitle = sections.find(s => s.id === route.page)?.title, latest = items(datasets.data)[0], offline = Boolean(runtime.error);
+-  return <NoticeContext.Provider value={setNotice}><a className="skip-link" href="#main-content">跳到主要内容</a><div className="app-shell"><aside className={`sidebar ${menu ? 'open' : ''}`} aria-label="主导航"><a className="brand" href="#overview"><div className="brand-mark"><ChartNoAxesCombined size={22}/></div><div><strong>衡川<span>研究工作台</span></strong><small>HENGCHUAN RESEARCH</small></div></a><button className="mobile-close icon-button" aria-label="关闭导航" onClick={() => setMenu(false)}><PanelLeftClose size={21}/></button><nav>{sections.map(s => <div key={s.id}>{s.group && <div className="nav-label">{s.group}</div>}<a href={`#${s.id}`} className={route.page === s.id ? 'active' : ''} aria-current={route.page === s.id ? 'page' : undefined}><s.icon size={19}/><span>{s.title}</span>{route.page === s.id && <span className="nav-current"/>}</a></div>)}</nav><div className="sidebar-bottom"><div className="local-badge"><span className="status-dot teal"/>本地工作空间</div><p>数据与实验留在你的环境中</p><div className="sidebar-version">研究版 v0.1 <span>CN · A-SHARE</span></div></div></aside>{menu && <button className="menu-backdrop" aria-label="关闭导航遮罩" onClick={() => setMenu(false)}/>}<div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="展开导航" onClick={() => setMenu(true)}><Menu size={22}/></button><span>我的研究空间</span><ChevronRight size={14}/><strong>{pageTitle}</strong></div><div className="topbar-actions"><span className="environment-tag"><span className="status-dot teal"/>{['portfolio','orders','shadow-daily'].includes(route.page) ? '影子模拟' : '研究环境'}</span><button className="icon-button" title="退出登录" aria-label="退出登录" onClick={logout}><LogOut size={17}/></button></div></header><div className="environment-bar"><div><span className={`status-dot ${offline ? 'red' : runtime.data?.stopped ? 'amber' : runtime.data ? 'teal' : 'gray'}`}/><strong>{offline ? '连接异常 · 状态待确认' : runtime.data?.stopped ? '新增风险已停止' : runtime.data ? '本地服务已连接' : '正在检查连接'}</strong><span className="environment-divider"/><span>数据快照：{latest ? (latest.name || latest.id) : '未选择 / 尚无快照'}</span><span className="hide-small">· 上海交易日</span></div><button className="text-button" onClick={() => navigate('risk')}>运行状态<ArrowRight size={13}/></button></div><main id="main-content" tabIndex={-1}><div className="provenance-banner"><ShieldCheck size={16}/><span>研究与本地模拟用途。演示快照始终标记为<strong>合成数据</strong>；导入数据保留来源和许可。<b>实盘未启用</b></span></div>{notice && <div className={`toast ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button className="icon-button" aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16}/></button></div>}{route.page === 'overview' && <Overview navigate={navigate}/ >}{route.page === 'data' && <DataPage id={route.id} navigate={navigate}/ >}{route.page === 'experiments' && <ExperimentsPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio-research' && <PortfolioResearch id={route.id} navigate={navigate}/>} {route.page === 'research' && <ResearchPage id={route.id} navigate={navigate}/>}{route.page === 'library' && <LibraryPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio' && <PortfolioPage id={route.id} navigate={navigate}/ >}{route.page === 'shadow-daily' && <ShadowDaily/>}{route.page === 'orders' && <OrdersPage id={route.id} navigate={navigate}/ >}{route.page === 'risk' && <RiskPage onChange={runtime.refresh}/ >}{route.page === 'settings' && <SettingsPage/>}<footer className="page-footer"><span>衡川 · A 股量化研究系统</span><span>研究证据与实盘授权独立 · Asia/Shanghai</span><button className="text-button" onClick={() => {runtime.refresh();datasets.refresh();}}><RefreshCw size={12}/>刷新环境</button></footer></main></div></div></NoticeContext.Provider>;
++  return <NoticeContext.Provider value={setNotice}><a className="skip-link" href="#main-content">跳到主要内容</a><div className="app-shell"><aside className={`sidebar ${menu ? 'open' : ''}`} aria-label="主导航"><a className="brand" href="#overview"><div className="brand-mark"><ChartNoAxesCombined size={22}/></div><div><strong>衡川<span>研究工作台</span></strong><small>HENGCHUAN RESEARCH</small></div></a><button className="mobile-close icon-button" aria-label="关闭导航" onClick={() => setMenu(false)}><PanelLeftClose size={21}/></button><nav>{sections.map(s => <div key={s.id}>{s.group && <div className="nav-label">{s.group}</div>}<a href={`#${s.id}`} className={route.page === s.id ? 'active' : ''} aria-current={route.page === s.id ? 'page' : undefined}><s.icon size={19}/><span>{s.title}</span>{route.page === s.id && <span className="nav-current"/>}</a></div>)}</nav><div className="sidebar-bottom"><div className="local-badge"><span className="status-dot teal"/>本地工作空间</div><p>数据与实验留在你的环境中</p><div className="sidebar-version">研究版 v0.1 <span>CN · A-SHARE</span></div></div></aside>{menu && <button className="menu-backdrop" aria-label="关闭导航遮罩" onClick={() => setMenu(false)}/>}<div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="展开导航" onClick={() => setMenu(true)}><Menu size={22}/></button><span>我的研究空间</span><ChevronRight size={14}/><strong>{pageTitle}</strong></div><div className="topbar-actions"><span className="environment-tag"><span className="status-dot teal"/>{['portfolio','orders','shadow-daily'].includes(route.page) ? '影子模拟' : '研究环境'}</span><button className="icon-button" title="退出登录" aria-label="退出登录" onClick={logout}><LogOut size={17}/></button></div></header><div className="environment-bar"><div><span className={`status-dot ${offline ? 'red' : runtime.data?.stopped ? 'amber' : runtime.data ? 'teal' : 'gray'}`}/><strong>{offline ? '连接异常 · 状态待确认' : runtime.data?.stopped ? '新增风险已停止' : runtime.data ? '本地服务已连接' : '正在检查连接'}</strong><span className="environment-divider"/><span>数据快照：{latest ? (latest.name || latest.id) : '未选择 / 尚无快照'}</span><span className="hide-small">· 上海交易日</span></div><button className="text-button" onClick={() => navigate('risk')}>运行状态<ArrowRight size={13}/></button></div><main id="main-content" tabIndex={-1}><div className="provenance-banner"><ShieldCheck size={16}/><span>研究与本地模拟用途。演示快照始终标记为<strong>合成数据</strong>；导入数据保留来源和许可。<b>实盘未启用</b></span></div>{notice && <div className={`toast ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button className="icon-button" aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16}/></button></div>}{route.page === 'overview' && <Overview navigate={navigate}/ >}{route.page === 'data' && <DataPage id={route.id} navigate={navigate}/ >}{route.page === 'experiments' && <ExperimentsPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio-research' && <PortfolioResearch id={route.id} navigate={navigate}/>} {route.page === 'research' && <ResearchPage id={route.id} navigate={navigate}/>}{route.page === 'library' && <LibraryPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio' && <PortfolioPage id={route.id} navigate={navigate}/ >}{route.page === 'shadow-daily' && <ShadowDaily/>}{route.page === 'orders' && <OrdersPage id={route.id} navigate={navigate}/ >}{route.page === 'risk' && <RiskPage onChange={runtime.refresh}/ >}{route.page === 'operational-metrics' && <OperationalMetrics/>}{route.page === 'settings' && <SettingsPage/>}<footer className="page-footer"><span>衡川 · A 股量化研究系统</span><span>研究证据与实盘授权独立 · Asia/Shanghai</span><button className="text-button" onClick={() => {runtime.refresh();datasets.refresh();}}><RefreshCw size={12}/>刷新环境</button></footer></main></div></div></NoticeContext.Provider>;
+ }
+ export default function App() { const [authenticated,setAuthenticated] = useState(Boolean(sessionStorage.getItem(TOKEN_KEY))); return authenticated ? <Workspace logout={() => {endSession();setAuthenticated(false);}}/> : <Login onLogin={() => setAuthenticated(true)}/>; }
+--- /dev/null
++++ b/apps/web/src/OperationalMetrics.tsx
+@@ -0,0 +1,50 @@
++import { useEffect, useState } from 'react';
++import { api, ApiError, items, TOKEN_KEY, useResource } from './api';
++import type { Row } from './api';
++import { Badge, dateTime, Field, Info, JsonDetails, PageTitle, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++
++const statusNames: Record<string,string> = {AVAILABLE:'有可核验记录',UNAVAILABLE:'读取失败 / 不可用',INSUFFICIENT_EVIDENCE:'证据不足',NOT_INSTRUMENTED:'尚无可靠采集记录',SYNTHETIC:'合成数据',NON_SYNTHETIC_RECORDED:'已登记非合成来源（不等于已验证）',MIXED:'混合来源',UNKNOWN:'来源未知',ENGINEERING_TEST:'工程测试',OPERATIONAL:'实际运行事件'};
++const text = (v: unknown): string => v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
++const named = (v: unknown) => statusNames[String(v)] || text(v);
++function Metric({metric,observedAt,onObject}:{metric:Row;observedAt:unknown;onObject:(key:string)=>void}) {
++  return <section className="panel" data-testid={`metric-${metric.id}`}>
++    <h3>{metric.label}</h3>{metric.unit !== 'FRACTION' && <p>本项为计数、金额或分布；计入指标不代表业务成功。负结果与严重缺陷仍是其原始含义。</p>}<p><Badge value={named(metric.status)} tone={metric.status === 'AVAILABLE' ? 'neutral' : 'amber'}/> <strong>{metric.value == null ? '暂无可用数值' : text(metric.value)}</strong> · 单位：{text(metric.unit)}</p>
++    <p>本版观测时间：{dateTime(metric.updated_at || observedAt)}</p><p>分子：{text(metric.numerator)} / 分母：{text(metric.denominator)}</p>
++    <p>来源读取状态：{named(metric.source_availability)}</p><p>定义：{text(metric.definition)}</p><p>分母范围：{text(metric.denominator_scope)}</p>
++    {metric.missing_reason && <Info warning>缺失原因：{text(metric.missing_reason)}</Info>}
++    {metric.required_next_evidence && <p>下一步证据：{text(metric.required_next_evidence)}</p>}
++    <Table headers={['来源类别（不相互替代）','该类数值','分子','分母','排除数']} rows={Object.entries(metric.provenance_breakdown || {}).map(([k,v])=>{const r=v as Row;return [named(k),r?.value == null ? '暂无可用数值' : text(r.value),text(r?.numerator),text(r?.denominator),text(r?.excluded)];})} empty="没有来源类别样本"/>
++    <div className="three-columns">{[['success_object_keys',metric.unit === 'FRACTION' ? '成功对象' : '计入指标的对象（非成功判定）'],['failure_object_keys',metric.unit === 'FRACTION' ? '失败对象' : '其他已观察对象'],['excluded_object_keys','排除 / 未执行对象']].map(([key,label])=><details key={key}><summary data-testid={`objects-${key}`}>{label}（{(metric[key] || []).length}）</summary>{(metric[key] || []).length ? metric[key].map((id:string)=><p key={id}><button type="button" className="text-button" onClick={()=>onObject(id)}>{id}</button></p>) : <p>此类无记录；不代表整体成功。</p>}</details>)}</div>
++    <JsonDetails title="完整指标定义与分布" value={metric}/>
++  </section>;
++}
++export function OperationalMetrics() {
++  const [start,setStart]=useState(new Date(Date.now()-30*86400000).toISOString()),[end,setEnd]=useState(new Date().toISOString());
++  const [selected,setSelected]=useState(''),[objectKey,setObjectKey]=useState(''),[pending,setPending]=useState<Row|null>(null);
++  const list=useResource('/operational-metrics/reports'),report=useResource(selected ? `/operational-metrics/reports/${encodeURIComponent(selected)}` : null);
++  const object=useResource(selected && objectKey ? `/operational-metrics/reports/${encodeURIComponent(selected)}/objects/${encodeURIComponent(objectKey)}` : null),{busy,run}=useMutation();
++  useEffect(()=>{if(objectKey)document.getElementById('operational-object-evidence')?.scrollIntoView({block:'start'});},[objectKey]);
++  const data=report.data,metrics:Row[]=data?.metrics || [],categories=[...new Set(metrics.map(m=>String(m.category)))];
++  async function capture() {
++    const body=pending || {window_start:start,window_end:end};
++    try {const result=await api('/operational-metrics/reports','POST',body);setPending(null);setSelected(result.id);setObjectKey('');list.refresh();}
++    catch(error) {if(error instanceof ApiError && error.idempotencyKey)setPending(body);throw error;}
++  }
++  async function exportReport() {
++    const response=await fetch(`/api/v1/operational-metrics/reports/${encodeURIComponent(selected)}/download`,{headers:{Authorization:`Bearer ${sessionStorage.getItem(TOKEN_KEY) || ''}`},signal:AbortSignal.timeout(20000)});
++    if(!response.ok)throw new Error(`固定报告下载失败（${response.status}），未生成文件。`);
++    if(!(response.headers.get('Content-Type') || '').includes('application/json'))throw new Error('下载返回类型不是 JSON，未生成文件。');
++    const blob=await response.blob(),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`${selected}-operational-metrics.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
++  }
++  return <><PageTitle eyebrow="OPERATIONS / EVIDENCE" title="运行成效与工程指标" description="按固定统计窗口核对真实对象。工程通过、研究执行完成与策略有效是不同结论。"/>
++    <Info warning>合成数据、实际运行事件、非合成登记与工程测试分别标识。未执行不是成功，零样本不显示百分之百；这些指标不批准影子或实盘，也不保证收益。</Info>
++    <Panel title="生成固定指标报告" subtitle="窗口按对象创建时间筛选（含起点、不含终点）；状态在报告观测时刻读取，并非历史时刻状态重建。">
++      <form onSubmit={e=>{e.preventDefault();void run(capture,'固定指标快照已生成；请查看各项证据和缺失范围。');}}><div className="form-grid"><Field label="统计起点（含时区 ISO）"><input aria-label="统计起点" required disabled={!!pending || busy} value={start} onChange={e=>setStart(e.target.value)}/></Field><Field label="统计终点（含时区 ISO）" hint="终点不得晚于服务器当前时间。"><input aria-label="统计终点" required disabled={!!pending || busy} value={end} onChange={e=>setEnd(e.target.value)}/></Field></div><Submit busy={busy}>{pending ? '沿原请求重试生成' : '生成新指标快照'}</Submit></form>
++      {pending && <Info warning>写入结果尚未确认。输入已保留并锁定；先刷新报告列表核对，再沿原请求重试，不能换键重复创建。</Info>}
++    </Panel>
++    <Panel title="已保存报告" action={<button className="button secondary" onClick={list.refresh}>刷新报告列表</button>}><ResourceState resource={list}/><Field label="选择固定报告"><select aria-label="选择固定报告" value={selected} onChange={e=>{setSelected(e.target.value);setObjectKey('');}}><option value="">请选择报告</option>{items(list.data).map(r=><option key={r.id} value={r.id}>{r.id} · {dateTime(r.created_at)}</option>)}</select></Field>{!list.loading && !items(list.data).length && <p>尚无指标报告；生成快照后仍可能因没有样本而显示证据不足。</p>}</Panel>
++    {selected && <Panel title="固定报告与采集范围" action={<div className="button-row"><button className="button secondary" onClick={report.refresh}>重读此固定报告</button><button className="button secondary" disabled={busy || !data || !!report.error} onClick={()=>void run(exportReport,'固定 JSON 报告下载已发起。')}>导出固定 JSON 报告</button></div>}><ResourceState resource={report}/>{data && <><p>报告：{data.id} · 定义版本：{text(data.definition_version)}</p><p>创建时间：{dateTime(data.created_at)} · 观测时间：{dateTime(data.observed_at)}</p><p>统计窗口：{text(data.window?.start)} 至 {text(data.window?.end)} · {text(data.window?.basis)}</p><p>报告 SHA256：{data.content_sha256}</p><Info>重读保持此版冻结结果；修复来源或补充记录后，请生成新指标快照。部分来源失败不能解释为没有业务记录。</Info><Table headers={['来源','读取状态','行数','证据摘要 / 错误']} rows={(data.source_inventory || []).map((r:Row)=>[text(r.source || r.registry || r.table || r.database),named(r.availability),text(r.rows),<JsonDetails title="来源证据" value={r}/>])} empty="未提供来源清单"/><JsonDetails title="报告限制" value={data.limitations}/></>}</Panel>}
++    {data && categories.map(category=><div key={category}><h2>{({P008:'产品成功指标',LIBRARY:'资料运营',RESEARCH:'研究运营',ENGINEERING:'工程运行'} as Record<string,string>)[category] || category}</h2>{metrics.filter(m=>String(m.category)===category).map(m=><Metric key={m.id} metric={m} observedAt={data.observed_at} onObject={key=>setObjectKey(key)}/>)}</div>)}
++    {objectKey && <div id="operational-object-evidence"><Panel title="冻结对象证据" subtitle={objectKey}><ResourceState resource={object}/>{object.data && <><Table headers={['对象','状态','分类','创建时间','来源 SHA256']} rows={[[text(object.data.id),text(object.data.state || object.data.facts?.state),named(object.data.classification),dateTime(object.data.created_at),text(object.data.source_sha256)]]}/><p>原始读取路径：{text(object.data.api_path)}（当前对象可能已变化，以本报告冻结事实为准）</p><JsonDetails title="对象事实、排除原因与来源" value={object.data}/></>}</Panel></div>}
++  </>;
++}
+--- /dev/null
++++ b/scripts/browser-cont27-operational-metrics.cjs
+@@ -0,0 +1,47 @@
++// Real local API, report publication and worker. Synthetic authored content; one explicit transport failure injection.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR,tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json')));
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']}),page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
++ const headers={Authorization:'Bearer '+tokens.owner};
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});expect(r.ok()).toBe(true);return r.json();}
++ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function capture(start,end){await page.getByLabel('统计起点',{exact:true}).fill(start);await page.getByLabel('统计终点',{exact:true}).fill(end);const wait=page.waitForResponse(r=>r.url().endsWith('/operational-metrics/reports')&&r.request().method()==='POST');await page.getByRole('button',{name:'生成新指标快照',exact:true}).click();const response=await wait;expect(response.status()).toBe(201);const created=await response.json();await expect(page.getByLabel('选择固定报告',{exact:true})).toHaveValue(created.id);await expect(page.getByText('报告 SHA256：',{exact:false})).toBeVisible();return get('/operational-metrics/reports/'+created.id);}
++ try{
++  const before=await get('/runtime-controls');await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#operational-metrics');await expect(page.getByRole('heading',{name:'运行成效与工程指标',exact:true})).toBeVisible();
++  const empty=await capture('2000-01-01T00:00:00+08:00','2000-01-02T00:00:00+08:00');const zero=empty.metrics.find(m=>m.id==='journey_completion');expect(zero.value).toBe(null);expect(zero.status).toBe('INSUFFICIENT_EVIDENCE');await expect(page.getByTestId('metric-journey_completion').locator('strong').filter({hasText:/^暂无可用数值$/})).toBeVisible();
++  const start=new Date(Date.now()-1000).toISOString(),tag=crypto.randomUUID();
++  const item=await post('/research-items/imports',{title:'CONT27 自著合成运营样例 '+tag,kind:'method',source_url:'https://example.com/cont27/'+tag,external_id:'cont27-'+tag,abstract:'仅验证真实本地操作记录与指标，不是研究成功或真实供应商资料。',license:'SELF-AUTHORED'});
++  const version=await post('/research-items/'+item.id+'/versions',{version:'cont27-synthetic-v1',license:'SELF-AUTHORED',content:'Synthetic operational fixture. This is not a profitable strategy.\n\nCosts remain unknown without actual billing.'});
++  const blockedVersion=await post('/research-items/'+item.id+'/versions',{version:'cont27-author-denied-parsing',license:'SELF-AUTHORED',content:'Self-authored synthetic permission-denial fixture.',rights:{local_parse:'DENY'},rights_evidence:'Synthetic author explicitly withholds parsing for this test version; local storage allowed.'});
++  const parse=await post('/document-jobs/parse',{version_id:version.id});await expect.poll(async()=>(await get('/jobs/'+parse.job_id)).status,{timeout:60000}).toBe('SUCCEEDED');
++  const full=await capture(start,new Date().toISOString());expect(full.id).not.toBe(empty.id);expect(full.live_permission).toBe(false);expect(full.metrics.length).toBeGreaterThan(6);
++  const candidates=full.metrics.flatMap(m=>['success','failure','excluded'].flatMap(kind=>(m[kind+'_object_keys']||[]).map(key=>({metric:m,kind,key}))));expect(candidates.length).toBeGreaterThan(0);
++  const drilled=[];
++  for(const kind of ['success','failure','excluded']){
++   const selected=candidates.find(x=>x.kind===kind);expect(selected,'Actual '+kind+' cohort object').toBeTruthy();const panel=page.getByTestId('metric-'+selected.metric.id);await panel.getByTestId('objects-'+kind+'_object_keys').click();await panel.getByRole('button',{name:selected.key,exact:true}).click();await expect(page.getByRole('heading',{name:'冻结对象证据',exact:true})).toBeVisible();const object=await get('/operational-metrics/reports/'+full.id+'/objects/'+encodeURIComponent(selected.key));expect(object.key).toBe(selected.key);expect(object.classification).toBe(kind==='excluded'?'EXCLUDED':kind.toUpperCase());drilled.push(object);
++  }
++  expect(full.objects[full.metrics.find(m=>m.id==='fulltext_availability').failure_object_keys.find(k=>full.objects[k].id===blockedVersion.id)].reason_codes.length).toBeGreaterThan(0);
++  const savedHash=full.content_sha256;await page.reload();await page.getByLabel('选择固定报告',{exact:true}).selectOption(full.id);await expect(page.getByText('报告 SHA256：'+savedHash,{exact:true})).toBeVisible();
++  const downloadWait=page.waitForEvent('download');await page.getByRole('button',{name:'导出固定 JSON 报告',exact:true}).click();const file=await downloadWait,stream=await file.createReadStream(),chunks=[];for await(const chunk of stream)chunks.push(chunk);const exported=JSON.parse(Buffer.concat(chunks).toString());expect(exported.id).toBe(full.id);
++  let failed=false;const reportURL=base+'/api/v1/operational-metrics/reports/'+full.id;await page.route(reportURL,route=>{failed=true;return route.abort('failed');},{times:1});await page.getByRole('button',{name:'重读此固定报告',exact:true}).click();await expect(page.getByText('当前展示上次成功数据，状态可能陈旧。',{exact:true})).toBeVisible();expect(failed).toBe(true);await expect(page.getByRole('button',{name:'导出固定 JSON 报告',exact:true})).toBeDisabled();await page.getByRole('button',{name:'重试',exact:true}).click();await expect(page.getByText('当前展示上次成功数据，状态可能陈旧。',{exact:true})).toHaveCount(0);expect((await get('/operational-metrics/reports/'+full.id)).content_sha256).toBe(savedHash);
++  const denied=await page.request.post(base+'/api/v1/operational-metrics/reports',{headers:{Authorization:'Bearer '+tokens.viewer,'Idempotency-Key':crypto.randomUUID()},data:{window_start:start,window_end:new Date().toISOString()}});expect(denied.status()).toBe(403);
++  let storageFault=null;
++  if(process.env.ASHARE_CONT27_STORAGE_FAULT==='1'){
++   const runtime=fs.realpathSync(process.env.ASHARE_BROWSER_VAR),marker=JSON.parse(fs.readFileSync(path.join(runtime,'cont27-storage-fault-owner.json')));
++   expect(marker.runtime).toBe(runtime);expect(marker.nonce).toBe(process.env.ASHARE_CONT27_STORAGE_OWNER);expect(typeof marker.nonce).toBe('string');expect(marker.nonce.length).toBeGreaterThan(20);expect(marker.purpose).toBe('FRESH_OWNED_CONT27_STORAGE_FAULT_RUNTIME');
++   const mutate=(restore)=>require('child_process').execFileSync(path.resolve(__dirname,'../.venv/bin/python'),['-c',"import sqlite3,sys\nfrom pathlib import Path\np=Path(sys.argv[1]).resolve()/'business.sqlite'\nwith sqlite3.connect(p.as_uri()+'?mode=rw',uri=True,timeout=20) as c:\n c.execute('ALTER TABLE '+('cont27_budgets_hidden RENAME TO budgets' if sys.argv[2]=='restore' else 'budgets RENAME TO cont27_budgets_hidden'))",runtime,restore?'restore':'hide'],{stdio:'pipe'});
++   async function downloaded(){const waiting=page.waitForEvent('download');await page.getByRole('button',{name:'导出固定 JSON 报告',exact:true}).click();const download=await waiting,chunks=[];for await(const chunk of await download.createReadStream())chunks.push(chunk);return Buffer.concat(chunks).toString();}
++   let partial,partialBytes;mutate(false);
++   try{
++    partial=await capture(start,new Date().toISOString());const metric=partial.metrics.find(m=>m.id==='budgets');expect(metric.value).toBe(null);expect(metric.source_availability).toBe('UNAVAILABLE');expect(partial.source_inventory.find(x=>x.source==='business:budgets').availability).toBe('UNAVAILABLE');expect(partial.metrics.find(m=>m.id==='journey_completion').value).not.toBe(null);
++    await expect(page.getByTestId('metric-budgets').getByText('来源读取状态：读取失败 / 不可用',{exact:true})).toBeVisible();await expect(page.getByTestId('metric-budgets').locator('strong').filter({hasText:'暂无可用数值'})).toBeVisible();partialBytes=await downloaded();expect(JSON.parse(partialBytes)).toEqual(partial);
++   }finally{mutate(true);}
++   const recovered=await capture(start,new Date().toISOString());expect(recovered.metrics.find(m=>m.id==='budgets').source_availability).toBe('AVAILABLE');await expect(page.getByTestId('metric-budgets').getByText('来源读取状态：有可核验记录',{exact:true})).toBeVisible();expect(recovered.id).not.toBe(partial.id);
++   await page.getByLabel('选择固定报告',{exact:true}).selectOption(partial.id);await expect(page.getByText('报告 SHA256：'+partial.content_sha256,{exact:true})).toBeVisible();expect(await downloaded()).toBe(partialBytes);storageFault={fixture:'OWNED_RUNTIME_SQLITE_TABLE_RENAME_RESTORED',partial_report_id:partial.id,recovered_report_id:recovered.id,partial_sha256:partial.content_sha256,old_export_unchanged:true,restored:true};
++  }
++  const after=await get('/runtime-controls');expect(after.live_enabled).toBe(false);expect(after.stopped).toBe(before.stopped);expect(errors).toEqual([]);
++  fs.writeFileSync(path.join(out,'cont27-operational-metrics-summary.json'),JSON.stringify({status:'PASS',flows:['zero-sample-null-not-success','actual-local-synthetic-document-job-and-object-drilldown','immutable-history-and-json-export','explicit-transport-failure-stale-state-retry-viewer403',...(storageFault?['explicit-owned-storage-failure-page-export-restore-new-capture-old-report-immutable']:[])],storage_fault:storageFault,synthetic_content:true,transport_failure_fixture:true,external_calls:0,empty_report_id:empty.id,report_id:full.id,report_sha256:savedHash,drilldowns:drilled,job_id:parse.job_id,page_errors:errors},null,2));console.log('PASS CONT27 operational metrics actual UI');
++ }catch(e){await page.screenshot({path:path.join(out,'cont27-operational-metrics-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -52,6 +52,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-cont24-research-journey.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-cont25-translation-lineage.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-cont26-identity.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-cont27-operational-metrics.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -106,6 +106,7 @@
+                 'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
+                 'browser-cont25-translation-lineage.cjs',
+                 'browser-cont26-identity.cjs',
++                'browser-cont27-operational-metrics.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont27_independent.py
+@@ -0,0 +1,326 @@
++"""Preregistered independent metrics checks; populated producer goldens added after API lands."""
++from datetime import datetime,timedelta,timezone
++from decimal import Decimal
++from uuid import uuid4
++import pytest
++from tests.test_library_governance import as_role
++
++
++def window():
++    end=datetime.now(timezone.utc)-timedelta(seconds=1)
++    return {'window_start':(end-timedelta(days=7)).isoformat(),'window_end':end.isoformat()}
++
++def post(client,body,key=None):
++    return client.post('/api/v1/operational-metrics/reports',json=body,headers={'Idempotency-Key':key or str(uuid4())})
++
++def create(client):
++    r=post(client,window());assert r.status_code==201,r.text
++    return r.json()
++
++
++def test_independent_empty_rates_unknown_not_perfect_or_zero_return(client):
++    report=create(client)
++    assert report['window']['basis']=='CREATED_COHORT_CURRENT_STATE'
++    assert report['definition_version'] and report['live_permission'] is False
++    byid={m['id']:m for m in report['metrics']}
++    for identifier in ['journey_completion','data_anomaly_locatability','experiment_reproducibility','research_evidence_completeness']:
++        m=byid[identifier]
++        assert m['value'] is None and m['denominator'] in (0,None)
++        assert m['status'] in ('INSUFFICIENT_EVIDENCE','NOT_INSTRUMENTED')
++        assert m['missing_reason'] and m['required_next_evidence']
++    for m in report['metrics']:
++        assert m['unit'] and m['definition'] and m['denominator_scope']
++        if m['unit']=='FRACTION' and not m['denominator']:assert m['value'] is None
++
++
++@pytest.mark.parametrize('body',[
++ {'window_start':'2026-01-01T00:00:00','window_end':'2026-01-02T00:00:00'},
++ {'window_start':'2026-01-02T00:00:00Z','window_end':'2026-01-01T00:00:00Z'},
++ {'window_start':'2098-01-01T00:00:00Z','window_end':'2099-01-01T00:00:00Z'},
++ {'window_start':'bad','window_end':'2026-01-01T00:00:00Z'},
++])
++def test_independent_invalid_window_rejected(client,body):
++    assert post(client,body).status_code==422
++
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_independent_report_creation_role_boundary(client,app,role):
++    as_role(client,app,role)
++    assert post(client,window()).status_code==403
++
++
++def test_independent_report_key_replay_and_changed_body_conflict(client):
++    body=window();key=str(uuid4());first=post(client,body,key);assert first.status_code==201,first.text
++    assert post(client,body,key).json()==first.json()
++    assert post(client,{**body,'window_start':'2020-01-01T00:00:00Z'},key).status_code==409
++
++
++def test_independent_download_same_frozen_payload_and_every_drilldown_key_resolves(client):
++    report=create(client);base='/api/v1/operational-metrics/reports/'+report['id']
++    fetched=client.get(base);assert fetched.status_code==200,fetched.text
++    export=client.get(base+'/download');assert export.status_code==200,export.text
++    assert export.json()==fetched.json()
++    for metric in fetched.json()['metrics']:
++        categories=[metric[k] for k in ('success_object_keys','failure_object_keys','excluded_object_keys')]
++        keys=[k for group in categories for k in group]
++        assert len(keys)==len(set(keys))
++        for key in keys:
++            detail=client.get(base+'/objects/'+key);assert detail.status_code==200,detail.text
++            assert detail.json()==fetched.json()['objects'][key]
++
++
++def engineering_post(client,path,body,key=None):
++    return client.post('/api/v1'+path,json=body,headers={'Idempotency-Key':key or str(uuid4())})
++
++
++def test_independent_real_backup_drill_valid_restore_and_unknown_schema_failure(client,app):
++    import json
++    made=engineering_post(client,'/backups',{});assert made.status_code==201,made.text
++    backup=made.json();identifier=backup['id']
++    valid=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier})
++    assert valid.status_code==201,valid.text
++    assert valid.json()['outcome']=='SUCCESS' and valid.json()['facts']['database_integrity']=='PASS'
++    manifest=app.state.var_dir/'backups'/identifier/'manifest.json'
++    value=json.loads(manifest.read_text());value['schema_version']=999;manifest.write_text(json.dumps(value))
++    invalid=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier})
++    assert invalid.status_code==201,invalid.text
++    assert invalid.json()['outcome']=='FAILURE'
++    assert invalid.json()['facts']['failure_code']=='BACKUP_RESTORE_VERIFICATION_FAILED'
++    assert client.get('/api/v1/engineering/observations/'+valid.json()['id']).json()['outcome']=='SUCCESS'
++
++
++@pytest.mark.parametrize('role',['researcher','viewer','library_worker','research_worker','evaluator'])
++def test_independent_observation_writes_owner_only(client,app,role):
++    as_role(client,app,role)
++    for path,body in [('/engineering/backup-drills',{'backup_id':'backup_'+'a'*32}),
++                      ('/engineering/defects',{'job_id':'job_'+'b'*32,'severity':'S0','reason':'Synthetic unauthorized triage'})]:
++        assert engineering_post(client,path,body).status_code==403
++
++
++def test_independent_backup_symlink_failure_not_success_and_no_sensitive_error(client,app):
++    made=engineering_post(client,'/backups',{});assert made.status_code==201,made.text
++    identifier=made.json()['id'];root=app.state.var_dir/'backups'/identifier
++    sensitive=app.state.var_dir/'independent-private-data';sensitive.write_text('INDEPENDENT_MUST_NOT_EXPORT')
++    (root/'untrusted-link').symlink_to(sensitive)
++    response=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier})
++    assert response.status_code==201,response.text
++    assert response.json()['outcome']=='FAILURE'
++    assert 'INDEPENDENT_MUST_NOT_EXPORT' not in response.text and str(sensitive) not in response.text
++
++
++def test_independent_valid_integrity_failed_compatibility_run_is_not_success(app,monkeypatch):
++    from types import SimpleNamespace
++    from apps.api import evidence_index as index
++    from apps.api.operational_observations import collect_engineering
++    class Record(SimpleNamespace):
++        def model_dump(self,**kwargs):return {'evidence_id':'independent-failed-contract','result':'FAIL'}
++    entry=Record(evidence_id='independent-failed-contract',case_ids=['tests/test_contract.py::test_reject'],
++        started_at='2026-01-01T00:00:00Z',result='FAIL',code_version='frozen-fixture',run_record=Record())
++    monkeypatch.setattr(index,'inspect_index',lambda root:{'entries':[{'evidence_id':entry.evidence_id,'integrity_status':'PASS'}]})
++    monkeypatch.setattr(index,'read_bounded',lambda path:b'fixture; no real run claim')
++    monkeypatch.setattr(index,'decode',lambda raw:[entry])
++    result=collect_engineering(app.state.var_dir,app.state.var_dir)
++    observation=result['interface_compatibility']['objects'][0]
++    assert observation['provenance']=='ENGINEERING_TEST'
++    assert observation['outcome']=='FAILURE'
++
++
++def test_independent_observation_digest_and_append_only_guards(client,app):
++    import sqlite3
++    from apps.api.core import database
++    backup=engineering_post(client,'/backups',{});assert backup.status_code==201,backup.text
++    run=engineering_post(client,'/engineering/backup-drills',{'backup_id':backup.json()['id']});assert run.status_code==201,run.text
++    identifier=run.json()['id']
++    with database(app.state.var_dir) as c:
++        with pytest.raises(sqlite3.IntegrityError):c.execute('DELETE FROM engineering_observations WHERE id=?',(identifier,))
++        with pytest.raises(sqlite3.IntegrityError):c.execute("UPDATE engineering_observations SET data='{}' WHERE id=?",(identifier,))
++    assert client.get('/api/v1/engineering/observations/'+identifier).json()==run.json()
++
++
++from tests.test_evidence_index_independent import indexed_fixture
++
++
++def test_independent_actual_failed_contract_run_retained_then_stale_source_becomes_unknown(app,monkeypatch,indexed_fixture):
++    import json,sys,hashlib
++    from scripts import verify
++    from apps.api.evidence_index import publish_index,inspect_index
++    from apps.api.operational_observations import collect_engineering
++    root,entry=indexed_fixture
++    contract=root/'tests/test_contract.py';contract.write_text('def test_actual_failure():\n    assert 2 + 2 == 5, "deliberate independent failure fixture"\n')
++    xml=root/'docs/runs/actual-failed.xml'
++    monkeypatch.setattr(verify,'ROOT',root)
++    monkeypatch.setattr(sys,'argv',['verify.py','--round','1','--label','actual-failed-contract','--output-dir','docs/actual-run','--',sys.executable,'-m','pytest',str(contract),'-q','--junitxml='+str(xml)])
++    with pytest.raises(SystemExit) as result:verify.main()
++    assert result.value.code!=0
++    record_path=root/'docs/actual-run/round-1/actual-failed-contract.json'
++    record=json.loads(record_path.read_text())
++    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
++    entry.update({k:record[k] for k in ('environment','data_version','command','started_at')})
++    entry.update(code_version=record['source_sha256'],result='FAIL',case_ids=['tests/test_contract.py::test_actual_failure'],
++        run_record={'path':str(record_path.relative_to(root)),'sha256':sha(record_path)},
++        artifacts=[{'path':str(xml.relative_to(root)),'sha256':sha(xml)}])
++    publish_index(root,[entry]);assert inspect_index(root)['status']=='FAIL'
++    values=collect_engineering(app.state.var_dir,root)['interface_compatibility']['objects']
++    assert len(values)==1 and values[0]['outcome']=='FAILURE' and values[0]['provenance']=='ENGINEERING_TEST'
++    contract.write_text(contract.read_text()+'# changed after verification\n')
++    stale=collect_engineering(app.state.var_dir,root)['interface_compatibility']['objects']
++    assert stale[0]['outcome']=='UNKNOWN'
++
++
++def test_independent_hand_counted_ratio_boundaries_and_provenance():
++    from apps.api.operational_metrics import Collector,ReportInput
++    collector=Collector(ReportInput(window_start='2026-01-01T00:00:00Z',window_end='2026-02-01T00:00:00Z'),'2026-02-02T00:00:00Z')
++    rows=[('one','2026-01-01T00:00:00Z','SUCCESS','SYNTHETIC'),
++          ('two','2026-01-15T00:00:00Z','SUCCESS','UNKNOWN'),
++          ('three','2026-01-15T00:00:00Z','FAILURE','SYNTHETIC'),
++          ('four','2026-01-15T00:00:00Z','EXCLUDED','ENGINEERING_TEST'),
++          ('end','2026-02-01T00:00:00Z','SUCCESS','UNKNOWN')]
++    for identifier,time,status,provenance in rows:
++        collector.add('journey_completion','fixture',identifier,time,status,{'fixture':True},provenance=provenance)
++    m=next(x for x in collector.metrics() if x['id']=='journey_completion')
++    assert m['numerator']==2 and m['denominator']==3 and m['excluded']==2
++    assert abs(Decimal(m['value'])-Decimal(2)/3)<Decimal('1e-27')
++    assert len(m['success_object_keys'])==2 and len(m['failure_object_keys'])==1 and len(m['excluded_object_keys'])==2
++    end=next(o for o in collector.objects.values() if o['id']=='end')
++    assert end['classification']=='EXCLUDED' and 'OUTSIDE_CREATED_COHORT' in end['reason_codes']
++    assert 'NON_SYNTHETIC_RECORDED' not in m['provenance_breakdown']
++
++
++def current_window():
++    end=datetime.now(timezone.utc)
++    return {'window_start':(end-timedelta(days=1)).isoformat(),'window_end':end.isoformat()}
++
++
++def test_independent_actual_drill_ratio_frozen_export_and_failed_source_retry(client,app,monkeypatch):
++    import json,sqlite3
++    from apps.api import operational_metrics as metrics
++    backup=engineering_post(client,'/backups',{});assert backup.status_code==201,backup.text
++    identifier=backup.json()['id']
++    successes=[engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier}) for _ in range(2)]
++    assert all(r.status_code==201 and r.json()['outcome']=='SUCCESS' for r in successes)
++    manifest=app.state.var_dir/'backups'/identifier/'manifest.json';m=json.loads(manifest.read_text());m['schema_version']=999;manifest.write_text(json.dumps(m))
++    failed=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier});assert failed.json()['outcome']=='FAILURE'
++    report=post(client,current_window());assert report.status_code==201,report.text
++    frozen=report.json();metric=next(m for m in frozen['metrics'] if m['id']=='backup_drills')
++    assert (metric['numerator'],metric['denominator'])==(2,3)
++    assert abs(Decimal(metric['value'])-Decimal(2)/3)<Decimal('1e-27')
++    assert {frozen['objects'][k]['id'] for k in metric['failure_object_keys']}=={failed.json()['id']}
++    first_path='/api/v1/operational-metrics/reports/'+frozen['id']
++    original=client.get(first_path+'/download').content
++    prior=metrics.read_rows
++    def unavailable(c,table):
++        if table=='budgets':raise sqlite3.OperationalError('independent missing source; SECRET_NOT_EXPORTED')
++        return prior(c,table)
++    monkeypatch.setattr(metrics,'read_rows',unavailable)
++    partial=post(client,current_window());assert partial.status_code==201,partial.text
++    data=partial.json();budget=next(m for m in data['metrics'] if m['id']=='budgets')
++    assert budget['value'] is None and budget['missing_reason']
++    assert any(i['source']=='business:budgets' and i['availability']=='UNAVAILABLE' for i in data['source_inventory'])
++    assert next(m for m in data['metrics'] if m['id']=='backup_drills')['denominator']==3
++    assert 'SECRET_NOT_EXPORTED' not in partial.text
++    monkeypatch.setattr(metrics,'read_rows',prior)
++    retried=post(client,current_window());assert retried.status_code==201,retried.text
++    assert all(i['availability']=='AVAILABLE' for i in retried.json()['source_inventory'] if i['source']=='business:budgets')
++    assert client.get(first_path+'/download').content==original
++
++
++def test_independent_actual_data_import_success_failure_and_duplicate_not_lost(client):
++    from tests.test_data import payload,post as data_post
++    good=data_post(client,'/datasets/import',payload());assert good.status_code==201,good.text
++    duplicate=data_post(client,'/datasets/import',payload());assert duplicate.status_code==201 and duplicate.json()['duplicate'] is True
++    bad=data_post(client,'/datasets/import',payload(close='12'));assert bad.status_code==422,bad.text
++    runs=client.get('/api/v1/data/ingestion-runs').json()['items']
++    bystatus={r['status']:r['id'] for r in runs}
++    assert set(bystatus)=={'COMPLETED','DUPLICATE','FAILED'}
++    response=post(client,current_window());assert response.status_code==201,response.text
++    report=response.json();m=next(v for v in report['metrics'] if v['id']=='journey_completion')
++    objects=[o for o in report['objects'].values() if o['metric_id']=='journey_completion' and o['kind']=='data_ingestion']
++    indexed={o['id']:o for o in objects}
++    assert indexed[bystatus['COMPLETED']]['classification']=='SUCCESS'
++    assert indexed[bystatus['FAILED']]['classification']=='FAILURE'
++    assert indexed[bystatus['DUPLICATE']]['classification']=='EXCLUDED'
++    assert (m['numerator'],m['denominator'])==(1,2) and Decimal(m['value'])==Decimal('0.5')
++    assert indexed[bystatus['COMPLETED']]['provenance']=='SYNTHETIC'
++    quality=next(v for v in report['metrics'] if v['id']=='data_anomaly_locatability')
++    assert quality['denominator']>=1
++    assert quality['numerator']==quality['denominator']
++
++
++from tests.test_library_governance import adoption_fixture
++
++
++def test_independent_actual_comparison_replay_not_confused_with_first_execution(client,app,adoption_fixture):
++    from tests.test_comparison_research import claim,complete
++    from apps.api.comparison_research import execute_comparison
++    _,_,_,_,manifest=adoption_fixture
++    first=post(client,current_window());assert first.status_code==201,first.text
++    before=next(m for m in first.json()['metrics'] if m['id']=='experiment_reproducibility')
++    assert before['value'] is None and before['denominator']==0
++    job=claim(client,app,manifest,'reproduce')
++    actual=execute_comparison(job['payload'],app.state.var_dir)
++    finished=complete(client,app,job,actual);assert finished.status_code==200,finished.text
++    as_role(client,app,'owner')
++    second=post(client,current_window());assert second.status_code==201,second.text
++    report=second.json();after=next(m for m in report['metrics'] if m['id']=='experiment_reproducibility')
++    assert (after['numerator'],after['denominator'])==(1,1) and Decimal(after['value'])==1
++    linked=[report['objects'][k] for k in after['success_object_keys']]
++    assert len(linked)==1 and linked[0]['id']==job['id']
++    assert linked[0]['provenance']=='SYNTHETIC'
++    evaluation=next(m for m in report['metrics'] if m['id']=='independent_evaluation')
++    assert evaluation['numerator']>=1
++    dossier=next(m for m in report['metrics'] if m['id']=='research_evidence_completeness')
++    assert dossier['numerator']>=1
++    from tests.test_cont24_independent import notice,confirm
++    source,card,*_=adoption_fixture
++    change=notice(client,app,source,card['version_id']);assert confirm(client,app,change).status_code==201
++    fresh=post(client,current_window());assert fresh.status_code==201,fresh.text
++    current=next(m for m in fresh.json()['metrics'] if m['id']=='research_evidence_completeness')
++    assert current['numerator']==0 and len(current['failure_object_keys'])>=1
++    assert next(m for m in client.get('/api/v1/operational-metrics/reports/'+report['id']).json()['metrics'] if m['id']=='research_evidence_completeness')['numerator']==dossier['numerator']
++
++
++def test_independent_out_of_window_unknown_cost_does_not_erase_known_cohort_mean():
++    from apps.api.operational_metrics import Collector,ReportInput
++    c=Collector(ReportInput(window_start='2026-01-01T00:00:00Z',window_end='2026-02-01T00:00:00Z'),'2026-02-02T00:00:00Z')
++    c.add('unit_document_cost','fixture','known','2026-01-15T00:00:00Z','SUCCESS',{},facts={'actual_cost_unknown':False,'actual_cny':'5.00'})
++    c.add('unit_document_cost','fixture','prior-unknown','2025-12-01T00:00:00Z','EXCLUDED',{},facts={'actual_cost_unknown':True,'actual_cny':None})
++    m=next(x for x in c.metrics() if x['id']=='unit_document_cost')
++    assert m['denominator']==1 and Decimal(m['value'])==Decimal('5.00')
++    assert len(m['excluded_object_keys'])==1
++
++
++def test_independent_actual_account_reconciliation_difference_then_match_preserves_history(client):
++    account=engineering_post(client,'/accounts',{'name':'Independent shadow fixture','initial_cash':'100000.00'})
++    assert account.status_code==201,account.text
++    path='/accounts/'+account.json()['id']+'/reconciliations'
++    bad=engineering_post(client,path,{'cash':'99999.99','positions':[]});assert bad.status_code==201,bad.text
++    first=post(client,current_window());assert first.status_code==201,first.text
++    m=next(v for v in first.json()['metrics'] if v['id']=='unexplained_accounting_differences')
++    assert Decimal(m['value'])==1
++    fixed=engineering_post(client,path,{'cash':'100000.00','positions':[]});assert fixed.status_code==201,fixed.text
++    second=post(client,current_window());assert second.status_code==201,second.text
++    n=next(v for v in second.json()['metrics'] if v['id']=='unexplained_accounting_differences')
++    assert Decimal(n['value'])==0 and n['denominator']==1
++    assert len(n['excluded_object_keys'])==1
++    frozen=client.get('/api/v1/operational-metrics/reports/'+first.json()['id']).json()
++    assert next(v for v in frozen['metrics'] if v['id']=='unexplained_accounting_differences')['value']==m['value']
++
++
++def test_independent_metrics_pending_publication_hidden_recovery_and_tamper(client,app,monkeypatch):
++    import json
++    from apps.api import artifact_publication as ap
++    from apps.api.core import database
++    prior=ap._publish_committed
++    def broken(*args,**kwargs):raise OSError('independent metrics publication fault')
++    monkeypatch.setattr(ap,'_publish_committed',broken)
++    response=post(client,current_window());assert response.status_code>=500,response.text
++    with database(app.state.var_dir) as c:
++        rows=c.execute('SELECT id,data FROM operational_metrics_reports').fetchall();assert len(rows)==1
++        identifier=rows[0]['id'];pending=json.loads(rows[0]['data'])
++        assert 'publication_intent' in pending and 'metrics' not in pending
++    assert client.get('/api/v1/operational-metrics/reports/'+identifier).status_code==409
++    monkeypatch.setattr(ap,'_publish_committed',prior);ap.recover_publications(app.state.var_dir)
++    ready=client.get('/api/v1/operational-metrics/reports/'+identifier);assert ready.status_code==200,ready.text
++    path=app.state.var_dir/ready.json()['publication_ref']['path'];path.chmod(0o600);path.write_bytes(path.read_bytes()+b' ')
++    assert client.get('/api/v1/operational-metrics/reports/'+identifier).status_code==409
++    assert client.get('/api/v1/operational-metrics/reports/'+identifier+'/download').status_code==409
+--- /dev/null
++++ b/tests/test_cont27_metrics.py
+@@ -0,0 +1,108 @@
++"""Author operating-metric goldens over actual synthetic API objects."""
++from datetime import datetime,timedelta,timezone
++import json
++from uuid import uuid4
++import pytest
++from apps.api import operational_metrics as om
++from tests.test_data import payload,post as data_post
++from tests.test_library import item,version
++from tests.test_document_jobs import write,claim,complete
++from apps.api import document_jobs as docs
++
++
++def window():
++    return {'window_start':'2020-01-01T00:00:00Z','window_end':datetime.now(timezone.utc).isoformat()}
++def report(client):
++    response=client.post('/api/v1/operational-metrics/reports',json=window(),headers={'Idempotency-Key':str(uuid4())})
++    assert response.status_code==201,response.text
++    return response.json()
++def metric(value,name):return next(m for m in value['metrics'] if m['id']==name)
++
++
++def populate_ingestion(client):
++    assert data_post(client,'/datasets/import',payload()).status_code==201
++    assert data_post(client,'/datasets/import',payload(close='10.75')).status_code==201
++    assert data_post(client,'/datasets/import',payload(close='12')).status_code==422
++    assert data_post(client,'/datasets/import',payload()).status_code==201
++
++
++def test_real_ingestion_journey_two_success_one_failure_one_duplicate_excluded(client):
++    populate_ingestion(client);value=report(client);m=metric(value,'journey_completion')
++    assert m['numerator']==2 and m['denominator']==3 and len(m['excluded_object_keys'])==1
++    assert m['value']=='0.6666666666666666666666666667'
++    assert m['provenance_breakdown']['SYNTHETIC']['denominator']==2
++    assert m['provenance_breakdown']['UNKNOWN']['denominator']==1
++    anomaly=metric(value,'data_anomaly_locatability');assert anomaly['value']=='1' and anomaly['denominator']>0
++    assert value['objects'][anomaly['success_object_keys'][0]]['facts']['row'] is not None
++
++
++def test_frozen_export_history_and_tampering(client,app):
++    populate_ingestion(client);value=report(client);base='/api/v1/operational-metrics/reports/'+value['id']
++    first=client.get(base+'/download');assert first.json()==value
++    data_post(client,'/datasets/import',payload(close='11'))
++    assert client.get(base+'/download').content==first.content
++    newer=report(client);assert metric(newer,'journey_completion')['denominator']==4
++    path=app.state.var_dir/value['publication_ref']['path'];path.chmod(0o600);path.write_text('{}')
++    assert client.get(base).status_code==409
++
++
++def test_source_failure_invalidates_dependent_aggregate_preserves_known_objects(client,monkeypatch):
++    populate_ingestion(client);real=om.read_rows
++    def broken(c,table):
++        if table=='comparison_runs':raise __import__('sqlite3').OperationalError('synthetic read failure')
++        return real(c,table)
++    monkeypatch.setattr(om,'read_rows',broken)
++    value=report(client);m=metric(value,'journey_completion')
++    assert m['value'] is None and m['source_availability']=='UNAVAILABLE'
++    assert m['numerator']==2 and m['denominator']==3
++    assert any(x['source']=='business:comparison_runs' and x['availability']=='UNAVAILABLE' for x in value['source_inventory'])
++    assert metric(value,'data_anomaly_locatability')['value']=='1'
++
++
++def test_original_parse_journey_is_artifact_backed_not_zero_provider_cost(client,app):
++    source=item(client,title='CONT27 self-authored synthetic material',external_id=None,source_url='https://example.com/cont27',license='SELF-AUTHORED')
++    original=version(client,source['id'],content='This is a self-authored software fixture.')
++    response=write(client,'/document-jobs/parse',{'version_id':original['id']});assert response.status_code==202
++    job=claim(client);parsed=docs.execute_parse(job['payload'],app.state.var_dir);complete(client,job,parsed)
++    value=report(client)
++    assert metric(value,'parse_quality')['value']=='1'
++    assert metric(value,'journey_completion')['value']=='1'
++    assert metric(value,'unit_document_cost')['value'] is None
++    assert metric(value,'fulltext_availability')['value']=='1'
++    assert metric(value,'experiment_reproducibility')['value'] is None
++
++
++def test_scan_budget_refuses_partial_publication(client,monkeypatch):
++    monkeypatch.setattr(om,'LIMIT',0)
++    data_post(client,'/datasets/import',payload())
++    response=client.post('/api/v1/operational-metrics/reports',json=window(),headers={'Idempotency-Key':str(uuid4())})
++    assert response.status_code==422
++    assert client.get('/api/v1/operational-metrics/reports').json()['items']==[]
++
++
++def test_malformed_source_json_is_visible_missing_not_server_error_or_zero(client,app):
++    from apps.api.core import database
++    populate_ingestion(client);old=report(client)
++    with database(app.state.var_dir) as c:
++        identifier=c.execute('SELECT id FROM data_ingestion_runs ORDER BY rowid LIMIT 1').fetchone()[0]
++        c.execute('UPDATE data_ingestion_runs SET details=? WHERE id=?',('{invalid source JSON',identifier))
++    new=report(client)
++    inventory=next(s for s in new['source_inventory'] if s['source']=='business:data_ingestion_runs')
++    assert inventory['availability']=='UNAVAILABLE' and identifier in inventory['invalid_row_ids']
++    for name in ('journey_completion','data_anomaly_locatability'):
++        m=metric(new,name)
++        assert m['value'] is None and m['source_availability']=='UNAVAILABLE'
++        assert any(new['objects'][key]['kind']=='unavailable_source' for key in m['excluded_object_keys'])
++    assert client.get('/api/v1/operational-metrics/reports/'+old['id']).json()==old
++
++
++def test_blocked_source_before_job_creation_is_not_hidden_as_zero_failure(client):
++    response=client.post('/api/v1/retrieval-runs',json={'source_ids':['arxiv'],'query':'self-authored synthetic metrics test'},headers={'Idempotency-Key':str(uuid4())})
++    assert response.status_code==202,response.text
++    run=response.json();assert run['searches'][0]['status']=='BLOCKED' and run['searches'][0]['job_id'] is None
++    value=report(client);failures=metric(value,'source_failures')
++    assert failures['value'] is None and failures['denominator']==0
++    assert failures['distribution']['BLOCKED']==1
++    obj=value['objects'][failures['excluded_object_keys'][0]]
++    assert obj['facts']['job_created'] is False and obj['facts']['retrieval_run_id']==run['id']
++    assert metric(value,'acquisition_backlog')['value']=='1'
+--- /dev/null
++++ b/tests/test_cont27_observations.py
+@@ -0,0 +1,83 @@
++"""Engineering observations use actual local queue and restore; no real provider claim."""
++import json
++import sqlite3
++from pathlib import Path
++from types import SimpleNamespace
++from uuid import uuid4
++import pytest
++from apps.api.core import database
++from apps.api.jobs import enqueue, register_handler
++from apps.api.operational_observations import collect_engineering
++from apps.api.platform import create_backup
++
++
++def post(c, path, body, key=None, role='owner'):
++    return c.post('/api/v1'+path, json=body, headers={'Idempotency-Key':key or str(uuid4()),
++        'Authorization':'Bearer '+c.app.state.tokens[role]})
++
++
++def finish(c, failed):
++    register_handler('cont27_local_probe', lambda payload,var:{'scope':'SYNTHETIC_TEST'})
++    j=enqueue(SimpleNamespace(app=c.app),'cont27_local_probe',{'scope':'SYNTHETIC_TEST'})
++    claim=post(c,'/internal/jobs/claim',{'worker_id':'probe'},role='research_worker').json()['job']
++    assert claim['id']==j['id']
++    body={'worker_id':'probe','fence':claim['fence'],'error':'synthetic deliberate failure'} if failed else {'worker_id':'probe','fence':claim['fence'],'result':{'scope':'SYNTHETIC_TEST'}}
++    r=post(c,'/internal/jobs/'+j['id']+'/complete',body,role='research_worker')
++    assert r.status_code==200,r.text
++    return r.json()
++
++
++def test_actual_failed_job_triage_resolution_retains_history(client,app,tmp_path):
++    failed=finish(client,True)
++    body={'job_id':failed['id'],'severity':'S1','reason':'Synthetic failure reviewed for lifecycle verification'}
++    key=str(uuid4());r=post(client,'/engineering/defects',body,key);assert r.status_code==201,r.text
++    defect=r.json();assert post(client,'/engineering/defects',body,key).json()==defect
++    assert post(client,'/engineering/defects',body).status_code==409
++    before=collect_engineering(app.state.var_dir,tmp_path)['severe_defects']['objects'];assert before[0]['outcome']=='FAILURE'
++    success=finish(client,False)
++    r=post(client,'/engineering/defects/'+defect['id']+'/resolutions',{'verification_job_id':success['id'],'reason':'Synthetic follow-up same-kind job actually succeeded'})
++    assert r.status_code==201,r.text
++    after=collect_engineering(app.state.var_dir,tmp_path)['severe_defects']['objects'];assert after[0]['outcome']=='SUCCESS'
++    assert after[0]['facts']['resolution']['facts']['job']['id']==success['id']
++    assert client.get('/api/v1/engineering/observations/'+defect['id']).json()==defect
++    with pytest.raises(sqlite3.IntegrityError),database(app.state.var_dir) as c:
++        c.execute('DELETE FROM engineering_observations')
++
++
++def test_nonfailed_job_cannot_be_registered_as_defect(client):
++    done=finish(client,False)
++    assert post(client,'/engineering/defects',{'job_id':done['id'],'severity':'S0','reason':'Cannot fabricate failure from success'}).status_code==409
++
++
++def test_actual_backup_drill_success_then_corrupt_failure_retained(client,app,tmp_path):
++    m=create_backup(app.state.var_dir)
++    key=str(uuid4());r=post(client,'/engineering/backup-drills',{'backup_id':m['id']},key)
++    assert r.status_code==201,r.text
++    receipt=r.json();assert receipt['outcome']=='SUCCESS'
++    assert receipt['facts']['database_integrity']=='PASS'
++    assert post(client,'/engineering/backup-drills',{'backup_id':m['id']},key).json()==receipt
++    (app.state.var_dir/'backups'/m['id']/'business.sqlite').write_bytes(b'corrupted local test backup')
++    r=post(client,'/engineering/backup-drills',{'backup_id':m['id']})
++    assert r.status_code==201 and r.json()['outcome']=='FAILURE'
++    observed=collect_engineering(app.state.var_dir,tmp_path)['backup_drills']['objects']
++    assert {x['outcome'] for x in observed}=={'SUCCESS','FAILURE'}
++    assert client.get('/api/v1/engineering/observations/'+receipt['id']).json()==receipt
++    with database(app.state.var_dir) as c:assert c.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
++
++
++@pytest.mark.parametrize('role',['researcher','viewer','research_worker','library_worker','evaluator'])
++def test_engineering_mutations_owner_only(client,role):
++    r=post(client,'/engineering/backup-drills',{'backup_id':'backup_'+'a'*32},role=role)
++    assert r.status_code==403
++
++
++def test_backup_path_and_symlink_not_accepted(client,app,tmp_path):
++    assert post(client,'/engineering/backup-drills',{'backup_id':'../../auth_tokens.json'}).status_code==422
++    m=create_backup(app.state.var_dir)
++    (app.state.var_dir/'backups'/m['id']/'outside').symlink_to(tmp_path/'unrelated')
++    assert post(client,'/engineering/backup-drills',{'backup_id':m['id']}).json()['outcome']=='FAILURE'
++
++
++def test_missing_registry_and_index_are_unavailable_not_zero(tmp_path):
++    result=collect_engineering(tmp_path,tmp_path)
++    assert all(v['availability']=='UNAVAILABLE' and v['objects']==[] for v in result.values())

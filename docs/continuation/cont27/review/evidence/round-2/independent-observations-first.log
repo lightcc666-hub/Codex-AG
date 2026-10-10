@@ -1,0 +1,34 @@
+F......                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_independent_real_backup_drill_valid_restore_and_unknown_schema_failure __
+
+client = <starlette.testclient.TestClient object at 0x7f909a7d63c0>
+app = <fastapi.applications.FastAPI object at 0x7f909a9ed760>
+
+    def test_independent_real_backup_drill_valid_restore_and_unknown_schema_failure(client,app):
+        import json
+        made=engineering_post(client,'/backups',{});assert made.status_code==201,made.text
+        backup=made.json();identifier=backup['id']
+        valid=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier})
+        assert valid.status_code==201,valid.text
+        assert valid.json()['outcome']=='SUCCESS' and valid.json()['facts']['database_integrity']=='PASS'
+        manifest=app.state.var_dir/'backups'/identifier/'manifest.json'
+        value=json.loads(manifest.read_text());value['schema_version']=999;manifest.write_text(json.dumps(value))
+        invalid=engineering_post(client,'/engineering/backup-drills',{'backup_id':identifier})
+        assert invalid.status_code==201,invalid.text
+>       assert invalid.json()['outcome']=='FAILURE'
+E       AssertionError: assert 'SUCCESS' == 'FAILURE'
+E         
+E         - FAILURE
+E         + SUCCESS
+
+tests/test_cont27_independent.py:87: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont27_independent.py::test_independent_real_backup_drill_valid_restore_and_unknown_schema_failure
+1 failed, 6 passed, 11 deselected, 1 warning in 2.75s

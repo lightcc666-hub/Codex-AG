@@ -23,6 +23,10 @@ def tokens_for(var_dir):
 
 def permitted(role,method,path):
     read=method in ('GET','HEAD')
+    if path.startswith(('/engineering/observations','/engineering/defects','/engineering/backup-drills')):
+        return role=='owner' or (read and role in ('researcher','viewer'))
+    if path.startswith('/operational-metrics/'):
+        return role in ('owner','researcher') or (read and role=='viewer')
     if (re.fullmatch(r'/research-items/[^/]+/identity-relations',path)
             or path.startswith('/identity-relations/') or path.startswith('/research-import-conflicts/')):
         return role=='owner' or (read and role in ('researcher','viewer'))
