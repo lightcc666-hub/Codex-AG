@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.175" timestamp="2026-10-10T02:54:45.588060+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont21_recovery" name="test_gap_recovery_process_death_retains_identity_and_commits_once" time="1.115"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;IDEMPOTENCY_REQUIRED&quot;,&quot;message&quot;:&quot;写操作需要不超过160字符的幂等键&quot;,&quot;request_id&quot;:&quot;req_fe8a46eb87534daca708302d2c849bae&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_fe8a46eb87534daca708302d2c849bae&quot;}&#10;assert 400 == 200&#10; +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f2eef778110&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f2eef779d60&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f2eef5f48c0&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-69/test_gap_recovery_process_deat0')
+
+    def test_gap_recovery_process_death_retains_identity_and_commits_once(client,app,monkeypatch,tmp_path):
+        f=prepare_shadow(client,app,monkeypatch)
+        for index in (62,63):
+            response=daily(client,f,index)
+            assert response.status_code==200,response.text
+        prior=response.json()['result']
+        marker=tmp_path/'gap-reserved'
+        script='''
+    import sys,time
+    from pathlib import Path
+    from datetime import datetime
+    from apps.api import shadow_runtime as runtime,shadow_engine
+    runtime.clock=lambda:datetime.fromisoformat(sys.argv[4])
+    def stop_before_compute(*args,**kwargs):
+        Path(sys.argv[5]).write_text('durable gap reservation')
+        while True:time.sleep(.05)
+    shadow_engine.recover_missing_session=stop_before_compute
+    runtime.recover_through(Path(sys.argv[1]),sys.argv[2],sys.argv[3],'OWNER','synthetic process-death fixture')
+    '''
+        process=subprocess.Popen([sys.executable,'-c',script,str(app.state.var_dir),f['strategy']['id'],f['dates'][64],f['clock'][0].isoformat(),str(marker)],cwd=Path(__file__).resolve().parents[1],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        try:
+            deadline=time.monotonic()+20
+            while not marker.exists() and process.poll() is None and time.monotonic()&lt;deadline:time.sleep(.02)
+            assert marker.exists(),'child did not reach durable gap reservation'
+            records=client.get('/api/v1/daily-runs',params={'strategy_version':f['strategy']['id']}).json()['items']
+            before=next(r for r in records if r['trade_date']==f['dates'][64])
+            assert before['status']=='RUNNING' and before['fence']==1
+            process.kill();process.wait(timeout=5)
+            assert process.returncode!=0
+        finally:
+            if process.poll() is None:process.kill()
+            process.communicate(timeout=5)
+        f['clock'][0]+=timedelta(seconds=46)
+        body={'through_date':f['dates'][64],'reason':'synthetic killed-worker recovery'}
+        response=client.post('/api/v1/shadow-strategies/'+f['strategy']['id']+'/recover',json=body)
+&gt;       assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"IDEMPOTENCY_REQUIRED","message":"写操作需要不超过160字符的幂等键","request_id":"req_fe8a46eb87534daca708302d2c849bae","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_fe8a46eb87534daca708302d2c849bae"}
+E       assert 400 == 200
+E        +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code
+
+tests/test_cont21_recovery.py:48: AssertionError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,25 @@
+...............F...........................                              [100%]
+=================================== FAILURES ===================================
+______________ test_clock_rollback_and_disk_pause_are_persistent _______________
+
+client = <starlette.testclient.TestClient object at 0x7fd914480140>
+app = <fastapi.applications.FastAPI object at 0x7fd914481d60>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd91ce9c320>
+
+    def test_clock_rollback_and_disk_pause_are_persistent(client,app,monkeypatch):
+        f=prepare_shadow(client,app,monkeypatch);assert daily(client,f,62).status_code==200
+        f['clock'][0]-=timedelta(days=1)
+>       result=daily(client,f,63).json();assert result['blocked_reason']=='CLOCK_REGRESSION'
+E       KeyError: 'blocked_reason'
+
+tests/test_shadow_runtime.py:92: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont21/evidence/round-3/continuity-runtime-security.xml -
+=========================== short test summary info ============================
+FAILED tests/test_shadow_runtime.py::test_clock_rollback_and_disk_pause_are_persistent
+1 failed, 42 passed, 1 warning in 17.89s

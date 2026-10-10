@@ -321,7 +321,7 @@ def build_target(batch,policy,account,rows,reference,rules,*,action_version=None
     for i,order in enumerate(result['orders']):order['order_id']=identifier+f'_order_{i+1}'
     return result
 
-def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None,execution_delay_sessions=0):
+def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None,execution_delay_sessions=0,observation_clock_overrides=None):
     """Replay a fixed target over at most 60 declared sessions, settling only exact cents."""
     import copy
     if type(execution_delay_sessions) is not int or not 0<=execution_delay_sessions<=10:
@@ -347,6 +347,16 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
     if actions is not None:validate_versions(actions,flows,start=start,end=end,symbols=symbols,instruments=instruments,calendar=calendar,decision=decision,policy=policy)
     days=_dates(start+timedelta(days=1),end)
     sessions=[d for d in days if any(calendar(s,d) for s in symbols)]
+    observation_clocks={} if observation_clock_overrides is None else observation_clock_overrides
+    if not isinstance(observation_clocks,dict) or set(observation_clocks)-set(sessions+[start.isoformat()]):
+        fail('INVALID_OBSERVATION_CLOCKS','观察时钟必须属于声明会话')
+    if start.isoformat() in observation_clocks and observation_clocks[start.isoformat()] is None:
+        fail('INVALID_OBSERVATION_CLOCKS','初始账户必须来自实际已知决策')
+    for day,clock in observation_clocks.items():
+        if clock is not None and aware(clock)<datetime.combine(date.fromisoformat(day),time.fromisoformat(policy.data_cutoff_time),TZ):
+            fail('INVALID_OBSERVATION_CLOCKS','实际观察时间不能早于会话截止')
+        if clock is None and any(r['date']==day for r in rows):
+            fail('MISSING_OBSERVATION_HAS_QUOTES','缺失观察会话不可包含补录成交行情')
     if len(sessions)>60:fail('SESSION_LIMIT','一次研究模拟最多60个明确开市会话')
     def apply_delay(order):
         if execution_delay_sessions:
@@ -412,7 +422,11 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
             if unit is None or unit<=0 or not exit_strict:exit_strict=False
             else:exit_units+=Decimal(daily_flows)/unit
         if exit_trigger:return
-        observation={'date':day,'trigger_time':cutoff.isoformat(),'policy_kind':exit_spec.kind,
+        clock=observation_clocks.get(day,cutoff.isoformat())
+        if clock is None:
+            exit_signals.append({'date':day,'trigger_time':None,'status':'BLOCKED','reason_code':'MISSING_OBSERVATION_NO_NEW_EXIT_DECISION','policy_kind':exit_spec.kind,'positions':[]})
+            return
+        observation={'date':day,'trigger_time':clock,'policy_kind':exit_spec.kind,
                      'valuation_status':before_flow['valuation_status'],'strict_signal_eligible':exit_strict,
                      'unit_nav':str(unit) if unit is not None and exit_strict else None,
                      'first_buy_session':first_buy_session,'positions':[]}
@@ -432,7 +446,7 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
             observation['exit_id']='exit_'+digest({'target':target['portfolio_id'],'policy':exit_spec.model_dump(mode='json'),'date':day})[:24]
             for symbol,quantity in quantities().items():
                 eligible=available(symbol,day)
-                future=[d for d in sessions[session_index+1:] if calendar(symbol,d)]
+                future=[d for d in ([d for d in _dates(start,policy.valid_until.astimezone(TZ).date()) if d>day] if observation_clock_overrides is not None else sessions[session_index+1:]) if calendar(symbol,d)]
                 observation['positions'].append({'symbol':symbol,'reference_price_cny':money(marks[symbol]),'desired_qty':quantity,'eligible_qty':eligible,'blocked_qty':quantity-eligible,'blocking_reason':'TPLUS_OR_LOCKED' if quantity>eligible else None,'earliest_session':future[0] if future else None})
             for order in orders:
                 if order['remaining_quantity'] and not order['status'].startswith('CANCELLED'):
@@ -469,6 +483,8 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
                 'batch_id':batch.get('batch_id') if batch else None,'cash_cents':cash,'quantities':quantities(),
                 'ledger_event_count':len(events),'retained_order_ids':[],'cancelled_order_ids':[],'new_order_ids':[]}
         rebalance_events.append(record)
+        if observation_clocks.get(day,'OBSERVED') is None:
+            record.update(status='BLOCKED',reason_code='MISSING_OBSERVATION_NO_NEW_DECISION');return
         if batch is None:return
         if forecast_indices[day]%rebalance_schedule['policy']['rebalance_every_forecast_sessions']:
             record['status']='INTERVAL_KEEP_PENDING';return
@@ -532,7 +548,7 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
             for action in action_state.actions:
                 if action.ex_date.isoformat()==day and action_state.entitlements.get(action.action_id,0)>0 and (dayrows[action.symbol].get('trade_status','TRADING')!='TRADING' or _status(instruments[action.symbol],day,cutoff) not in ('TRADING','RISK_WARNING')):fail('ACTION_EX_VALUATION_UNVERIFIED','除权停牌或非交易状态缺少独立估值认证，不能猜测权益估值')
             cash+=action_state.stages(day)
-        refresh_exit_orders(day)
+        if observation_clocks.get(day,'OBSERVED') is not None:refresh_exit_orders(day)
         capacity_used={symbol:0 for symbol in symbols}
         for order in orders:
             if not order['remaining_quantity'] or order['status'].startswith('CANCELLED'):continue
@@ -613,6 +629,9 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
     final_nav=cents(navpoints[-1]['nav_cny']) if navpoints else initial_nav
     result={'schema_version':VERSION,'target_id':target['portfolio_id'],'status':'COMPLETED','research_conclusion':'INCONCLUSIVE','mode':'HISTORICAL_RESEARCH','fill_model':policy.fill_model,'external_api_cost_cny':'0.00','total_resource_cost_status':'UNKNOWN','orders':orders,'fills':fills,'ledger':events,'nav':navpoints,'metrics':{'initial_nav_cny':money(initial_nav),'final_nav_cny':money(final_nav),'net_pnl_cny':money(final_nav-initial_nav),'total_return':str(Decimal(final_nav)/Decimal(initial_nav)-1),'max_drawdown':str(max_drawdown),'total_fees_cny':money(total_fees),'cashflow_method':'NO_EXTERNAL_CASHFLOWS','annualized_return':None,'benchmark_total_return':None},'strict_valuation_eligible':all(p['valuation_status']=='CURRENT' for p in navpoints),'ledger_replay':'EXACT_CENTS_AND_INTEGER_SHARES','warnings':['SYNTHETIC_RULES_NOT_EXCHANGE_CERTIFICATION','DAILY_CLOSE_CAPACITY_NOT_OPENING_FILL_EVIDENCE','NO_CORPORATE_ACTIONS_OR_EXTERNAL_CASHFLOWS','UNEXECUTED_ORDERS_AND_STALE_MARKS_REMAIN_VISIBLE'],'input_hashes':target['input_hashes']}
 
+    if observation_clock_overrides is not None:
+        result['observation_clock_overrides']=copy.deepcopy(observation_clocks)
+        result['account_lots']=copy.deepcopy(lots)
     result['valuation_checkpoints']=checkpoints
     result['action_coverage']='EXPLICIT_COMPLETE' if actions else 'LEGACY_UNVERIFIED_ACTION_COVERAGE'
     if actions is None:

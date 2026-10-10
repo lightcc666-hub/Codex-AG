@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="14" time="3.202" timestamp="2026-10-10T02:56:01.110854+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont21_independent" name="test_independent_partial_order_gap_preserves_account_fee_and_tplusone" time="0.018" /><testcase classname="tests.test_cont21_independent" name="test_independent_dividend_500_receivable_then_gap_payment_exactly_once" time="0.021" /><testcase classname="tests.test_cont21_independent" name="test_independent_ex_date_missing_mark_blocks_without_mutating_confirmed_entitlement" time="0.012" /><testcase classname="tests.test_cont21_independent" name="test_independent_bonus_receivable_credit_and_sellable_stage" time="0.021" /><testcase classname="tests.test_cont21_independent" name="test_independent_gap_no_new_risk_decision_preserves_preexisting_trigger[1]" time="0.018" /><testcase classname="tests.test_cont21_independent" name="test_independent_gap_no_new_risk_decision_preserves_preexisting_trigger[2]" time="0.015" /><testcase classname="tests.test_cont21_independent" name="test_independent_individual_future_announcement_rejected_even_if_coverage_known" time="0.001" /><testcase classname="tests.test_cont21_independent" name="test_independent_runtime_gap_atomic_write_failure_preserves_original_state" time="1.836" /><testcase classname="tests.test_cont21_independent" name="test_independent_runtime_future_corporate_announcement_registration_rejected" time="0.617"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;VALIDATION_ERROR&quot;,&quot;message&quot;:&quot;输入未满足业务约束&quot;,&quot;request_id&quot;:&quot;req_ee75bd703e9240b39b5b36098535971f&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;,&quot;details&quot;:[{&quot;field&quot;:&quot;body&quot;,&quot;message&quot;:&quot;字段值不符合约束&quot;,&quot;code&quot;:&quot;value_error&quot;}]},&quot;request_id&quot;:&quot;req_ee75bd703e9240b39b5b36098535971f&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fa1547ee3c0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fa16651e2a0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fa154749640&gt;
+
+    def test_independent_runtime_future_corporate_announcement_registration_rejected(client,app,monkeypatch):
+&gt;       f,response=corporate_runtime(client,app,monkeypatch,future=True)
+
+tests/test_cont21_independent.py:156: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont21_independent.py:145: in corporate_runtime
+    version=ok(client,'/portfolio-actions',actions)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fa1547ee3c0&gt;
+path = '/portfolio-actions'
+body = {'actions': [{'action_id': 'dividend-SH.600000', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-02T09:0...overage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SZ.000001'}], 'id': 'independent-recovery-actions', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_ee75bd703e9240b39b5b36098535971f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body","message":"字段值不符合约束","code":"value_error"}]},"request_id":"req_ee75bd703e9240b39b5b36098535971f"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont21_independent" name="test_independent_runtime_ex_date_without_mark_retains_account_entitlement_and_blocks" time="0.509"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;VALIDATION_ERROR&quot;,&quot;message&quot;:&quot;输入未满足业务约束&quot;,&quot;request_id&quot;:&quot;req_11d6b31730694b88a0baae0d521797cb&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;,&quot;details&quot;:[{&quot;field&quot;:&quot;body&quot;,&quot;message&quot;:&quot;字段值不符合约束&quot;,&quot;code&quot;:&quot;value_error&quot;}]},&quot;request_id&quot;:&quot;req_11d6b31730694b88a0baae0d521797cb&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fa1644ce3c0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fa16421f890&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fa16668a330&gt;
+
+    def test_independent_runtime_ex_date_without_mark_retains_account_entitlement_and_blocks(client,app,monkeypatch):
+        from tests.test_shadow_runtime import daily
+        from tests.test_cont21_runtime import recover,persisted,runs
+&gt;       f,_=corporate_runtime(client,app,monkeypatch)
+
+tests/test_cont21_independent.py:164: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont21_independent.py:145: in corporate_runtime
+    version=ok(client,'/portfolio-actions',actions)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fa1644ce3c0&gt;
+path = '/portfolio-actions'
+body = {'actions': [{'action_id': 'dividend-SH.600000', 'action_type': 'CASH_DIVIDEND', 'announcement_time': '2025-01-02T09:0...overage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SZ.000001'}], 'id': 'independent-recovery-actions', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_11d6b31730694b88a0baae0d521797cb","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body","message":"字段值不符合约束","code":"value_error"}]},"request_id":"req_11d6b31730694b88a0baae0d521797cb"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont17_release_independent.ReleaseOwnershipTests" name="test_browser_failure_still_cleans_owned_runtime" time="0.005" /><testcase classname="tests.test_cont17_release_independent.ReleaseOwnershipTests" name="test_existing_user_runtime_is_never_started_or_stopped" time="0.004" /><testcase classname="tests.test_cont17_release_independent.ReleaseOwnershipTests" name="test_stale_process_record_fails_release_even_with_closed_port" time="0.003" /><testcase classname="tests.test_cont17_release_independent.ReleaseOwnershipTests" name="test_success_checks_all_browser_scripts_and_redacts_token" time="0.004" /></testsuite></testsuites>

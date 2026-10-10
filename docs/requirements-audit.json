@@ -3335,8 +3335,8 @@
       "title": "四种运行模式与首阶段交付边界",
       "source_line": 932,
       "status": "partial",
-      "implemented_scope": "新增服务器拥有模式的独立合成影子/历史补算账户、冻结策略及资金/订单版本，界面/API/报告显式标记模拟；实盘入口持续硬关闭。",
-      "gap": "仅合成影子与历史补算；真实前向行情、券商测试、真实通道尚未验收。新版本是独立现金起点，不拼接旧账户绩效。",
+      "implemented_scope": "保留独立合成影子/补算账户与后端模式隔离；新增同冻结版本跨日现金、持仓、可卖数量和订单状态连续恢复，仍不能创建真实账户。",
+      "gap": "仍限合成影子与历史补算、原价ridge模型和空初始持仓。代码/参数改变需新策略版本且是新现金起点，不能把旧代码业绩无缝拼到新候选。真实前向行情与券商环境未验。",
       "evidence_paths": [
         "apps/api/quant.py",
         "tests/test_quant.py",
@@ -3348,9 +3348,14 @@
         "docs/continuation/cont20/evidence/round-3/full-backend.json",
         "tests/test_shadow_runtime.py",
         "tests/test_cont20_independent.py",
-        "tests/test_cont20_recovery.py"
+        "tests/test_cont20_recovery.py",
+        "docs/continuation/cont21/CHECKPOINT.md",
+        "docs/continuation/cont21/review/core-acceptance.md",
+        "tests/test_cont21_independent.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
       ],
-      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
+      "verification": "CONT21冻结实际回归与独立审核见CHECKPOINT和当前证据索引；状态不升级，完整条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 932 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont19": {
@@ -3358,6 +3363,12 @@
         "implemented_scope": "历史回测和手工shadow清楚区分，实盘不可启用",
         "gap": "真实前向shadow及broker_test未实现，不能将手工成交记账称P7",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      },
+      "prior_assessment_cont20": {
+        "status": "partial",
+        "implemented_scope": "新增服务器拥有模式的独立合成影子/历史补算账户、冻结策略及资金/订单版本，界面/API/报告显式标记模拟；实盘入口持续硬关闭。",
+        "gap": "仅合成影子与历史补算；真实前向行情、券商测试、真实通道尚未验收。新版本是独立现金起点，不拼接旧账户绩效。",
+        "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。"
       }
     },
     {
@@ -3366,8 +3377,8 @@
       "title": "日线运行日程与真实时间证据",
       "source_line": 936,
       "status": "partial",
-      "implemented_scope": "新增实际训练模型冻结推理、日历/到达/新鲜度/字段门禁、持久DailyRun、系统内显式启用调度、后续会话模拟成交与精确对账。账户+策略版本+交易日业务唯一，租约围栏和原子发布支持同日故障重试。",
-      "gap": "跨交易日缺失会话暂停旧版本并要求独立新版本，尚无原版本持仓自动续接。真实数据接入、公司行为/资金流/复权模型、初始持仓及更细字段依赖分离未闭合；当前最多60会话。",
+      "implemented_scope": "持久DailyRun与冻结推理继续；新增按冻结交易日逐日核对缺失会话，保留原现金/持仓/挂单/累计费用/风险，无倒签信号、旧行情补成交。已知合成公司行为按登记、除权、支付和到账处理；缺除权价显式暂停。",
+      "gap": "真实行情接入、初始持仓/权益导入、调整价模型、按字段独立已批准模型门禁未闭合；最多60冻结会话。缺失除权价阻断，未来未知公司行为不允许事后注入原版本。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3381,9 +3392,14 @@
         "docs/continuation/cont20/evidence/round-3/full-backend.json",
         "tests/test_shadow_runtime.py",
         "tests/test_cont20_independent.py",
-        "tests/test_cont20_recovery.py"
+        "tests/test_cont20_recovery.py",
+        "docs/continuation/cont21/CHECKPOINT.md",
+        "docs/continuation/cont21/review/core-acceptance.md",
+        "tests/test_cont21_independent.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
       ],
-      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
+      "verification": "CONT21冻结实际回归与独立审核见CHECKPOINT和当前证据索引；状态不升级，完整条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 936 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont19": {
@@ -3391,6 +3407,12 @@
         "implemented_scope": "通用停止/任务恢复与手工账本可用",
         "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      },
+      "prior_assessment_cont20": {
+        "status": "partial",
+        "implemented_scope": "新增实际训练模型冻结推理、日历/到达/新鲜度/字段门禁、持久DailyRun、系统内显式启用调度、后续会话模拟成交与精确对账。账户+策略版本+交易日业务唯一，租约围栏和原子发布支持同日故障重试。",
+        "gap": "跨交易日缺失会话暂停旧版本并要求独立新版本，尚无原版本持仓自动续接。真实数据接入、公司行为/资金流/复权模型、初始持仓及更细字段依赖分离未闭合；当前最多60会话。",
+        "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。"
       }
     },
     {
@@ -3399,8 +3421,8 @@
       "title": "日报 周报 月报与收益配置",
       "source_line": 945,
       "status": "partial",
-      "implemented_scope": "新增可选日/周/月ReportPolicy与不可变系统内报告，依权威逐日TWR复利、费用按业务日去重、截止时间控制、缺失/陈旧/MTD标记；关闭周期保留历史。",
-      "gap": "完整基准相对收益、换手、集中度变化和月度完整归因未实现；当前仅成本后系统内报告。真实公司行为/资金流在每日适配器中明确拒绝，未完成端到端验收。",
+      "implemented_scope": "系统内日周月报告继续保留缺失/陈旧/不完整区间；新增恢复账务状态展示，分红与股份权益的连续账本经黄金案例验证，未将缺失日伪装为有效收益样本。",
+      "gap": "完整基准相对收益、换手、集中度变化及月度全归因仍未实现；仅成本后按需系统内报告。公司行为账本已验子集不等于完整报告归因或真实公司行为验证。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3414,9 +3436,14 @@
         "docs/continuation/cont20/evidence/round-3/full-backend.json",
         "tests/test_shadow_runtime.py",
         "tests/test_cont20_independent.py",
-        "tests/test_cont20_recovery.py"
+        "tests/test_cont20_recovery.py",
+        "docs/continuation/cont21/CHECKPOINT.md",
+        "docs/continuation/cont21/review/core-acceptance.md",
+        "tests/test_cont21_independent.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
       ],
-      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
+      "verification": "CONT21冻结实际回归与独立审核见CHECKPOINT和当前证据索引；状态不升级，完整条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 945 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont19": {
@@ -3424,6 +3451,12 @@
         "implemented_scope": "通用停止/任务恢复与手工账本可用",
         "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      },
+      "prior_assessment_cont20": {
+        "status": "partial",
+        "implemented_scope": "新增可选日/周/月ReportPolicy与不可变系统内报告，依权威逐日TWR复利、费用按业务日去重、截止时间控制、缺失/陈旧/MTD标记；关闭周期保留历史。",
+        "gap": "完整基准相对收益、换手、集中度变化和月度完整归因未实现；当前仅成本后系统内报告。真实公司行为/资金流在每日适配器中明确拒绝，未完成端到端验收。",
+        "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。"
       }
     },
     {
@@ -3432,8 +3465,8 @@
       "title": "模式切换 API 运维失败与恢复演练",
       "source_line": 960,
       "status": "partial",
-      "implemented_scope": "新增账户/日运行/报告/恢复API、健康状态与审计，实际子进程终止后的同日租约恢复、重复业务身份、原子发布和过期围栏验证；中文手册保留限制。",
-      "gap": "真实供应商超时/断网与告警服务失效、Windows、跨日原版本持仓恢复、真实市场持续运行仍未验证；本轮故障测试区分注入与实际进程终止，不冒称真实服务演练。",
+      "implemented_scope": "新增显式缺失会话恢复API、暂停恢复/再继续流程、原账户状态健康展示；实际进程在缺失日预约后被杀仍以原身份恢复并只提交一次；完成时间水位、原子提交、租约围栏及历史/来源可信校验。",
+      "gap": "真实供应商断网/超时、告警服务故障、Windows和真实市场持续运行仍未验证；合成权限/故障注入与实际子进程终止分别记录。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3447,9 +3480,14 @@
         "docs/continuation/cont20/evidence/round-3/full-backend.json",
         "tests/test_shadow_runtime.py",
         "tests/test_cont20_independent.py",
-        "tests/test_cont20_recovery.py"
+        "tests/test_cont20_recovery.py",
+        "docs/continuation/cont21/CHECKPOINT.md",
+        "docs/continuation/cont21/review/core-acceptance.md",
+        "tests/test_cont21_independent.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
       ],
-      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
+      "verification": "CONT21冻结实际回归与独立审核见CHECKPOINT和当前证据索引；状态不升级，完整条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 960 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont19": {
@@ -3457,6 +3495,12 @@
         "implemented_scope": "通用停止/任务恢复与手工账本可用",
         "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      },
+      "prior_assessment_cont20": {
+        "status": "partial",
+        "implemented_scope": "新增账户/日运行/报告/恢复API、健康状态与审计，实际子进程终止后的同日租约恢复、重复业务身份、原子发布和过期围栏验证；中文手册保留限制。",
+        "gap": "真实供应商超时/断网与告警服务失效、Windows、跨日原版本持仓恢复、真实市场持续运行仍未验证；本轮故障测试区分注入与实际进程终止，不冒称真实服务演练。",
+        "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。"
       }
     },
     {
@@ -3465,8 +3509,8 @@
       "title": "影子观察 稳定性与晋级依据",
       "source_line": 941,
       "status": "blocked",
-      "implemented_scope": "新增软件ShadowReview，关联逐日来源、数值、费用、风险/暂停/恢复与排除理由；合成及补算实际前向天数恒0，不自动晋级。真实时间验收仍阻塞。",
-      "gap": "至少60个真实交易日及真实通道稳定性/策略样本须实际经过时间和独立验收，合成回放与测试时钟不能替代。完整策略风险收益/风险场景门槛仍待证。",
+      "implemented_scope": "软件ShadowReview保留缺失日恢复及原始排除记录、风险和停机；跨日合成回放与缺失会话都不计入真实观察，真实有效天数保持0。",
+      "gap": "至少60真实交易日、真实数据通道稳定性及样本/策略风险收益门槛仍须真实时间与独立验收；合成连续日期、测试时钟、缺失会话均不可替代。",
       "evidence_paths": [
         "AGENTS.md",
         "Plan.md",
@@ -3478,9 +3522,14 @@
         "docs/continuation/cont20/evidence/round-3/full-backend.json",
         "tests/test_shadow_runtime.py",
         "tests/test_cont20_independent.py",
-        "tests/test_cont20_recovery.py"
+        "tests/test_cont20_recovery.py",
+        "docs/continuation/cont21/CHECKPOINT.md",
+        "docs/continuation/cont21/review/core-acceptance.md",
+        "tests/test_cont21_independent.py",
+        "tests/test_cont21_runtime.py",
+        "tests/test_cont21_recovery.py"
       ],
-      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
+      "verification": "CONT21冻结实际回归与独立审核见CHECKPOINT和当前证据索引；状态不升级，完整条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 941 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont19": {
@@ -3488,6 +3537,12 @@
         "implemented_scope": "仅保留未来60交易日要求",
         "gap": "没有冻结真实数据通道和至少60个真实交易日ShadowReview，不能压缩模拟替代",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      },
+      "prior_assessment_cont20": {
+        "status": "blocked",
+        "implemented_scope": "新增软件ShadowReview，关联逐日来源、数值、费用、风险/暂停/恢复与排除理由；合成及补算实际前向天数恒0，不自动晋级。真实时间验收仍阻塞。",
+        "gap": "至少60个真实交易日及真实通道稳定性/策略样本须实际经过时间和独立验收，合成回放与测试时钟不能替代。完整策略风险收益/风险场景门槛仍待证。",
+        "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。"
       }
     },
     {
@@ -5592,5 +5647,22 @@
     "backend_tests": 1335,
     "frontend_tests": 10,
     "recorded_browser_flows": 93
+  },
+  "continuation_cont21": {
+    "scope": "same-version synthetic cross-session accounting recovery",
+    "requirements_changed": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "status_changes": 0,
+    "release": "v0.21.0-rc.1",
+    "verification": "FROZEN_SOFTWARE_SCOPE_PASSED",
+    "source_sha256": "363e01b58d2a674c077809897fc83487bdb8b0d78e6e4823cf0a111800026483",
+    "backend_tests": 1372,
+    "frontend_tests": 10,
+    "recorded_browser_flows": 96
   }
 }

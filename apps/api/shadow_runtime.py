@@ -13,7 +13,7 @@ from .walkforward_portfolio_engine import SchedulePolicy
 from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
 
 router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
-TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED'}
+TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED','RECONCILED_MISSING'}
 
 def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
@@ -166,6 +166,9 @@ def create_strategy(body:StrategyInput,request:Request):
         if model['input']['synthetic'] is not True:fail('SHADOW_SYNTHETIC_ONLY','当前流程仅验收合成数据与规则',403)
         objects={key:read_object(var,getattr(body,field),kind)['content'] for key,field,kind in [('policy','policy_id','policy'),('rules','rules_id','rules'),('action_version','action_version_id','actions'),('flow_version','flow_version_id','flows')]}
         ref=get_reference(var,body.reference_version_id)
+        freeze_clock=clock()
+        for item in [objects['action_version'],*objects['action_version'].get('actions',[]),*objects['flow_version'].get('flows',[])]:
+            if item.get('available_at') and aware(item['available_at'])>freeze_clock:fail('SHADOW_FUTURE_CORPORATE_KNOWLEDGE','登记策略时公司行为或资金流条款尚未可用，不能提前冻结未来消息')
         if ref['synthetic'] is not True or any(objects[k].get('synthetic') is not True for k in ('action_version','flow_version')) or objects['rules']['provenance']!='SYNTHETIC_ASSUMPTION':fail('SHADOW_SYNTHETIC_ONLY','参考日历、规则、公司行为及资金流须明确合成',403)
         if set(objects['policy']['allowed_symbols'])!=set(model['universe']):fail('SHADOW_UNIVERSE','策略股票池须与冻结模型一致')
         exchanges={s[:2] for s in model['universe']};byday={}
@@ -231,6 +234,121 @@ def run_daily(body:RunInput,request:Request):
     return advance(request.app.state.var_dir,body.strategy_version,str(body.trade_date) if body.trade_date else None,request.state.actor)
 
 
+class RecoveryInput(Control):
+    through_date:date|None=None
+
+
+def _frozen_state(s,a,initial_time=None):
+    prior=s['state']
+    initial=prior['frozen_account'] if prior else AccountSnapshot(id=a['id'],version=1,as_of=initial_time,cash_cny=a['content']['initial_cash'],frozen_cash_cny='0.00',lots=[]).model_dump(mode='json')
+    frozen={key:s['content'][key] for key in ('model','model_sha256','model_config','policy','rules','action_version','flow_version','reference','session_dates')}
+    frozen.update(account=initial,strategy_version=frozen['policy']['strategy_version'],protocol_sha256=s['sha'],schedule_policy=s['content']['config']['schedule_policy'],exit_policy=s['content']['config']['exit_policy'])
+    return frozen,initial
+
+
+def _market_row_identity(row):
+    # Re-importing identical observations changes the enclosing snapshot's
+    # ingestion timestamp. Keep the ORIGINAL accepted row (including its arrival
+    # metadata), and compare every market/reference/availability field exactly.
+    return digest({k:v for k,v in row.items() if k!='ingested_at'})
+
+
+def _active_sources(c,var,s):
+    from .data_withdrawals import assert_dataset_active
+    for row in c.execute('SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],)):
+        assert_dataset_active(var,row['snapshot_id'])
+
+
+def recover_gap_day(var,identifier,day,actor,reason):
+    """Reconcile one missing business session without a historical trading decision.
+
+    Each day has its own durable reservation and atomic commit. A failed later
+    recovery never rolls back an earlier successfully reconciled prefix.
+    """
+    from .shadow_engine import recover_missing_session
+    now=clock();require_running(var)
+    with database(var) as c:
+        s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);check_history(c,a['id']);_active_sources(c,var,s)
+        prior=s['state'];mode=a['content']['mode'];today=now.astimezone(TZ).date().isoformat()
+        if not prior:fail('SHADOW_RECOVERY_INITIAL_STATE_REQUIRED','先完成首日现金和市场基准初始化，不能猜测初始权益')
+        if day not in s['content']['scheduled_sessions']:fail('SHADOW_RECOVERY_SESSION_REQUIRED','只能恢复冻结日历中的交易会话')
+        if day>today or mode=='SYNTHETIC_SHADOW' and day>=today:fail('SHADOW_RECOVERY_PAST_ONLY','当天影子仅恢复已经结束的历史会话；当前日使用正常日流程')
+        existing=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(identifier,day)).fetchone()
+        if day<=prior['session_date']:
+            if existing and existing['status'] in ('COMPLETED','RECONCILED_MISSING'):return _public_run(existing)
+            fail('SHADOW_RECOVERY_PREFIX_CONFLICT','历史状态与日记录不一致，禁止覆盖')
+        next_day=next((d for d in s['content']['scheduled_sessions'] if d>prior['session_date']),None)
+        if next_day!=day:fail('SHADOW_RECOVERY_ORDER','必须逐个交易会话按序恢复')
+        if a['last_clock'] and now<aware(a['last_clock']):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','服务器时钟尚未回到最后可信时点')
+        if shutil.disk_usage(var).free<16*1024*1024:fail('SHADOW_DISK_LOW','可用磁盘不足，不能保存恢复账本')
+        active=c.execute("SELECT id FROM shadow_daily_runs WHERE strategy_id=? AND status='RUNNING' AND lease_until>?",(identifier,now.isoformat())).fetchone()
+        if active:fail('SHADOW_RUN_STILL_ACTIVE','同一策略仍有有效任务租约，等待任务结束后查询原身份')
+        row=make_run(c,a,s,day);data=json.loads(row['content'])
+        if row['status']=='COMPLETED':fail('SHADOW_RECOVERY_COMPLETED_CONFLICT','已形成决策的日期不能改为缺失观察')
+        frozen,initial=_frozen_state(s,a);fence=row['fence']+1;lease=(now+timedelta(seconds=LEASE_SECONDS)).isoformat()
+        if 'pre_recovery_record' not in data:data['pre_recovery_record']={k:v for k,v in data.items() if k not in ('result','pre_recovery_record')}
+        data.update(recovery_started_at=now.isoformat(),recovery_reason=reason,actual_decision_at=None,decision_id=None,target_id=None,
+                    operation_kind='MISSING_SESSION_RECONCILIATION',blocked_reason=None,attempt=fence,
+                    exclusion_reasons=sorted(set(data.get('exclusion_reasons',[])+['MISSING_OBSERVATION','RECOVERY_NOT_A_HISTORICAL_DECISION'])))
+        c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']))
+        c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(now.isoformat(),a['id']))
+        event(c,a['id'],'GAP_RECOVERY_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'reason':reason,'previous_session':prior['session_date'],'previous_state_sha256':digest(prior)})
+    try:
+        result=recover_missing_session(frozen,prior['accepted_rows'],prior['accepted_batches'],session_date=day,recovered_at=now.isoformat(),previous=prior['engine_result'])
+        finished=clock()
+        with database(var) as c:
+            live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier)
+            current_guard(var,latest);require_running(var);check_history(c,a['id']);_active_sources(c,var,latest)
+            if live['fence']!=fence or live['status']!='RUNNING' or not live['lease_until'] or finished>aware(live['lease_until']):fail('SHADOW_STALE_FENCE','旧恢复租约不能发表账本')
+            if finished<now or (account(c,a['id'])['last_clock'] and finished<aware(account(c,a['id'])['last_clock'])):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','计算期间时钟倒退，未发表恢复状态')
+            if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','恢复期间账户状态变化，保留原任务身份后重试')
+            if result['reconciliation']['status']!='EXACT':fail('SHADOW_RECOVERY_RECONCILIATION_FAILED','缺失日账务未精确对账，不得继续')
+            state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
+            public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
+            data.update(result=public,reconciliation=result['reconciliation'],recovered_at=finished.isoformat(),completed_at=finished.isoformat(),
+                        actual_decision_at=None,decision_id=None,target_id=None,execution_session=None,late_reason='MISSING_SESSION_RECONCILED_WITHOUT_MARKET_REPLAY')
+            c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier))
+            c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],))
+            c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
+            event(c,a['id'],'GAP_RECOVERY_COMMITTED',{'run_id':row['id'],'fence':fence,'business_date':day,'recovered_at':finished.isoformat(),'result_sha256':digest(public),'new_trading_decision':False})
+            return save_run(c,dict(live),data,'RECONCILED_MISSING')
+    except Exception as exc:
+        with database(var) as c:
+            live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
+            if live['fence']==fence and live['status']=='RUNNING':
+                code=exc.detail.get('code') if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) else type(exc).__name__
+                data.update(blocked_reason=code,error={'code':code,'message':'缺失日恢复尚未成功。请核对冻结权益、除权估值、数据来源和账本；禁止手工改账或补造旧日成交'})
+                save_run(c,live,data,'RECOVERY_BLOCKED');c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('RECOVERY_BLOCKED:'+code,a['id']))
+                event(c,a['id'],'GAP_RECOVERY_FAILED',{'run_id':row['id'],'fence':fence,'reason':code})
+        raise
+
+
+def recover_through(var,identifier,through,actor,reason,*,automatic=False):
+    require_running(var);now=clock();today=now.astimezone(TZ).date().isoformat()
+    with database(var) as c:
+        s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s)
+        check_history(c,a['id']);_active_sources(c,var,s)
+        if a['last_clock'] and now<aware(a['last_clock']):
+            if automatic:return {'status':'CLOCK_REGRESSION','items':[],'account_id':a['id']}
+            fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','服务器时钟尚未回到最后可信时点')
+        if automatic and a['paused']:return {'status':'PAUSED','items':[],'account_id':a['id']}
+        if through>today or a['content']['mode']=='SYNTHETIC_SHADOW' and through>=today:fail('SHADOW_RECOVERY_PAST_ONLY','恢复截止日必须是已结束业务日')
+        if through>s['content']['config']['daily_schedule']['end_date']:fail('SHADOW_RECOVERY_OUTSIDE_SCHEDULE','恢复截止日超出冻结日程')
+        if not s['state']:return {'status':'INITIAL_STATE_REQUIRED','items':[],'account_id':a['id']}
+        days=[d for d in s['content']['scheduled_sessions'] if s['state']['session_date']<d<=through]
+    results=[recover_gap_day(var,identifier,d,actor,reason) for d in days]
+    with database(var) as c:
+        final=strategy(c,identifier)
+        return {'status':'RECONCILED' if results else 'NO_MISSING_SESSIONS','strategy_version':identifier,'account_id':a['id'],
+                'through_date':through,'reconciled_through':final['state']['session_date'],'items':results,'real_forward_days':0,
+                'account_remains_paused':bool(account(c,a['id'])['paused']),'requires_explicit_resume':bool(account(c,a['id'])['paused'])}
+
+
+@router.post('/shadow-strategies/{identifier}/recover')
+def recover_strategy(identifier:str,body:RecoveryInput,request:Request):
+    through=str(body.through_date) if body.through_date else (clock().astimezone(TZ).date()-timedelta(days=1)).isoformat()
+    return recover_through(request.app.state.var_dir,identifier,through,request.state.actor,body.reason)
+
 def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
     """Persist reservation, compute without write lock, then atomically publish once."""
     from .data import load_rows,get_dataset_manifest
@@ -238,6 +356,12 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
     from .models import FACTOR_REGISTRY
     from .shadow_engine import advance_shadow
     now=clock();today=now.astimezone(TZ).date().isoformat();require_running(var)
+    with database(var) as c:
+        entry=strategy(c,identifier);entry_account=account(c,entry['account_id']);requested=trade_day or today
+        if entry_account['content']['mode']=='SYNTHETIC_SHADOW' and requested!=today:fail('SHADOW_NO_BACKDATING','当天影子只处理服务器当前业务日')
+        if not entry['content']['config']['daily_schedule']['start_date']<=requested<=entry['content']['config']['daily_schedule']['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
+    recover_through(var,identifier,(date.fromisoformat(requested)-timedelta(days=1)).isoformat(),actor,'自动核对缺失会话，未追补历史信号或成交',automatic=True)
+    now=clock();today=now.astimezone(TZ).date().isoformat()
     with database(var) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);mode=a['content']['mode'];schedule=s['content']['config']['daily_schedule']
         day=trade_day or today
@@ -251,15 +375,6 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(now.isoformat(),a['id']))
         if day not in s['content']['scheduled_sessions']:return save_run(c,row,{**data,'exclusion_reasons':data['exclusion_reasons']+['EXCHANGE_CALENDAR_CLOSED']},'SKIPPED_CLOSED')
         if s['state'] and day<=s['state']['session_date']:fail('SHADOW_HISTORY_IMMUTABLE','已完成日期不能插入或改写历史')
-        if s['state']:
-            missing=[d for d in s['content']['scheduled_sessions'] if s['state']['session_date']<d<day]
-            if missing:
-                for missed in missing:
-                    missed_run=make_run(c,a,s,missed)
-                    if missed_run['status'] not in TERMINAL:save_run(c,missed_run,{**json.loads(missed_run['content']),'late_reason':'SERVICE_INTERRUPTION_NO_RETROACTIVE_DECISION'},'SKIPPED_LATE')
-                c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('MISSED_SESSION_REQUIRES_NEW_VERSION',a['id']))
-                event(c,a['id'],'MISSED_SESSIONS_PAUSED',{'dates':missing,'rule':'NO_IMPLICIT_BACKDATED_REPLAY'})
-                return save_run(c,row,{**data,'blocked_reason':'MISSED_SESSION_REQUIRES_NEW_VERSION'},'PAUSED')
         if row['status']=='RUNNING' and row['lease_until'] and aware(row['lease_until'])>now:return _public_run(row)
         active=c.execute("SELECT id FROM shadow_daily_runs WHERE strategy_id=? AND status='RUNNING' AND lease_until>? AND id!=?",(identifier,now.isoformat(),row['id'])).fetchone()
         if active:fail('SHADOW_PRIOR_RUN_ACTIVE','先前日任务仍持有有效租约')
@@ -288,12 +403,10 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
             return save_run(c,row,{**data,'blocked_reason':'INSUFFICIENT_DISK'},'PAUSED')
         prior=s['state'];old_rows=prior['accepted_rows'] if prior else [];old_batches=prior['accepted_batches'] if prior else []
         index={(r['symbol'],r['date']):r for r in old_rows}
-        if any((r['symbol'],r['date']) in index and digest(r)!=digest(index[(r['symbol'],r['date'])]) for r in rows):fail('SHADOW_HISTORY_REVISION','新快照改写已接受历史；保留原运行，需新版本独立重算')
+        if any((r['symbol'],r['date']) in index and _market_row_identity(r)!=_market_row_identity(index[(r['symbol'],r['date'])]) for r in rows):fail('SHADOW_HISTORY_REVISION','新快照改写已接受历史；保留原运行，需新版本独立重算')
         new_rows=[r for r in rows if (r['symbol'],r['date']) not in index]
         decision=now.isoformat();economic_time=decision if mode=='SYNTHETIC_SHADOW' else day_time_at(day,s['content']['policy']['data_cutoff_time']).isoformat()
-        initial=prior['frozen_account'] if prior else AccountSnapshot(id=a['id'],version=1,as_of=economic_time,cash_cny=a['content']['initial_cash'],frozen_cash_cny='0.00',lots=[]).model_dump(mode='json')
-        frozen={key:s['content'][key] for key in ('model','model_sha256','model_config','policy','rules','action_version','flow_version','reference','session_dates')}
-        frozen.update(account=initial,strategy_version=frozen['policy']['strategy_version'],protocol_sha256=s['sha'],schedule_policy=s['content']['config']['schedule_policy'],exit_policy=s['content']['config']['exit_policy'])
+        frozen,initial=_frozen_state(s,a,economic_time)
         fence=row['fence']+1;lease=(now+timedelta(seconds=LEASE_SECONDS)).isoformat()
         data.update(started_at=decision,actual_decision_at=None,data_cutoff=max(r['available_at'] for r in current),snapshot_id=observation['snapshot_id'],received_at=observation['received_at'],snapshot_sha256=meta['content_sha256'],decision_id='decision_'+digest({'run':row['id']})[:24],blocked_reason=None,attempt=fence)
         data['input_sha256']=digest({'frozen':frozen,'rows':old_rows,'batches':old_batches,'new_rows':new_rows,'day':day,'decision':decision})
@@ -304,6 +417,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,latest);require_running(var)
             if live['fence']!=fence or live['status']!='RUNNING' or finished>aware(live['lease_until']):fail('SHADOW_STALE_FENCE','旧租约不能发表日运行')
+            if finished<now or (a['last_clock'] and finished<aware(a['last_clock'])):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','计算期间时钟倒退，未发表日运行')
             if a['paused']:fail('SHADOW_PAUSED_DURING_RUN','运行期间账户已暂停')
             if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','账户状态已变化，请恢复同一任务')
             if mode=='SYNTHETIC_SHADOW' and (finished.astimezone(TZ).date().isoformat()!=day or finished>day_time_at(day,schedule['latest_decision_time'])):fail('SHADOW_DECISION_WINDOW_EXPIRED','计算结束已越过决策窗口，禁止倒签发表')
@@ -311,6 +425,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
             data.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
+            c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
             return save_run(c,dict(live),data,'COMPLETED')
     except Exception as exc:
@@ -373,7 +488,9 @@ def resume_account(var,identifier,reason,actor):
             current_guard(var,s)
             from .data_withdrawals import assert_dataset_active
             for observation in c.execute('SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],)):assert_dataset_active(var,observation['snapshot_id'])
-            if s['state'] and a['reason']=='MISSED_SESSION_REQUIRES_NEW_VERSION':fail('SHADOW_GAP_UNRESOLVED','历史会话缺失，须登记新版本或独立补算账户，禁止隐式追补')
+            if s['state'] and a['reason'].startswith(('RECOVERY_BLOCKED:','MISSED_SESSION_REQUIRES_NEW_VERSION')):
+                blocked=c.execute("SELECT 1 FROM shadow_daily_runs WHERE strategy_id=? AND status='RECOVERY_BLOCKED'",(s['id'],)).fetchone()
+                if blocked:fail('SHADOW_GAP_UNRESOLVED','恢复失败原因尚未解除，请先核对并恢复缺失会话')
             if c.execute("SELECT 1 FROM shadow_daily_runs WHERE strategy_id=? AND status='RUNNING' AND lease_until>?",(s['id'],now.isoformat())).fetchone():fail('SHADOW_RUN_STILL_ACTIVE','运行仍持有效租约，先等待结束')
         c.execute('UPDATE shadow_accounts SET paused=0,reason=? WHERE id=?',('',identifier));event(c,identifier,'RESUMED',{'reason':reason,'actor':actor,'integrity':integrity})
         return account(c,identifier)
@@ -416,7 +533,7 @@ def health(identifier:str,request:Request):
             'scheduler_process_active':bool(getattr(request.app.state,'shadow_scheduler_task',None) and not request.app.state.shadow_scheduler_task.done()),
             'scheduler':dict(scheduler) if scheduler else None,'integrity':verified,'runtime':runtime_state(var),
             'scheduler_error':getattr(request.app.state,'shadow_scheduler_error',None),
-            'active_strategies':[{'id':s['id'],'last_session':s['state']['session_date'] if s['state'] else None,'last_reconciliation':s['state']['engine_result']['reconciliation'] if s['state'] else None,'ledger_sha256':digest(s['state']['engine_result']['canonical_ledger']) if s['state'] else None,'data_watermark':max((r['available_at'] for r in s['state']['accepted_rows']),default=None) if s['state'] else None} for s in [strategy(c,row[0]) for row in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]],
+            'active_strategies':[{'id':s['id'],'last_session':s['state']['session_date'] if s['state'] else None,'last_reconciliation':s['state']['engine_result']['reconciliation'] if s['state'] else None,'account_state':s['state']['engine_result'].get('account_state') if s['state'] else None,'last_observation_state':s['state']['engine_result'].get('observation_state') if s['state'] else None,'ledger_sha256':digest(s['state']['engine_result']['canonical_ledger']) if s['state'] else None,'data_watermark':max((r['available_at'] for r in s['state']['accepted_rows']),default=None) if s['state'] else None} for s in [strategy(c,row[0]) for row in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]],
             'inflight':[dict(r) for r in running],'disk_available_bytes':shutil.disk_usage(var).free,'effective_forward_days':0,'live_enabled':False,'report_generation':'EXPLICIT_USER_REQUEST_REQUIRED'}
 
 
@@ -434,9 +551,9 @@ def _records(c,identifier):
     for record in records:
         cutoff=record.get('completed_at') or record.get('updated_at') or record['created_at']
         relevant=[e for e in audits if aware(e['at'])<=aware(cutoff) and (e['data'].get('run_id')==record['id'] or e['kind'] in ('PAUSED','RESUMED','CLOCK_REGRESSION','DISK_PAUSE','MISSED_SESSIONS_PAUSED'))]
-        record['risk_events']=[e for e in relevant if e['kind'] in ('CLOCK_REGRESSION','DISK_PAUSE','DAILY_RUN_FAILED')]
-        record['downtime_events']=[e for e in relevant if e['kind'] in ('PAUSED','MISSED_SESSIONS_PAUSED')]
-        record['recovery_events']=[e for e in relevant if e['kind']=='RESUMED']
+        record['risk_events']=[e for e in relevant if e['kind'] in ('CLOCK_REGRESSION','DISK_PAUSE','DAILY_RUN_FAILED','GAP_RECOVERY_FAILED')]
+        record['downtime_events']=[e for e in relevant if e['kind'] in ('PAUSED','MISSED_SESSIONS_PAUSED','GAP_RECOVERY_RESERVED')]
+        record['recovery_events']=[e for e in relevant if e['kind'] in ('RESUMED','GAP_RECOVERY_RESERVED','GAP_RECOVERY_COMMITTED')]
         record['manual_interventions']=[e for e in relevant if e['kind'] in ('PAUSED','RESUMED')]
     return records
 def _store_report(c,kind,content):

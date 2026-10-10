@@ -114,3 +114,113 @@ def test_missing_coverage_rejected_even_without_a_ready_prediction():
     frozen,rows=fixture();frozen['model_config']['lookback']=5;frozen['model']['lookback']=5;frozen['model_sha256']=digest(frozen['model'])
     frozen['flow_version']['coverage_end']='2025-01-07'
     with pytest.raises(HTTPException,match='FLOW_COVERAGE_MISSING'):step(frozen,rows,'2025-01-06')
+
+
+def recover(frozen,previous,day,clock='2025-01-09T16:01:00+08:00'):
+    from apps.api.shadow_engine import recover_missing_session
+    return recover_missing_session(frozen,previous['accepted_rows'],previous['accepted_batches'],session_date=day,recovered_at=clock,previous=previous)
+
+
+def test_missing_recovery_preserves_partial_commission_and_tplus_one():
+    frozen,rows=fixture();a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a)
+    gap=recover(frozen,b,'2025-01-08')
+    assert gap['actual_decision_at'] is None and gap['decision_time'] is None
+    assert gap['new_batch']['rows']==[] and gap['canonical_fills']==b['canonical_fills']
+    assert gap['account_state']['cash_cents']==500000
+    assert gap['account_state']['positions'][0]['sellable_qty']==500
+    assert gap['account_state']['pending_orders'][0]['remaining_quantity']==500
+    assert gap['valuation_checkpoints'][-1]['valuation_status']=='STALE'
+    end=step(frozen,rows,'2025-01-09',gap)
+    assert [(x['date'],x['quantity'],x['fee_cny']) for x in end['canonical_fills']]==[('2025-01-07',500,'5.00'),('2025-01-09',500,'0.00')]
+    assert end['canonical_ledger'][:len(gap['canonical_ledger'])]==gap['canonical_ledger']
+    assert end['effective_forward_days']==0 and end['reconciliation']['quantities']=={'SH.600000':1000}
+
+
+def test_missing_day_does_not_create_historical_max_holding_exit():
+    frozen,rows=fixture();frozen['exit_policy']={'id':'hold2','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':2}
+    a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a);gap=recover(frozen,b,'2025-01-08')
+    assert gap['report']['exit_state']['status']=='NOT_TRIGGERED'
+    assert gap['report']['exit_signals'][-1]['trigger_time'] is None
+    assert gap['report']['exit_signals'][-1]['reason_code']=='MISSING_OBSERVATION_NO_NEW_EXIT_DECISION'
+    end=step(frozen,rows,'2025-01-09',gap)
+    assert end['report']['exit_state']['first_trigger_time']=='2025-01-09T16:01:00+08:00'
+    assert not any(o['side']=='SELL' for o in gap['report']['orders'])
+
+
+def action_fixture(kind='CASH_DIVIDEND'):
+    frozen,rows=fixture();_,actions,_,_=continuous_golden();action=copy.deepcopy(actions['actions'][0])
+    action.update(record_date='2025-01-07',ex_date='2025-01-08',pay_date='2025-01-09',available_at='2025-01-01T00:00:00+08:00',announcement_time='2025-01-01T00:00:00+08:00')
+    if kind=='SPLIT':action.update(action_type='SPLIT',cash_per_share='0',share_ratio='2',pay_date=None,share_credit_date='2025-01-08',tradable_date='2025-01-08')
+    frozen['action_version']['actions']=[action]
+    for r in rows:
+        if r['date']>='2025-01-08':r.update(open='9' if kind=='CASH_DIVIDEND' else '5',close='9' if kind=='CASH_DIVIDEND' else '5',low='4',limit_down_price='4')
+    return frozen,rows
+
+
+def test_dividend_receivable_settles_on_missing_payment_day_exact_cash():
+    frozen,rows=action_fixture();a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a);ex=step(frozen,rows,'2025-01-08',b)
+    assert ex['reconciliation']['latest_checkpoint']['receivable_cash_cents']==50000
+    gap=recover(frozen,ex,'2025-01-09')
+    assert gap['account_state']['cash_cents']==ex['account_state']['cash_cents']+50000
+    assert gap['account_state']['receivable_cash_cents']==0
+    assert gap['canonical_fills']==ex['canonical_fills']
+    assert gap['canonical_ledger'][-1]['event_type']=='ACTION_PAY'
+
+
+def test_missing_ex_date_cannot_double_count_old_cum_dividend_price():
+    frozen,rows=action_fixture();a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a)
+    original=copy.deepcopy(b)
+    with pytest.raises(HTTPException) as error:recover(frozen,b,'2025-01-08')
+    assert error.value.detail['code']=='ACTION_EX_PRICE_UNAVAILABLE' and b==original
+
+
+def test_split_then_missing_day_retains_integer_entitlement():
+    frozen,rows=action_fixture('SPLIT');a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a);ex=step(frozen,rows,'2025-01-08',b)
+    split=next(e for e in ex['canonical_ledger'] if e['event_type']=='ACTION_SPLIT')
+    assert split['quantity_delta']==500
+    gap=recover(frozen,ex,'2025-01-09')
+    assert gap['reconciliation']['quantities']==ex['reconciliation']['quantities']
+    assert gap['canonical_fills']==ex['canonical_fills']
+
+
+@pytest.mark.parametrize('initial_stage,future_terms',[(True,False),(False,True)])
+def test_action_bootstrap_and_unknown_frozen_terms_rejected(initial_stage,future_terms):
+    frozen,rows=action_fixture();a=frozen['action_version']['actions'][0]
+    if initial_stage:a['record_date']='2025-01-06'
+    if future_terms:a['available_at']='2025-01-07T08:00:00+08:00'
+    with pytest.raises(HTTPException) as error:step(frozen,rows,'2025-01-06')
+    assert error.value.detail['code']==('SHADOW_INITIAL_ACTION_STAGE_UNSUPPORTED' if initial_stage else 'SHADOW_ACTION_NOT_KNOWN_AT_FREEZE')
+
+
+def test_multiple_gaps_same_recovery_clock_then_synthetic_current_day():
+    frozen,rows=fixture();frozen['account']['as_of']='2025-01-06T16:01:00+08:00'
+    a=step(frozen,rows,'2025-01-06',mode='SYNTHETIC_SHADOW')
+    b=recover(frozen,a,'2025-01-07');c=recover(frozen,b,'2025-01-08')
+    end=step(frozen,rows,'2025-01-09',c,mode='SYNTHETIC_SHADOW')
+    assert [f['date'] for f in end['canonical_fills']]==['2025-01-09']
+    assert all(x['actual_decision_at'] is None for x in (b,c))
+    assert end['reconciliation']['cash_cents']==500000
+
+
+def test_existing_exit_trigger_calendar_and_missing_day_no_new_exit_order():
+    frozen,rows=fixture();frozen['exit_policy']={'id':'hold1','version':1,'kind':'MAX_HOLDING_SESSIONS','max_holding_sessions':1}
+    a=step(frozen,rows,'2025-01-06');b=step(frozen,rows,'2025-01-07',a)
+    assert b['report']['exit_signals'][-1]['positions'][0]['earliest_session']=='2025-01-08'
+    gap=recover(frozen,b,'2025-01-08')
+    assert gap['account_state']['risk_state']=={**b['account_state']['risk_state'],'waiting_sessions':1,'strict_signal_eligible':False}
+    assert len(gap['report']['orders'])==len(b['report']['orders'])
+    end=step(frozen,rows,'2025-01-09',gap)
+    assert end['report']['exit_signals'][0]['positions']==b['report']['exit_signals'][0]['positions']
+    assert end['canonical_fills'][-1]['side']=='SELL'
+    assert end['canonical_fills'][-1]['date']=='2025-01-09'
+
+
+def test_known_external_flow_missing_flat_day_and_future_flow_rejection():
+    frozen,rows=fixture();_,_,flows,_=continuous_golden();flow=copy.deepcopy(flows['flows'][0])
+    flow['available_at']='2025-01-01T00:00:00+08:00';frozen['flow_version']['flows']=[flow]
+    a=step(frozen,rows,'2025-01-06');gap=recover(frozen,a,'2025-01-07')
+    assert gap['reconciliation']['cash_cents']==1500500
+    assert gap['canonical_fills']==[] and gap['reconciliation']['latest_checkpoint']['nav_cents']==1500500
+    frozen['flow_version']['flows'][0]['available_at']='2025-01-07T15:00:00+08:00'
+    with pytest.raises(HTTPException) as error:step(frozen,rows,'2025-01-06')
+    assert error.value.detail['code']=='SHADOW_FLOW_NOT_KNOWN_AT_FREEZE'

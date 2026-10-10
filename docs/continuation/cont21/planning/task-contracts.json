@@ -1,0 +1,279 @@
+[
+  {
+    "id": "CONT21-root",
+    "requirements": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "owner": "root",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "PRD.md Q29–Q35",
+      "AGENTS.md",
+      "Plan.md",
+      "v0.20.0-rc.1/090becd"
+    ],
+    "allowed_paths": [
+      "apps/api/shadow_runtime.py",
+      "tests/test_cont21_recovery.py",
+      "scripts/validate-release.py",
+      "docs/continuation/cont21"
+    ],
+    "outputs": [
+      "source",
+      "actual verification",
+      "independent review",
+      "Chinese limits"
+    ],
+    "acceptance": [
+      "same frozen strategy and original cash/position ledger through explicitly missing sessions",
+      "no late historical fills or model/risk decisions",
+      "causally known corporate actions and sellable share reconciliation",
+      "persistent idempotency, fencing, atomic recovery publication",
+      "zero real forward days and no live authority"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unresolved accounting/security defect",
+      "external authorization needed"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont21/planning/final-source.json",
+      "docs/continuation/cont21/review/domain-acceptance.md",
+      "docs/continuation/cont21/evidence/round-3/gap-process-death.json",
+      "docs/continuation/cont21/patch-check.json",
+      "docs/continuation/cont21/review/core-acceptance.md",
+      "docs/continuation/cont21/evidence/round-3/full-backend.json",
+      "docs/continuation/cont21/evidence/round-4/managed-browser.json",
+      "docs/continuation/cont21/evidence/round-4/isolated-replay.json"
+    ],
+    "scope_note": "Bounded CONT21 software integration independently reviewed and final regressions passed; remote publication verified separately by receipt; whole PRD remains partial"
+  },
+  {
+    "id": "CONT21-stress_engine",
+    "requirements": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "owner": "stress_engine",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "PRD.md Q29–Q35",
+      "AGENTS.md",
+      "Plan.md",
+      "v0.20.0-rc.1/090becd"
+    ],
+    "allowed_paths": [
+      "apps/api/shadow_engine.py",
+      "apps/api/portfolio_engine.py",
+      "apps/api/walkforward_portfolio_engine.py",
+      "tests/test_shadow_engine.py"
+    ],
+    "outputs": [
+      "source",
+      "actual verification",
+      "independent review",
+      "Chinese limits"
+    ],
+    "acceptance": [
+      "same frozen strategy and original cash/position ledger through explicitly missing sessions",
+      "no late historical fills or model/risk decisions",
+      "causally known corporate actions and sellable share reconciliation",
+      "persistent idempotency, fencing, atomic recovery publication",
+      "zero real forward days and no live authority"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unresolved accounting/security defect",
+      "external authorization needed"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont21/planning/final-source.json",
+      "docs/continuation/cont21/review/domain-acceptance.md",
+      "docs/continuation/cont21/evidence/round-2/shadow-crossday-final.json",
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "scope_note": "DONE applies only to bounded CONT21 work package; whole PRD remains partial"
+  },
+  {
+    "id": "CONT21-research_governance",
+    "requirements": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "owner": "research_governance",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "PRD.md Q29–Q35",
+      "AGENTS.md",
+      "Plan.md",
+      "v0.20.0-rc.1/090becd"
+    ],
+    "allowed_paths": [
+      "tests/test_cont21_runtime.py",
+      "tests/test_shadow_runtime.py"
+    ],
+    "outputs": [
+      "source",
+      "actual verification",
+      "independent review",
+      "Chinese limits"
+    ],
+    "acceptance": [
+      "same frozen strategy and original cash/position ledger through explicitly missing sessions",
+      "no late historical fills or model/risk decisions",
+      "causally known corporate actions and sellable share reconciliation",
+      "persistent idempotency, fencing, atomic recovery publication",
+      "zero real forward days and no live authority"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unresolved accounting/security defect",
+      "external authorization needed"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont21/planning/final-source.json",
+      "docs/continuation/cont21/review/domain-acceptance.md",
+      "docs/continuation/cont21/evidence/round-3/continuity-runtime-security.json",
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "narrow_edit_scope": {
+      "tests/test_shadow_runtime.py": "Only test_missing_session_is_recorded_and_cannot_be_silently_backfilled; root explicitly authorized intentional recovery behavior update"
+    },
+    "scope_note": "DONE applies only to bounded CONT21 work package; whole PRD remains partial"
+  },
+  {
+    "id": "CONT21-cont18_review",
+    "requirements": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "owner": "cont18_review",
+    "reviewer": "root",
+    "inputs": [
+      "PRD.md Q29–Q35",
+      "AGENTS.md",
+      "Plan.md",
+      "v0.20.0-rc.1/090becd"
+    ],
+    "allowed_paths": [
+      "tests/test_cont21_independent.py",
+      "tests/test_cont17_release_independent.py",
+      "docs/continuation/cont21/review"
+    ],
+    "outputs": [
+      "source",
+      "actual verification",
+      "independent review",
+      "Chinese limits"
+    ],
+    "acceptance": [
+      "same frozen strategy and original cash/position ledger through explicitly missing sessions",
+      "no late historical fills or model/risk decisions",
+      "causally known corporate actions and sellable share reconciliation",
+      "persistent idempotency, fencing, atomic recovery publication",
+      "zero real forward days and no live authority"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unresolved accounting/security defect",
+      "external authorization needed"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont21/planning/final-source.json",
+      "docs/continuation/cont21/review/domain-acceptance.md",
+      "docs/continuation/cont21/review/evidence/round-3/independent-final-source.json",
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "scope_note": "DONE applies only to bounded CONT21 work package; whole PRD remains partial"
+  },
+  {
+    "id": "CONT21-metrics_ui",
+    "requirements": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "owner": "metrics_ui",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "PRD.md Q29–Q35",
+      "AGENTS.md",
+      "Plan.md",
+      "v0.20.0-rc.1/090becd"
+    ],
+    "allowed_paths": [
+      "apps/web/src/ShadowDaily.tsx",
+      "scripts/browser-shadow-continuity-test.cjs",
+      "scripts/browser-errors-test.cjs"
+    ],
+    "outputs": [
+      "source",
+      "actual verification",
+      "independent review",
+      "Chinese limits"
+    ],
+    "acceptance": [
+      "same frozen strategy and original cash/position ledger through explicitly missing sessions",
+      "no late historical fills or model/risk decisions",
+      "causally known corporate actions and sellable share reconciliation",
+      "persistent idempotency, fencing, atomic recovery publication",
+      "zero real forward days and no live authority"
+    ],
+    "budget": {
+      "repair_attempts": 3,
+      "external_cost": 0
+    },
+    "stop_conditions": [
+      "unresolved accounting/security defect",
+      "external authorization needed"
+    ],
+    "dependencies": [],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont21/planning/final-source.json",
+      "docs/continuation/cont21/review/domain-acceptance.md",
+      "docs/continuation/cont21/evidence/round-1/shadow-continuity-browser-summary.json",
+      "docs/continuation/cont21/evidence/round-3/browser-errors-race/scope.json",
+      "docs/continuation/cont21/review/core-acceptance.md"
+    ],
+    "narrow_edit_scope": {
+      "scripts/browser-errors-test.cjs": "Match unauthorized response to exact invalid-token request; keep real HTTP401 metadata/UI assertions; no security implementation changes"
+    },
+    "scope_note": "DONE applies only to bounded CONT21 work package; whole PRD remains partial"
+  }
+]

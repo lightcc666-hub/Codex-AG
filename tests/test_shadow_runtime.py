@@ -76,10 +76,14 @@ def test_pause_resume_preserves_state_and_new_policy_does_not_rewrite_reports(cl
 
 def test_missing_session_is_recorded_and_cannot_be_silently_backfilled(client,app,monkeypatch):
     f=prepare_shadow(client,app,monkeypatch);assert daily(client,f,62).status_code==200
-    value=daily(client,f,64).json();assert value['status']=='PAUSED' and value['blocked_reason']=='MISSED_SESSION_REQUIRES_NEW_VERSION'
+    response=daily(client,f,64);assert response.status_code==200,response.text
+    value=response.json();assert value['status']=='COMPLETED'
     rows=client.get('/api/v1/daily-runs',params={'strategy_version':f['strategy']['id']}).json()['items']
-    assert next(r for r in rows if r['trade_date']==f['dates'][63])['status']=='SKIPPED_LATE'
-    assert post(client,'/runtime/resume',{'account_id':f['account']['id'],'reason':'try unsafe recovery'}).status_code==409
+    missed=next(r for r in rows if r['trade_date']==f['dates'][63])
+    assert missed['status']=='RECONCILED_MISSING'
+    assert missed.get('actual_decision_at') is None and missed.get('decision_id') is None
+    assert missed.get('recovered_at')
+    assert not any(fill['date']==f['dates'][63] for fill in value['result']['report']['fills'])
 
 
 def test_clock_rollback_and_disk_pause_are_persistent(client,app,monkeypatch):

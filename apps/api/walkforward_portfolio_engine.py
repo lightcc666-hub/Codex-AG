@@ -79,7 +79,7 @@ def _initial_cash_target(batch,policy,account,rows,reference,rules,actions,flows
 
 
 def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,end_date,*,
-        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None,execution_delay_sessions=0):
+        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None,execution_delay_sessions=0,observation_clock_overrides=None):
     """Consume label-free registered batches (including empty first-session placeholders).
 
     No folds are simulated separately: original order fees, actual lots, action record
@@ -128,7 +128,7 @@ def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,e
         if not all(calendar(s,batch['date']) for s in policy.allowed_symbols):fail('FORECAST_SESSION_CLOSED','注册预测日期不是共同池声明会话')
     target=_initial_cash_target(batches[0],policy,account,rows,reference,rules,actions,flows)
     report=simulate_target(target,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,
-        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode},execution_delay_sessions=execution_delay_sessions)
+        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode},execution_delay_sessions=execution_delay_sessions,observation_clock_overrides=observation_clock_overrides)
     if deadline is not None and time.monotonic()>deadline:fail('WALKFORWARD_PORTFOLIO_TIMEOUT','组合计算超过预登记资源时限')
     evaluation=evaluate_portfolio(report,flow_version=flow_version)
     boundaries=report['rebalance_events'];blocked=[b for b in boundaries if b['status']=='BLOCKED']

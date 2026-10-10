@@ -34,7 +34,7 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
   const forbidden=page.waitForResponse(r=>r.url().endsWith('/datasets/demo')&&r.request().method()==='POST');
   await page.getByRole('button',{name:'创建演示快照',exact:true}).click();await checkResponse(await forbidden,403);
   await page.evaluate(()=>sessionStorage.setItem('ashare.session','invalid-browser-e014-token'));
-  const unauthorized=page.waitForResponse(r=>r.url().endsWith('/datasets')&&r.request().method()==='GET');await page.reload();await checkResponse(await unauthorized,401);
+  const unauthorized=page.waitForResponse(r=>r.url().endsWith('/datasets')&&r.request().method()==='GET'&&r.request().headers().authorization==='Bearer invalid-browser-e014-token');await page.reload();await checkResponse(await unauthorized,401);
   await page.screenshot({path:path.join(output,'structured-error-ui.png'),fullPage:true});
   await page.evaluate(value=>sessionStorage.setItem('ashare.session',value),tokens.owner);await page.reload();await expect(page.getByRole('heading',{name:'数据中心',exact:true})).toBeVisible();
   if(errors.length)throw Error(errors.join(';'));
