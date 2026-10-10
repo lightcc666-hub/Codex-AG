@@ -1,0 +1,28 @@
+...........F                                                             [100%]
+=================================== FAILURES ===================================
+_____________ test_replay_timeout_is_resource_difference_not_logic _____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc5a8a4b680>
+
+    def test_replay_timeout_is_resource_difference_not_logic(monkeypatch):
+        from apps.api import research_replay
+        envelope=replay_fixture()
+        def exhausted(*args,**kwargs):
+            raise HTTPException(409,{'code':'WALKFORWARD_PORTFOLIO_TIMEOUT','message':'test budget exhausted'})
+        monkeypatch.setattr(research_replay,'simulate_walkforward_portfolio',exhausted)
+>       assert replay(envelope)['difference_category']=='RESOURCE_OR_ENVIRONMENT_DIFFERENCE'
+E       AssertionError: assert 'SUBSTANTIVE_LOGIC_DIFFERENCE' == 'RESOURCE_OR_...NT_DIFFERENCE'
+E         
+E         - RESOURCE_OR_ENVIRONMENT_DIFFERENCE
+E         + SUBSTANTIVE_LOGIC_DIFFERENCE
+
+tests/test_cont18_independent.py:213: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont18_independent.py::test_replay_timeout_is_resource_difference_not_logic
+1 failed, 11 passed, 1 warning in 0.29s

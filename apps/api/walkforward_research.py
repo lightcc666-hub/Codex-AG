@@ -13,13 +13,16 @@ from .models import ModelExperiment,Factor
 from .walkforward_engine import WalkForwardPlan,run_walkforward,evaluate_final_holdout,_validate,VERSION
 from .comparison_evaluation import BootstrapSpec
 from .research_metrics import MetricsSpec,evaluate_research_metrics
+from .research_stress import StressSpec,run_stress_matrix
+from . import research_governance as governance
+from .research_governance import GovernanceSpec
 from .research_access import bounded_access,record_event,state,lineage
 from .portfolio_engine import aware
 router=APIRouter()
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
+    names=('research_stress.py','research_governance.py','research_replay.py','research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment():
     import platform
@@ -28,6 +31,7 @@ def environment():
 def init_db(var):
     from .research_access import init_db as access_init
     access_init(var)
+    governance.init_db(var)
     with database(var) as c:
         c.executescript('''CREATE TABLE IF NOT EXISTS walkforward_runs(plan_id TEXT NOT NULL,phase TEXT NOT NULL,job_id TEXT NOT NULL UNIQUE,requested_at TEXT NOT NULL,PRIMARY KEY(plan_id,phase));
         CREATE TRIGGER IF NOT EXISTS wf_run_update BEFORE UPDATE ON walkforward_runs BEGIN SELECT RAISE(ABORT,'walkforward attempts immutable'); END;
@@ -93,6 +97,8 @@ class PortfolioProtocol(Strict):
 class PlanInput(Strict):
     portfolio:PortfolioProtocol|None=None
     metrics:MetricsSpec|None=None
+    stress:StressSpec|None=None
+    governance:GovernanceSpec|None=None
     name:str=Field(min_length=1,max_length=120)
     question:str=Field(min_length=1,max_length=2000)
     hypothesis:str=Field(min_length=1,max_length=2000)
@@ -110,9 +116,18 @@ class PlanInput(Strict):
     def zoned(cls,v):return aware(v)
     @model_validator(mode='after')
     def metrics_require_ledger(self):
-        if self.metrics is not None and self.portfolio is None:
+        if (self.metrics is not None or self.stress is not None) and self.portfolio is None:
             raise ValueError('绩效指标协议必须绑定事前组合账户与成本后账本')
+        if self.governance is not None:
+            family=candidate_family(self)
+            if set(self.governance.candidate_ids)!=set(family):
+                raise ValueError('候选家族必须包含每个登记折与全部alpha，不能只登记赢家')
+            if self.governance.search_budget<self.governance.prior_screening_attempts+len(family):
+                raise ValueError('搜索预算须涵盖所有折和候选及前期筛选')
         return self
+
+def candidate_family(body):
+    return [f.fold_id+':alpha:'+format(a,'.17g') for f in body.plan.folds for a in body.model.candidate_alphas]
 
 def _model(body):
     return ModelExperiment(name=body.name,dataset_id=body.dataset_id,research_view_id=body.research_view_id,**body.model.model_dump(),max_seconds=min(body.max_seconds,30),max_rows=20000)
@@ -205,6 +220,7 @@ def create_plan(body:PlanInput,request:Request):
              'budget':{'max_folds':len(body.plan.folds),'max_candidates_per_fold':len(model.candidate_alphas),'max_candidate_fits':len(body.plan.folds)*len(model.candidate_alphas),'max_seconds_per_task':body.max_seconds,'max_rows':20000,'paid_calls':0,'external_calls':0,'max_final_reservations_per_plan':1}}
     with db(request) as c:
         obj=store_object(var,'wf_plan',content)
+        if body.governance is not None:governance.register_protocol(var,obj['id'],body.governance)
         c.execute('INSERT INTO walkforward_registrations VALUES(?,?,?,?,?,?,?,?)',(obj['id'],body.dataset_id,meta['content_sha256'],meta['start_date'],str(body.plan.folds[-1].test.end),str(body.plan.final_holdout.start),str(body.plan.final_holdout.end),content['created_at']))
         record_event(var,'PLAN_REGISTERED',plan_id=obj['id'],dataset_id=body.dataset_id,start_date=meta['start_date'],end_date=str(body.plan.final_holdout.end),actor=request.state.actor,details={'manifest_sha256':obj['content_sha256'],'selection_rule':content['selection_rule'],'research_source':content['config']['research_source']})
     return obj
@@ -223,7 +239,7 @@ def _attempts(var,identifier):
 @router.get('/walk-forward-plans/{identifier}')
 def detail(identifier:str,request:Request):
     var=request.app.state.var_dir;obj=read_object(var,identifier,'wf_plan');attempts=_attempts(var,identifier)
-    return _overlay(var,{**obj,'development_attempts':[a for a in attempts if a['phase']=='DEVELOPMENT'],'final_attempts':[a for a in attempts if a['phase']=='FINAL'],'selection':_selection(var,identifier),'access_state':state(var,identifier)},obj)
+    return _overlay(var,{**obj,'development_attempts':[a for a in attempts if a['phase']=='DEVELOPMENT'],'final_attempts':[a for a in attempts if a['phase']=='FINAL'],'selection':_selection(var,identifier),'access_state':state(var,identifier),'governance':governance.summarize(var,identifier) if obj['content']['config'].get('governance') else None},obj)
 
 def _report(var,identifier,phase,required=True):
     with database(var) as c:row=c.execute('SELECT report_id FROM walkforward_reports WHERE plan_id=? AND phase=?',(identifier,phase)).fetchone()
@@ -282,6 +298,10 @@ def _queue(identifier,request,phase,selection_id=None):
         payload={'plan_id':identifier,'phase':phase,'selection_id':selection_id,'requested_at':stamp,'reservation_sha256':event['sha256'],'reservation_sequence':event['sequence'],'code_sha256':digest(code_identity()),'access_state_before_reservation':prior}
         job=enqueue(request,'walkforward_development' if phase=='DEVELOPMENT' else 'walkforward_final',payload)
         c.execute('INSERT INTO walkforward_runs VALUES(?,?,?,?)',(identifier,phase,job['id'],stamp))
+        if phase=='DEVELOPMENT' and config.governance is not None:
+            for candidate in candidate_family(config):
+                attempt=job['id']+':'+candidate
+                governance.record_attempt(var,identifier,attempt,candidate,'DEVELOPMENT','REGISTERED',{'job_id':job['id'],'scope':'ONE_FOLD_ALPHA_FIT','worker_retries_are_same_logical_attempt':True},'register:'+attempt)
     return {**job,'job_id':job['id']}
 @router.post('/walk-forward-plans/{identifier}/development-runs',status_code=202)
 def run(identifier:str,request:Request,body:Strict=Strict()):return _queue(identifier,request,'DEVELOPMENT')
@@ -370,6 +390,10 @@ def _execute(payload,var,phase):
                   'market_index_information_ratio':None,
                   'market_index_reason':'NO_FIXED_AUTHORIZED_TOTAL_RETURN_BENCHMARK'}
             for name,arm in arms.items()}
+        if body.stress is not None:
+            calculated['portfolio']['stress']=run_stress_matrix(batches,objects['policy']['content'],account,rows,ref,objects['rules']['content'],end,
+                action_version=objects['actions']['content'],flow_version=objects['flows']['content'],
+                schedule_policy=body.portfolio.schedule.model_dump(mode='json'),exit_policy=body.portfolio.exit_policy.model_dump(mode='json'),spec=body.stress,deadline=deadline)
         if phase=='DEVELOPMENT':calculated['comparison']['tradable_comparison']={'status':'COMPLETED','report_field':'portfolio','protocol_sha256':protocol['protocol_sha256']}
     if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','计算超过预登记预算，不能发表部分成功')
     return {'plan_id':obj['id'],'run_id':attempt['job_id'],'phase':phase,'manifest_hash':obj['content_sha256'],'data_hash':meta['content_sha256'],'evaluator_version':VERSION,'generated_at':payload['requested_at'],
@@ -390,6 +414,15 @@ def _publish(payload,result,var,phase):
             prediction=store_object(var,'wf_prediction_set',expected['portfolio']['prediction_set'],result['run_id'])
             if prediction['id']!=expected['portfolio']['prediction_set_id']:fail('WALKFORWARD_PREDICTION_IDENTITY','预测产物身份不一致')
         stored=store_object(var,'wf_report',expected,result['run_id']);c.execute('INSERT INTO walkforward_reports VALUES(?,?,?,?)',(payload['plan_id'],phase,result['run_id'],stored['id']))
+        config=read_object(var,payload['plan_id'],'wf_plan')['content']['config']
+        if phase=='DEVELOPMENT' and config.get('governance'):
+            for fold in expected['folds']:
+                for alpha in config['model']['candidate_alphas']:
+                    candidate=fold['fold_id']+':alpha:'+format(alpha,'.17g');attempt=result['run_id']+':'+candidate
+                    outcomes=[x for x in fold['candidates'] if x['alpha']==alpha]
+                    status='SUCCEEDED' if outcomes else 'SCREENED_OUT'
+                    governance.record_attempt(var,payload['plan_id'],attempt,candidate,'DEVELOPMENT',status,{'job_id':result['run_id'],'fold_status':fold['status'],'candidate_results':outcomes,'report_sha256':stored['content_sha256']},'terminal:'+attempt)
+            governance.record_report_scope(var,payload['plan_id'],candidate_family(PlanInput.model_validate(config)),'report:'+stored['id'])
         record_event(var,'DEVELOPMENT_REPORT_PUBLISHED' if phase=='DEVELOPMENT' else 'FINAL_REPORT_PUBLISHED',plan_id=payload['plan_id'],details={'report_sha256':stored['content_sha256'],'job_id':result['run_id']})
     return stored
 
@@ -408,3 +441,48 @@ def portfolio_predictions(identifier:str,request:Request,phase:Literal['DEVELOPM
     if not value:fail('WALKFORWARD_PORTFOLIO_NOT_REGISTERED','该计划未预登记成本后组合协议',404)
     if phase=='FINAL':record_event(var,'FINAL_PREDICTIONS_READ',plan_id=identifier,dataset_id=manifest['content']['config']['dataset_id'],start_date=manifest['content']['config']['plan']['final_holdout']['start'],end_date=manifest['content']['config']['plan']['final_holdout']['end'],actor=request.state.actor,details={'report_sha256':report['content_sha256']})
     return _overlay(var,read_object(var,value['prediction_set_id'],'wf_prediction_set'),manifest)
+
+
+def record_governance_job_terminal(var,job_id):
+    """Called by the API's existing job transaction, including cancellation/recovery."""
+    with database(var) as c:job=c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone()
+    if not job or job['kind']!='walkforward_development' or job['status'] not in ('FAILED','CANCELLED'):return
+    payload=json.loads(job['payload']);obj=read_object(var,payload['plan_id'],'wf_plan');config=PlanInput.model_validate(obj['content']['config'])
+    if config.governance is None:return
+    status='FAILED' if job['status']=='FAILED' else 'INTERRUPTED' if job['attempt'] else 'ABANDONED'
+    for candidate in candidate_family(config):
+        attempt=job_id+':'+candidate
+        governance.record_attempt(var,obj['id'],attempt,candidate,'DEVELOPMENT',status,{'job_id':job_id,'job_status':job['status'],'error':job['error'],'candidate_fit_completion':'UNKNOWN_NO_PUBLISHED_REPORT'},'terminal:'+attempt)
+
+@router.get('/walk-forward-plans/{identifier}/ledger-replay-bundle')
+def ledger_replay_bundle(identifier:str,request:Request,phase:Literal['DEVELOPMENT','FINAL']='DEVELOPMENT'):
+    """Local synthetic-test export only; real or revised market datasets are rejected."""
+    from .data import load_rows
+    from .research_replay import freeze_bundle
+    var=request.app.state.var_dir;obj,body,resolved=_current(var,identifier)
+    report=_report(var,identifier,phase);meta,ref,axis,model,view=resolved
+    if body.portfolio is None:fail('WALKFORWARD_PORTFOLIO_NOT_REGISTERED','没有可重建的组合账本',422)
+    objects=obj['content']['portfolio_protocol']['objects']
+    if meta.get('synthetic') is not True or ref.get('synthetic') is not True or meta.get('contains_revisions'):
+        fail('REPLAY_SYNTHETIC_ONLY','重建包仅允许明确合成且无修订的测试数据，拒绝真实行情',403)
+    if any(objects[k]['content'].get('synthetic') is not True for k in ('actions','flows')):
+        fail('REPLAY_SYNTHETIC_ONLY','公司行为和资金流必须是合成测试夹具',403)
+    if phase=='FINAL':
+        record_event(var,'FINAL_BUNDLE_READ',plan_id=identifier,dataset_id=body.dataset_id,start_date=str(body.plan.final_holdout.start),end_date=str(body.plan.final_holdout.end),actor=request.state.actor,details={'scope':'SYNTHETIC_PORTFOLIO_LEDGER_REPLAY','report_sha256':report['content_sha256']})
+    read_start=axis[max(0,axis.index(str(body.plan.final_holdout.start))-model.lookback)] if phase=='FINAL' else meta['start_date']
+    with bounded_access(var,identifier,phase,start_date=read_start):rows=load_rows(var,body.dataset_id,include_revisions=False)
+    pf=report['content']['portfolio']
+    inputs={'batches':pf['prediction_batches'],'policy':objects['policy']['content'],
+        'account':objects['final_account' if phase=='FINAL' else 'development_account']['content'],
+        'rows':rows,'reference':ref,'rules':objects['rules']['content'],
+        'end_date':str(body.plan.final_holdout.end if phase=='FINAL' else body.plan.folds[-1].test.end),
+        'action_version':objects['actions']['content'],'flow_version':objects['flows']['content'],
+        'schedule_policy':body.portfolio.schedule.model_dump(mode='json'),'exit_policy':body.portfolio.exit_policy.model_dump(mode='json'),
+        'stress':body.stress.model_dump(mode='json') if body.stress else None}
+    expected={'arms':pf['arms']}
+    if 'stress' in pf:expected['stress']=pf['stress']
+    value=freeze_bundle(inputs,expected,identity=obj['content']['code_identity'],environment=obj['content']['environment'],
+        provenance={'plan_id':identifier,'phase':phase,'report_sha256':report['content_sha256'],'dataset_sha256':meta['content_sha256'],
+                    'source_scope':'SYNTHETIC_SOFTWARE_FIXTURE','synthetic_rows_exported':True,'real_market_data_exported':False,'entire_experiment_reproducible':False})
+    if len(json.dumps(value,ensure_ascii=False).encode())>16*1024*1024:fail('REPLAY_BUNDLE_BUDGET','重建包超过16MiB限制',413)
+    return value

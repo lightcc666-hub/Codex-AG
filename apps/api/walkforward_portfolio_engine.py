@@ -79,7 +79,7 @@ def _initial_cash_target(batch,policy,account,rows,reference,rules,actions,flows
 
 
 def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,end_date,*,
-        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None):
+        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None,execution_delay_sessions=0):
     """Consume label-free registered batches (including empty first-session placeholders).
 
     No folds are simulated separately: original order fees, actual lots, action record
@@ -128,7 +128,7 @@ def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,e
         if not all(calendar(s,batch['date']) for s in policy.allowed_symbols):fail('FORECAST_SESSION_CLOSED','注册预测日期不是共同池声明会话')
     target=_initial_cash_target(batches[0],policy,account,rows,reference,rules,actions,flows)
     report=simulate_target(target,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,
-        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode})
+        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode},execution_delay_sessions=execution_delay_sessions)
     if deadline is not None and time.monotonic()>deadline:fail('WALKFORWARD_PORTFOLIO_TIMEOUT','组合计算超过预登记资源时限')
     evaluation=evaluate_portfolio(report,flow_version=flow_version)
     boundaries=report['rebalance_events'];blocked=[b for b in boundaries if b['status']=='BLOCKED']
@@ -139,5 +139,6 @@ def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,e
             'labels_used_for_trading_schedule':False,'cross_fold_state':'CARRY','final_phase':'SEPARATE_EXPLICIT_ACCOUNT'},
         'input_hashes':{'batches':digest(batches),'policy':digest(policy.model_dump(mode='json')),'account':digest(account.model_dump(mode='json')),
             'schedule_policy':digest(schedule.model_dump(mode='json')),'exit_policy':digest(exit_spec.model_dump(mode='json')),
-            'rows':digest(rows),'reference':digest(reference),'rules':digest(rules),'actions':digest(action_version),'flows':digest(flow_version)},
+            'rows':digest(rows),'reference':digest(reference),'rules':digest(rules),'actions':digest(action_version),'flows':digest(flow_version),
+            **({'execution_delay_sessions':execution_delay_sessions} if execution_delay_sessions else {})},
         'warnings':['SYNTHETIC_RESEARCH_ONLY','FORECASTS_ARE_LABEL_FREE','NO_PROFITABILITY_OR_FORWARD_VALIDATION_CLAIM','REBALANCE_BLOCKED_WHILE_RECEIVABLES']}

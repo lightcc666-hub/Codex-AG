@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="20" time="13.098" timestamp="2026-10-10T00:52:11.324727+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont18_integration" name="test_integrated_stress_governance_and_offline_replay" time="5.435"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;ARTIFACT_STRUCTURE_INVALID&quot;,&quot;message&quot;:&quot;缓存响应结构超过安全上限&quot;,&quot;request_id&quot;:&quot;req_68a62b5b7ac8430e9805f6cf1ef0f4ce&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;本次内部任务请求&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;,&quot;task_id&quot;:&quot;job_590a7570fe394c8aa39a2b0433157bdd&quot;},&quot;request_id&quot;:&quot;req_68a62b5b7ac8430e9805f6cf1ef0f4ce&quot;}&#10;assert 409 == 200&#10; +  where 409 = &lt;Response [409 Conflict]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f4d3acd4c20&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f4d3acd4b30&gt;
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-23/test_integrated_stress_governa0')
+
+    def test_integrated_stress_governance_and_offline_replay(client,app,tmp_path):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+&gt;       _,result=development(client,app,plan)
+
+tests/test_cont18_integration.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7f4d3acd4c20&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f4d3acd4b30&gt;
+plan = {'content': {'benchmark': 'TRAIN_MEAN_SAME_TEST_SAMPLES_NOT_TRADABLE_PORTFOLIO', 'budget': {'external_calls': 0, 'max_...1e0b79c0d3b00c27e78f93c4bf3bacfc1aeaa9c92bfc4bad', 'id': 'pf_wf_plan_04be9da284c7c21e1e0b79c0', 'kind': 'wf_plan', ...}
+
+    def development(client,app,plan):
+        job=claim(client,app,plan);result=execute_development(job['payload'],app.state.var_dir)
+&gt;       reply=complete(client,app,job,result);assert reply.status_code==200,reply.text
+E       AssertionError: {"error":{"code":"ARTIFACT_STRUCTURE_INVALID","message":"缓存响应结构超过安全上限","request_id":"req_68a62b5b7ac8430e9805f6cf1ef0f4ce","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","task_id":"job_590a7570fe394c8aa39a2b0433157bdd"},"request_id":"req_68a62b5b7ac8430e9805f6cf1ef0f4ce"}
+E       assert 409 == 200
+E        +  where 409 = &lt;Response [409 Conflict]&gt;.status_code
+
+tests/test_walkforward_research.py:33: AssertionError</failure></testcase><testcase classname="tests.test_cont18_integration" name="test_failed_abandoned_and_interrupted_jobs_retained[cancel]" time="0.381" /><testcase classname="tests.test_cont18_integration" name="test_failed_abandoned_and_interrupted_jobs_retained[failure]" time="0.414"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;FORBIDDEN&quot;,&quot;message&quot;:&quot;此角色无权执行该操作&quot;,&quot;request_id&quot;:&quot;req_cc9140cc6b7a4db08529f07141df24a5&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;本次内部任务请求&quot;,&quot;next_action&quot;:&quot;请使用有权限的角色；其他已授权资源可以继续访问。&quot;,&quot;task_id&quot;:&quot;job_7425e38d73d947fcbd6b70a60e4c3f5e&quot;},&quot;request_id&quot;:&quot;req_cc9140cc6b7a4db08529f07141df24a5&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f4d115463c0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f4d116d73b0&gt;
+termination = 'failure'
+
+    @pytest.mark.parametrize('termination',['cancel','failure','lease'])
+    def test_failed_abandoned_and_interrupted_jobs_retained(client,app,termination):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+        if termination=='cancel':
+            job=ok(client,'/walk-forward-plans/'+plan['id']+'/development-runs',{})
+            ok(client,'/jobs/'+job['job_id']+'/cancel',{})
+            expected='ABANDONED'
+        else:
+            job=claim(client,app,plan)
+            if termination=='failure':
+                response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':job['worker'],'fence':job['fence'],'error':'deliberate synthetic failure'},app.state.tokens['research_worker'])
+&gt;               assert response.status_code==200,response.text
+E               AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_cc9140cc6b7a4db08529f07141df24a5","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。","task_id":"job_7425e38d73d947fcbd6b70a60e4c3f5e"},"request_id":"req_cc9140cc6b7a4db08529f07141df24a5"}
+E               assert 403 == 200
+E                +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code
+
+tests/test_cont18_integration.py:59: AssertionError</failure></testcase><testcase classname="tests.test_cont18_integration" name="test_failed_abandoned_and_interrupted_jobs_retained[lease]" time="0.442"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;FORBIDDEN&quot;,&quot;message&quot;:&quot;此角色无权执行该操作&quot;,&quot;request_id&quot;:&quot;req_4d8ab62d273c42448ee273ac7b91819b&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;本次内部任务请求&quot;,&quot;next_action&quot;:&quot;请使用有权限的角色；其他已授权资源可以继续访问。&quot;},&quot;request_id&quot;:&quot;req_4d8ab62d273c42448ee273ac7b91819b&quot;}&#10;assert 403 == 200&#10; +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f4d11689010&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f4d1149d1c0&gt;
+termination = 'lease'
+
+    @pytest.mark.parametrize('termination',['cancel','failure','lease'])
+    def test_failed_abandoned_and_interrupted_jobs_retained(client,app,termination):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+        if termination=='cancel':
+            job=ok(client,'/walk-forward-plans/'+plan['id']+'/development-runs',{})
+            ok(client,'/jobs/'+job['job_id']+'/cancel',{})
+            expected='ABANDONED'
+        else:
+            job=claim(client,app,plan)
+            if termination=='failure':
+                response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':job['worker'],'fence':job['fence'],'error':'deliberate synthetic failure'},app.state.tokens['research_worker'])
+                assert response.status_code==200,response.text
+            else:
+                with database(app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0,attempt=3 WHERE id=?',(job['id'],))
+&gt;               response=post(client,'/internal/jobs/claim',{'worker_id':'recovery'},app.state.tokens['research_worker']);assert response.status_code==200,response.text
+E               AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_4d8ab62d273c42448ee273ac7b91819b","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。"},"request_id":"req_4d8ab62d273c42448ee273ac7b91819b"}
+E               assert 403 == 200
+E                +  where 403 = &lt;Response [403 Forbidden]&gt;.status_code
+
+tests/test_cont18_integration.py:62: AssertionError</failure></testcase><testcase classname="tests.test_cont18_integration" name="test_governance_and_stress_cannot_be_injected_after_registration[family]" time="0.369" /><testcase classname="tests.test_cont18_integration" name="test_governance_and_stress_cannot_be_injected_after_registration[budget]" time="0.311" /><testcase classname="tests.test_cont18_integration" name="test_governance_and_stress_cannot_be_injected_after_registration[late]" time="0.315" /><testcase classname="tests.test_cont18_integration" name="test_forged_stress_rehashed_result_cannot_publish" time="5.052" /><testcase classname="tests.test_cont18_independent" name="test_failed_screening_abandoned_and_negative_trials_stay_counted" time="0.010" /><testcase classname="tests.test_cont18_independent" name="test_retries_do_not_consume_budget_and_concurrent_new_trials_cannot_overbook" time="0.006" /><testcase classname="tests.test_cont18_independent" name="test_family_cannot_shrink_and_attempt_filtering_remains_visible" time="0.010" /><testcase classname="tests.test_cont18_independent" name="test_unsupported_multiple_testing_claim_is_rejected" time="0.002" /><testcase classname="tests.test_cont18_independent" name="test_actual_cents_stress_and_inputs_remain_unchanged" time="0.042" /><testcase classname="tests.test_cont18_independent" name="test_two_limit_down_sessions_preserve_blocked_exit_and_real_loss" time="0.042" /><testcase classname="tests.test_cont18_independent" name="test_concentration_changes_actual_two_security_allocation_with_equal_control" time="0.054" /><testcase classname="tests.test_cont18_independent" name="test_delay_beyond_horizon_keeps_pending_and_never_invents_fill" time="0.045" /><testcase classname="tests.test_cont18_independent" name="test_identical_pending_keeps_original_delay_clock_and_new_exit_gets_delay" time="0.004" /><testcase classname="tests.test_cont18_independent" name="test_replay_exact_ledgers_and_rehashed_tampering_need_external_anchor" time="0.028" /><testcase classname="tests.test_cont18_independent" name="test_replay_environment_mismatch_cannot_be_marked_logic_or_exact" time="0.010" /><testcase classname="tests.test_cont18_independent" name="test_replay_timeout_is_resource_difference_not_logic" time="0.011" /></testsuite></testsuites>

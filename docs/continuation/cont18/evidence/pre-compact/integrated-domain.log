@@ -1,0 +1,88 @@
+F.FF................                                                     [100%]
+=================================== FAILURES ===================================
+_____________ test_integrated_stress_governance_and_offline_replay _____________
+
+client = <starlette.testclient.TestClient object at 0x7f4d3acd4c20>
+app = <fastapi.applications.FastAPI object at 0x7f4d3acd4b30>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-23/test_integrated_stress_governa0')
+
+    def test_integrated_stress_governance_and_offline_replay(client,app,tmp_path):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+>       _,result=development(client,app,plan)
+
+tests/test_cont18_integration.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f4d3acd4c20>
+app = <fastapi.applications.FastAPI object at 0x7f4d3acd4b30>
+plan = {'content': {'benchmark': 'TRAIN_MEAN_SAME_TEST_SAMPLES_NOT_TRADABLE_PORTFOLIO', 'budget': {'external_calls': 0, 'max_...1e0b79c0d3b00c27e78f93c4bf3bacfc1aeaa9c92bfc4bad', 'id': 'pf_wf_plan_04be9da284c7c21e1e0b79c0', 'kind': 'wf_plan', ...}
+
+    def development(client,app,plan):
+        job=claim(client,app,plan);result=execute_development(job['payload'],app.state.var_dir)
+>       reply=complete(client,app,job,result);assert reply.status_code==200,reply.text
+E       AssertionError: {"error":{"code":"ARTIFACT_STRUCTURE_INVALID","message":"缓存响应结构超过安全上限","request_id":"req_68a62b5b7ac8430e9805f6cf1ef0f4ce","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","task_id":"job_590a7570fe394c8aa39a2b0433157bdd"},"request_id":"req_68a62b5b7ac8430e9805f6cf1ef0f4ce"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_walkforward_research.py:33: AssertionError
+_________ test_failed_abandoned_and_interrupted_jobs_retained[failure] _________
+
+client = <starlette.testclient.TestClient object at 0x7f4d115463c0>
+app = <fastapi.applications.FastAPI object at 0x7f4d116d73b0>
+termination = 'failure'
+
+    @pytest.mark.parametrize('termination',['cancel','failure','lease'])
+    def test_failed_abandoned_and_interrupted_jobs_retained(client,app,termination):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+        if termination=='cancel':
+            job=ok(client,'/walk-forward-plans/'+plan['id']+'/development-runs',{})
+            ok(client,'/jobs/'+job['job_id']+'/cancel',{})
+            expected='ABANDONED'
+        else:
+            job=claim(client,app,plan)
+            if termination=='failure':
+                response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':job['worker'],'fence':job['fence'],'error':'deliberate synthetic failure'},app.state.tokens['research_worker'])
+>               assert response.status_code==200,response.text
+E               AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_cc9140cc6b7a4db08529f07141df24a5","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。","task_id":"job_7425e38d73d947fcbd6b70a60e4c3f5e"},"request_id":"req_cc9140cc6b7a4db08529f07141df24a5"}
+E               assert 403 == 200
+E                +  where 403 = <Response [403 Forbidden]>.status_code
+
+tests/test_cont18_integration.py:59: AssertionError
+__________ test_failed_abandoned_and_interrupted_jobs_retained[lease] __________
+
+client = <starlette.testclient.TestClient object at 0x7f4d11689010>
+app = <fastapi.applications.FastAPI object at 0x7f4d1149d1c0>
+termination = 'lease'
+
+    @pytest.mark.parametrize('termination',['cancel','failure','lease'])
+    def test_failed_abandoned_and_interrupted_jobs_retained(client,app,termination):
+        plan,*_=prepare_portfolio_plan(client,app,change=configure)
+        if termination=='cancel':
+            job=ok(client,'/walk-forward-plans/'+plan['id']+'/development-runs',{})
+            ok(client,'/jobs/'+job['job_id']+'/cancel',{})
+            expected='ABANDONED'
+        else:
+            job=claim(client,app,plan)
+            if termination=='failure':
+                response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':job['worker'],'fence':job['fence'],'error':'deliberate synthetic failure'},app.state.tokens['research_worker'])
+                assert response.status_code==200,response.text
+            else:
+                with database(app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0,attempt=3 WHERE id=?',(job['id'],))
+>               response=post(client,'/internal/jobs/claim',{'worker_id':'recovery'},app.state.tokens['research_worker']);assert response.status_code==200,response.text
+E               AssertionError: {"error":{"code":"FORBIDDEN","message":"此角色无权执行该操作","request_id":"req_4d8ab62d273c42448ee273ac7b91819b","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请使用有权限的角色；其他已授权资源可以继续访问。"},"request_id":"req_4d8ab62d273c42448ee273ac7b91819b"}
+E               assert 403 == 200
+E                +  where 403 = <Response [403 Forbidden]>.status_code
+
+tests/test_cont18_integration.py:62: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont18/evidence/round-2/integrated-domain.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont18_integration.py::test_integrated_stress_governance_and_offline_replay
+FAILED tests/test_cont18_integration.py::test_failed_abandoned_and_interrupted_jobs_retained[failure]
+FAILED tests/test_cont18_integration.py::test_failed_abandoned_and_interrupted_jobs_retained[lease]
+3 failed, 17 passed, 1 warning in 13.10s

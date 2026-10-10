@@ -79,8 +79,28 @@ class ReleaseOwnershipTests(unittest.TestCase):
     def test_success_checks_all_browser_scripts_and_redacts_token(self):
         result = self.exercise()
         self.assertEqual(result['exit'], 0)
-        self.assertEqual(len(result['browser_calls']), 17)
-        self.assertEqual(result['browser_calls'][-1][-1], 'scripts/browser-metrics-test.cjs')
+        self.assertEqual(result['browser_calls'], [
+            ['node', 'scripts/' + name] for name in (
+                'browser-test.cjs',
+                'browser-reference-test.cjs',
+                'browser-raw-test.cjs',
+                'browser-evidence-test.cjs',
+                'browser-errors-test.cjs',
+                'browser-versions-test.cjs',
+                'browser-config-test.cjs',
+                'browser-model-config-test.cjs',
+                'browser-prediction-lineage-test.cjs',
+                'browser-quarantine-test.cjs',
+                'browser-portfolio-test.cjs',
+                'browser-actions-test.cjs',
+                'browser-adjustments-test.cjs',
+                'browser-comparison-test.cjs',
+                'browser-walkforward-test.cjs',
+                'browser-walkforward-portfolio-test.cjs',
+                'browser-metrics-test.cjs',
+                'browser-stress-test.cjs',
+            )
+        ])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
         self.assertIsNone(result['record'])
         self.assertNotIn(result['secret'], result['stdout'] + result['evidence'])

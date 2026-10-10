@@ -321,9 +321,11 @@ def build_target(batch,policy,account,rows,reference,rules,*,action_version=None
     for i,order in enumerate(result['orders']):order['order_id']=identifier+f'_order_{i+1}'
     return result
 
-def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None):
+def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None,execution_delay_sessions=0):
     """Replay a fixed target over at most 60 declared sessions, settling only exact cents."""
     import copy
+    if type(execution_delay_sessions) is not int or not 0<=execution_delay_sessions<=10:
+        fail('INVALID_EXECUTION_DELAY','压力执行延迟必须为0至10个明确会话')
     from .portfolio_actions import versions,validate_versions,ActionState,validate_markers
     actions,flows=versions(action_version,flow_version)
     exit_spec=_parse(ExitPolicy,exit_policy) if exit_policy is not None else None
@@ -346,7 +348,13 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
     days=_dates(start+timedelta(days=1),end)
     sessions=[d for d in days if any(calendar(s,d) for s in symbols)]
     if len(sessions)>60:fail('SESSION_LIMIT','一次研究模拟最多60个明确开市会话')
-    orders=copy.deepcopy(target['orders']);fee_states={o['order_id']:_fee_state() for o in orders}
+    def apply_delay(order):
+        if execution_delay_sessions:
+            eligible=[d for d in sessions if d>=order['earliest_session'] and calendar(order['symbol'],d)]
+            order['execution_delay_sessions']=execution_delay_sessions
+            order['execution_eligible_session']=eligible[execution_delay_sessions] if len(eligible)>execution_delay_sessions else None
+        return order
+    orders=[apply_delay(o) for o in copy.deepcopy(target['orders'])];fee_states={o['order_id']:_fee_state() for o in orders}
     for order in orders:order.update(filled_quantity=0,remaining_quantity=order['quantity'],status='PENDING',fee_cny='0.00',blocks=[])
     lots=[]
     for lot in account.lots:
@@ -448,6 +456,7 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
                 identifier=exit_trigger['exit_id']+':'+symbol+':'+str(len(orders))
                 orders.append({'order_id':identifier,'symbol':symbol,'side':'SELL','quantity':additional,'remaining_quantity':additional,'filled_quantity':0,'status':'PENDING','fee_cny':'0.00','blocks':[],
                                'earliest_session':day,'reference_price_cny':money(marks[symbol]),'estimated_fee_cny':None,'rule_id':rule_for(symbol,day).rule_id,'exit_intent_id':exit_trigger['exit_id']+':'+symbol})
+                apply_delay(orders[-1])
                 fee_states[identifier]=_fee_state()
     rebalance_events=[]
     schedule_by_day={b['date']:b for b in rebalance_schedule['batches']} if rebalance_schedule else {}
@@ -502,6 +511,7 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
         for key,new in desired.items():
             if key in retained:continue
             new=copy.deepcopy(new);new.update(filled_quantity=0,remaining_quantity=new['quantity'],status='PENDING',fee_cny='0.00',blocks=[])
+            apply_delay(new)
             orders.append(new);fee_states[new['order_id']]=_fee_state();record['new_order_ids'].append(new['order_id'])
     rebalance(start.isoformat())
     for session_index,day in enumerate(sessions):
@@ -530,6 +540,9 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
             if close>policy.valid_until:
                 order['status']='EXPIRED';continue
             if day<order['earliest_session'] or not calendar(symbol,day):continue
+            if execution_delay_sessions and (order['execution_eligible_session'] is None or day<order['execution_eligible_session']):
+                order['blocks'].append({'date':day,'reason_code':'PREREGISTERED_EXECUTION_DELAY'})
+                continue
             reason=None;rule=rule_for(symbol,day);row=dayrows.get(symbol)
             if row is None:reason='MISSING_OR_LATE_DAILY_DATA'
             elif _status(instruments[symbol],day,cutoff) not in ('TRADING','RISK_WARNING') or row.get('trade_status','TRADING')!='TRADING':reason='SUSPENDED_OR_UNAVAILABLE'

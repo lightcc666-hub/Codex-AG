@@ -94,6 +94,8 @@ def cancel(job_id:str,request:Request):
             if reserved:finish_training(c,job_id,status,row['attempt'])
             elif not never_started(c,row):raise HTTPException(409,'旧尝试执行状态未知，不能当作未启动取消')
         c.execute('UPDATE jobs SET cancel_requested=1,status=?,updated_at=? WHERE id=?',(status,now(),job_id))
+        from .walkforward_research import record_governance_job_terminal
+        record_governance_job_terminal(request.app.state.var_dir,job_id)
         event(c,job_id,'CANCEL_REQUESTED',{'safe_point_confirmed':status=='CANCELLED'})
         return decode(c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone(),request.app.state.var_dir)
 
@@ -116,6 +118,8 @@ def claim(body:Claim,request:Request):
             c.execute('UPDATE jobs SET status=?,worker=NULL,lease_until=NULL,updated_at=?,error=? WHERE id=?',(state,now(),('付费调用结果未知；禁止自动重试，保留预算并核对账单' if row['kind']=='document_translate' else '租约过期；保留尝试历史'),row['id']))
             if row['kind']=='model_train':
                 c.execute('UPDATE jobs SET error=? WHERE id=?',('训练进程终止状态未知；保留并发占用，禁止自动重试或视为安全取消',row['id']))
+            from .walkforward_research import record_governance_job_terminal
+            record_governance_job_terminal(request.app.state.var_dir,row['id'])
             event(c,row['id'],'LEASE_EXPIRED',{'next_state':state,'fence':row['fence']})
         # Legacy rows remain visible and cannot monopolize the head of the queue.
         for legacy in c.execute("SELECT j.* FROM jobs j LEFT JOIN training_reservations r ON j.id=r.job_id WHERE j.kind='model_train' AND j.status='QUEUED' AND r.job_id IS NULL").fetchall():
@@ -200,5 +204,7 @@ def complete(job_id:str,body:Completion,request:Request):
             from .budgets import finish_training
             finish_training(c,job_id,state,row['attempt'],body.actual_wall_seconds)
         c.execute('UPDATE jobs SET status=?,result=?,error=?,lease_until=NULL,updated_at=? WHERE id=?',(state,json.dumps(result,ensure_ascii=False) if result is not None else None,error,now(),job_id))
+        from .walkforward_research import record_governance_job_terminal
+        record_governance_job_terminal(request.app.state.var_dir,job_id)
         event(c,job_id,state,{'fence':body.fence})
     return get_job(job_id,request)
