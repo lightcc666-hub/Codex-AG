@@ -189,7 +189,7 @@ def verify_asset(var_dir: Path, version: dict):
 def normalize_identity(external_id: str | None, url: str) -> tuple[str, str | None]:
     text = (external_id or "").strip()
     candidate = unquote(text or url)
-    doi = re.search(r"(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/\S+)", candidate, re.I)
+    doi = re.search(r"(?:https?://(?:dx\.)?doi\.org/|doi:\s*)?(10\.\d{4,9}/\S+)", re.sub(r"\s+", "", candidate), re.I)
     if doi:
         return "doi:" + doi.group(1).rstrip(".,").lower(), None
     arxiv = re.search(r"(?:arxiv:|arxiv\.org/(?:abs|pdf)/)?((?:\d{4}\.\d{4,5}|[a-z-]+/\d{7}))(v\d+)?(?:\.pdf)?$", candidate, re.I)
@@ -299,8 +299,11 @@ def import_item(body: ResearchImport, request: Request):
                     item["similarity_suggestions"].append({"item_id": row["id"], "similarity": round(score, 3), "status": "REVIEW_REQUIRED", "reason": "标题相似仅为线索，未自动合并"})
             conn.execute("INSERT INTO research_item VALUES (?,?,?,?,?,?)", (item["id"], identity, body.title, body.kind, stamp, json.dumps(item, ensure_ascii=False)))
             conn.execute("INSERT INTO external_identifier VALUES (?,?)", (identity, item["id"]))
-        conflict = duplicate and body.title.casefold() != item["title"].casefold()
-        source_record = {**body.model_dump(), "source_url": source_url, "identity": identity, "sha256": digest(body.model_dump()), "status": "CONFLICT_REVIEW" if conflict else "MATCHED", "actor": actor(request)}
+        conflict = duplicate and (body.title.casefold() != item["title"].casefold()
+            or bool(body.authors and item.get("authors") and body.authors != item["authors"])
+            or bool(body.year and item.get("year") and body.year != item["year"])
+            or bool(body.abstract and item.get("abstract") and body.abstract != item["abstract"]))
+        source_record = {**body.model_dump(), "source_url": source_url, "identity": identity, "sha256": digest(body.model_dump()), "status": "CONFLICT_REVIEW" if conflict else "MATCHED", "actor": actor(request), "identity_rule_version": "conservative-identity-v2"}
         conn.execute("INSERT INTO source_record VALUES (?,?,?,?)", (uid("sr"), item["id"], stamp, json.dumps(source_record, ensure_ascii=False)))
         if version and not conn.execute("SELECT id FROM research_version WHERE item_id=? AND version=?", (item["id"], version)).fetchone():
             entry = {"id": uid("rv"), "item_id": item["id"], "version": version, "content": "", "source_url": source_url, "license": body.license,

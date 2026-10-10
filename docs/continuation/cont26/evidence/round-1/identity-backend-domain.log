@@ -1,0 +1,31 @@
+.F...................................                                    [100%]
+=================================== FAILURES ===================================
+_________ test_pair_group_undo_keeps_all_source_version_evidence_rows __________
+
+client = <starlette.testclient.TestClient object at 0x7f633445e3c0>
+app = <fastapi.applications.FastAPI object at 0x7f633569a7b0>
+
+    def test_pair_group_undo_keeps_all_source_version_evidence_rows(client,app):
+        a=original(client,'synthetic-a');b=original(client,'synthetic-b')
+        version(client,a['id'],content='Unchanged original synthetic evidence.')
+>       ids=source_ids(client,a['id'])+source_ids(client,b['id'])
+
+tests/test_cont26_identity.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f633445e3c0>
+item_id = 'ri_ee03976e555a493a84595c301a5e7d55'
+
+>   def source_ids(client,item_id):return [r['id'] for r in client.get('/api/v1/research-items/'+item_id).json()['source_records']]
+E   KeyError: 'id'
+
+tests/test_cont26_identity.py:19: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont26_identity.py::test_pair_group_undo_keeps_all_source_version_evidence_rows
+1 failed, 36 passed, 1 warning in 8.33s

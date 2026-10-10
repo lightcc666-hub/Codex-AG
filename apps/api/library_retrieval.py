@@ -55,7 +55,9 @@ def _receipts(c,search_id):
 @router.get('/connectors/searches/{search_id}/selection')
 def selection(search_id:str,request:Request):
     result,job=_published(request,search_id)
-    with db(request,CATALOG) as c:imports=_receipts(c,search_id)
+    from .library_identity import conflict_view
+    with db(request,CATALOG) as c:
+        imports=[{**r,'adjudication':conflict_view(c,r)} if r.get('candidate_item_ids') else r for r in _receipts(c,search_id)]
     prior={x['record_id']:x for x in imports}
     return {'search_id':search_id,'result_sha256':digest(result),'result':result,'job_id':job['id'],'job_status':job['status'],
         'request':job['payload']['request'],'publication_scope':'FENCED_TERMINAL_RESULT','imports':imports,
@@ -80,7 +82,10 @@ def import_selected(search_id:str,body:Selection,request:Request):
         for rid in body.record_ids:
             old=c.execute('SELECT data FROM library_search_imports WHERE search_id=? AND record_id=?',(search_id,rid)).fetchone()
             if old:
-                saved=json.loads(old[0]);output.append({**saved,'status':'CONFLICT_REVIEW' if saved['status']=='CONFLICT_REVIEW' else 'DUPLICATE','replayed':True});continue
+                saved=json.loads(old[0])
+                from .library_identity import conflict_view
+                extra={'adjudication':conflict_view(c,saved)} if saved.get('candidate_item_ids') else {}
+                output.append({**saved,**extra,'status':'CONFLICT_REVIEW' if saved['status']=='CONFLICT_REVIEW' else 'DUPLICATE','replayed':True});continue
             index,record=records[rid]; identities=_identities(record)
             targets={r[0] for identity in identities for r in c.execute('SELECT item_id FROM external_identifier WHERE identity=?',(identity,))}
             if len(targets)>1:

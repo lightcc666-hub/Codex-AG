@@ -975,3 +975,8 @@ RQ-E052/RQ-E058仅补充已验的Linux子集，完整234项状态仍为5 impleme
 ## CONT25 中文译文修订与证据追溯
 
 RQ-R33软件条款闭合；RQ-E064译文影响子链partial。R16仍partial，不能把真字节模拟HTTP当LIVE。准确矩阵及四轮实际证据见docs/continuation/cont25/CHECKPOINT.md；真人语义/市场/Windows等外部验收和下一工程见NEXT-SLICE.md。
+
+
+## CONT26 来源裁决与可撤销归组、重解析映射
+
+有界完整软件流程已通过四轮及独立验证；R20/R21推进partial，不把真实身份样本替换为合成案例。矩阵15/182/32/5及证据见docs/continuation/cont26/CHECKPOINT.md。紧接CONT27转P008/E069研究工程指标；CONT28 E059整应用升级回滚；CONT29 Q34离线分钟研究。详见BALANCED-ROADMAP.md，不以外部阻塞拖延可做工程。
