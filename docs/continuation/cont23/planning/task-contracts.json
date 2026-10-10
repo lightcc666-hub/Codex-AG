@@ -1,0 +1,209 @@
+[
+  {
+    "id": "CONT23-BACKEND",
+    "requirements": [
+      "RQ-R16",
+      "RQ-R23",
+      "RQ-R56"
+    ],
+    "owner": "research_governance",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.22.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "planning/acquisition-contract.md"
+    ],
+    "allowed_paths": [
+      "apps/api/connectors.py",
+      "apps/api/document_jobs.py",
+      "apps/api/library.py",
+      "apps/api/library_acquisition.py",
+      "tests/test_cont23_acquisition.py",
+      "tests/test_connectors.py",
+      "tests/test_document_jobs.py"
+    ],
+    "outputs": [
+      "对应所有权实现及验证证据",
+      "限制与变更记录"
+    ],
+    "acceptance": [
+      "R16逐句原件来源/许可/长度/可读性/原子发布/恢复验收",
+      "未知许可不发请求，默认远程关闭，真实联网与模拟分别记录",
+      "独立审查与冻结回归",
+      "私有仓库非强推版本同步"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT23-SCOPE"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont23/evidence/round-3/acquisition-legacy-hardening.json"
+    ]
+  },
+  {
+    "id": "CONT23-UI",
+    "requirements": [
+      "RQ-R16",
+      "RQ-R23",
+      "RQ-R56"
+    ],
+    "owner": "metrics_ui",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.22.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "planning/acquisition-contract.md"
+    ],
+    "allowed_paths": [
+      "apps/web/src/DataLibrary.tsx",
+      "apps/web/src/DocumentParsing.tsx",
+      "apps/web/src/LibraryAcquisition.tsx",
+      "scripts/browser-library-acquisition.cjs"
+    ],
+    "outputs": [
+      "对应所有权实现及验证证据",
+      "限制与变更记录"
+    ],
+    "acceptance": [
+      "R16逐句原件来源/许可/长度/可读性/原子发布/恢复验收",
+      "未知许可不发请求，默认远程关闭，真实联网与模拟分别记录",
+      "独立审查与冻结回归",
+      "私有仓库非强推版本同步"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT23-SCOPE"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont23/evidence/ui-targeted/browser-run.json",
+      "docs/continuation/cont23/evidence/ui-prepared/browser-run.json"
+    ]
+  },
+  {
+    "id": "CONT23-REVIEW",
+    "requirements": [
+      "RQ-R16",
+      "RQ-R23",
+      "RQ-R56"
+    ],
+    "owner": "cont18_review",
+    "reviewer": "root",
+    "inputs": [
+      "v0.22.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "planning/acquisition-contract.md"
+    ],
+    "allowed_paths": [
+      "tests/test_cont23_independent.py",
+      "docs/continuation/cont23/review"
+    ],
+    "outputs": [
+      "对应所有权实现及验证证据",
+      "限制与变更记录"
+    ],
+    "acceptance": [
+      "R16逐句原件来源/许可/长度/可读性/原子发布/恢复验收",
+      "未知许可不发请求，默认远程关闭，真实联网与模拟分别记录",
+      "独立审查与冻结回归",
+      "私有仓库非强推版本同步"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT23-SCOPE"
+    ],
+    "status": "DONE",
+    "evidence": [
+      "docs/continuation/cont23/review/evidence/round-3/independent-final-source.json",
+      "docs/continuation/cont23/review/core-acceptance.md"
+    ]
+  },
+  {
+    "id": "CONT23-INTEGRATION",
+    "requirements": [
+      "RQ-R16",
+      "RQ-R23",
+      "RQ-R56"
+    ],
+    "owner": "root",
+    "reviewer": "cont18_review",
+    "inputs": [
+      "v0.22.0-rc.1",
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "planning/acquisition-contract.md"
+    ],
+    "allowed_paths": [
+      "apps/api/main.py",
+      "apps/api/jobs.py",
+      "apps/api/artifact_publication.py",
+      "apps/api/security.py",
+      "scripts/validate-release.py",
+      "docs",
+      "VERSION",
+      "CHANGELOG.md",
+      "RELEASE.md",
+      "tests/test_cont17_release_independent.py"
+    ],
+    "outputs": [
+      "对应所有权实现及验证证据",
+      "限制与变更记录"
+    ],
+    "acceptance": [
+      "R16逐句原件来源/许可/长度/可读性/原子发布/恢复验收",
+      "未知许可不发请求，默认远程关闭，真实联网与模拟分别记录",
+      "独立审查与冻结回归",
+      "私有仓库非强推版本同步"
+    ],
+    "budget": {
+      "external_spend": 0,
+      "repair_attempts_per_failure": 3,
+      "max_concurrent_lines": 4
+    },
+    "stop_conditions": [
+      "秘密暴露",
+      "真实账户/资金/付费权限缺失",
+      "关键正确性问题未解决"
+    ],
+    "dependencies": [
+      "CONT23-SCOPE"
+    ],
+    "status": "REVIEW",
+    "evidence": []
+  }
+]

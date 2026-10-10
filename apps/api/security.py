@@ -23,6 +23,10 @@ def tokens_for(var_dir):
 
 def permitted(role,method,path):
     read=method in ('GET','HEAD')
+    if (re.fullmatch(r'/research-items/[^/]+/acquisition-versions',path)
+            or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
+            or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
+        return role in ('owner','researcher') or (read and role=='viewer')
     if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
     if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
         return role in ('owner','researcher') or (read and role=='viewer')

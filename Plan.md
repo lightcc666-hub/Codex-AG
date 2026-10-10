@@ -960,3 +960,8 @@ RQ-E052/RQ-E058仅补充已验的Linux子集，完整234项状态仍为5 impleme
 ## CONT22 全量盘点与资料采用闭环
 
 逐条核对234需求，优先五项用户流程见docs/continuation/cont22/planning/TOP-FIVE.md。本轮R37评分及R49接入说明经实际后端/界面/独立审查闭合，R53限定研究采用从未实现变部分；矩阵14完成/179部分/36未实现/5阻塞。真实观察0、实盘禁用，未把软件验证等同真实资料/策略有效。完整证据见docs/continuation/cont22/CHECKPOINT.md。
+
+
+## CONT23 原件获取与解析证据
+
+本轮限定R16工程及R23/R56子流程，逐条判定、真实输入限制、测试与下一计划见docs/continuation/cont23/CHECKPOINT.md。原件公共HTTP受代理403限制，真实素材重放不冒充LIVE；实盘关闭，全量需求未完成。

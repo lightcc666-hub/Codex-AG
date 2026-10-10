@@ -1,0 +1,67 @@
+...............F.FF                                                      [100%]
+=================================== FAILURES ===================================
+_ test_independent_manual_pdf_requires_readability_and_honest_unknown_network_metadata _
+
+client = <starlette.testclient.TestClient object at 0x7f02a9e5b4a0>
+
+    def test_independent_manual_pdf_requires_readability_and_honest_unknown_network_metadata(client):
+        import base64
+        from tests.test_document_jobs import source,pdf_bytes
+        version=source(client)
+        path=f"/research-versions/{version['id']}/assets/pdf"
+        bad=api_post(client,path,{'content_base64':base64.b64encode(b'%PDF-1.7\nnot objects\n%%EOF').decode()})
+>       assert bad.status_code==422 and bad.json()['detail']['code']=='PDF_NOT_READABLE',bad.text
+E       KeyError: 'detail'
+
+tests/test_cont23_independent.py:198: KeyError
+__________ test_independent_stale_worker_cannot_publish_after_reclaim __________
+
+client = <starlette.testclient.TestClient object at 0x7f02aa12fda0>
+app = <fastapi.applications.FastAPI object at 0x7f02aa19e960>
+mocked_pdf_transport = (b'%PDF-1.3\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids...\n/Root 3 0 R\n/Info 1 0 R\n>>\nstartxref\n491\n%%EOF\n', [<Request('GET', 'https://93.184.216.34/pdf/2401.12345v1')>])
+
+    def test_independent_stale_worker_cannot_publish_after_reclaim(client,app,mocked_pdf_transport):
+        from apps.api import library_acquisition as acquisition
+        _,version=make_remote_version(client)
+        assert api_post(client,f"/research-versions/{version['id']}/downloads").status_code==202
+        old=claim_download(client);result=acquisition.execute_download(old['payload'],app.state.var_dir)
+        with database(app.state.var_dir) as conn:
+            conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(old['id'],))
+        current=claim_download(client)
+        assert current['id']==old['id'] and current['fence']>old['fence']
+        rejected=finish_download(client,old,result)
+>       assert rejected.status_code==409 and rejected.json()['detail']['code']=='STALE_LEASE'
+E       KeyError: 'detail'
+
+tests/test_cont23_independent.py:237: KeyError
+_ test_independent_publication_business_failure_keeps_asset_hidden_then_recovers _
+
+client = <starlette.testclient.TestClient object at 0x7f02aa0117f0>
+app = <fastapi.applications.FastAPI object at 0x7f02aa0f5f10>
+mocked_pdf_transport = (b'%PDF-1.3\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids...\n/Root 3 0 R\n/Info 1 0 R\n>>\nstartxref\n491\n%%EOF\n', [<Request('GET', 'https://93.184.216.34/pdf/2401.12345v1')>])
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f02ac582150>
+
+    def test_independent_publication_business_failure_keeps_asset_hidden_then_recovers(client,app,mocked_pdf_transport,monkeypatch):
+        from apps.api import library_acquisition as acquisition,response_payloads
+        _,version=make_remote_version(client)
+        assert api_post(client,f"/research-versions/{version['id']}/downloads").status_code==202
+        job=claim_download(client);result=acquisition.execute_download(job['payload'],app.state.var_dir)
+        original=response_payloads.stage_payload
+        def fail_after_domain_stage(*args,**kwargs):
+            raise RuntimeError('independent injected result publication failure')
+        monkeypatch.setattr(response_payloads,'stage_payload',fail_after_domain_stage)
+>       with pytest.raises(RuntimeError,match='independent injected'):
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/test_cont23_independent.py:252: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont23_independent.py::test_independent_manual_pdf_requires_readability_and_honest_unknown_network_metadata
+FAILED tests/test_cont23_independent.py::test_independent_stale_worker_cannot_publish_after_reclaim
+FAILED tests/test_cont23_independent.py::test_independent_publication_business_failure_keeps_asset_hidden_then_recovers
+3 failed, 16 passed, 1 warning in 5.74s

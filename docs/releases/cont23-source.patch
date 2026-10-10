@@ -1,0 +1,1617 @@
+--- a/apps/api/artifact_publication.py
++++ b/apps/api/artifact_publication.py
+@@ -278,6 +278,7 @@
+     'manual_translation': ('research_catalog.sqlite', 'translation_job', 'data'),
+     'document_parse': ('research_catalog.sqlite', 'document_parse', 'data'),
+     'document_translation': ('research_catalog.sqlite', 'document_translation', 'data'),
++    'document_asset': ('research_catalog.sqlite', 'document_asset', 'data'),
+     'job_result': ('business.sqlite', 'jobs', 'result'),
+     'api_response': ('business.sqlite', 'api_idempotency', 'response'),
+ }
+@@ -300,7 +301,13 @@
+             row=conn.execute('SELECT o.data FROM portfolio_runs r JOIN portfolio_objects o ON r.report_id=o.id WHERE r.job_id=? AND r.target_id=?',(job_id,payload.get('target_id'))).fetchone()
+             if not row:return False
+             domain=json.loads(row[0])
+-        elif kind not in ('document_parse','document_translate'):return True
++        elif kind not in ('document_parse','document_translate','document_download'):return True
++    if kind=='document_download':
++        path=Path(var_dir).resolve()/'research_catalog.sqlite'
++        with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as conn:
++            row=conn.execute("SELECT data FROM document_asset WHERE json_extract(data,'$.job_id')=? AND json_extract(data,'$.task_id')=?",(job_id,payload.get('task_id'))).fetchone()
++        if not row:return False
++        domain=json.loads(row[0])
+     if kind in ('document_parse','document_translate'):
+         table='document_parse' if kind=='document_parse' else 'document_translation'
+         path=Path(var_dir).resolve()/'research_catalog.sqlite'
+--- a/apps/api/connectors.py
++++ b/apps/api/connectors.py
+@@ -14,6 +14,8 @@
+ import random
+ import re
+ import socket
++import subprocess
++import sys
+ import tempfile
+ import time
+ import xml.etree.ElementTree as ET
+@@ -81,6 +83,9 @@
+     source: Source
+     url: str = Field(min_length=1, max_length=4000)
+     source_record_id: str = Field(min_length=1, max_length=200)
++    asset_kind: Literal['PDF', 'MARKDOWN'] = 'PDF'
++    file_version: str = Field(default='unversioned-source', min_length=1, max_length=200)
++    license_url: str | None = Field(default=None, max_length=4000)
+     license: str = Field(min_length=1, max_length=2000)
+     rights: dict[str, Literal['ALLOW', 'DENY', 'UNKNOWN']]
+     rights_basis: str = Field(min_length=1, max_length=4000)
+@@ -634,6 +639,70 @@
+     return LiteratureProvider(body.source,config).search(body,**kwargs)
+ 
+ 
++def validate_markdown_source(body):
++    parsed = urlsplit(body.url)
++    parts = parsed.path.strip('/').split('/')
++    if (body.source != 'github' or body.license != 'MIT' or parsed.scheme != 'https'
++            or parsed.netloc != 'raw.githubusercontent.com' or parsed.query or parsed.fragment
++            or len(parts) < 4 or not re.fullmatch(r'[a-fA-F0-9]{40}', parts[2])
++            or parts[2] != body.file_version or not parts[-1].lower().endswith('.md')
++            or any(not re.fullmatch(r'[A-Za-z0-9_.-]+', p) or p in {'.','..'} for p in parts)):
++        raise ConnectorError('FIXED_COMMIT_REQUIRED','Markdown 仅接受 GitHub 固定提交的明确 MIT 文档')
++    prefix = 'https://raw.githubusercontent.com/' + '/'.join(parts[:3]) + '/'
++    if body.license_url not in {prefix+'LICENSE', prefix+'LICENSE.txt', prefix+'LICENSE.md'}:
++        raise ConnectorError('LICENSE_VERSION_MISMATCH','许可证必须属于同仓库同固定提交')
++
++
++def validate_markdown_bytes(content, mime):
++    if mime not in {'text/plain','text/markdown','text/x-markdown'}:
++        raise ConnectorError('INVALID_MIME','Markdown 响应必须为明确文本类型')
++    try:
++        text = content.decode('utf-8')
++    except UnicodeError:
++        raise ConnectorError('INVALID_UTF8','文档不是合法 UTF-8') from None
++    prefix = text.lstrip('\ufeff \n\r\t').lower()
++    json_response = False
++    if prefix.startswith(('{','[')):
++        try:
++            json_response = isinstance(json.loads(text), (dict,list))
++        except ValueError:
++            pass
++    if not prefix or '\x00' in text or prefix.startswith(('<!doctype', '<html')) or json_response:
++        raise ConnectorError('INVALID_MARKDOWN','空文档、HTML 登录页或 JSON 错误不能作为 Markdown')
++    return text
++
++
++def validate_mit_license(content, headers):
++    text = validate_markdown_bytes(content, headers.get('content-type','').split(';',1)[0].strip().lower())
++    normalized = ' '.join(text.casefold().split())
++    canonical = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'
++    marker = 'permission is hereby granted'
++    before, separator, rest = normalized.partition(marker)
++    if ('mit license' not in before or 'copyright' not in before or not separator
++            or (marker+rest).rstrip('.') != canonical.casefold().rstrip('.')):
++        raise ConnectorError('LICENSE_NOT_VERIFIED','同提交文件未通过完整 MIT 许可正文核验')
++    return text
++
++
++def validate_pdf_file(path):
++    try:
++        process = subprocess.run([sys.executable, '-m', 'apps.api.document_jobs', '--parse-child', str(path), '100'],
++            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, check=False,
++            env={k:v for k,v in os.environ.items() if k in {'PATH','SYSTEMROOT','WINDIR','TEMP','TMP','PYTHONPATH','LANG'}})
++    except subprocess.TimeoutExpired:
++        raise ConnectorError('PDF_READABILITY_TIMEOUT','PDF 可读性检查超时，未发布') from None
++    if process.returncode != 0 or len(process.stdout) > 8 * 1024 * 1024:
++        raise ConnectorError('PDF_NOT_READABLE','PDF 结构或内容不能安全读取，未发布')
++    try:
++        parsed = json.loads(process.stdout)
++        if parsed['page_count'] < 1 or parsed['status'] not in {'NEEDS_REVIEW','PARTIAL','NEEDS_OCR'}:
++            raise ValueError('unreadable')
++    except (ValueError, KeyError, TypeError):
++        raise ConnectorError('PDF_NOT_READABLE','PDF 可读性结果无效，未发布') from None
++    return {'status':'READABLE_PDF','page_count':parsed['page_count'], 'text_status':parsed['status'],
++            'ocr_performed':False,'formula_verified':False}
++
++
+ class DocumentFetcher:
+     def __init__(self, config=None, **http_options):
+         self.config = config or ConnectorConfig.from_env()
+@@ -655,19 +724,41 @@
+                 raise ConnectorError('UNSAFE_STORAGE','资产目录越出登记存储范围')
+         http = SafeHTTP(**self.http_options)
+         budget = Budget(body.max_requests,body.max_seconds,clock=http.clock)
+-        content, headers, final_url = http.get(body.url,allowed_hosts=ASSET_HOSTS[body.source],headers={'Accept':'application/pdf'},budget=budget,attempts=3,max_bytes=body.max_bytes)
+-        if headers.get('content-type','').split(';',1)[0].strip().casefold() != 'application/pdf':
+-            raise ConnectorError('INVALID_MIME','来源响应不是 PDF 内容类型')
+-        if not content.startswith(b'%PDF-') or b'%%EOF' not in content[-1024:]:
+-            raise ConnectorError('INVALID_PDF_MAGIC','PDF 魔数或结束标志无效；未发布资产')
++        license_snapshot = {'license':body.license,'rights':body.rights,'rights_basis':body.rights_basis,
++                            'source_record_id':body.source_record_id,'file_version':body.file_version,
++                            'verification':'USER_ASSERTION_UNVERIFIED'}
++        if body.asset_kind == 'MARKDOWN':
++            validate_markdown_source(body)
++            license_bytes, license_headers, license_final = http.get(body.license_url, allowed_hosts=ASSET_HOSTS['github'], headers={'Accept':'text/plain'}, budget=budget, attempts=1, max_bytes=32768)
++            if license_final != body.license_url:
++                raise ConnectorError('LICENSE_REDIRECT', '固定提交许可证不允许改向其他版本')
++            license_text = validate_mit_license(license_bytes, license_headers)
++            license_snapshot = {'url':body.license_url,'final_url':license_final,'sha256':hashlib.sha256(license_bytes).hexdigest(),'text':license_text,'file_version':body.file_version,'license':'MIT', 'verification':'FIXED_COMMIT_LICENSE_CONTENT_CHECKED'}
++        content, headers, final_url = http.get(body.url,allowed_hosts=ASSET_HOSTS[body.source],headers={'Accept':'application/pdf' if body.asset_kind == 'PDF' else 'text/plain'},budget=budget,attempts=3,max_bytes=body.max_bytes)
++        mime = headers.get('content-type','').split(';',1)[0].strip().casefold()
++        if body.asset_kind == 'PDF':
++            if mime != 'application/pdf':
++                raise ConnectorError('INVALID_MIME','来源响应不是 PDF 内容类型')
++            if not content.startswith(b'%PDF-') or b'%%EOF' not in content[-1024:]:
++                raise ConnectorError('INVALID_PDF_MAGIC','PDF 魔数或结束标志无效；未发布资产')
++            extension, content_type = '.pdf', 'application/pdf'
++        else:
++            if final_url != body.url:
++                raise ConnectorError('VERSION_REDIRECT','固定提交原件不允许重定向换版')
++            validate_markdown_bytes(content, mime)
++            extension, content_type = '.md', 'text/markdown'
+         sha = hashlib.sha256(content).hexdigest()
+-        target = folder / (sha+'.pdf')
++        target = folder / (sha+extension)
+         if not target.resolve().is_relative_to(folder.resolve()):
+             raise ConnectorError('UNSAFE_STORAGE','资产目标路径无效')
+         handle, temporary = tempfile.mkstemp(prefix='.download-',suffix='.tmp',dir=folder)
+         try:
+             with os.fdopen(handle,'wb') as stream:
+                 stream.write(content); stream.flush(); os.fsync(stream.fileno())
++            if body.asset_kind == 'PDF':
++                verification = validate_pdf_file(temporary)
++            else:
++                verification = {'status':'READABLE_UTF8','execution_performed':False}
+             try:
+                 os.link(temporary,target)
+                 target.chmod(0o444)
+@@ -677,9 +768,11 @@
+         finally:
+             Path(temporary).unlink(missing_ok=True)
+         result = {'asset_id':uid('asset'),'status':'VERIFIED','source':body.source,'source_record_id':body.source_record_id,
+-                  'original_url':body.url,'final_url':final_url,'mime_type':'application/pdf','sha256':sha,
++                  'original_url':body.url,'final_url':final_url,'mime_type':mime,'sha256':sha,
++                  'asset_kind':body.asset_kind,'file_version':body.file_version,'verification':verification,
++                  'license_snapshot':license_snapshot,'resume_supported':False,'incomplete_policy':'DISCARD_AND_REFETCH',
+                   'declared_length':headers.get('content-length'),'size_bytes':len(content),'path':str(target.relative_to(base)),
+-                  'asset_path':str(target.relative_to(base)),'asset_sha256':sha,'content_type':'application/pdf',
++                  'asset_path':str(target.relative_to(base)),'asset_sha256':sha,'content_type':content_type,
+                   'fetched_at':now(),'license':body.license,'rights':body.rights,'rights_basis':body.rights_basis,
+                   'etag':headers.get('etag'),'last_modified':headers.get('last-modified'),'fetcher_version':VERSION,
+                   'evidence_mode':'SYNTHETIC_FIXTURE' if self.http_options.get('transport') is not None else 'LIVE_REQUEST',
+--- a/apps/api/document_jobs.py
++++ b/apps/api/document_jobs.py
+@@ -15,6 +15,7 @@
+ import sqlite3
+ import subprocess
+ import sys
++import tempfile
+ from decimal import Decimal, ROUND_UP
+ from pathlib import Path
+ from typing import Literal
+@@ -80,14 +81,21 @@
+     if table == "research_version":
+         from .library import verify_manual_publication
+         return verify_manual_publication(var_dir, value)
+-    if table in {'document_parse', 'document_translation'} and value.get('publication_ref'):
++    if table in {'document_parse', 'document_translation', 'document_asset'} and value.get('publication_ref'):
++        if table == 'document_asset' and value.get('job_id'):
++            require_job_succeeded(var_dir, value['job_id'])
+         manifest = verify_publication(var_dir, value['publication_ref'])
+         payload = json.loads((Path(var_dir) / manifest['path']).read_text())
+         if any(payload.get(key) != item for key,item in value.items() if key != 'publication_ref'):
+             fail('ARTIFACT_REFERENCE_INTEGRITY', '任务产物引用与内容不符', 409)
+         return {**payload, 'publication_ref': value['publication_ref']}
++    if table == 'document_asset' and value.get('job_id'):
++        fail('ARTIFACT_REFERENCE_INTEGRITY', '下载原件缺少发布引用', 409)
+     if table in {'document_parse', 'document_translation'} and not isinstance(value.get('segments'), list):
+         fail('ARTIFACT_REFERENCE_INTEGRITY', '任务产物缺少发布引用', 409)
++    if table == 'document_asset':
++        from .library_acquisition import project_legacy_asset
++        return project_legacy_asset(var_dir, value)
+     return value
+ 
+ 
+@@ -156,6 +164,8 @@
+ def import_pdf(version_id: str, body: PDFImport, request: Request):
+     with db(request, CATALOG) as conn:
+         version = _get(conn, "research_version", version_id)
++        if version.get('acquisition'):
++            fail('IMMUTABLE_VERSION', '远程版本只能通过登记的获取任务发布原件', 409)
+         require_rights(version, "download")
+         try:
+             content = base64.b64decode(body.content_base64, validate=True)
+@@ -165,13 +175,31 @@
+             fail("ASSET_SIZE", "单个 PDF 最大为 5 MiB")
+         if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
+             fail("INVALID_PDF_MAGIC", "文件头尾不符合 PDF，未保存为有效原件")
++        from .connectors import validate_pdf_file, ConnectorError
++        with tempfile.TemporaryDirectory(prefix='ashare-pdf-check-') as temporary:
++            candidate = Path(temporary) / 'candidate.pdf'
++            candidate.write_bytes(content)
++            try:
++                verification = validate_pdf_file(candidate)
++            except ConnectorError as exc:
++                fail(exc.code, exc.message, 422)
+         sha, path = _store_pdf(Path(request.app.state.var_dir), content)
+         old = conn.execute("SELECT data FROM document_asset WHERE version_id=? AND sha256=?", (version_id, sha)).fetchone()
+         if old:
+-            return {**json.loads(old["data"]), "duplicate": True}
++            from .library_acquisition import project_legacy_asset
++            return {**project_legacy_asset(request.app.state.var_dir,json.loads(old["data"])), "duplicate": True}
++        source_record = conn.execute('SELECT id,data FROM source_record WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 1',(version['item_id'],)).fetchone()
+         asset = {"id": uid("da"), "version_id": version_id, "sha256": sha, "path": path, "content_type": "application/pdf", "size_bytes": len(content),
+             "rights": version["rights"], "license": version["license"], "created_at": now(), "actor": actor(request),
+-            "source": "authorized_manual_bytes", "status": "MAGIC_VALIDATED", "parse_status": "NOT_STARTED", "source_identity_verified": False}
++            "source": "authorized_manual_bytes", "status": "VERIFIED_READABLE",
++            "original_url": None, "final_url": None, "declared_length": None,
++            "mime_type": "application/pdf", "file_version": version["version"],
++            "source_record_id": source_record['id'] if source_record else None, "source_record_status": "USER_PROVIDED_BYTES",
++            "source_record_sha256": digest(json.loads(source_record['data'])) if source_record else None,
++            "license_snapshot": {"license":version['license'],"rights":version['rights'],"verification":"USER_ASSERTION_UNVERIFIED"},
++            "fetched_at": now(), "fetcher_version": "manual-pdf-import-v2",
++            "rights_basis": version.get("rights_evidence") or version["license"],
++            "verification": verification, "evidence_mode": "USER_PROVIDED_BYTES", "parse_status": "NOT_STARTED", "source_identity_verified": False}
+         conn.execute("INSERT INTO document_asset VALUES (?,?,?,?,?)", (asset["id"], version_id, sha, asset["created_at"], json.dumps(asset, ensure_ascii=False)))
+         return asset
+ 
+--- a/apps/api/jobs.py
++++ b/apps/api/jobs.py
+@@ -190,7 +190,7 @@
+                 except HTTPException as exc:
+                     if not isinstance(exc.detail,dict) or exc.detail.get('code')!='DATASET_REVOKED':raise
+                     state='FAILED';result=None;error='DATASET_REVOKED: 计算结束前数据已撤回，拒绝发布；历史报告保留';published=None
+-                if row['kind'] in ('document_parse', 'document_translate') and isinstance(published, dict) and published.get('publication_ref'):
++                if row['kind'] in ('document_parse', 'document_translate', 'document_download') and isinstance(published, dict) and published.get('publication_ref'):
+                     from .artifact_publication import bind_after_commit
+                     bind_after_commit(request.app.state.var_dir, published['publication_ref']['publication_id'])
+             if row['kind']=='literature_search' and result.get('status')!='COMPLETED':
+--- a/apps/api/library.py
++++ b/apps/api/library.py
+@@ -458,6 +458,8 @@
+         item = _get(conn, "research_item", item_id)
+         existing_row = conn.execute("SELECT data FROM research_version WHERE item_id=? AND version=?", (item_id, body.version)).fetchone()
+         existing = _hydrate(conn, json.loads(existing_row["data"])) if existing_row else None
++        if existing and existing.get('acquisition'):
++            fail('IMMUTABLE_VERSION', '已登记远程版本不得替换为手工原文，请创建新版本', 409)
+         if existing and existing.get("sha256"):
+             if existing["sha256"] != sha or existing["license"] != body.license or existing.get("rights") != rights:
+                 fail("IMMUTABLE_VERSION", "已保存版本不可覆盖，请创建新版本", 409)
+@@ -560,6 +562,7 @@
+ 
+ class EvidenceCreate(BaseModel):
+     model_config = ConfigDict(extra="forbid")
++    parse_id: str | None = None
+     version_id: str
+     anchor: str = Field(min_length=1, max_length=300)
+     quote: str = Field(min_length=1, max_length=50_000)
+@@ -575,10 +578,25 @@
+         item = _get(conn, "research_item", item_id)
+         version = _get(conn, "research_version", body.version_id)
+         verify_asset(Path(request.app.state.var_dir), version)
++        parse_binding = {}
++        if body.parse_id:
++            from . import document_jobs as documents
++            parsed = documents.published(request.app.state.var_dir, 'document_parse', body.parse_id)
++            if parsed['version_id'] != version['id']:
++                fail('SOURCE_ANCHOR_MISMATCH', '解析结果不属于固定资料版本', 409)
++            task = documents.read_catalog(request.app.state.var_dir, 'document_task', parsed['task_id'])
++            documents.source_bytes(request.app.state.var_dir, task['source'])
++            documents.require_rights(version, 'local_parse')
++            if task['source']['sha256'] != parsed['source_sha256']:
++                fail('SOURCE_ANCHOR_MISMATCH', '解析原件摘要不匹配', 409)
++            version = {**version, 'segments': parsed['segments'], 'sha256': parsed['source_sha256'],
++                       'content': '\n\n'.join(s['original'] for s in parsed['segments'])}
++            parse_binding = {'parse_id': parsed['id'], 'parse_result_sha256': parsed['result_sha256'],
++                             'source_asset_id': task['source'].get('id'), 'offset_basis': 'PARSED_TEXT'}
+         source_segment = next((segment for segment in version.get("segments", []) if segment["anchor"] == body.anchor), None)
+         if version["item_id"] != item_id or source_segment is None or body.quote not in source_segment["original"]:
+             fail("INVALID_EVIDENCE", "引文不属于当前条目的固定版本")
+-        value = {**body.model_dump(), "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
++        value = {**body.model_dump(), **parse_binding, "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
+         conn.execute("INSERT INTO evidence VALUES (?,?,?,?,?)", (value["id"], item_id, body.version_id, value["created_at"], json.dumps(value, ensure_ascii=False)))
+         event(conn, item_id, "evidence_created", {"evidence_id": value["id"]})
+         return value
+@@ -690,11 +708,11 @@
+         return {"items": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM retrieval_run ORDER BY created_at DESC")]}
+ 
+ 
+-@router.post("/research-versions/{version_id}/downloads")
+-def download_version(version_id: str, request: Request):
+-    with db(request, CATALOG) as conn:
+-        ensure_schema(conn)
+-        version = _get(conn, "research_version", version_id)
+-        status = "BLOCKED_RIGHTS" if version.get("rights", {}).get("download") != "ALLOW" else "BLOCKED_NOT_IMPLEMENTED"
+-        event(conn, version["item_id"], "download_blocked", {"version_id": version_id, "status": status, "network_requests": 0})
+-    fail(status, "尚未具备授权下载与逐跳安全校验连接器，请使用授权手工文本导入", 409)
++class DownloadSubmission(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++
++
++@router.post("/research-versions/{version_id}/downloads", status_code=202)
++def download_version(version_id: str, request: Request, body: DownloadSubmission | None = None):
++    from .library_acquisition import enqueue_download
++    return enqueue_download(version_id, request)
+--- /dev/null
++++ b/apps/api/library_acquisition.py
+@@ -0,0 +1,369 @@
++"""Version-bound, rights-gated acquisition; publication remains job-fenced."""
++from __future__ import annotations
++
++import json
++import sqlite3
++from pathlib import Path
++from typing import Literal
++from urllib.parse import urlsplit, parse_qs
++
++from fastapi import APIRouter, Request
++from pydantic import BaseModel, ConfigDict, Field
++
++from . import connectors, document_jobs as docs
++from .artifact_publication import (owner_reference, pending_value, register_owner,
++                                   stage_json, publication_info, verify_publication)
++from .core import database, db, digest, now, uid
++from .library import CATALOG, _get, actor, event, fail, rights_for
++
++router = APIRouter()
++POLICY_VERSION = 'acquisition-v1'
++
++
++def _owner(var_dir, record):
++    with sqlite3.connect(Path(var_dir, CATALOG).resolve().as_uri()+'?mode=ro', uri=True) as conn:
++        row = conn.execute('SELECT data FROM document_asset WHERE id=?', (record['owner_id'],)).fetchone()
++    with sqlite3.connect(Path(var_dir, 'business.sqlite').resolve().as_uri()+'?mode=ro', uri=True) as conn:
++        job = conn.execute('SELECT status,lease_until FROM jobs WHERE id=?', (record['task_id'],)).fetchone()
++    if row:
++        value = json.loads(row[0])
++        if value.get('job_id') == record['task_id'] and owner_reference(value).get('publication_id') == record['id'] and job and job[0] == 'SUCCEEDED':
++            return 'COMMITTED'
++    import time
++    if job and job[0] in {'RUNNING','CANCEL_REQUESTED'} and (job[1] or 0) >= time.time():
++        return 'ACTIVE'
++    return 'ORPHAN'
++
++
++register_owner('document_asset', _owner)
++
++
++def init_db(var_dir):
++    docs.init_db(var_dir)
++    with database(var_dir,CATALOG) as conn:
++        conn.executescript("""
++            CREATE TABLE IF NOT EXISTS document_asset_attestation(
++                id TEXT PRIMARY KEY, asset_id TEXT NOT NULL, parse_id TEXT NOT NULL,
++                created_at TEXT NOT NULL, data TEXT NOT NULL, sha256 TEXT NOT NULL,
++                UNIQUE(asset_id,parse_id));
++            CREATE TRIGGER IF NOT EXISTS immutable_asset_attestation_update
++                BEFORE UPDATE ON document_asset_attestation BEGIN SELECT RAISE(ABORT,'immutable asset attestation'); END;
++            CREATE TRIGGER IF NOT EXISTS immutable_asset_attestation_delete
++                BEFORE DELETE ON document_asset_attestation BEGIN SELECT RAISE(ABORT,'immutable asset attestation'); END;
++        """)
++
++
++class AcquisitionVersion(BaseModel):
++    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
++    version: str = Field(min_length=1, max_length=200)
++    source: connectors.Source
++    url: str = Field(min_length=1, max_length=4000)
++    asset_kind: Literal['PDF','MARKDOWN']
++    license: str = Field(min_length=1, max_length=1000)
++    rights_basis: str = Field(min_length=1, max_length=4000)
++    license_url: str | None = Field(default=None, max_length=4000)
++
++
++def _role(request):
++    if actor(request) not in {'owner','researcher'}:
++        fail('FORBIDDEN', '仅所有者或研究者可以申请原件获取', 403)
++
++
++def _request(recipe):
++    return connectors.DownloadInput(source=recipe['source'], url=recipe['url'],
++        source_record_id=recipe['source_record_id'], asset_kind=recipe['asset_kind'],
++        file_version=recipe['version'], license=recipe['license'], rights=recipe['rights'],
++        rights_basis=recipe['rights_basis'], license_url=recipe.get('license_url'),
++        max_bytes=docs.MAX_PDF_BYTES if recipe['asset_kind']=='PDF' else docs.MAX_TEXT_BYTES,
++        max_requests=5, max_seconds=60)
++
++
++def _check_recipe(recipe):
++    body = _request(recipe)
++    if {key.casefold() for key in parse_qs(urlsplit(body.url).query)} & {'token','key','api_key','access_token','auth','authorization','signature','sig'}:
++        raise connectors.ConnectorError('UNSAFE_URL','来源URL不得登记凭证查询参数')
++    if body.asset_kind == 'PDF' and body.license_url is not None:
++        raise connectors.ConnectorError('UNSUPPORTED_LICENSE_URL','PDF许可依据使用登记快照，不接受未核验附加URL')
++    # Structural checks only here: real DNS is revalidated by SafeHTTP before every request.
++    connectors.validate_destination(body.url, connectors.ASSET_HOSTS[body.source], resolver=lambda _: ['93.184.216.34'])
++    if body.asset_kind == 'MARKDOWN':
++        connectors.validate_markdown_source(body)
++    return body
++
++
++@router.post('/research-items/{item_id}/acquisition-versions', status_code=201)
++def create_acquisition_version(item_id: str, body: AcquisitionVersion, request: Request):
++    _role(request)
++    rights = rights_for(body.license)
++    if rights['download'] != 'ALLOW' or rights['local_parse'] != 'ALLOW':
++        fail('BLOCKED_RIGHTS','未知或禁止的许可不能登记可下载原件',409)
++    with db(request, CATALOG) as conn:
++        item = _get(conn, 'research_item', item_id)
++        row = conn.execute('SELECT * FROM source_record WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 1', (item_id,)).fetchone()
++        if not row:
++            fail('SOURCE_RECORD_REQUIRED','先登记资料来源',409)
++        source = json.loads(row['data'])
++        recipe = {**body.model_dump(), 'rights':rights, 'source_record_id':row['id'],
++                  'source_record_sha256':digest(source), 'policy_version':POLICY_VERSION}
++        try:
++            _check_recipe(recipe)
++        except connectors.ConnectorError as exc:
++            fail(exc.code,exc.message,409)
++        if body.asset_kind == 'MARKDOWN':
++            repository = '/'.join(urlsplit(body.url).path.strip('/').split('/')[:2])
++            origin = urlsplit(source['source_url'])
++            if origin.hostname != 'github.com' or origin.path.rstrip('/').removesuffix('.git').strip('/').casefold() != repository.casefold():
++                fail('SOURCE_REPOSITORY_MISMATCH','固定提交文档与已登记来源仓库不一致',409)
++        existing = conn.execute('SELECT data FROM research_version WHERE item_id=? AND version=?',(item_id,body.version)).fetchone()
++        if existing:
++            value = _get(conn,'research_version',json.loads(existing['data'])['id'])
++            old = value.get('acquisition',{})
++            # New unrelated source records do not silently move an existing frozen recipe.
++            if any(old.get(key)!=val for key,val in body.model_dump().items()):
++                fail('IMMUTABLE_VERSION','同版本已有不同定义，请创建新版本',409)
++            return {**value,'duplicate':True}
++        stamp = now()
++        value = {'id':uid('rv'),'item_id':item_id,'version':body.version,'content':'',
++                 'source_url':body.url,'license':body.license,'rights':rights,'sha256':None,
++                 'created_at':stamp,'actor':actor(request),'asset_status':'NOT_REQUESTED',
++                 'parse_status':'NOT_STARTED','source_identity_verified':False,
++                 'provenance':'REGISTERED_REMOTE_SOURCE','acquisition':recipe,'acquisition_sha256':digest(recipe)}
++        conn.execute('INSERT INTO research_version VALUES (?,?,?,?,?)',(value['id'],item_id,body.version,stamp,json.dumps(value,ensure_ascii=False)))
++        event(conn,item_id,'acquisition_version_registered',{'version_id':value['id'],'recipe_sha256':digest(recipe)})
++        return value
++
++
++def _current(var_dir, version_id, expected=None):
++    version = docs.read_catalog(var_dir,'research_version',version_id)
++    docs.require_rights(version,'download','local_parse')
++    recipe = version.get('acquisition')
++    if not recipe or version.get('acquisition_sha256') != digest(recipe) or (expected and digest(recipe)!=expected):
++        fail('ACQUISITION_VERSION_CHANGED','来源获取定义缺失或版本已变化',409)
++    if (recipe.get('policy_version') != POLICY_VERSION or recipe['rights'] != version['rights'] or recipe['license'] != version['license']
++            or recipe['version'] != version['version'] or recipe['url'] != version['source_url']):
++        fail('ACQUISITION_VERSION_CHANGED','来源策略或许可已变化',409)
++    with database(var_dir,CATALOG) as conn:
++        row = conn.execute('SELECT item_id,data FROM source_record WHERE id=?',(recipe['source_record_id'],)).fetchone()
++        item = _get(conn,'research_item',version['item_id'])
++    if not row or row['item_id'] != version['item_id'] or digest(json.loads(row['data'])) != recipe['source_record_sha256']:
++        fail('SOURCE_RECORD_CHANGED','固定来源记录缺失或摘要已变化',409)
++    if item.get('status') == 'REJECTED':
++        fail('SOURCE_REJECTED','来源已被拒绝，停止新获取或发布',409)
++    try:
++        _check_recipe(recipe)
++    except connectors.ConnectorError as exc:
++        fail(exc.code,exc.message,409)
++    return version
++
++
++def enqueue_download(version_id: str, request: Request):
++    _role(request)
++    version = _current(request.app.state.var_dir,version_id)
++    if not connectors.ConnectorConfig.from_env().remote_enabled:
++        fail('REMOTE_DISABLED','远程资料获取未启用；未发出网络请求',409)
++    with db(request,CATALOG) as conn:
++        rows = conn.execute("SELECT data FROM document_task WHERE kind='document_download'").fetchall()
++    for row in rows:
++        value = json.loads(row['data'])
++        if value['version_id'] == version_id and value.get('job_id'):
++            from .jobs import get_job
++            job = get_job(value['job_id'],request)
++            if job['status'] not in {'FAILED','CANCELLED'}:
++                return {**job,'job_id':value['job_id'],'document_task_id':value['id'],'duplicate':True}
++    return docs._queue_task(request,'document_download',{'version_id':version_id,
++        'acquisition_sha256':version['acquisition_sha256'],'policy_version':POLICY_VERSION})
++
++
++def execute_download(payload, var_dir):
++    task = docs.read_catalog(var_dir,'document_task',payload['task_id'])
++    if task['kind'] != 'document_download' or task['policy_version'] != POLICY_VERSION:
++        raise ValueError('TASK_KIND_MISMATCH')
++    version = _current(var_dir,task['version_id'],task['acquisition_sha256'])
++    with database(var_dir,CATALOG) as conn:
++        staged = conn.execute('SELECT data FROM document_asset WHERE version_id=?',(version['id'],)).fetchone()
++    if staged:
++        prior = json.loads(staged['data'])
++        if prior.get('task_id') != task['id'] or prior.get('job_id') != task['job_id']:
++            fail('IMMUTABLE_VERSION','此版本已绑定其他原件发布任务',409)
++        docs.source_bytes(var_dir,prior)
++        manifest = (Path(var_dir).resolve()/prior['manifest_path']).resolve()
++        if not manifest.is_relative_to(Path(var_dir).resolve()/'research_library'/'download_manifests'):
++            raise ValueError('DOWNLOAD_MANIFEST_PATH')
++        fetched = {**json.loads(manifest.read_text()),'manifest_path':prior['manifest_path']}
++    else:
++        fetched = connectors.DocumentFetcher().fetch(_request(version['acquisition']),var_dir)
++    result = {'task_id':task['id'],'version_id':version['id'],'acquisition_sha256':task['acquisition_sha256'],
++              'download':fetched}
++    result['result_sha256'] = digest(result)
++    return result
++
++
++def publish_download(payload, result, var_dir):
++    task = docs.read_catalog(var_dir,'document_task',payload['task_id'])
++    version = _current(var_dir,task['version_id'],task['acquisition_sha256'])
++    if (task['kind'] != 'document_download' or not task.get('job_id') or result.get('task_id') != task['id']
++            or result.get('version_id') != version['id'] or result.get('acquisition_sha256') != task['acquisition_sha256']
++            or result.get('result_sha256') != digest({k:v for k,v in result.items() if k!='result_sha256'})):
++        raise ValueError('DOWNLOAD_TASK_BINDING')
++    fetched = result['download']
++    base = Path(var_dir).resolve()
++    manifest_path = (base / fetched['manifest_path']).resolve()
++    if not manifest_path.is_relative_to(base/'research_library'/'download_manifests') or not manifest_path.is_file():
++        raise ValueError('DOWNLOAD_MANIFEST_PATH')
++    stored = json.loads(manifest_path.read_text())
++    if stored != {k:v for k,v in fetched.items() if k!='manifest_path'}:
++        raise ValueError('DOWNLOAD_MANIFEST_INTEGRITY')
++    recipe = version['acquisition']
++    expected = {'source':recipe['source'],'source_record_id':recipe['source_record_id'],
++                'original_url':recipe['url'],'license':recipe['license'],'rights':recipe['rights'],
++                'rights_basis':recipe['rights_basis'],'asset_kind':recipe['asset_kind'],'file_version':recipe['version']}
++    if any(fetched.get(k)!=v for k,v in expected.items()):
++        raise ValueError('DOWNLOAD_SOURCE_BINDING')
++    path, content = docs.source_bytes(var_dir,fetched)
++    if len(content) != fetched['size_bytes']:
++        raise ValueError('DOWNLOAD_LENGTH')
++    if recipe['asset_kind'] == 'PDF':
++        if fetched['content_type'] != 'application/pdf': raise ValueError('DOWNLOAD_TYPE')
++        connectors.validate_pdf_file(path)
++    else:
++        if fetched['content_type'] != 'text/markdown' or fetched['final_url'] != recipe['url']: raise ValueError('DOWNLOAD_TYPE')
++        connectors.validate_markdown_bytes(content,fetched['mime_type'])
++        snapshot = fetched['license_snapshot']
++        import hashlib
++        if snapshot['url'] != recipe['license_url'] or snapshot['sha256'] != hashlib.sha256(snapshot['text'].encode()).hexdigest():
++            raise ValueError('LICENSE_SNAPSHOT_INTEGRITY')
++        connectors.validate_mit_license(snapshot['text'].encode(),{'content-type':'text/plain'})
++    value = {**fetched,'id':'da_'+task['id'],'version_id':version['id'],'job_id':task['job_id'],
++             'task_id':task['id'],'created_at':now(),'actor':task['actor'],
++             'acquisition_sha256':task['acquisition_sha256'],'source_record_sha256':recipe['source_record_sha256'],
++             'result_sha256':result['result_sha256'],'publication_status':'STAGED'}
++    with database(var_dir,CATALOG) as conn:
++        old = conn.execute('SELECT data FROM document_asset WHERE version_id=?',(version['id'],)).fetchone()
++        if old:
++            prior = json.loads(old['data'])
++            if prior.get('task_id')!=task['id'] or prior['sha256']!=value['sha256']:
++                fail('IMMUTABLE_VERSION','此版本已有不同原件或任务，不得覆盖',409)
++            if prior.get('publication_intent'):
++                prior['publication_ref'] = publication_info(var_dir,prior['publication_intent'])
++            return prior
++        reference = stage_json(var_dir,'document_asset',value['id'],task['job_id'],value)
++        value['publication_ref'] = reference
++        conn.execute('INSERT INTO document_asset VALUES (?,?,?,?,?)',(value['id'],version['id'],value['sha256'],value['created_at'],json.dumps(pending_value(value),ensure_ascii=False)))
++        event(conn,version['item_id'],'download_staged',{'version_id':version['id'],'asset_id':value['id'],'job_id':task['job_id']})
++    return value
++
++
++@router.get('/research-versions/{version_id}/assets')
++def list_assets(version_id: str, request: Request):
++    docs.read_catalog(request.app.state.var_dir,'research_version',version_id)
++    with db(request,CATALOG) as conn:
++        rows = conn.execute('SELECT id,data FROM document_asset WHERE version_id=? ORDER BY created_at',(version_id,)).fetchall()
++    items=[]
++    from fastapi import HTTPException
++    for row in rows:
++        value = json.loads(row['data'])
++        try:
++            if value.get('job_id'):
++                docs.require_job_succeeded(request.app.state.var_dir,value['job_id'])
++            asset = docs.read_catalog(request.app.state.var_dir,'document_asset',row['id'])
++            docs.source_bytes(request.app.state.var_dir,asset)
++        except HTTPException as exc:
++            if exc.detail.get('code') in {'ARTIFACT_PENDING','ARTIFACT_NOT_PUBLISHED'}:
++                continue
++            raise
++        items.append(asset)
++    return {'items':items}
++
++
++LEGACY_PROVENANCE_FIELDS = ('original_url','final_url','declared_length','mime_type','file_version',
++    'source_record_id','license_snapshot','fetched_at','fetcher_version','verification')
++
++
++def _raw_asset(var_dir, asset_id):
++    with database(var_dir,CATALOG) as conn:
++        row=conn.execute('SELECT data FROM document_asset WHERE id=?',(asset_id,)).fetchone()
++    if not row:
++        fail('NOT_FOUND','原件不存在',404)
++    return json.loads(row['data'])
++
++
++def _verified_legacy_parse(var_dir, asset, parse_id):
++    parsed=docs.published(var_dir,'document_parse',parse_id)
++    task=docs.read_catalog(var_dir,'document_task',parsed['task_id'])
++    source=task['source']
++    docs.source_bytes(var_dir,asset)
++    if (source.get('id') != asset['id'] or source.get('path') != asset['path']
++            or source.get('sha256') != asset['sha256'] or parsed.get('source_sha256') != asset['sha256']
++            or parsed.get('version_id') != asset['version_id'] or task.get('version_id') != asset['version_id']
++            or source.get('content_type') != 'application/pdf' or asset.get('content_type') != 'application/pdf'
++            or parsed.get('source_type') != 'application/pdf' or not isinstance(parsed.get('page_count'),int)
++            or isinstance(parsed.get('page_count'),bool) or parsed['page_count'] < 1
++            or parsed.get('status') not in {'NEEDS_REVIEW','PARTIAL','NEEDS_OCR'}):
++        fail('ASSET_ATTESTATION_BINDING','已发布解析不对应此原件的明确身份、版本与字节',409)
++    return parsed
++
++
++def project_legacy_asset(var_dir, asset):
++    """Read overlay only. Never write invented acquisition facts into historical rows."""
++    missing=[key for key in LEGACY_PROVENANCE_FIELDS if key not in asset]
++    with database(var_dir,CATALOG) as conn:
++        row=conn.execute('SELECT data,sha256 FROM document_asset_attestation WHERE asset_id=? ORDER BY created_at DESC,id DESC LIMIT 1',(asset['id'],)).fetchone()
++    if not row and not missing and asset.get('status') != 'MAGIC_VALIDATED':
++        return asset
++    current={**asset}
++    for key in missing:
++        current[key]=None
++    current.update(status='LEGACY_UNVERIFIED', legacy_original_status=asset.get('status'),
++        provenance_coverage={'status':'LEGACY_INCOMPLETE','missing_fields':missing,
++            'network_origin':'UNKNOWN','historical_facts_backfilled':False},
++        attestation=None, next_action='PARSE_THEN_EXPLICIT_REVALIDATE')
++    if not row:
++        return current
++    attestation=json.loads(row['data'])
++    if (digest(attestation) != row['sha256'] or attestation['original_record_sha256'] != digest(asset)
++            or attestation['source_sha256'] != asset['sha256'] or attestation['version_id'] != asset['version_id']):
++        fail('ASSET_ATTESTATION_INTEGRITY','历史原件或再验证记录已经变化',409)
++    parsed=_verified_legacy_parse(var_dir,asset,attestation['parse_id'])
++    if parsed['result_sha256'] != attestation['parse_result_sha256']:
++        fail('ASSET_ATTESTATION_INTEGRITY','绑定的已发布解析已经变化',409)
++    current.update(status='READABILITY_REVALIDATED',attestation=attestation,next_action=None,
++        verification={'status':'READABLE_PDF','page_count':parsed['page_count'],'text_status':parsed['status'],
++            'verified_at':attestation['attested_at'],'validator_version':attestation['validator_version']})
++    return current
++
++
++class RevalidateAsset(BaseModel):
++    model_config=ConfigDict(extra='forbid')
++    parse_id: str = Field(min_length=1,max_length=200)
++
++
++@router.post('/document-assets/{asset_id}/revalidate')
++def revalidate_asset(asset_id: str, body: RevalidateAsset, request: Request):
++    _role(request)
++    var_dir=request.app.state.var_dir
++    asset=_raw_asset(var_dir,asset_id)
++    if asset.get('job_id') or not any(key not in asset for key in LEGACY_PROVENANCE_FIELDS) and asset.get('status') != 'MAGIC_VALIDATED':
++        fail('LEGACY_REVALIDATION_NOT_REQUIRED','此原件已有正式获取验证记录',409)
++    version=docs.read_catalog(var_dir,'research_version',asset['version_id'])
++    docs.require_rights(version,'local_parse')
++    docs.require_rights(asset,'local_parse')
++    parsed=_verified_legacy_parse(var_dir,asset,body.parse_id)
++    attestation={'id':uid('aat'),'asset_id':asset_id,'version_id':asset['version_id'],
++        'original_record_sha256':digest(asset),'source_sha256':asset['sha256'],
++        'parse_id':body.parse_id,'parse_result_sha256':parsed['result_sha256'],
++        'attested_at':now(),'actor':actor(request),'validator_version':'legacy-published-pdf-parse-v1',
++        'scope':'READABILITY_ONLY','historical_network_provenance':'UNKNOWN',
++        'original_record_preserved':True,'status':'READABILITY_REVALIDATED'}
++    with db(request,CATALOG) as conn:
++        current=conn.execute('SELECT data FROM document_asset WHERE id=?',(asset_id,)).fetchone()
++        if not current or digest(json.loads(current['data'])) != digest(asset):
++            fail('ASSET_ATTESTATION_INTEGRITY','原件登记在验证期间已经变化',409)
++        old=conn.execute('SELECT data,sha256 FROM document_asset_attestation WHERE asset_id=? AND parse_id=?',(asset_id,body.parse_id)).fetchone()
++        if old:
++            if digest(json.loads(old['data'])) != old['sha256']:
++                fail('ASSET_ATTESTATION_INTEGRITY','旧再验证记录异常',409)
++        else:
++            conn.execute('INSERT INTO document_asset_attestation VALUES (?,?,?,?,?,?)',
++                (attestation['id'],asset_id,body.parse_id,attestation['attested_at'],json.dumps(attestation,ensure_ascii=False),digest(attestation)))
++            event(conn,version['item_id'],'legacy_asset_revalidated',{'asset_id':asset_id,'attestation_id':attestation['id'],'parse_id':body.parse_id})
++    return project_legacy_asset(var_dir,asset)
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -31,7 +31,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir)
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','shadow_runtime'):
++    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         for method in ('init_db','init_storage'):
+             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+@@ -45,6 +45,7 @@
+             register_handler('walkforward_final',module.execute_final,module.publish_final)
+         if name=='research_batches':register_handler('research_batch',module.execute_batch,module.publish_batch)
+         if name=='connectors':register_handler('literature_search',module.execute_search,module.publish_search)
++        if name=='library_acquisition':register_handler('document_download',module.execute_download,module.publish_download)
+         if name=='document_jobs':
+             register_handler('document_parse',module.execute_parse,module.publish_parse)
+             register_handler('document_translate',module.execute_translation,module.publish_translation)
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -23,6 +23,10 @@
+ 
+ def permitted(role,method,path):
+     read=method in ('GET','HEAD')
++    if (re.fullmatch(r'/research-items/[^/]+/acquisition-versions',path)
++            or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
++            or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
++        return role in ('owner','researcher') or (read and role=='viewer')
+     if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
+     if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
+         return role in ('owner','researcher') or (read and role=='viewer')
+--- a/apps/web/src/DataLibrary.tsx
++++ b/apps/web/src/DataLibrary.tsx
+@@ -1,3 +1,4 @@
++import { LibraryAcquisition } from './LibraryAcquisition';
+ import { Quarantine, SnapshotEligibility } from './Quarantine';
+ import { LibraryBatch } from './LibraryBatch';
+ import { RawData, NormalizationEvidence } from './RawData';
+@@ -28,7 +29,7 @@
+   const [reviewVersion,setReviewVersion] = useState<number | null>(null);
+   useEffect(() => {if (resource.data) setReviewVersion(v => v ?? resource.data?.review_version ?? 0);},[resource.data]);
+   const d = resource.data, versions: Row[] = d?.versions || []; const selectedVersion = versions.find(v => v.id === versionId) || versions[0];
+-  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256}</p><pre className="original-text">{v.content}</pre><DocumentParsing versionId={v.id}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/></>}</Panel>;
++  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3><LibraryAcquisition itemId={id} onCreated={resource.refresh}/>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256 || '尚无已获取原文摘要'}</p>{v.content && <pre className="original-text">{v.content}</pre>}<JsonDetails title="原文版本来源与许可登记" value={v}/><DocumentParsing versionId={v.id} remote={Boolean(v.acquisition || v.asset_kind || v.remote_url)}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/></>}</Panel>;
+ }
+ export function LibraryPage({id,navigate}: {id: string; navigate: Navigate}) {
+   const [query,setQuery] = useState(''), [search,setSearch] = useState(''), [showImport,setShowImport] = useState(false), [title,setTitle] = useState(''), [kind,setKind] = useState('paper'), [url,setUrl] = useState(''), [externalId,setExternalId] = useState(''), [abstract,setAbstract] = useState(''), [license,setLicense] = useState('unknown'), {busy,run} = useMutation();
+--- a/apps/web/src/DocumentParsing.tsx
++++ b/apps/web/src/DocumentParsing.tsx
+@@ -1,3 +1,4 @@
++import { VersionAcquisition } from './LibraryAcquisition';
+ import { useState } from 'react';
+ import { FileSearch, Upload } from 'lucide-react';
+ import { api, useResource } from './api';
+@@ -5,11 +6,11 @@
+ import { Badge, Field, Info, JsonDetails, ResourceState, Submit, Table, useMutation } from './ui';
+ 
+ function readBase64(file: File): Promise<string> { return new Promise((resolve,reject) => {const reader = new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(new Error('无法读取选中的 PDF 文件。'));reader.readAsDataURL(file);}); }
+-export function DocumentParsing({versionId}: {versionId: string}) {
++export function DocumentParsing({versionId,remote = false}: {versionId: string;remote?:boolean}) {
+   const storageKey = `ashare.document-parse.${versionId}`, [jobId,setJobId] = useState(sessionStorage.getItem(storageKey) || ''), [assetId,setAssetId] = useState(sessionStorage.getItem(`${storageKey}.asset`) || ''), [file,setFile] = useState<File | null>(null), {busy,run} = useMutation();
+   const job = useResource(jobId ? `/jobs/${jobId}` : null,3000), resultId = job.data?.status === 'SUCCEEDED' ? job.data?.result?.id : '', parsed = useResource(resultId ? `/document-jobs/parses/${resultId}` : null), active = Boolean(jobId && (!job.data || ['QUEUED','RUNNING','CANCEL_REQUESTED'].includes(job.data.status))), p = parsed.data;
+-  const parse = (pdf: boolean) => void run(async () => {const result = await api('/document-jobs/parse','POST',{version_id:versionId,...(pdf ? {asset_id:assetId} : {})});const next = result.job_id || result.id;sessionStorage.setItem(storageKey,next);setJobId(next);return result;},'解析任务已进入后台队列。解析完成仍需人工核对布局、公式和原文身份。');
+-  return <div className="document-parsing"><h3>版本解析与 PDF 原件</h3><Info warning>解析提取文字与页段锚点，不证明公式或排版正确。扫描件可能需要 OCR（本版未执行）。上传和解析均由后端核验本版本许可。</Info><div className="button-row"><button type="button" className="button secondary compact" disabled={busy || active} onClick={() => parse(false)}><FileSearch size={14}/>创建原文解析任务</button>{jobId && <Badge value={job.data?.status || 'QUEUED'}/>}</div><form className="pdf-upload" onSubmit={e => {e.preventDefault();void run(async () => {if (!file) throw new Error('请选择本地 PDF 文件。');if (file.size > 5*1024*1024) throw new Error('单个 PDF 最大为 5 MiB。');const result = await api(`/research-versions/${versionId}/assets/pdf`,'POST',{content_base64:await readBase64(file),content_type:'application/pdf'});setAssetId(result.id);sessionStorage.setItem(`${storageKey}.asset`,result.id);return result;},'PDF 资产已登记；文件格式校验不代表原文身份或内容已核实。');}}><Field label="上传本版本的授权 PDF" hint="最大 5 MiB；必须持有允许保存与解析的明确许可。"><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] || null)}/></Field><div className="button-row"><Submit busy={busy} className="secondary compact"><Upload size={13}/>导入 PDF 原件</Submit>{assetId && <button type="button" className="button secondary compact" disabled={busy || active} onClick={() => parse(true)}><FileSearch size={14}/>创建 PDF 解析任务</button>}</div>{assetId && <p className="muted-note">当前 PDF 资产：{assetId}</p>}</form><ResourceState resource={job}/>{job.data?.error && <Info warning>{typeof job.data.error === 'string' ? job.data.error : JSON.stringify(job.data.error)}</Info>}<ResourceState resource={parsed}/>{p && <div className="parse-result"><div className="detail-meta"><Badge value={p.status}/><span>页数：{p.page_count ?? '手工文本无页码'}</span><span>段落：{p.segments?.length ?? 0}</span><span>公式：未核验</span><span>排版：未核验</span></div>{p.empty_pages?.length > 0 && <Info warning>未提取出文字的页：{p.empty_pages.join('、')}。不能用模型生成内容补作原文。</Info>}<Table headers={['页 / 段锚点','提取原文','质量']} rows={(p.segments || []).slice(0,30).map((segment: Row) => [<span>{segment.anchor}<small>第 {segment.page} 页</small></span>,<div className="parse-original">{segment.original}</div>,<span><Badge value={segment.quality_status}/>{segment.formula_uncertain && <small>含公式符号 · 必须复核</small>}</span>])} empty="没有可用文字段落"/>{p.segments?.length > 30 && <p className="muted-note">预览前 30 个段落；完整结果见下方证据。</p>}<JsonDetails title="完整解析产物、摘要与来源证据" value={p}/></div>}{jobId && <JsonDetails title="文档任务与真实执行状态" value={job.data}/>}</div>;
++  const parse = (pdf: boolean, selectedAssetId = assetId) => void run(async () => {const result = await api('/document-jobs/parse','POST',{version_id:versionId,...(pdf ? {asset_id:selectedAssetId} : {})});const next = result.job_id || result.id;sessionStorage.setItem(storageKey,next);setJobId(next);return result;},'解析任务已进入后台队列。解析完成仍需人工核对布局、公式和原文身份。');
++  return <div className="document-parsing"><h3>版本解析与原件</h3>{remote && <Info>远程解析结果保留原文，不是中文译文。绑定解析片段的中文证据可经 API 提交 parse_id；本界面尚未接入该入口，不能用手工版本译文表单替代。</Info>}<VersionAcquisition versionId={versionId} remote={remote} onParse={id=>parse(true,id)} parseBusy={busy||active}/><Info warning>解析提取文字与页段锚点，不证明公式或排版正确。扫描件可能需要 OCR（本版未执行）。上传和解析均由后端核验本版本许可。</Info><div className="button-row"><button type="button" className="button secondary compact" disabled={busy || active || remote} onClick={() => parse(false)}><FileSearch size={14}/>创建原文解析任务</button>{jobId && <Badge value={job.data?.status || 'QUEUED'}/>}</div><form className="pdf-upload" onSubmit={e => {e.preventDefault();void run(async () => {if (!file) throw new Error('请选择本地 PDF 文件。');if (file.size > 5*1024*1024) throw new Error('单个 PDF 最大为 5 MiB。');const result = await api(`/research-versions/${versionId}/assets/pdf`,'POST',{content_base64:await readBase64(file),content_type:'application/pdf'});setAssetId(result.id);sessionStorage.setItem(`${storageKey}.asset`,result.id);return result;},'PDF 资产已登记；文件格式校验不代表原文身份或内容已核实。');}}><Field label="上传本版本的授权 PDF" hint="最大 5 MiB；必须持有允许保存与解析的明确许可。"><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] || null)}/></Field><div className="button-row"><Submit busy={busy} className="secondary compact"><Upload size={13}/>导入 PDF 原件</Submit>{assetId && <button type="button" className="button secondary compact" disabled={busy || active} onClick={() => parse(true)}><FileSearch size={14}/>创建 PDF 解析任务</button>}</div>{assetId && <p className="muted-note">当前 PDF 资产：{assetId}</p>}</form><ResourceState resource={job}/>{job.data?.error && <Info warning>{typeof job.data.error === 'string' ? job.data.error : JSON.stringify(job.data.error)}</Info>}<ResourceState resource={parsed}/>{p && <div className="parse-result"><div className="detail-meta"><Badge value={p.status}/><span>页数：{p.page_count ?? '手工文本无页码'}</span><span>段落：{p.segments?.length ?? 0}</span><span>公式：未核验</span><span>排版：未核验</span></div>{p.empty_pages?.length > 0 && <Info warning>未提取出文字的页：{p.empty_pages.join('、')}。不能用模型生成内容补作原文。</Info>}<Table headers={['页 / 段锚点','提取原文','质量']} rows={(p.segments || []).slice(0,30).map((segment: Row) => [<span>{segment.anchor}<small>{segment.page == null ? '原文段落 · 非译文' : `第 ${segment.page} 页`}</small></span>,<div className="parse-original">{segment.original}</div>,<span><Badge value={segment.quality_status}/>{segment.formula_uncertain && <small>含公式符号 · 必须复核</small>}</span>])} empty="没有可用文字段落"/>{p.segments?.length > 30 && <p className="muted-note">预览前 30 个段落；完整结果见下方证据。</p>}<JsonDetails title="完整解析产物、摘要与来源证据" value={p}/></div>}{jobId && <JsonDetails title="文档任务与真实执行状态" value={job.data}/>}</div>;
+ }
+ export function DocumentCapabilities() {
+   const capabilities = useResource('/document-jobs/capabilities'), translator = capabilities.data?.translator;
+--- /dev/null
++++ b/apps/web/src/LibraryAcquisition.tsx
+@@ -0,0 +1,16 @@
++import { useState } from 'react';
++import { api, items, useResource } from './api';
++import type { Row } from './api';
++import { Badge, Field, Info, JsonDetails, ResourceState, Submit, Table, useMutation } from './ui';
++
++export function LibraryAcquisition({itemId,onCreated}: {itemId:string;onCreated:()=>void}) {
++  const [version,setVersion]=useState(''),[source,setSource]=useState('github'),[kind,setKind]=useState('MARKDOWN'),[url,setUrl]=useState(''),[license,setLicense]=useState(''),[basis,setBasis]=useState(''),[licenseUrl,setLicenseUrl]=useState(''),{busy,run}=useMutation();
++  const capabilities=useResource('/connectors/capabilities');
++  return <details className="editor-details"><summary>登记授权远程原件版本</summary><ResourceState resource={capabilities}/><Info warning>远程获取：{capabilities.data?.remote_enabled === true ? '配置已启用；是否获取成功以作业和已发布资产为准' : '默认关闭 / 尚未确认启用'}。版本登记仅保存元数据，不代表已下载。许可未知时不能下载；本界面不修改远程配置、不执行来源代码、不自动翻译。</Info><form onSubmit={e=>{e.preventDefault();void run(async()=>{const result=await api(`/research-items/${itemId}/acquisition-versions`,'POST',{version,source,url,asset_kind:kind,license,rights_basis:basis,...(licenseUrl?{license_url:licenseUrl}:{})});onCreated();return result;},'远程原件版本已登记；请展开版本，显式提交下载。');}}><div className="form-grid"><Field label="远程版本标识"><input required maxLength={200} value={version} onChange={e=>setVersion(e.target.value)}/></Field><Field label="原件来源渠道"><select aria-label="原件来源渠道" value={source} onChange={e=>setSource(e.target.value)}>{['github','arxiv','crossref','openalex','semantic_scholar','openreview'].map(v=><option key={v}>{v}</option>)}</select></Field><Field label="原件真实类型"><select aria-label="原件真实类型" value={kind} onChange={e=>setKind(e.target.value)}><option value="MARKDOWN">Markdown 原文</option><option value="PDF">PDF 原件</option></select></Field><Field label="原件 HTTPS 地址"><input required type="url" value={url} onChange={e=>setUrl(e.target.value)}/></Field><Field label="原件许可"><input required value={license} onChange={e=>setLicense(e.target.value)} placeholder="例如 MIT"/></Field><Field label="许可快照 HTTPS 地址"><input type="url" required={kind==='MARKDOWN'} value={licenseUrl} onChange={e=>setLicenseUrl(e.target.value)}/></Field></div><Field label="下载许可依据"><textarea aria-label="下载许可依据" required maxLength={4000} value={basis} onChange={e=>setBasis(e.target.value)}/></Field>{kind==='MARKDOWN'&&<Info>Markdown 限已登记 GitHub 仓库的 raw.githubusercontent.com 固定 40 位提交版本及 .md 文件；必须提供同仓库、同提交的 LICENSE 或 LICENSE.txt，实际获取并核验 MIT 许可。人工登记来源不等于来源 API 验证。</Info>}<Submit busy={busy}>登记远程版本</Submit></form></details>;
++}
++
++export function VersionAcquisition({versionId,remote,onParse,parseBusy}: {versionId:string;remote:boolean;onParse:(id:string)=>void;parseBusy:boolean}) {
++  const storageKey=`ashare.document-download.${versionId}`,[jobId,setJobId]=useState(sessionStorage.getItem(storageKey)||''),{busy,run}=useMutation();
++  const assets=useResource(`/research-versions/${versionId}/assets`,5000),job=useResource(jobId?`/jobs/${jobId}`:null,3000),active=Boolean(jobId&&(!job.data||['QUEUED','RUNNING','CANCEL_REQUESTED'].includes(job.data.status)));
++  return <div className="version-acquisition"><h4>原件下载与资产出处</h4>{remote&&<><Info>只下载本版本冻结地址与许可。作业完成且发布校验通过后才显示原件；不支持断点续传，失败后重取完整文件。人工中文译文需单独提交，不是下载产物。</Info><button className="button secondary compact" type="button" disabled={busy||active} onClick={()=>void run(async()=>{const result=await api(`/research-versions/${versionId}/downloads`,'POST',{});const next=result.job_id||result.id;sessionStorage.setItem(storageKey,next);setJobId(next);return result;},'下载作业已提交；请查看真实作业结果。')}>提交本版本授权下载</button></>}<button className="button secondary compact" type="button" onClick={()=>{assets.refresh();job.refresh();}}>刷新原件与下载状态</button><ResourceState resource={job}/>{jobId&&<p>下载作业 {jobId}：<Badge value={job.data?.status||'QUEUED'}/></p>}{job.data?.error&&<Info warning>{typeof job.data.error==='string'?job.data.error:JSON.stringify(job.data.error)}</Info>}<ResourceState resource={assets}/><Table headers={['原件 / 类型','字节与 SHA-256','出处与许可','解析']} rows={items(assets.data).map((a:Row)=>[<span>{a.id}<small>{a.content_type}</small><Badge value={a.status||a.verification?.status||'已发布原件'}/></span>,<span>{a.size_bytes} 字节<small style={{overflowWrap:'anywhere'}}>{a.sha256}</small></span>,<span>{a.original_url||a.source?.original_url||a.provenance?.original_url||(typeof a.source==='string'?a.source:'见原件证据')}<small>许可：{a.license||'见许可快照'}</small><JsonDetails title="原件出处、许可快照与校验清单" value={a}/></span>,<button className="button secondary compact" type="button" disabled={parseBusy} onClick={()=>onParse(a.id)}>解析此原件</button>])} empty="尚无通过发布与字节校验的原件"/>{jobId&&<JsonDetails title="下载作业与错误证据" value={job.data}/>}</div>;
++}
+--- /dev/null
++++ b/scripts/browser-library-acquisition.cjs
+@@ -0,0 +1,49 @@
++// Actual UI/API checks. Ordinary suite uses default-disabled network; never claims a remote download.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
++ const tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json')));
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
++ const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
++ const headers={Authorization:'Bearer '+tokens.owner};
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix,status){const waiting=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await waiting;expect(r.status()).toBe(status);return r.json();}
++ try{
++  const before=await get('/runtime-controls');
++  await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();
++  const preparedItem=process.env.ASHARE_ACQUISITION_ITEM,preparedVersion=process.env.ASHARE_ACQUISITION_VERSION;
++  let item,version,blocked,denied,parsed;
++  if(preparedItem&&preparedVersion){
++   item=await get('/research-items/'+preparedItem);version=item.versions.find(v=>v.id===preparedVersion);if(!version)throw Error('Prepared version absent');
++   await page.goto(base+'/#library?id='+item.id);await page.locator('.version-block > summary').filter({hasText:version.version}).click();
++   const assets=await get('/research-versions/'+version.id+'/assets');if(!assets.items.length)throw Error('No published prepared asset');
++   const asset=assets.items[0];await expect(page.getByText(asset.sha256,{exact:true}).first()).toBeVisible();
++   const job=await click('解析此原件','/document-jobs/parse',202);
++   await expect.poll(async()=>(await get('/jobs/'+(job.job_id||job.id))).status,{timeout:60000}).toBe('SUCCEEDED');
++   const completed=await get('/jobs/'+(job.job_id||job.id));parsed=await get('/document-jobs/parses/'+completed.result.id);
++   if(!parsed.segments.length)throw Error('No actual original segments parsed');
++   await expect(page.locator('.parse-original').first()).toBeVisible({timeout:15000});
++  }else{
++   const cap=await get('/connectors/capabilities');expect(cap.remote_enabled).toBe(false);
++   item=await post('/research-items/imports',{title:'CONT23明确合成远程关闭验收资料',kind:'paper',source_url:'https://arxiv.org/abs/1706.03762',external_id:'cont23-acquisition-disabled-synthetic',abstract:'仅合成元数据表单验证，不声称此论文下载或许可已核验。',license:'CC-BY-4.0'});
++   await page.goto(base+'/#library?id='+item.id);await page.getByText('登记授权远程原件版本',{exact:true}).click();
++   await page.getByLabel('远程版本标识',{exact:true}).fill('cont23-disabled-pdf-v1');await page.getByLabel('原件来源渠道',{exact:true}).selectOption('arxiv');await page.getByLabel('原件真实类型',{exact:true}).selectOption('PDF');
++   await page.getByLabel('原件 HTTPS 地址',{exact:true}).fill('https://arxiv.org/pdf/1706.03762');await page.getByLabel('原件许可',{exact:true}).fill('unknown');await page.getByLabel('下载许可依据',{exact:true}).fill('合成验收声明，尚未核验真实授权；测试必须被未知许可阻止');
++   denied=await click('登记远程版本','/research-items/'+item.id+'/acquisition-versions',409);
++   await expect(page.getByRole('alert').last()).toBeVisible();
++   await page.getByLabel('原件许可',{exact:true}).fill('CC-BY-4.0');await page.getByLabel('下载许可依据',{exact:true}).fill('仅合成表单许可声明，用于默认关闭路径；不是真实许可核验结论');
++   version=await click('登记远程版本','/research-items/'+item.id+'/acquisition-versions',201);
++   await page.reload();await page.locator('.version-block > summary').filter({hasText:version.version}).click();
++   blocked=await click('提交本版本授权下载','/research-versions/'+version.id+'/downloads',409);
++   expect(JSON.stringify(blocked)).toMatch(/REMOTE_DISABLED|BLOCKED_CONFIG|REMOTE_NOT_ENABLED/);
++   const assets=await get('/research-versions/'+version.id+'/assets');expect(assets.items).toHaveLength(0);
++   await expect(page.getByText('尚无通过发布与字节校验的原件',{exact:true})).toBeVisible();
++   await expect(page.getByRole('button',{name:'解析此原件',exact:true})).toHaveCount(0);
++   await page.reload();await page.locator('.version-block > summary').filter({hasText:version.version}).click();await expect(page.getByRole('button',{name:'提交本版本授权下载',exact:true})).toBeVisible();
++  }
++  const after=await get('/runtime-controls');expect(after.live_enabled).toBe(false);expect(after.stopped).toBe(before.stopped);expect(errors).toEqual([]);
++  fs.writeFileSync(path.join(out,'library-acquisition-browser-summary.json'),JSON.stringify({status:'PASS',mode:preparedItem?'PREPARED_PUBLISHED_ASSET_PARSE_NOT_LIVE_DOWNLOAD':'DEFAULT_REMOTE_DISABLED_ACTUAL_API',item_id:item.id,version,denied,blocked,parsed,flows:preparedItem?['published-real-bytes-visible-and-explicit-parse']:['unknown-license-refused','version-registration-refresh','default-remote-disabled-no-asset-no-trading-change'],page_errors:errors},null,2));console.log('PASS library acquisition actual UI/API');
++ }catch(e){await page.screenshot({path:path.join(out,'library-acquisition-browser-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -48,6 +48,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-shadow-daily-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-shadow-continuity-test.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-library-governance.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-library-acquisition.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/tests/test_connectors.py
++++ b/tests/test_connectors.py
+@@ -21,7 +21,8 @@
+ 
+ PUBLIC = lambda host: ['93.184.216.34']
+ CONFIG = ConnectorConfig(remote_enabled=True, min_intervals={})
+-PDF = b'%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n'
++from tests.test_document_jobs import pdf_bytes
++PDF = pdf_bytes('CONT23 synthetic protocol fixture; not a real paper.')
+ 
+ 
+ def atom(total=1, identifiers=('2401.12345v2',)):
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -103,6 +103,7 @@
+                 'browser-shadow-daily-test.cjs',
+                 'browser-shadow-continuity-test.cjs',
+                 'browser-library-governance.cjs',
++                'browser-library-acquisition.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont23_acquisition.py
+@@ -0,0 +1,338 @@
++"""Synthetic HTTP transport; real bounded parsers. No live provider verification."""
++import json
++from pathlib import Path
++from uuid import uuid4
++
++import httpx
++import pytest
++
++from apps.api import connectors, library_acquisition as acquisition, document_jobs as docs
++from apps.api.core import database
++from apps.api.library import CATALOG, WEIGHTS
++from tests.test_document_jobs import write, claim, complete, pdf_bytes, upload_pdf, source
++
++COMMIT = 'a'*40
++BASE = 'https://raw.githubusercontent.com/example/cont23/'+COMMIT+'/'
++FETCHER = connectors.DocumentFetcher
++MIT = Path('docs/continuation/cont23/inputs/qlib-LICENSE').read_bytes()
++
++
++def remote(client, **overrides):
++    item = write(client,'/research-items/imports',{'title':'CONT23 self-authored synthetic fixture',
++        'kind':'repository','source_url':'https://github.com/example/cont23','external_id':'github:424242','license':'MIT'}).json()
++    body = {'version':COMMIT,'source':'github','url':BASE+'README.md','asset_kind':'MARKDOWN',
++            'license':'MIT','license_url':BASE+'LICENSE','rights_basis':'Synthetic fixture; MIT text replay, no live verification.'}
++    body.update(overrides)
++    response = write(client,'/research-items/'+item['id']+'/acquisition-versions',body)
++    return item,response,body
++
++
++def transport(monkeypatch, content=b'# Synthetic method\n\nNo performance claim.', handler=None):
++    real = FETCHER
++    calls=[]
++    def handle(request):
++        calls.append(request)
++        if handler:
++            return handler(request)
++        return httpx.Response(200,content=MIT if request.url.path.endswith('/LICENSE') else content,
++                              headers={'content-type':'text/plain'})
++    monkeypatch.setenv('ASHARE_CONNECTORS_REMOTE_ENABLED','true')
++    monkeypatch.setattr(connectors,'DocumentFetcher', lambda: real(connectors.ConnectorConfig(remote_enabled=True),
++        transport=httpx.MockTransport(handle),resolver=lambda _:['93.184.216.34']))
++    return calls
++
++
++def downloaded(client, monkeypatch):
++    calls=transport(monkeypatch)
++    item,response,_=remote(client)
++    assert response.status_code==201,response.text
++    version=response.json()
++    queued=write(client,'/research-versions/'+version['id']+'/downloads',{})
++    assert queued.status_code==202,queued.text
++    job=claim(client)
++    result=acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    complete(client,job,result)
++    assets=client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']
++    assert len(assets)==1
++    return item,version,assets[0],queued.json(),calls
++
++
++def test_markdown_download_parse_evidence_and_manual_chinese_review(client,monkeypatch):
++    item,version,asset,queued,calls=downloaded(client,monkeypatch)
++    assert asset['file_version']==COMMIT and asset['license_snapshot']['license']=='MIT'
++    assert asset['evidence_mode']=='SYNTHETIC_FIXTURE' and len(calls)==2
++    assert asset['resume_supported'] is False
++    assert write(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':asset['id']}).status_code==202
++    job=claim(client)
++    parsed=docs.execute_parse(job['payload'],client.app.state.var_dir)
++    complete(client,job,parsed)
++    evidence=write(client,'/research-items/'+item['id']+'/evidence',{'version_id':version['id'],
++        'parse_id':parsed['id'],'anchor':parsed['segments'][1]['anchor'],'quote':'No performance claim.',
++        'claim':'人工中文评审：原文未主张策略盈利。','claim_type':'LIMITATION'})
++    assert evidence.status_code==201,evidence.text
++    assert evidence.json()['source_sha256']==asset['sha256']
++    review=write(client,'/research-items/'+item['id']+'/reviews',{'decision':'NEEDS_EVIDENCE',
++        'evidence':[evidence.json()['id']],'notes':'人工中文评审；未调用AI，未验证策略盈利。',
++        'score_missing_reasons':{k:'仅核验原文引文，尚未执行本维度研究评分。' for k in WEIGHTS}})
++    assert review.status_code==201,review.text
++    repeated=write(client,'/research-versions/'+version['id']+'/downloads',{}).json()
++    assert repeated['job_id']==queued['job_id'] and len(calls)==2
++
++
++def test_disabled_and_license_unknown_do_not_download(client,monkeypatch):
++    monkeypatch.delenv('ASHARE_CONNECTORS_REMOTE_ENABLED',raising=False)
++    _,response,_=remote(client)
++    assert response.status_code==201
++    blocked=write(client,'/research-versions/'+response.json()['id']+'/downloads',{})
++    assert blocked.status_code==409 and blocked.json()['error']['code']=='REMOTE_DISABLED'
++    _,bad,_=remote(client,version='b'*40,license='UNKNOWN')
++    assert bad.status_code==409
++
++
++def test_remote_version_cannot_be_replaced_with_manual_text(client):
++    item,response,_=remote(client)
++    assert response.status_code==201
++    replaced=write(client,'/research-items/'+item['id']+'/versions',{'version':COMMIT,'license':'MIT','content':'replacement'})
++    assert replaced.status_code==409 and replaced.json()['error']['code']=='IMMUTABLE_VERSION'
++
++
++def test_source_record_changed_before_execution_rejects(client,monkeypatch):
++    calls=transport(monkeypatch)
++    _,response,_=remote(client)
++    version=response.json()
++    write(client,'/research-versions/'+version['id']+'/downloads',{})
++    job=claim(client)
++    with database(client.app.state.var_dir,CATALOG) as conn:
++        conn.execute("UPDATE source_record SET data='{}' WHERE id=?",(version['acquisition']['source_record_id'],))
++    with pytest.raises(Exception,match='SOURCE_RECORD_CHANGED'):
++        acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    assert calls==[]
++
++
++def test_failed_transport_explicit_retry_preserves_failed_job(client,monkeypatch):
++    transport(monkeypatch,handler=lambda _:httpx.Response(500))
++    _,response,_=remote(client)
++    version=response.json()
++    first=write(client,'/research-versions/'+version['id']+'/downloads',{}).json()
++    job=claim(client)
++    with pytest.raises(connectors.ConnectorError):
++        acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    failed=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker',
++        'fence':job['fence'],'error':'Synthetic transport failed; no asset published.'},role='research_worker')
++    assert failed.status_code==200
++    assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
++    calls=transport(monkeypatch)
++    retry=write(client,'/research-versions/'+version['id']+'/downloads',{}).json()
++    assert retry['job_id']!=first['job_id']
++    job=claim(client)
++    complete(client,job,acquisition.execute_download(job['payload'],client.app.state.var_dir))
++    assert len(calls)==2
++    assert client.get('/api/v1/jobs/'+first['job_id']).json()['status']=='FAILED'
++    assert len(client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items'])==1
++
++
++def test_result_tamper_rejected_without_asset_visibility(client,monkeypatch):
++    transport(monkeypatch)
++    _,response,_=remote(client)
++    version=response.json()
++    write(client,'/research-versions/'+version['id']+'/downloads',{})
++    job=claim(client)
++    result=acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    result['download']['file_version']='main'
++    with pytest.raises(ValueError,match='DOWNLOAD_TASK_BINDING'):
++        acquisition.publish_download(job['payload'],result,client.app.state.var_dir)
++    assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
++
++
++@pytest.mark.parametrize('bad',[b'\xff',b'<html>Login</html>',b'{"error":"not found"}',b'["error"]',b'\x00text'])
++def test_markdown_bad_content_never_publishes(tmp_path,bad):
++    with pytest.raises(connectors.ConnectorError):
++        connectors.validate_markdown_bytes(bad,'text/plain')
++
++
++def test_real_source_readme_badge_is_valid_markdown_without_live_claim():
++    content=Path('docs/continuation/cont23/inputs/qlib-README.md').read_bytes()
++    assert connectors.validate_markdown_bytes(content,'text/plain')
++    assert connectors.validate_mit_license(MIT,{'content-type':'text/plain'})
++
++
++def test_changed_mit_terms_not_accepted():
++    with pytest.raises(connectors.ConnectorError,match='许可'):
++        connectors.validate_mit_license(MIT.replace(b'without restriction',b'without restriction except commercial use'),{'content-type':'text/plain'})
++
++
++def test_magic_only_pdf_cannot_be_uploaded(client):
++    version=source(client)
++    response=upload_pdf(client,version['id'],b'%PDF-1.7\nnon-pdf-content\n%%EOF')
++    assert response.status_code==422
++    assert response.json()['error']['code']=='PDF_NOT_READABLE'
++
++
++def test_same_remote_definition_is_idempotent_after_new_source_record(client):
++    item,response,body=remote(client)
++    assert response.status_code==201
++    first=response.json()
++    item,second,_=remote(client)
++    assert second.status_code==201
++    assert second.json()['id']==first['id']
++    assert second.json()['acquisition']['source_record_id']==first['acquisition']['source_record_id']
++
++
++def test_pdf_acquisition_has_full_explicit_provenance(client,monkeypatch):
++    monkeypatch.setenv('ASHARE_CONNECTORS_REMOTE_ENABLED','true')
++    item=write(client,'/research-items/imports',{'title':'Synthetic PDF fixture','kind':'paper',
++        'source_url':'https://arxiv.org/abs/2401.12345v1','external_id':'arxiv:2401.12345v1','license':'CC-BY-4.0'}).json()
++    response=write(client,'/research-items/'+item['id']+'/acquisition-versions',{'version':'fixed-fixture-v2',
++        'source':'arxiv','url':'https://arxiv.org/pdf/2401.12345v1','asset_kind':'PDF','license':'CC-BY-4.0',
++        'rights_basis':'Synthetic self-authored PDF; registered URL not contacted.'})
++    assert response.status_code==201,response.text
++    version=response.json()
++    payload=pdf_bytes('Synthetic PDF acquisition test only.')
++    monkeypatch.setattr(connectors,'DocumentFetcher',lambda:FETCHER(connectors.ConnectorConfig(remote_enabled=True),
++        transport=httpx.MockTransport(lambda _:httpx.Response(200,content=payload,headers={'content-type':'application/pdf','content-length':str(len(payload))})),
++        resolver=lambda _:['93.184.216.34']))
++    write(client,'/research-versions/'+version['id']+'/downloads',{})
++    job=claim(client)
++    result=acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    complete(client,job,result)
++    asset=client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items'][0]
++    for key in ('original_url','final_url','mime_type','declared_length','size_bytes','sha256','fetched_at','source_record_id','license_snapshot','file_version','fetcher_version'):
++        assert key in asset
++    assert int(asset['declared_length'])==asset['size_bytes']==len(payload)
++    assert asset['license_snapshot']['verification']=='USER_ASSERTION_UNVERIFIED'
++    assert asset['verification']['status']=='READABLE_PDF'
++
++
++def test_permission_and_injected_completion_fields_fail(client,monkeypatch):
++    transport(monkeypatch)
++    item,response,body=remote(client)
++    version=response.json()
++    for role in ('viewer','library_worker'):
++        assert write(client,'/research-items/'+item['id']+'/acquisition-versions',body,role=role).status_code==403
++        assert write(client,'/research-versions/'+version['id']+'/downloads',{},role=role).status_code==403
++    assert write(client,'/research-versions/'+version['id']+'/downloads',{'status':'SUCCEEDED'}).status_code==422
++
++
++def test_pending_download_not_parseable_and_old_fence_cannot_publish(client,monkeypatch):
++    transport(monkeypatch)
++    _,response,_=remote(client)
++    version=response.json()
++    write(client,'/research-versions/'+version['id']+'/downloads',{})
++    job=claim(client)
++    result=acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    stale=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker',
++        'fence':job['fence']-1,'result':result},role='research_worker')
++    assert stale.status_code==409
++    assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
++    complete(client,job,result)
++    assert len(client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items'])==1
++
++
++def test_partial_stream_leaves_no_published_or_temp_pdf(tmp_path):
++    class Broken(httpx.SyncByteStream):
++        def __iter__(self):
++            yield b'%PDF-1.7\n'
++            raise httpx.ReadError('synthetic interrupted response')
++    fetch=FETCHER(connectors.ConnectorConfig(remote_enabled=True),
++        transport=httpx.MockTransport(lambda _:httpx.Response(200,stream=Broken(),headers={'content-type':'application/pdf'})),
++        resolver=lambda _:['93.184.216.34'])
++    request=connectors.DownloadInput(source='arxiv',url='https://arxiv.org/pdf/2401.12345v1',
++        source_record_id='synthetic-source',license='CC-BY-4.0',rights={'download':'ALLOW'},rights_basis='Synthetic fixture.')
++    with pytest.raises(connectors.ConnectorError):
++        fetch.fetch(request,tmp_path)
++    assert not list(tmp_path.rglob('*.pdf'))
++    assert not list(tmp_path.rglob('*.tmp'))
++
++
++def test_readback_rejects_changed_download_bytes(client,monkeypatch):
++    _,version,asset,_,_=downloaded(client,monkeypatch)
++    path=client.app.state.var_dir/asset['path']
++    path.chmod(0o644)
++    path.write_text('# changed')
++    response=client.get('/api/v1/research-versions/'+version['id']+'/assets')
++    assert response.status_code==409 and response.json()['error']['code']=='ASSET_INTEGRITY'
++
++
++def test_staged_asset_restart_reclaims_without_repeat_network(client,monkeypatch):
++    calls=transport(monkeypatch)
++    _,response,_=remote(client)
++    version=response.json()
++    write(client,'/research-versions/'+version['id']+'/downloads',{})
++    job=claim(client)
++    result=acquisition.execute_download(job['payload'],client.app.state.var_dir)
++    acquisition.publish_download(job['payload'],result,client.app.state.var_dir)
++    assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
++    with database(client.app.state.var_dir) as conn:
++        conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
++    reclaimed=claim(client)
++    assert reclaimed['id']==job['id'] and reclaimed['fence']>job['fence']
++    replay=acquisition.execute_download(reclaimed['payload'],client.app.state.var_dir)
++    assert replay==result and len(calls)==2
++    complete(client,reclaimed,replay)
++    assert len(client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items'])==1
++
++
++def test_remote_recipe_cannot_receive_manual_pdf(client):
++    _,response,_=remote(client)
++    assert upload_pdf(client,response.json()['id'],pdf_bytes()).status_code==409
++
++
++def legacy_asset(client):
++    version=source(client)
++    content=pdf_bytes('Legacy readable original.')
++    uploaded=upload_pdf(client,version['id'],content).json()
++    legacy={key:value for key,value in uploaded.items() if key not in acquisition.LEGACY_PROVENANCE_FIELDS}
++    legacy['status']='MAGIC_VALIDATED'
++    original=json.dumps(legacy,ensure_ascii=False)
++    with database(client.app.state.var_dir,CATALOG) as conn:
++        conn.execute('UPDATE document_asset SET data=? WHERE id=?',(original,legacy['id']))
++    return version,legacy,original,content
++
++
++def test_legacy_explicit_revalidation_preserves_history_and_duplicate_receipt(client):
++    version,asset,original,content=legacy_asset(client)
++    before=client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items'][0]
++    assert before['status']=='LEGACY_UNVERIFIED' and before['original_url'] is None
++    assert upload_pdf(client,version['id'],content).json()['status']=='LEGACY_UNVERIFIED'
++    write(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':asset['id']})
++    job=claim(client)
++    parsed=docs.execute_parse(job['payload'],client.app.state.var_dir)
++    complete(client,job,parsed)
++    response=write(client,'/document-assets/'+asset['id']+'/revalidate',{'parse_id':parsed['id']})
++    assert response.status_code==200,response.text
++    validated=response.json()
++    assert validated['status']=='READABILITY_REVALIDATED'
++    assert validated['attestation']['source_sha256']==asset['sha256']
++    assert validated['provenance_coverage']['historical_facts_backfilled'] is False
++    assert validated['original_url'] is None and validated['declared_length'] is None
++    duplicate=upload_pdf(client,version['id'],content).json()
++    assert duplicate['attestation']==validated['attestation']
++    assert duplicate['status']=='READABILITY_REVALIDATED'
++    with database(client.app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT data FROM document_asset WHERE id=?',(asset['id'],)).fetchone()['data']==original
++    assert (client.app.state.var_dir/asset['path']).read_bytes()==content
++
++
++def test_legacy_revalidation_rejects_unbound_parse_and_protects_attestation(client):
++    version,asset,original,_=legacy_asset(client)
++    write(client,'/document-jobs/parse',{'version_id':version['id']})
++    job=claim(client)
++    parsed=docs.execute_parse(job['payload'],client.app.state.var_dir)
++    complete(client,job,parsed)
++    invalid=write(client,'/document-assets/'+asset['id']+'/revalidate',{'parse_id':parsed['id']})
++    assert invalid.status_code==409 and invalid.json()['error']['code']=='ASSET_ATTESTATION_BINDING'
++    assert write(client,'/document-assets/'+asset['id']+'/revalidate',{'parse_id':parsed['id']},role='viewer').status_code==403
++    write(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':asset['id']})
++    job=claim(client)
++    parsed=docs.execute_parse(job['payload'],client.app.state.var_dir)
++    complete(client,job,parsed)
++    assert write(client,'/document-assets/'+asset['id']+'/revalidate',{'parse_id':parsed['id']}).status_code==200
++    import sqlite3
++    with pytest.raises(sqlite3.IntegrityError,match='immutable'):
++        with database(client.app.state.var_dir,CATALOG) as conn:
++            conn.execute('DELETE FROM document_asset_attestation WHERE asset_id=?',(asset['id'],))
++    changed=json.loads(original)
++    changed['created_at']='changed historical fact'
++    with database(client.app.state.var_dir,CATALOG) as conn:
++        conn.execute('UPDATE document_asset SET data=? WHERE id=?',(json.dumps(changed),asset['id']))
++    assert client.get('/api/v1/research-versions/'+version['id']+'/assets').status_code==409
+--- /dev/null
++++ b/tests/test_cont23_independent.py
+@@ -0,0 +1,368 @@
++"""CONT23 preregistered independent acquisition goldens; transport fixtures are synthetic."""
++import httpx
++import pytest
++from apps.api.connectors import ConnectorConfig, ConnectorError, DocumentFetcher, DownloadInput
++
++
++def download_request(**changes):
++    body={'source':'arxiv','url':'https://arxiv.org/pdf/2401.12345v1',
++          'source_record_id':'independent-source-record','license':'CC-BY-4.0',
++          'rights':{'download':'ALLOW'},'rights_basis':'Synthetic explicit per-asset license evidence'}
++    return DownloadInput(**{**body,**changes})
++
++
++def fetcher(handler, *, resolver=lambda host:['93.184.216.34']):
++    return DocumentFetcher(ConnectorConfig(remote_enabled=True,min_intervals={}),
++        transport=httpx.MockTransport(handler),resolver=resolver,sleep=lambda _:None)
++
++
++def assert_no_asset_files(folder):
++    assert not list(folder.rglob('*.pdf'))
++    assert not list(folder.rglob('*.tmp'))
++    assert not list(folder.rglob('download_manifests/*.json'))
++
++
++@pytest.mark.parametrize('right',['DENY','UNKNOWN'])
++def test_independent_denied_or_unknown_download_right_makes_zero_calls(tmp_path,right):
++    calls=[]
++    with pytest.raises(ConnectorError):
++        fetcher(lambda r:calls.append(r)).fetch(download_request(rights={'download':right}),tmp_path)
++    assert calls==[]
++    assert_no_asset_files(tmp_path)
++
++
++def test_independent_mixed_public_private_dns_is_rejected_before_network(tmp_path):
++    calls=[]
++    with pytest.raises(ConnectorError):
++        fetcher(lambda r:calls.append(r),resolver=lambda host:['93.184.216.34','127.0.0.1']).fetch(download_request(),tmp_path)
++    assert calls==[]
++    assert_no_asset_files(tmp_path)
++
++
++def test_independent_redirect_to_metadata_address_never_reaches_second_host(tmp_path):
++    calls=[]
++    def handler(request):
++        calls.append(request)
++        return httpx.Response(302,headers={'Location':'https://169.254.169.254/latest/meta-data/'})
++    with pytest.raises(ConnectorError):fetcher(handler).fetch(download_request(),tmp_path)
++    assert len(calls)==1
++    assert calls[0].headers['host']=='arxiv.org'
++    assert_no_asset_files(tmp_path)
++
++
++@pytest.mark.parametrize('declared',[4,100])
++def test_independent_declared_length_mismatch_is_not_published(tmp_path,declared):
++    with pytest.raises(ConnectorError):
++        fetcher(lambda r:httpx.Response(200,content=b'%PDF-1.7\n%%EOF',headers={
++            'Content-Type':'application/pdf','Content-Length':str(declared)})).fetch(download_request(),tmp_path)
++    assert_no_asset_files(tmp_path)
++
++
++def test_independent_200_login_html_is_not_pdf(tmp_path):
++    with pytest.raises(ConnectorError):
++        fetcher(lambda r:httpx.Response(200,content=b'<html>Please log in</html>',headers={
++            'Content-Type':'text/html'})).fetch(download_request(),tmp_path)
++    assert_no_asset_files(tmp_path)
++
++
++def test_independent_magic_and_eof_without_readable_pdf_structure_is_rejected(tmp_path):
++    content=b'%PDF-1.7\nthis is not a PDF object graph\n%%EOF\n'
++    with pytest.raises(ConnectorError) as error:
++        fetcher(lambda r:httpx.Response(200,content=content,headers={'Content-Type':'application/pdf'})).fetch(download_request(file_version='v1'),tmp_path)
++    assert error.value.code=='PDF_NOT_READABLE'
++    assert_no_asset_files(tmp_path)
++
++
++def test_independent_readable_pdf_manifest_matches_bytes_and_is_not_parsed_success(tmp_path):
++    import hashlib
++    from tests.test_document_jobs import pdf_bytes
++    content=pdf_bytes('Independent return is not 12 percent.',pages=2)
++    result=fetcher(lambda r:httpx.Response(200,content=content,headers={
++        'Content-Type':'application/pdf','ETag':'"independent-v1"'})).fetch(download_request(file_version='v1'),tmp_path)
++    assert result['sha256']==hashlib.sha256(content).hexdigest()
++    assert (tmp_path/result['path']).read_bytes()==content
++    assert result['size_bytes']==len(content) and int(result['declared_length'])==len(content)
++    assert result['file_version']=='v1' and result['source_record_id']=='independent-source-record'
++    assert result['original_url']==result['final_url']=='https://arxiv.org/pdf/2401.12345v1'
++    assert result['license']=='CC-BY-4.0' and result['rights']['download']=='ALLOW'
++    assert result['rights_basis'] and result['fetcher_version'] and result['fetched_at']
++    assert result['verification']['page_count']==2
++    assert result['parse_status']=='NOT_STARTED' and result['evidence_mode']=='SYNTHETIC_FIXTURE'
++    assert result['resume_supported'] is False and result['incomplete_policy']=='DISCARD_AND_REFETCH'
++    assert not list(tmp_path.rglob('*.tmp'))
++
++
++from uuid import uuid4
++from apps.api import connectors
++from apps.api.core import database
++from apps.api.library import CATALOG
++
++
++def api_post(client,path,body=None,role='owner',key=None):
++    return client.post('/api/v1'+path,json=body or {},headers={
++        'Authorization':'Bearer '+client.app.state.tokens[role],'Idempotency-Key':key or str(uuid4())})
++
++
++def make_remote_version(client):
++    source=api_post(client,'/research-items/imports',{'title':'Synthetic independent acquisition',
++        'source_url':'https://arxiv.org/abs/2401.12345v1','external_id':'doi:10.1234/independent-acquisition',
++        'license':'CC-BY-4.0'});assert source.status_code==201,source.text
++    created=api_post(client,f"/research-items/{source.json()['id']}/acquisition-versions",{
++        'version':'independent-file-v1','source':'arxiv','url':'https://arxiv.org/pdf/2401.12345v1',
++        'asset_kind':'PDF','license':'CC-BY-4.0','rights_basis':'Synthetic explicit file license evidence'})
++    assert created.status_code==201,created.text
++    return source.json(),created.json()
++
++
++@pytest.fixture
++def mocked_pdf_transport(monkeypatch):
++    from tests.test_document_jobs import pdf_bytes
++    content=pdf_bytes('Independent parsed original is not 12 percent.')
++    calls=[]
++    original=connectors.DocumentFetcher.__init__
++    def init(self,config=None,**options):
++        def handler(request):
++            calls.append(request)
++            return httpx.Response(200,content=content,headers={'Content-Type':'application/pdf'})
++        original(self,ConnectorConfig(remote_enabled=True,min_intervals={}),
++                 transport=httpx.MockTransport(handler),resolver=lambda h:['93.184.216.34'],sleep=lambda _:None)
++    monkeypatch.setattr(connectors.DocumentFetcher,'__init__',init)
++    monkeypatch.setenv('ASHARE_CONNECTORS_REMOTE_ENABLED','true')
++    return content,calls
++
++
++def claim_download(client):
++    response=api_post(client,'/internal/jobs/claim',{'worker_id':'independent-acquisition-worker'},role='research_worker')
++    assert response.status_code==200,response.text
++    return response.json()['job']
++
++
++def finish_download(client,job,result):
++    return api_post(client,'/internal/jobs/'+job['id']+'/complete',{
++        'worker_id':'independent-acquisition-worker','fence':job['fence'],'result':result},role='research_worker')
++
++
++def test_independent_download_publication_parse_and_three_replays_are_one_asset(client,app,mocked_pdf_transport):
++    from apps.api import library_acquisition as acquisition,document_jobs
++    _,version=make_remote_version(client)
++    path=f"/research-versions/{version['id']}/downloads"
++    queued=api_post(client,path,key='three-equal-requests');assert queued.status_code==202,queued.text
++    for _ in range(2):assert api_post(client,path,key='three-equal-requests').json()==queued.json()
++    assert client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items']==[]
++    job=claim_download(client);result=acquisition.execute_download(job['payload'],app.state.var_dir)
++    assert client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items']==[]
++    done=finish_download(client,job,result);assert done.status_code==200 and done.json()['status']=='SUCCEEDED',done.text
++    assets=client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items']
++    assert len(assets)==1
++    assert assets[0]['file_version']=='independent-file-v1' and assets[0]['source_record_id']==version['acquisition']['source_record_id']
++    assert assets[0]['evidence_mode']=='SYNTHETIC_FIXTURE'
++    again=api_post(client,path);assert again.status_code==202 and again.json()['job_id']==queued.json()['job_id']
++    assert len(mocked_pdf_transport[1])==1
++    parsed=api_post(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':assets[0]['id']})
++    assert parsed.status_code==202,parsed.text
++    parse_job=claim_download(client)
++    parsed_result=document_jobs.execute_parse(parse_job['payload'],app.state.var_dir)
++    assert 'Independent parsed original is not 12 percent.' in ' '.join(s['original'] for s in parsed_result['segments'])
++    completed=finish_download(client,parse_job,parsed_result)
++    assert completed.status_code==200 and completed.json()['status']=='SUCCEEDED',completed.text
++
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_independent_download_write_roles_denied_before_lookup(client,role):
++    response=api_post(client,'/research-versions/missing/downloads',role=role)
++    assert response.status_code==403,response.text
++
++
++def test_independent_source_changed_after_queue_prevents_network(client,app,mocked_pdf_transport):
++    import json
++    from fastapi import HTTPException
++    from apps.api import library_acquisition as acquisition
++    _,version=make_remote_version(client)
++    response=api_post(client,f"/research-versions/{version['id']}/downloads");assert response.status_code==202,response.text
++    job=claim_download(client)
++    with database(app.state.var_dir,CATALOG) as conn:
++        identifier=version['acquisition']['source_record_id']
++        source=json.loads(conn.execute('SELECT data FROM source_record WHERE id=?',(identifier,)).fetchone()[0]);source['source_url']='https://arxiv.org/abs/unrelated'
++        conn.execute('UPDATE source_record SET data=? WHERE id=?',(json.dumps(source),identifier))
++    with pytest.raises(HTTPException) as error:acquisition.execute_download(job['payload'],app.state.var_dir)
++    assert error.value.detail['code']=='SOURCE_RECORD_CHANGED'
++    assert mocked_pdf_transport[1]==[]
++
++
++def test_independent_manual_pdf_requires_readability_and_honest_unknown_network_metadata(client):
++    import base64
++    from tests.test_document_jobs import source,pdf_bytes
++    version=source(client)
++    path=f"/research-versions/{version['id']}/assets/pdf"
++    bad=api_post(client,path,{'content_base64':base64.b64encode(b'%PDF-1.7\nnot objects\n%%EOF').decode()})
++    assert bad.status_code==422 and bad.json()['error']['code']=='PDF_NOT_READABLE',bad.text
++    good=api_post(client,path,{'content_base64':base64.b64encode(pdf_bytes()).decode()})
++    assert good.status_code==201,good.text
++    asset=good.json()
++    assert asset['status']=='VERIFIED_READABLE' and asset['verification']['page_count']==1
++    assert asset['evidence_mode']=='USER_PROVIDED_BYTES' and asset['source_identity_verified'] is False
++    assert all(asset[key] is None for key in ('original_url','final_url','declared_length'))
++    assert asset['source_record_id'] and asset['source_record_sha256'] and asset['file_version']=='v1'
++
++
++def test_independent_failed_attempt_retained_and_clean_retry_publishes_once(client,app,mocked_pdf_transport):
++    from apps.api import library_acquisition as acquisition
++    _,version=make_remote_version(client)
++    path=f"/research-versions/{version['id']}/downloads"
++    assert api_post(client,path).status_code==202
++    old=claim_download(client)
++    failed=api_post(client,'/internal/jobs/'+old['id']+'/complete',{
++        'worker_id':'independent-acquisition-worker','fence':old['fence'],'error':'Synthetic interrupted HTTP stream'},role='research_worker')
++    assert failed.status_code==200 and failed.json()['status']=='FAILED',failed.text
++    fresh=api_post(client,path);assert fresh.status_code==202,fresh.text
++    assert fresh.json()['job_id']!=old['id']
++    job=claim_download(client)
++    done=finish_download(client,job,acquisition.execute_download(job['payload'],app.state.var_dir))
++    assert done.status_code==200 and done.json()['status']=='SUCCEEDED',done.text
++    with database(app.state.var_dir) as conn:
++        assert conn.execute('SELECT status FROM jobs WHERE id=?',(old['id'],)).fetchone()[0]=='FAILED'
++    assert len(client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items'])==1
++
++
++def test_independent_stale_worker_cannot_publish_after_reclaim(client,app,mocked_pdf_transport):
++    from apps.api import library_acquisition as acquisition
++    _,version=make_remote_version(client)
++    assert api_post(client,f"/research-versions/{version['id']}/downloads").status_code==202
++    old=claim_download(client);result=acquisition.execute_download(old['payload'],app.state.var_dir)
++    with database(app.state.var_dir) as conn:
++        conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(old['id'],))
++    current=claim_download(client)
++    assert current['id']==old['id'] and current['fence']>old['fence']
++    rejected=finish_download(client,old,result)
++    assert rejected.status_code==409 and rejected.json()['error']['code']=='STALE_LEASE'
++    assert client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items']==[]
++    done=finish_download(client,current,result)
++    assert done.status_code==200 and done.json()['status']=='SUCCEEDED',done.text
++
++
++def test_independent_publication_business_failure_keeps_asset_hidden_then_recovers(client,app,mocked_pdf_transport,monkeypatch):
++    from apps.api import library_acquisition as acquisition,response_payloads
++    _,version=make_remote_version(client)
++    assert api_post(client,f"/research-versions/{version['id']}/downloads").status_code==202
++    job=claim_download(client);result=acquisition.execute_download(job['payload'],app.state.var_dir)
++    original=response_payloads.stage_payload
++    def fail_after_domain_stage(*args,**kwargs):
++        raise RuntimeError('independent injected result publication failure')
++    monkeypatch.setattr(response_payloads,'stage_payload',fail_after_domain_stage)
++    failed=finish_download(client,job,result)
++    assert failed.status_code==500,failed.text
++    with database(app.state.var_dir) as conn:
++        assert conn.execute('SELECT status FROM jobs WHERE id=?',(job['id'],)).fetchone()[0]=='RUNNING'
++    assert client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items']==[]
++    monkeypatch.setattr(response_payloads,'stage_payload',original)
++    recovered=acquisition.execute_download(job['payload'],app.state.var_dir)
++    assert recovered['download']['sha256']==result['download']['sha256']
++    assert len(mocked_pdf_transport[1])==1
++    done=finish_download(client,job,recovered)
++    assert done.status_code==200 and done.json()['status']=='SUCCEEDED',done.text
++    assert len(client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items'])==1
++
++
++@pytest.mark.parametrize('invalid_body',[None,b'\xff\xfe',b'\x00invalid',b'<html>sign in</html>'])
++def test_independent_fixed_commit_markdown_actual_material_with_synthetic_transport(tmp_path,invalid_body):
++    import hashlib
++    from pathlib import Path
++    inputs=Path(__file__).resolve().parents[1]/'docs/continuation/cont23/inputs'
++    license_bytes=(inputs/'qlib-LICENSE').read_bytes()
++    original=(inputs/'qlib-README.md').read_bytes()
++    commit='54355232463878d2eebb91fe0ee5fa7fa1f5976c'
++    prefix=f'https://raw.githubusercontent.com/microsoft/qlib/{commit}/'
++    body=download_request(source='github',url=prefix+'README.md',asset_kind='MARKDOWN',
++        file_version=commit,license='MIT',license_url=prefix+'LICENSE')
++    calls=[]
++    def transport(request):
++        calls.append(request)
++        return httpx.Response(200,content=license_bytes if request.url.path.endswith('/LICENSE') else
++                              (original if invalid_body is None else invalid_body),headers={'Content-Type':'text/plain'})
++    if invalid_body is not None:
++        with pytest.raises(ConnectorError):fetcher(transport).fetch(body,tmp_path)
++        assert not list(tmp_path.rglob('*.md')) and not list(tmp_path.rglob('*.tmp'))
++    else:
++        asset=fetcher(transport).fetch(body,tmp_path)
++        assert asset['sha256']==hashlib.sha256(original).hexdigest()
++        assert asset['license_snapshot']['sha256']==hashlib.sha256(license_bytes).hexdigest()
++        assert asset['file_version']==commit and asset['final_url']==prefix+'README.md'
++        assert asset['evidence_mode']=='SYNTHETIC_FIXTURE'
++        assert (tmp_path/asset['path']).read_bytes()==original
++    assert len(calls)==2
++
++
++def legacy_asset_fixture(client,app):
++    """Inject a documented pre-v23 catalog shape; bytes are a real local PDF."""
++    import base64,json
++    from tests.test_document_jobs import source,pdf_bytes
++    version=source(client)
++    content=pdf_bytes('Legacy source is not independently licensed.')
++    created=api_post(client,f"/research-versions/{version['id']}/assets/pdf",{
++        'content_base64':base64.b64encode(content).decode()})
++    assert created.status_code==201,created.text
++    current=created.json()
++    historical={key:current[key] for key in ('id','version_id','sha256','path','content_type',
++        'size_bytes','rights','license','created_at','actor')}
++    historical.update(source='authorized_manual_bytes',status='MAGIC_VALIDATED')
++    serialized=json.dumps(historical,ensure_ascii=False)
++    with database(app.state.var_dir,CATALOG) as conn:
++        conn.execute('UPDATE document_asset SET data=? WHERE id=?',(serialized,current['id']))
++    return version,historical,serialized,content
++
++
++def publish_legacy_parse(client,app,version,asset):
++    from apps.api import document_jobs
++    queued=api_post(client,'/document-jobs/parse',{'version_id':version['id'],'asset_id':asset['id']})
++    assert queued.status_code==202,queued.text
++    job=claim_download(client)
++    result=document_jobs.execute_parse(job['payload'],app.state.var_dir)
++    done=finish_download(client,job,result)
++    assert done.status_code==200 and done.json()['status']=='SUCCEEDED',done.text
++    return result
++
++
++def test_independent_legacy_revalidation_preserves_history_and_duplicate_projection(client,app):
++    import base64
++    from pathlib import Path
++    version,asset,historical,content=legacy_asset_fixture(client,app)
++    path=f"/api/v1/research-versions/{version['id']}/assets"
++    before=client.get(path).json()['items'][0]
++    assert before['status']=='LEGACY_UNVERIFIED'
++    parsed=publish_legacy_parse(client,app,version,asset)
++    response=api_post(client,f"/document-assets/{asset['id']}/revalidate",{'parse_id':parsed['id']})
++    assert response.status_code in (200,201),response.text
++    after=client.get(path).json()['items'][0]
++    assert after['status']=='READABILITY_REVALIDATED'
++    assert after['provenance_coverage']['status']=='LEGACY_INCOMPLETE'
++    assert after['provenance_coverage']['historical_facts_backfilled'] is False
++    assert after['attestation']['scope']=='READABILITY_ONLY'
++    assert after['attestation']['source_sha256']==asset['sha256']
++    assert after['attestation']['parse_result_sha256']==parsed['result_sha256']
++    assert all(after[key] is None for key in ('original_url','final_url','declared_length'))
++    duplicate=api_post(client,f"/research-versions/{version['id']}/assets/pdf",{
++        'content_base64':base64.b64encode(content).decode()})
++    assert duplicate.status_code==201,duplicate.text
++    assert duplicate.json()['id']==asset['id'] and duplicate.json()['status']=='READABILITY_REVALIDATED'
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT data FROM document_asset WHERE id=?',(asset['id'],)).fetchone()[0]==historical
++    assert (Path(app.state.var_dir)/asset['path']).read_bytes()==content
++
++
++def test_independent_legacy_revalidation_rejects_wrong_source_and_unprivileged_role(client,app):
++    from tests.test_document_jobs import source
++    from apps.api import document_jobs
++    version,asset,historical,_=legacy_asset_fixture(client,app)
++    # Published text-only parse of the same version is not this PDF asset's evidence.
++    queued=api_post(client,'/document-jobs/parse',{'version_id':version['id']})
++    assert queued.status_code==202,queued.text
++    job=claim_download(client);parsed=document_jobs.execute_parse(job['payload'],app.state.var_dir)
++    done=finish_download(client,job,parsed);assert done.status_code==200,done.text
++    path=f"/document-assets/{asset['id']}/revalidate"
++    wrong=api_post(client,path,{'parse_id':parsed['id']})
++    assert wrong.status_code==409,wrong.text
++    denied=api_post(client,path,{'parse_id':parsed['id']},role='research_worker')
++    assert denied.status_code==403,denied.text
++    assert client.get(f"/api/v1/research-versions/{version['id']}/assets").json()['items'][0]['status']=='LEGACY_UNVERIFIED'
++    with database(app.state.var_dir,CATALOG) as conn:
++        assert conn.execute('SELECT data FROM document_asset WHERE id=?',(asset['id'],)).fetchone()[0]==historical
+--- a/tests/test_document_jobs.py
++++ b/tests/test_document_jobs.py
+@@ -107,7 +107,10 @@
+     response = upload_pdf(client, original['id'], pdf_bytes())
+     assert response.status_code == 201, response.text
+     asset = response.json()
+-    assert asset['status'] == 'MAGIC_VALIDATED'
++    assert asset['status'] == 'VERIFIED_READABLE'
++    assert asset['verification']['status'] == 'READABLE_PDF'
++    assert asset['original_url'] is None and asset['declared_length'] is None
++    assert asset['evidence_mode'] == 'USER_PROVIDED_BYTES'
+     again = upload_pdf(client, original['id'], pdf_bytes()).json()
+     assert again['id'] == asset['id']
+     assert write(client, '/document-jobs/parse', {'version_id': original['id'], 'asset_id': asset['id']}).status_code == 202
+@@ -128,7 +131,12 @@
+ @pytest.mark.parametrize('kwargs,error', [({'pages': 2}, 'PDF_PAGE_LIMIT'), ({'encrypted': True}, 'ENCRYPTED_PDF_UNSUPPORTED')])
+ def test_pdf_limits_and_encryption_do_not_guess_or_decrypt(client, kwargs, error):
+     original = source(client)
+-    asset = upload_pdf(client, original['id'], pdf_bytes(**kwargs)).json()
++    uploaded = upload_pdf(client, original['id'], pdf_bytes(**kwargs))
++    if kwargs.get('encrypted'):
++        assert uploaded.status_code == 422
++        assert uploaded.json()['error']['code'] == 'PDF_NOT_READABLE'
++        return
++    asset = uploaded.json()
+     write(client, '/document-jobs/parse', {'version_id': original['id'], 'asset_id': asset['id'], 'max_pages': 1})
+     job = claim(client)
+     with pytest.raises(ValueError, match=error):

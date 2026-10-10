@@ -48,6 +48,7 @@ try:
     if not code:code=subprocess.call(['node','scripts/browser-shadow-daily-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-shadow-continuity-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-library-governance.cjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/browser-library-acquisition.cjs'],cwd=ROOT,env=env)
 finally:
     stopped=lifecycle('stop');code=code or stopped
     diagnosis=lifecycle('diagnose')

@@ -1,0 +1,32 @@
+Traceback (most recent call last):
+  File "/workspace/research-build/ashare-research-system/docs/continuation/cont23/inputs/public_document_replay.py", line 38, in <module>
+    job=claim(client);result=acquisition.execute_download(job['payload'],runtime)
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/apps/api/library_acquisition.py", line 166, in execute_download
+    fetched = connectors.DocumentFetcher().fetch(_request(version['acquisition']),var_dir)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/apps/api/connectors.py", line 732, in fetch
+    license_bytes, license_headers, license_final = http.get(body.license_url, allowed_hosts=ASSET_HOSTS['github'], headers={'Accept':'text/plain'}, budget=budget, attempts=1, max_bytes=32768)
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/apps/api/connectors.py", line 236, in get
+    response = client.send(request, stream=True)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_client.py", line 914, in send
+    response = self._send_handling_auth(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_client.py", line 942, in _send_handling_auth
+    response = self._send_handling_redirects(
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_client.py", line 979, in _send_handling_redirects
+    response = self._send_single_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_client.py", line 1014, in _send_single_request
+    response = transport.handle_request(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/httpx/_transports/mock.py", line 24, in handle_request
+    response = self.handler(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/research-build/ashare-research-system/docs/continuation/cont23/inputs/public_document_replay.py", line 25, in replay
+    else:raise AssertionError('Undeclared replay URL')
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Undeclared replay URL

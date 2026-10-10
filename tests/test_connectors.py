@@ -21,7 +21,8 @@ from apps.api.connectors import (
 
 PUBLIC = lambda host: ['93.184.216.34']
 CONFIG = ConnectorConfig(remote_enabled=True, min_intervals={})
-PDF = b'%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n'
+from tests.test_document_jobs import pdf_bytes
+PDF = pdf_bytes('CONT23 synthetic protocol fixture; not a real paper.')
 
 
 def atom(total=1, identifiers=('2401.12345v2',)):

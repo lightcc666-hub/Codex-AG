@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "audit_at": "2026-10-10T03:40:42.979231+00:00",
-  "auditor": "/root with independent /root/cont18_review and P/R/QX audit agents",
+  "audit_at": "2026-10-10T04:15:17.236649+00:00",
+  "auditor": "/root; CONT23 independent /root/cont18_review, unchanged rows retain prior scoped audit",
   "kind": "conservative_requirement_coverage_audit",
-  "conclusion": "234条逐项闭合盘点；R37/R49本条软件验收完成，R53新增部分实现。全量PRD仍未完成，真实观察0、实盘禁用，Linux合成验证不替代Windows/真实来源验收。",
+  "conclusion": "CONT23资料原件获取工程与明确真实材料重放；全量234条PRD未完成，公网/Windows/策略及真实观察未因此通过。",
   "requirements_total": 234,
   "summary": {
-    "partial": 179,
+    "partial": 178,
     "not_implemented": 36,
     "blocked": 5,
-    "implemented": 14
+    "implemented": 15
   },
   "status_definitions": {
     "implemented": "本需求本身在限定范围已有可核查工件/行为，不代表产品其余需求或生产资格",
@@ -238,9 +238,8 @@
     "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
   },
   "verification_snapshot": {
-    "source_sha256": "21b6341ab2534df3fb98f6071e08ce0183b1b02e5f6c7b013b5f89187e3f4f5c",
-    "checkpoint": "docs/continuation/cont22/CHECKPOINT.md",
-    "scope": "当前实际执行，详见完整记录；历史测试保持原身份"
+    "source_sha256": "0e4a8dce57e16fbe99a66a7390ad9dde7e8dcce4be8d06e7470adf4294185329",
+    "checkpoint": "docs/continuation/cont23/CHECKPOINT.md"
   },
   "requirements": [
     {
@@ -3630,9 +3629,9 @@
       "chapter": "第7章 自动检索 收集 下载 去重与资料库导入",
       "title": "文件获取",
       "source_line": 597,
-      "status": "partial",
-      "implemented_scope": "安全下载、重定向、PDF魔数、大小、临时写和内容寻址存在",
-      "gap": "完整PRD获取字段逐资产贯通及下载失败续接链未完整验收；旧downloads路由仍阻塞",
+      "status": "implemented",
+      "implemented_scope": "版本下载入口接持久作业，PDF受限真实可读性校验及固定提交MIT Markdown校验；来源/最终URL、类型、声明和实际长度、SHA、获取时间、来源记录、许可快照、文件及下载器版本齐全，临时文件清理/原子内容寻址、失败恢复与围栏发布。手工未知网络字段明确null。",
+      "gap": "产品公网请求被执行环境代理403阻塞；真实材料由授权GitHub连接器取得，HTTP测试为明确重放。历史资产保留LEGACY_UNVERIFIED/LEGACY_INCOMPLETE；显式再验证仅认证可读性，不补造历史来源，也不声称已批量复核所有历史文件；未证明自动检索、全文翻译或论文复现。",
       "evidence_paths": [
         "apps/api/library.py",
         "apps/api/connectors.py",
@@ -3642,10 +3641,15 @@
         "tests/test_document_jobs.py",
         "tests/test_library.py",
         "tests/test_connectors.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/library_acquisition.py",
+        "tests/test_cont23_acquisition.py",
+        "tests/test_cont23_independent.py",
+        "docs/continuation/cont23/CHECKPOINT.md",
+        "docs/continuation/cont23/review/core-acceptance.md"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
-      "required_acceptance": "按 PRD.md 第 597 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
+      "verification": "CONT23冻结全量、独立故障、浏览器及隔离重放记录；参见CHECKPOINT与core-acceptance，不能把素材重放算LIVE。",
+      "required_acceptance": "R16工程条款以独立逐句结论为准，公网与全研究链单列未验。",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont21": {
         "status": "partial",
@@ -3653,11 +3657,15 @@
         "gap": "下载器尚无完整版本绑定导入API；PDF魔数不是可读性证明；Range续传及真实授权全文验证未完成",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
       },
-      "separable_engineering_work": [
-        "复用DocumentFetcher接资产下载路由，补来源/许可/下载器版本清单与干净重试"
-      ],
-      "external_minimal_input": "一个允许下载的真实PDF及许可快照；无需购买文献",
-      "clause_acceptance": "RQ-R16：文件获取。 每个资产至少记录原始URL、最终URL、内容类型、服务端长度、实际长度、SHA-256、获取时间、来源记录ID、许可快照、文件版本及下载器版本。下载先写临时文件，完成后检测文件魔数、长度上限和内容可读性，再原子发布至内容寻址目录。返回200但实为登录HTML、验证码页或错误JSON时不得生成“已下载PDF”。服务器支持Range且版本校验一致时允许续传，不支持时丢弃不完整临时文件重新获取。"
+      "separable_engineering_work": [],
+      "external_minimal_input": "本条软件工程已验；产品LIVE另需允许的公共网络通路（现代理403）。真实MIT文档已由授权连接器取得，不需要购买文献或新建凭据。",
+      "clause_acceptance": "RQ-R16：文件获取。 每个资产至少记录原始URL、最终URL、内容类型、服务端长度、实际长度、SHA-256、获取时间、来源记录ID、许可快照、文件版本及下载器版本。下载先写临时文件，完成后检测文件魔数、长度上限和内容可读性，再原子发布至内容寻址目录。返回200但实为登录HTML、验证码页或错误JSON时不得生成“已下载PDF”。服务器支持Range且版本校验一致时允许续传，不支持时丢弃不完整临时文件重新获取。",
+      "prior_remaining_work_cont22": {
+        "separable_engineering_work": [
+          "复用DocumentFetcher接资产下载路由，补来源/许可/下载器版本清单与干净重试"
+        ],
+        "external_minimal_input": "一个允许下载的真实PDF及许可快照；无需购买文献"
+      }
     },
     {
       "requirement_id": "RQ-R17",
@@ -3860,8 +3868,8 @@
       "title": "查询与管理API",
       "source_line": 641,
       "status": "partial",
-      "implemented_scope": "详情/版本/证据/评审及部分过滤、批量导入UI已有",
-      "gap": "缺源/可得性/译文状态等完整筛选、提案、归并拆分、权利/采用审计动作",
+      "implemented_scope": "新增远程版本登记、持久原件下载、已发布资产查询及parse_id绑定证据；中文界面可登记/下载/选原件解析。",
+      "gap": "retrieval-runs仍占位；已检索结果显式导入、完整筛选、合并拆分/权利与采用管理接口等仍需按原条款补齐。远程解析中文证据目前API可用，界面尚未接通；不据此整条完成。",
       "evidence_paths": [
         "apps/api/library.py",
         "apps/api/security.py",
@@ -3869,10 +3877,17 @@
         "apps/web/src/LibraryBatch.tsx",
         "tests/test_library.py",
         "tests/test_independent.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/library_acquisition.py",
+        "apps/api/connectors.py",
+        "apps/api/document_jobs.py",
+        "tests/test_cont23_acquisition.py",
+        "tests/test_cont23_independent.py",
+        "docs/continuation/cont23/CHECKPOINT.md",
+        "docs/continuation/cont23/review/core-acceptance.md"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
-      "required_acceptance": "按 PRD.md 第 641 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
+      "verification": "CONT23冻结全量、独立故障、浏览器及隔离重放记录；参见CHECKPOINT与core-acceptance，不能把素材重放算LIVE。",
+      "required_acceptance": "retrieval-runs仍占位；已检索结果显式导入、完整筛选、合并拆分/权利与采用管理接口等仍需按原条款补齐。远程解析中文证据目前API可用，界面尚未接通；不据此整条完成。",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont21": {
         "status": "partial",
@@ -5013,8 +5028,8 @@
       "title": "端到端验收",
       "source_line": 795,
       "status": "blocked",
-      "implemented_scope": "导入/解析/人工译文/证据/评审和实验各有分段测试，真实全链未证明",
-      "gap": "缺最终结论反向到源hash/请求证据完整一条及撤稿/候选越权等综合验收",
+      "implemented_scope": "使用GitHub授权连接器取得固定commit真实Qlib README及MIT LICENSE，字节与Git blob一致；模拟HTTP重放后实际文件校验、发布、125段解析、中文证据和NEEDS_EVIDENCE评审完成。",
+      "gap": "项目本身公网下载受代理403阻塞；未完成实际检索→合法原文→全中文评估→候选适配→真实可复现实验及所有撤稿/故障分支。无外部模型服务调用，中文草稿未真人审校。",
       "evidence_paths": [
         "apps/api/library.py",
         "apps/api/quant.py",
@@ -5026,10 +5041,15 @@
         "tests/test_document_jobs.py",
         "tests/test_library.py",
         "tests/test_connectors.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/library_acquisition.py",
+        "tests/test_cont23_acquisition.py",
+        "tests/test_cont23_independent.py",
+        "docs/continuation/cont23/CHECKPOINT.md",
+        "docs/continuation/cont23/review/core-acceptance.md"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
-      "required_acceptance": "按 PRD.md 第 795 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
+      "verification": "CONT23冻结全量、独立故障、浏览器及隔离重放记录；参见CHECKPOINT与core-acceptance，不能把素材重放算LIVE。",
+      "required_acceptance": "项目本身公网下载受代理403阻塞；未完成实际检索→合法原文→全中文评估→候选适配→真实可复现实验及所有撤稿/故障分支。无外部模型服务调用，中文草稿未真人审校。",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont21": {
         "status": "blocked",
@@ -10248,5 +10268,19 @@
     "scripts/manage.py": "c3fdf45cf5161681b5446c58a52695526fc58ece08d5e4dc47df015883160e58",
     "scripts/browser-test.cjs": "bdf46b9e1d844af0fe7600f57e115d16ea0d408fc14940000b30625780d9e62c",
     "tests/test_manage.py": "816ef318edf32707a59baf8d2c60415ca20c0bccb58ce1d734c8394b2ef354d1"
+  },
+  "continuation_cont23": {
+    "prior_summary": {
+      "partial": 179,
+      "not_implemented": 36,
+      "blocked": 5,
+      "implemented": 14
+    },
+    "newly_completed": [
+      "RQ-R16"
+    ],
+    "source_sha256": "0e4a8dce57e16fbe99a66a7390ad9dde7e8dcce4be8d06e7470adf4294185329",
+    "live_network_verified": false,
+    "real_material_replayed": true
   }
 }

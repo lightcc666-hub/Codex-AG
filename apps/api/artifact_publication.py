@@ -278,6 +278,7 @@ DOMAIN_TARGETS = {
     'manual_translation': ('research_catalog.sqlite', 'translation_job', 'data'),
     'document_parse': ('research_catalog.sqlite', 'document_parse', 'data'),
     'document_translation': ('research_catalog.sqlite', 'document_translation', 'data'),
+    'document_asset': ('research_catalog.sqlite', 'document_asset', 'data'),
     'job_result': ('business.sqlite', 'jobs', 'result'),
     'api_response': ('business.sqlite', 'api_idempotency', 'response'),
 }
@@ -300,7 +301,13 @@ def _canonical_job_dependency(var_dir, job_id):
             row=conn.execute('SELECT o.data FROM portfolio_runs r JOIN portfolio_objects o ON r.report_id=o.id WHERE r.job_id=? AND r.target_id=?',(job_id,payload.get('target_id'))).fetchone()
             if not row:return False
             domain=json.loads(row[0])
-        elif kind not in ('document_parse','document_translate'):return True
+        elif kind not in ('document_parse','document_translate','document_download'):return True
+    if kind=='document_download':
+        path=Path(var_dir).resolve()/'research_catalog.sqlite'
+        with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as conn:
+            row=conn.execute("SELECT data FROM document_asset WHERE json_extract(data,'$.job_id')=? AND json_extract(data,'$.task_id')=?",(job_id,payload.get('task_id'))).fetchone()
+        if not row:return False
+        domain=json.loads(row[0])
     if kind in ('document_parse','document_translate'):
         table='document_parse' if kind=='document_parse' else 'document_translation'
         path=Path(var_dir).resolve()/'research_catalog.sqlite'

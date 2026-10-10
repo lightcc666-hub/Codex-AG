@@ -15,6 +15,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from decimal import Decimal, ROUND_UP
 from pathlib import Path
 from typing import Literal
@@ -80,14 +81,21 @@ def read_catalog(var_dir, table: str, identifier: str):
     if table == "research_version":
         from .library import verify_manual_publication
         return verify_manual_publication(var_dir, value)
-    if table in {'document_parse', 'document_translation'} and value.get('publication_ref'):
+    if table in {'document_parse', 'document_translation', 'document_asset'} and value.get('publication_ref'):
+        if table == 'document_asset' and value.get('job_id'):
+            require_job_succeeded(var_dir, value['job_id'])
         manifest = verify_publication(var_dir, value['publication_ref'])
         payload = json.loads((Path(var_dir) / manifest['path']).read_text())
         if any(payload.get(key) != item for key,item in value.items() if key != 'publication_ref'):
             fail('ARTIFACT_REFERENCE_INTEGRITY', '任务产物引用与内容不符', 409)
         return {**payload, 'publication_ref': value['publication_ref']}
+    if table == 'document_asset' and value.get('job_id'):
+        fail('ARTIFACT_REFERENCE_INTEGRITY', '下载原件缺少发布引用', 409)
     if table in {'document_parse', 'document_translation'} and not isinstance(value.get('segments'), list):
         fail('ARTIFACT_REFERENCE_INTEGRITY', '任务产物缺少发布引用', 409)
+    if table == 'document_asset':
+        from .library_acquisition import project_legacy_asset
+        return project_legacy_asset(var_dir, value)
     return value
 
 
@@ -156,6 +164,8 @@ class PDFImport(BaseModel):
 def import_pdf(version_id: str, body: PDFImport, request: Request):
     with db(request, CATALOG) as conn:
         version = _get(conn, "research_version", version_id)
+        if version.get('acquisition'):
+            fail('IMMUTABLE_VERSION', '远程版本只能通过登记的获取任务发布原件', 409)
         require_rights(version, "download")
         try:
             content = base64.b64decode(body.content_base64, validate=True)
@@ -165,13 +175,31 @@ def import_pdf(version_id: str, body: PDFImport, request: Request):
             fail("ASSET_SIZE", "单个 PDF 最大为 5 MiB")
         if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
             fail("INVALID_PDF_MAGIC", "文件头尾不符合 PDF，未保存为有效原件")
+        from .connectors import validate_pdf_file, ConnectorError
+        with tempfile.TemporaryDirectory(prefix='ashare-pdf-check-') as temporary:
+            candidate = Path(temporary) / 'candidate.pdf'
+            candidate.write_bytes(content)
+            try:
+                verification = validate_pdf_file(candidate)
+            except ConnectorError as exc:
+                fail(exc.code, exc.message, 422)
         sha, path = _store_pdf(Path(request.app.state.var_dir), content)
         old = conn.execute("SELECT data FROM document_asset WHERE version_id=? AND sha256=?", (version_id, sha)).fetchone()
         if old:
-            return {**json.loads(old["data"]), "duplicate": True}
+            from .library_acquisition import project_legacy_asset
+            return {**project_legacy_asset(request.app.state.var_dir,json.loads(old["data"])), "duplicate": True}
+        source_record = conn.execute('SELECT id,data FROM source_record WHERE item_id=? ORDER BY created_at DESC,id DESC LIMIT 1',(version['item_id'],)).fetchone()
         asset = {"id": uid("da"), "version_id": version_id, "sha256": sha, "path": path, "content_type": "application/pdf", "size_bytes": len(content),
             "rights": version["rights"], "license": version["license"], "created_at": now(), "actor": actor(request),
-            "source": "authorized_manual_bytes", "status": "MAGIC_VALIDATED", "parse_status": "NOT_STARTED", "source_identity_verified": False}
+            "source": "authorized_manual_bytes", "status": "VERIFIED_READABLE",
+            "original_url": None, "final_url": None, "declared_length": None,
+            "mime_type": "application/pdf", "file_version": version["version"],
+            "source_record_id": source_record['id'] if source_record else None, "source_record_status": "USER_PROVIDED_BYTES",
+            "source_record_sha256": digest(json.loads(source_record['data'])) if source_record else None,
+            "license_snapshot": {"license":version['license'],"rights":version['rights'],"verification":"USER_ASSERTION_UNVERIFIED"},
+            "fetched_at": now(), "fetcher_version": "manual-pdf-import-v2",
+            "rights_basis": version.get("rights_evidence") or version["license"],
+            "verification": verification, "evidence_mode": "USER_PROVIDED_BYTES", "parse_status": "NOT_STARTED", "source_identity_verified": False}
         conn.execute("INSERT INTO document_asset VALUES (?,?,?,?,?)", (asset["id"], version_id, sha, asset["created_at"], json.dumps(asset, ensure_ascii=False)))
         return asset
 

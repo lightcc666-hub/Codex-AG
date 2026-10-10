@@ -190,7 +190,7 @@ def complete(job_id:str,body:Completion,request:Request):
                 except HTTPException as exc:
                     if not isinstance(exc.detail,dict) or exc.detail.get('code')!='DATASET_REVOKED':raise
                     state='FAILED';result=None;error='DATASET_REVOKED: 计算结束前数据已撤回，拒绝发布；历史报告保留';published=None
-                if row['kind'] in ('document_parse', 'document_translate') and isinstance(published, dict) and published.get('publication_ref'):
+                if row['kind'] in ('document_parse', 'document_translate', 'document_download') and isinstance(published, dict) and published.get('publication_ref'):
                     from .artifact_publication import bind_after_commit
                     bind_after_commit(request.app.state.var_dir, published['publication_ref']['publication_id'])
             if row['kind']=='literature_search' and result.get('status')!='COMPLETED':

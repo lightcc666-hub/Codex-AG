@@ -458,6 +458,8 @@ def create_version(item_id: str, body: VersionCreate, request: Request):
         item = _get(conn, "research_item", item_id)
         existing_row = conn.execute("SELECT data FROM research_version WHERE item_id=? AND version=?", (item_id, body.version)).fetchone()
         existing = _hydrate(conn, json.loads(existing_row["data"])) if existing_row else None
+        if existing and existing.get('acquisition'):
+            fail('IMMUTABLE_VERSION', '已登记远程版本不得替换为手工原文，请创建新版本', 409)
         if existing and existing.get("sha256"):
             if existing["sha256"] != sha or existing["license"] != body.license or existing.get("rights") != rights:
                 fail("IMMUTABLE_VERSION", "已保存版本不可覆盖，请创建新版本", 409)
@@ -560,6 +562,7 @@ def create_translation(version_id: str, body: TranslationCreate, request: Reques
 
 class EvidenceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    parse_id: str | None = None
     version_id: str
     anchor: str = Field(min_length=1, max_length=300)
     quote: str = Field(min_length=1, max_length=50_000)
@@ -575,10 +578,25 @@ def create_evidence(item_id: str, body: EvidenceCreate, request: Request):
         item = _get(conn, "research_item", item_id)
         version = _get(conn, "research_version", body.version_id)
         verify_asset(Path(request.app.state.var_dir), version)
+        parse_binding = {}
+        if body.parse_id:
+            from . import document_jobs as documents
+            parsed = documents.published(request.app.state.var_dir, 'document_parse', body.parse_id)
+            if parsed['version_id'] != version['id']:
+                fail('SOURCE_ANCHOR_MISMATCH', '解析结果不属于固定资料版本', 409)
+            task = documents.read_catalog(request.app.state.var_dir, 'document_task', parsed['task_id'])
+            documents.source_bytes(request.app.state.var_dir, task['source'])
+            documents.require_rights(version, 'local_parse')
+            if task['source']['sha256'] != parsed['source_sha256']:
+                fail('SOURCE_ANCHOR_MISMATCH', '解析原件摘要不匹配', 409)
+            version = {**version, 'segments': parsed['segments'], 'sha256': parsed['source_sha256'],
+                       'content': '\n\n'.join(s['original'] for s in parsed['segments'])}
+            parse_binding = {'parse_id': parsed['id'], 'parse_result_sha256': parsed['result_sha256'],
+                             'source_asset_id': task['source'].get('id'), 'offset_basis': 'PARSED_TEXT'}
         source_segment = next((segment for segment in version.get("segments", []) if segment["anchor"] == body.anchor), None)
         if version["item_id"] != item_id or source_segment is None or body.quote not in source_segment["original"]:
             fail("INVALID_EVIDENCE", "引文不属于当前条目的固定版本")
-        value = {**body.model_dump(), "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
+        value = {**body.model_dump(), **parse_binding, "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
         conn.execute("INSERT INTO evidence VALUES (?,?,?,?,?)", (value["id"], item_id, body.version_id, value["created_at"], json.dumps(value, ensure_ascii=False)))
         event(conn, item_id, "evidence_created", {"evidence_id": value["id"]})
         return value
@@ -690,11 +708,11 @@ def retrieval_runs(request: Request):
         return {"items": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM retrieval_run ORDER BY created_at DESC")]}
 
 
-@router.post("/research-versions/{version_id}/downloads")
-def download_version(version_id: str, request: Request):
-    with db(request, CATALOG) as conn:
-        ensure_schema(conn)
-        version = _get(conn, "research_version", version_id)
-        status = "BLOCKED_RIGHTS" if version.get("rights", {}).get("download") != "ALLOW" else "BLOCKED_NOT_IMPLEMENTED"
-        event(conn, version["item_id"], "download_blocked", {"version_id": version_id, "status": status, "network_requests": 0})
-    fail(status, "尚未具备授权下载与逐跳安全校验连接器，请使用授权手工文本导入", 409)
+class DownloadSubmission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+@router.post("/research-versions/{version_id}/downloads", status_code=202)
+def download_version(version_id: str, request: Request, body: DownloadSubmission | None = None):
+    from .library_acquisition import enqueue_download
+    return enqueue_download(version_id, request)

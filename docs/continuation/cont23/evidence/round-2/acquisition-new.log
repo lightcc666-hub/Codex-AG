@@ -1,0 +1,45 @@
+....F..........                                                          [100%]
+=================================== FAILURES ===================================
+__________ test_failed_transport_explicit_retry_preserves_failed_job ___________
+
+client = <starlette.testclient.TestClient object at 0x7f7ab5cb21b0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f7ab5915e50>
+
+    def test_failed_transport_explicit_retry_preserves_failed_job(client,monkeypatch):
+        transport(monkeypatch,handler=lambda _:httpx.Response(500))
+        _,response,_=remote(client)
+        version=response.json()
+        first=write(client,'/research-versions/'+version['id']+'/downloads',{}).json()
+        job=claim(client)
+        with pytest.raises(connectors.ConnectorError):
+            acquisition.execute_download(job['payload'],client.app.state.var_dir)
+        failed=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker',
+            'fence':job['fence'],'error':'Synthetic transport failed; no asset published.'},role='research_worker')
+        assert failed.status_code==200
+        assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
+        calls=transport(monkeypatch)
+        retry=write(client,'/research-versions/'+version['id']+'/downloads',{}).json()
+        assert retry['job_id']!=first['job_id']
+        job=claim(client)
+>       complete(client,job,acquisition.execute_download(job['payload'],client.app.state.var_dir))
+
+tests/test_cont23_acquisition.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/library_acquisition.py:166: in execute_download
+    fetched = connectors.DocumentFetcher().fetch(_request(version['acquisition']),var_dir)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+>   monkeypatch.setattr(connectors,'DocumentFetcher', lambda: real(connectors.ConnectorConfig(remote_enabled=True),
+        transport=httpx.MockTransport(handle),resolver=lambda _:['93.184.216.34']))
+E   TypeError: transport.<locals>.<lambda>() got an unexpected keyword argument 'transport'
+
+tests/test_cont23_acquisition.py:39: TypeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont23_acquisition.py::test_failed_transport_explicit_retry_preserves_failed_job
+1 failed, 14 passed, 1 warning in 2.23s

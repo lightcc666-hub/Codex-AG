@@ -14,6 +14,8 @@ import os
 import random
 import re
 import socket
+import subprocess
+import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
@@ -81,6 +83,9 @@ class DownloadInput(BaseModel):
     source: Source
     url: str = Field(min_length=1, max_length=4000)
     source_record_id: str = Field(min_length=1, max_length=200)
+    asset_kind: Literal['PDF', 'MARKDOWN'] = 'PDF'
+    file_version: str = Field(default='unversioned-source', min_length=1, max_length=200)
+    license_url: str | None = Field(default=None, max_length=4000)
     license: str = Field(min_length=1, max_length=2000)
     rights: dict[str, Literal['ALLOW', 'DENY', 'UNKNOWN']]
     rights_basis: str = Field(min_length=1, max_length=4000)
@@ -634,6 +639,70 @@ def search_records(body: SearchInput, config=None, **kwargs):
     return LiteratureProvider(body.source,config).search(body,**kwargs)
 
 
+def validate_markdown_source(body):
+    parsed = urlsplit(body.url)
+    parts = parsed.path.strip('/').split('/')
+    if (body.source != 'github' or body.license != 'MIT' or parsed.scheme != 'https'
+            or parsed.netloc != 'raw.githubusercontent.com' or parsed.query or parsed.fragment
+            or len(parts) < 4 or not re.fullmatch(r'[a-fA-F0-9]{40}', parts[2])
+            or parts[2] != body.file_version or not parts[-1].lower().endswith('.md')
+            or any(not re.fullmatch(r'[A-Za-z0-9_.-]+', p) or p in {'.','..'} for p in parts)):
+        raise ConnectorError('FIXED_COMMIT_REQUIRED','Markdown 仅接受 GitHub 固定提交的明确 MIT 文档')
+    prefix = 'https://raw.githubusercontent.com/' + '/'.join(parts[:3]) + '/'
+    if body.license_url not in {prefix+'LICENSE', prefix+'LICENSE.txt', prefix+'LICENSE.md'}:
+        raise ConnectorError('LICENSE_VERSION_MISMATCH','许可证必须属于同仓库同固定提交')
+
+
+def validate_markdown_bytes(content, mime):
+    if mime not in {'text/plain','text/markdown','text/x-markdown'}:
+        raise ConnectorError('INVALID_MIME','Markdown 响应必须为明确文本类型')
+    try:
+        text = content.decode('utf-8')
+    except UnicodeError:
+        raise ConnectorError('INVALID_UTF8','文档不是合法 UTF-8') from None
+    prefix = text.lstrip('\ufeff \n\r\t').lower()
+    json_response = False
+    if prefix.startswith(('{','[')):
+        try:
+            json_response = isinstance(json.loads(text), (dict,list))
+        except ValueError:
+            pass
+    if not prefix or '\x00' in text or prefix.startswith(('<!doctype', '<html')) or json_response:
+        raise ConnectorError('INVALID_MARKDOWN','空文档、HTML 登录页或 JSON 错误不能作为 Markdown')
+    return text
+
+
+def validate_mit_license(content, headers):
+    text = validate_markdown_bytes(content, headers.get('content-type','').split(';',1)[0].strip().lower())
+    normalized = ' '.join(text.casefold().split())
+    canonical = 'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.'
+    marker = 'permission is hereby granted'
+    before, separator, rest = normalized.partition(marker)
+    if ('mit license' not in before or 'copyright' not in before or not separator
+            or (marker+rest).rstrip('.') != canonical.casefold().rstrip('.')):
+        raise ConnectorError('LICENSE_NOT_VERIFIED','同提交文件未通过完整 MIT 许可正文核验')
+    return text
+
+
+def validate_pdf_file(path):
+    try:
+        process = subprocess.run([sys.executable, '-m', 'apps.api.document_jobs', '--parse-child', str(path), '100'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, check=False,
+            env={k:v for k,v in os.environ.items() if k in {'PATH','SYSTEMROOT','WINDIR','TEMP','TMP','PYTHONPATH','LANG'}})
+    except subprocess.TimeoutExpired:
+        raise ConnectorError('PDF_READABILITY_TIMEOUT','PDF 可读性检查超时，未发布') from None
+    if process.returncode != 0 or len(process.stdout) > 8 * 1024 * 1024:
+        raise ConnectorError('PDF_NOT_READABLE','PDF 结构或内容不能安全读取，未发布')
+    try:
+        parsed = json.loads(process.stdout)
+        if parsed['page_count'] < 1 or parsed['status'] not in {'NEEDS_REVIEW','PARTIAL','NEEDS_OCR'}:
+            raise ValueError('unreadable')
+    except (ValueError, KeyError, TypeError):
+        raise ConnectorError('PDF_NOT_READABLE','PDF 可读性结果无效，未发布') from None
+    return {'status':'READABLE_PDF','page_count':parsed['page_count'], 'text_status':parsed['status'],
+            'ocr_performed':False,'formula_verified':False}
+
+
 class DocumentFetcher:
     def __init__(self, config=None, **http_options):
         self.config = config or ConnectorConfig.from_env()
@@ -655,19 +724,41 @@ class DocumentFetcher:
                 raise ConnectorError('UNSAFE_STORAGE','资产目录越出登记存储范围')
         http = SafeHTTP(**self.http_options)
         budget = Budget(body.max_requests,body.max_seconds,clock=http.clock)
-        content, headers, final_url = http.get(body.url,allowed_hosts=ASSET_HOSTS[body.source],headers={'Accept':'application/pdf'},budget=budget,attempts=3,max_bytes=body.max_bytes)
-        if headers.get('content-type','').split(';',1)[0].strip().casefold() != 'application/pdf':
-            raise ConnectorError('INVALID_MIME','来源响应不是 PDF 内容类型')
-        if not content.startswith(b'%PDF-') or b'%%EOF' not in content[-1024:]:
-            raise ConnectorError('INVALID_PDF_MAGIC','PDF 魔数或结束标志无效；未发布资产')
+        license_snapshot = {'license':body.license,'rights':body.rights,'rights_basis':body.rights_basis,
+                            'source_record_id':body.source_record_id,'file_version':body.file_version,
+                            'verification':'USER_ASSERTION_UNVERIFIED'}
+        if body.asset_kind == 'MARKDOWN':
+            validate_markdown_source(body)
+            license_bytes, license_headers, license_final = http.get(body.license_url, allowed_hosts=ASSET_HOSTS['github'], headers={'Accept':'text/plain'}, budget=budget, attempts=1, max_bytes=32768)
+            if license_final != body.license_url:
+                raise ConnectorError('LICENSE_REDIRECT', '固定提交许可证不允许改向其他版本')
+            license_text = validate_mit_license(license_bytes, license_headers)
+            license_snapshot = {'url':body.license_url,'final_url':license_final,'sha256':hashlib.sha256(license_bytes).hexdigest(),'text':license_text,'file_version':body.file_version,'license':'MIT', 'verification':'FIXED_COMMIT_LICENSE_CONTENT_CHECKED'}
+        content, headers, final_url = http.get(body.url,allowed_hosts=ASSET_HOSTS[body.source],headers={'Accept':'application/pdf' if body.asset_kind == 'PDF' else 'text/plain'},budget=budget,attempts=3,max_bytes=body.max_bytes)
+        mime = headers.get('content-type','').split(';',1)[0].strip().casefold()
+        if body.asset_kind == 'PDF':
+            if mime != 'application/pdf':
+                raise ConnectorError('INVALID_MIME','来源响应不是 PDF 内容类型')
+            if not content.startswith(b'%PDF-') or b'%%EOF' not in content[-1024:]:
+                raise ConnectorError('INVALID_PDF_MAGIC','PDF 魔数或结束标志无效；未发布资产')
+            extension, content_type = '.pdf', 'application/pdf'
+        else:
+            if final_url != body.url:
+                raise ConnectorError('VERSION_REDIRECT','固定提交原件不允许重定向换版')
+            validate_markdown_bytes(content, mime)
+            extension, content_type = '.md', 'text/markdown'
         sha = hashlib.sha256(content).hexdigest()
-        target = folder / (sha+'.pdf')
+        target = folder / (sha+extension)
         if not target.resolve().is_relative_to(folder.resolve()):
             raise ConnectorError('UNSAFE_STORAGE','资产目标路径无效')
         handle, temporary = tempfile.mkstemp(prefix='.download-',suffix='.tmp',dir=folder)
         try:
             with os.fdopen(handle,'wb') as stream:
                 stream.write(content); stream.flush(); os.fsync(stream.fileno())
+            if body.asset_kind == 'PDF':
+                verification = validate_pdf_file(temporary)
+            else:
+                verification = {'status':'READABLE_UTF8','execution_performed':False}
             try:
                 os.link(temporary,target)
                 target.chmod(0o444)
@@ -677,9 +768,11 @@ class DocumentFetcher:
         finally:
             Path(temporary).unlink(missing_ok=True)
         result = {'asset_id':uid('asset'),'status':'VERIFIED','source':body.source,'source_record_id':body.source_record_id,
-                  'original_url':body.url,'final_url':final_url,'mime_type':'application/pdf','sha256':sha,
+                  'original_url':body.url,'final_url':final_url,'mime_type':mime,'sha256':sha,
+                  'asset_kind':body.asset_kind,'file_version':body.file_version,'verification':verification,
+                  'license_snapshot':license_snapshot,'resume_supported':False,'incomplete_policy':'DISCARD_AND_REFETCH',
                   'declared_length':headers.get('content-length'),'size_bytes':len(content),'path':str(target.relative_to(base)),
-                  'asset_path':str(target.relative_to(base)),'asset_sha256':sha,'content_type':'application/pdf',
+                  'asset_path':str(target.relative_to(base)),'asset_sha256':sha,'content_type':content_type,
                   'fetched_at':now(),'license':body.license,'rights':body.rights,'rights_basis':body.rights_basis,
                   'etag':headers.get('etag'),'last_modified':headers.get('last-modified'),'fetcher_version':VERSION,
                   'evidence_mode':'SYNTHETIC_FIXTURE' if self.http_options.get('transport') is not None else 'LIVE_REQUEST',

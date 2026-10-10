@@ -107,7 +107,10 @@ def test_real_pdf_subprocess_extracts_text_and_preserves_page_anchor(client):
     response = upload_pdf(client, original['id'], pdf_bytes())
     assert response.status_code == 201, response.text
     asset = response.json()
-    assert asset['status'] == 'MAGIC_VALIDATED'
+    assert asset['status'] == 'VERIFIED_READABLE'
+    assert asset['verification']['status'] == 'READABLE_PDF'
+    assert asset['original_url'] is None and asset['declared_length'] is None
+    assert asset['evidence_mode'] == 'USER_PROVIDED_BYTES'
     again = upload_pdf(client, original['id'], pdf_bytes()).json()
     assert again['id'] == asset['id']
     assert write(client, '/document-jobs/parse', {'version_id': original['id'], 'asset_id': asset['id']}).status_code == 202
@@ -128,7 +131,12 @@ def test_pdf_magic_rejects_html_and_corrupt_wrappers(client, content):
 @pytest.mark.parametrize('kwargs,error', [({'pages': 2}, 'PDF_PAGE_LIMIT'), ({'encrypted': True}, 'ENCRYPTED_PDF_UNSUPPORTED')])
 def test_pdf_limits_and_encryption_do_not_guess_or_decrypt(client, kwargs, error):
     original = source(client)
-    asset = upload_pdf(client, original['id'], pdf_bytes(**kwargs)).json()
+    uploaded = upload_pdf(client, original['id'], pdf_bytes(**kwargs))
+    if kwargs.get('encrypted'):
+        assert uploaded.status_code == 422
+        assert uploaded.json()['error']['code'] == 'PDF_NOT_READABLE'
+        return
+    asset = uploaded.json()
     write(client, '/document-jobs/parse', {'version_id': original['id'], 'asset_id': asset['id'], 'max_pages': 1})
     job = claim(client)
     with pytest.raises(ValueError, match=error):
