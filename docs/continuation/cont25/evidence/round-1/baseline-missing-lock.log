@@ -1,0 +1,362 @@
+...................................................EEE.EEFEE.......EEEE. [ 94%]
+....                                                                     [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_actual_registered_config_adoption_and_confirmed_change_preserve_history _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd94230>
+app = <fastapi.applications.FastAPI object at 0x7f1eec74c9e0>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd94230>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_526e07d534b24601b4548a08568e3959","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_526e07d534b24601b4548a08568e3959"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_confirmed_change_blocks_new_approval_but_allows_rejection _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecdf6270>
+app = <fastapi.applications.FastAPI object at 0x7f1eeca9b9b0>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecdf6270>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_87f6f188a8284f889386409cec232a35","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_87f6f188a8284f889386409cec232a35"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+________ ERROR at setup of test_notification_role_cas_and_immutability _________
+
+client = <starlette.testclient.TestClient object at 0x7f1eeefecb00>
+app = <fastapi.applications.FastAPI object at 0x7f1eecda1550>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eeefecb00>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_1439803e52d44b72876822bce9219905","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_1439803e52d44b72876822bce9219905"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_experiment_link_rejects_unregistered_or_unrelated_identity _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd96f30>
+app = <fastapi.applications.FastAPI object at 0x7f1eeca9b860>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd96f30>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_b3d65b9e141b402987287cfc7c8172f1","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_b3d65b9e141b402987287cfc7c8172f1"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_configuration_environment_change_does_not_erase_historical_decision _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecaecb00>
+app = <fastapi.applications.FastAPI object at 0x7f1eeef067b0>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecaecb00>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_0c133f501635413b850cce5fa3c91e8d","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_0c133f501635413b850cce5fa3c91e8d"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_change_cannot_target_foreign_version_or_unrelated_review _
+
+client = <starlette.testclient.TestClient object at 0x7f1eec686630>
+app = <fastapi.applications.FastAPI object at 0x7f1eec9c0e30>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eec686630>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_99cfc4681e8e4b7ab2a6e46375993b82","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_99cfc4681e8e4b7ab2a6e46375993b82"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_link_and_notice_write_roles_and_tamper_are_fail_closed _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecb7ef30>
+app = <fastapi.applications.FastAPI object at 0x7f1eecb60890>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecb7ef30>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_d28dd02d6df2481ebf692c23961edc1d","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_d28dd02d6df2481ebf692c23961edc1d"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_independent_unverified_notice_then_confirm_preserves_approval_and_blocks_new_run _
+
+client = <starlette.testclient.TestClient object at 0x7f1eec82ef30>
+app = <fastapi.applications.FastAPI object at 0x7f1eeee47980>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eec82ef30>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_d319c439785b4d98b35f1725ded39980","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_d319c439785b4d98b35f1725ded39980"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_independent_notice_self_confirmation_denied_and_unaffected_version_stays_eligible _
+
+client = <starlette.testclient.TestClient object at 0x7f1eec74cb00>
+app = <fastapi.applications.FastAPI object at 0x7f1eecb62060>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eec74cb00>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_078c1646279f4653bfd4006186030a78","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_078c1646279f4653bfd4006186030a78"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_independent_actual_config_link_is_retrospective_and_retained _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd96270>
+app = <fastapi.applications.FastAPI object at 0x7f1eecace330>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd96270>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_f31aa4b24a074a049f69ae5bd8c91021","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_f31aa4b24a074a049f69ae5bd8c91021"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ ERROR at setup of test_independent_confirmation_between_calculation_and_publication_rejects_new_report _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecbe6270>
+app = <fastapi.applications.FastAPI object at 0x7f1eeeeb9dc0>
+
+    @pytest.fixture
+    def adoption_fixture(client,app):
+        source,original,evidence=evidence_fixture(client)
+>       manifest,_,data=prepare_comparison(client,app)
+
+tests/test_library_governance.py:43: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecbe6270>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_c30d232eddb64d5695cbaadb535ed283","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_c30d232eddb64d5695cbaadb535ed283"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=================================== FAILURES ===================================
+_ test_before_run_link_executes_registered_config_without_inventing_preregistration _
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd1cb00>
+app = <fastapi.applications.FastAPI object at 0x7f1eec840110>
+
+    def test_before_run_link_executes_registered_config_without_inventing_preregistration(client,app):
+        from tests.test_library_governance import evidence_fixture
+        from tests.test_comparison_research import prepare_comparison, claim, complete
+        from apps.api.comparison_research import _current, execute_comparison
+        source,version,evidence=evidence_fixture(client)
+>       manifest,_,_=prepare_comparison(client,app)
+
+tests/test_cont24_governance.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_comparison_research.py:15: in prepare_comparison
+    return ok(client,'/portfolio-comparisons',body),body,data
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1eecd1cb00>
+path = '/portfolio-comparisons'
+body = {'end_date': '2025-04-10', 'exit_policies': [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessio...': 1}], 'historical_claim': 'POST_HOC_TRANSFER', 'hypothesis': 'Fixed exits compared without hindsight selection', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_e699c3af5c7b4fdd8e94d4efd6a1b7c8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_e699c3af5c7b4fdd8e94d4efd6a1b7c8"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+../research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont24_governance.py::test_before_run_link_executes_registered_config_without_inventing_preregistration
+ERROR tests/test_cont24_governance.py::test_actual_registered_config_adoption_and_confirmed_change_preserve_history
+ERROR tests/test_cont24_governance.py::test_confirmed_change_blocks_new_approval_but_allows_rejection
+ERROR tests/test_cont24_governance.py::test_notification_role_cas_and_immutability
+ERROR tests/test_cont24_governance.py::test_experiment_link_rejects_unregistered_or_unrelated_identity
+ERROR tests/test_cont24_governance.py::test_configuration_environment_change_does_not_erase_historical_decision
+ERROR tests/test_cont24_governance.py::test_change_cannot_target_foreign_version_or_unrelated_review
+ERROR tests/test_cont24_governance.py::test_link_and_notice_write_roles_and_tamper_are_fail_closed
+ERROR tests/test_cont24_independent.py::test_independent_unverified_notice_then_confirm_preserves_approval_and_blocks_new_run
+ERROR tests/test_cont24_independent.py::test_independent_notice_self_confirmation_denied_and_unaffected_version_stays_eligible
+ERROR tests/test_cont24_independent.py::test_independent_actual_config_link_is_retrospective_and_retained
+ERROR tests/test_cont24_independent.py::test_independent_confirmation_between_calculation_and_publication_rejects_new_report
+1 failed, 64 passed, 1 warning, 11 errors in 24.24s

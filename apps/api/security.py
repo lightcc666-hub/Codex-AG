@@ -27,6 +27,9 @@ def permitted(role,method,path):
             or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
             or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
         return role in ('owner','researcher') or (read and role=='viewer')
+    if (re.fullmatch(r'/research-versions/[^/]+/translation-editions(?:/from-machine)?',path)
+            or path.startswith('/translation-editions/')):
+        return role in ('owner','researcher') or (read and role=='viewer')
     if re.fullmatch(r'/source-changes/[^/]+/(decisions|reviews)',path):return role=='owner'
     if re.fullmatch(r'/research-items/[^/]+/(experiment-links|source-changes)',path):
         return role in ('owner','researcher') or (read and role=='viewer')

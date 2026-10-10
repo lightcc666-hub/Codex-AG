@@ -212,14 +212,19 @@ def _report(var,identifier):
         row=c.execute('SELECT p.report_id FROM comparison_reports p JOIN comparison_runs r ON r.job_id=p.job_id WHERE p.comparison_id=? ORDER BY r.attempt_no DESC LIMIT 1',(identifier,)).fetchone()
     if not row:fail('COMPARISON_REPORT_NOT_READY','比较没有已发表报告；请查看保留的尝试与失败原因')
     return read_object(var,row[0],'comparison_report')
+def _translation_report_overlay(var,identifier,value):
+    # Current corrections are separate from the immutable historical report bytes.
+    from .library_translations import comparison_translation_overlay
+    return {**value,'translation_review':comparison_translation_overlay(var,identifier)}
+
 @router.get('/portfolio-comparisons/{identifier}/report')
 def report(identifier:str,request:Request):
     var=request.app.state.var_dir;manifest=read_object(var,identifier,'comparison')
-    return review_overlay(var,_report(var,identifier),manifest['content']['target_bindings'])
+    return _translation_report_overlay(var,identifier,review_overlay(var,_report(var,identifier),manifest['content']['target_bindings']))
 @router.get('/portfolio-comparisons/{identifier}/bundle')
 def bundle(identifier:str,request:Request):
     var=request.app.state.var_dir;manifest=read_object(var,identifier,'comparison');attempts,scope=_history(var,identifier)
-    return {'manifest':review_overlay(var,manifest,manifest['content']['target_bindings']),'report':review_overlay(var,_report(var,identifier),manifest['content']['target_bindings']),'attempts':attempts,'scope_attempts':scope,
+    return {'manifest':review_overlay(var,manifest,manifest['content']['target_bindings']),'report':_translation_report_overlay(var,identifier,review_overlay(var,_report(var,identifier),manifest['content']['target_bindings'])),'attempts':attempts,'scope_attempts':scope,
             'environment':manifest['content']['environment'],'source_hashes':manifest['content']['code_identity'],'input_hashes':manifest['content']['input_hashes'],
             'raw_data_exported':False,'license_scope':'fixed synthetic provenance and authorized reconstruction identifiers only',
             'reproduction_status':'SAME_ENVIRONMENT_DIAGNOSTIC_NOT_CLEAN_INSTALL_CERTIFICATION'}

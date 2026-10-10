@@ -545,10 +545,13 @@ def execute_translation(payload, var_dir, *, transport=None):
         fail("BUDGET_RESERVATION_INVALID", "翻译任务预算预留已失效，未调用供应商", 409)
     if active_job is None or active_job[0] != "RUNNING" or active_job[1] != 1:
         fail("PAID_RETRY_BLOCKED", "首次租约以外的付费调用禁止自动重试；需先核对上次调用费用与结果", 409)
+    started_at=now()
     generated = translate_segments(translation_selection(var_dir, task), config, task["max_output_tokens"], transport=transport)
     result = {"id": "dtr_" + payload["task_id"], "task_id": payload["task_id"], "version_id": task["version_id"], "parse_id": task["parse_id"],
         "source_sha256": task["source"]["sha256"], "provider": "openai_compatible", "model": config.model, "prompt_version": task["prompt_version"],
-        "budget_reservation_id": task["budget_reservation_id"], **generated}
+        "budget_reservation_id": task["budget_reservation_id"], **generated,
+        "transport_scope":"SYNTHETIC_FIXTURE" if transport is not None else "PROVIDER_REQUEST",
+        "started_at":started_at,"finished_at":now()}
     result["result_sha256"] = digest(result)
     return result
 
@@ -559,6 +562,12 @@ def publish_translation(payload, result, var_dir):
     require_rights(read_catalog(var_dir, "research_version", task["version_id"]), "local_parse", "translate", "third_party")
     if result.get("status") not in {"NEEDS_REVIEW", "QA_FAILED"} or result.get("actual_cost") is not None or result.get("human_reviewed") is not False:
         raise ValueError("INVALID_TRANSLATION_PUBLICATION")
+    if result.get('transport_scope') not in {'SYNTHETIC_FIXTURE','PROVIDER_REQUEST'}:
+        raise ValueError('TRANSLATION_TRANSPORT_UNVERIFIED')
+    if result.get('network_mode') != ('fixture' if result['transport_scope']=='SYNTHETIC_FIXTURE' else 'remote'):
+        raise ValueError('TRANSLATION_TRANSPORT_MISMATCH')
+    if result.get('provider')!='openai_compatible' or result.get('model')!=task['provider_config']['model'] or result.get('prompt_version')!=task['prompt_version']:
+        raise ValueError('TRANSLATION_PROVIDER_MISMATCH')
     selected=translation_selection(var_dir,task)
     if len(result.get("segments", [])) != len(selected):
         raise ValueError("TRANSLATION_ALIGNMENT_FAILED")

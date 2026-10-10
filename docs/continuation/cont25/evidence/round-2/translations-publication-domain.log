@@ -1,0 +1,26 @@
+....F............................                                        [100%]
+=================================== FAILURES ===================================
+_ test_published_fixture_machine_import_maps_id_to_anchor_and_keeps_parameters _
+
+client = <starlette.testclient.TestClient object at 0x7fb931897f50>
+app = <fastapi.applications.FastAPI object at 0x7fb931b34320>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+
+    def test_published_fixture_machine_import_maps_id_to_anchor_and_keeps_parameters(client,app,provider):
+        original,body=fixture(client,app)
+        response=write(client,'/document-jobs/parse',{'version_id':original['id']})
+        assert response.status_code==202,response.text
+        job=claim(client);parsed=docs.execute_parse(job['payload'],app.state.var_dir);complete(client,job,parsed)
+>       assert parsed['segments'][0]['id']!=parsed['segments'][0]['anchor']
+E       AssertionError: assert 'page:1:paragraph:1' != 'page:1:paragraph:1'
+
+tests/test_cont25_translations.py:99: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont25_translations.py::test_published_fixture_machine_import_maps_id_to_anchor_and_keeps_parameters
+1 failed, 32 passed, 1 warning in 8.23s

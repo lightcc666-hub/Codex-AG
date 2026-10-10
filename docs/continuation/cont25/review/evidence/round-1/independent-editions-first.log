@@ -1,0 +1,57 @@
+F.....FF....                                                             [100%]
+=================================== FAILURES ===================================
+____ test_independent_partial_coverage_origin_and_self_review_are_truthful _____
+
+client = <starlette.testclient.TestClient object at 0x7fb12a77a2a0>
+app = <fastapi.applications.FastAPI object at 0x7fb12a779e20>
+
+    def test_independent_partial_coverage_origin_and_self_review_are_truthful(client,app):
+        _,text=original(client);edition=create(client,app,text)
+        assert edition['coverage']['source_segments']==2 and edition['coverage']['translated_segments']==1
+        assert edition['coverage']['fraction']==0.5
+        assert edition['segments'][1]['translation'] is None and edition['segments'][1]['status']=='UNTRANSLATED'
+        assert edition['provenance']['verification']=='USER_DECLARED'
+        assert edition['provenance']['provider'] is None and edition['provenance']['model'] is None
+>       own=review(client,app,edition,role='researcher');assert own.status_code==201,own.text
+E       AssertionError: {"error":{"code":"TRANSLATION_QA_FAILED","message":"机械阻断未修复，不能声明接受","request_id":"req_0c5851220b3b4b6ebea3c6fb415b9934","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_0c5851220b3b4b6ebea3c6fb415b9934"}
+E       assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont25_independent.py:44: AssertionError
+_ test_independent_wording_revision_preserves_old_edition_and_stale_cas_rejects _
+
+client = <starlette.testclient.TestClient object at 0x7fb11bd90980>
+app = <fastapi.applications.FastAPI object at 0x7fb11bd90e60>
+
+    def test_independent_wording_revision_preserves_old_edition_and_stale_cas_rejects(client,app):
+        _,text=original(client);a=create(client,app,text)
+>       assert review(client,app,a).status_code==201
+E       AssertionError: assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+E        +    where <Response [409 Conflict]> = review(<starlette.testclient.TestClient object at 0x7fb11bd90980>, <fastapi.applications.FastAPI object at 0x7fb11bd90e60>, {'accepted_review': None, 'change_kind': 'INITIAL', 'content_sha256': '776530f7019d337a2543f3fa0daae444c2c41f47d61bd05...e': 'AVAILABLE_SOURCE_SEGMENTS_NOT_DOCUMENT_LAYOUT_COMPLETENESS', 'source_segments': 2, 'translated_segments': 1}, ...})
+
+tests/test_cont25_independent.py:82: AssertionError
+_ test_independent_semantic_error_cannot_be_laundered_by_later_accept_or_wording _
+
+client = <starlette.testclient.TestClient object at 0x7fb11bdf5a90>
+app = <fastapi.applications.FastAPI object at 0x7fb11bd938f0>
+
+    def test_independent_semantic_error_cannot_be_laundered_by_later_accept_or_wording(client,app):
+        _,text=original(client);a=create(client,app,text)
+>       assert review(client,app,a).status_code==201
+E       AssertionError: assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+E        +    where <Response [409 Conflict]> = review(<starlette.testclient.TestClient object at 0x7fb11bdf5a90>, <fastapi.applications.FastAPI object at 0x7fb11bd938f0>, {'accepted_review': None, 'change_kind': 'INITIAL', 'content_sha256': '2a87271014ebd22c0085d8687f631a10f0761ef06153738...e': 'AVAILABLE_SOURCE_SEGMENTS_NOT_DOCUMENT_LAYOUT_COMPLETENESS', 'source_segments': 2, 'translated_segments': 1}, ...})
+
+tests/test_cont25_independent.py:99: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont25_independent.py::test_independent_partial_coverage_origin_and_self_review_are_truthful
+FAILED tests/test_cont25_independent.py::test_independent_wording_revision_preserves_old_edition_and_stale_cas_rejects
+FAILED tests/test_cont25_independent.py::test_independent_semantic_error_cannot_be_laundered_by_later_accept_or_wording
+3 failed, 9 passed, 1 warning in 1.89s

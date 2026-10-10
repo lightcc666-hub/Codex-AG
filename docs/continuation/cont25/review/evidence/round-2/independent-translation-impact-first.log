@@ -1,0 +1,62 @@
+............EE                                                           [100%]
+==================================== ERRORS ====================================
+_ ERROR at setup of test_independent_wording_then_withdrawal_impacts_frozen_score_candidate_and_report _
+
+client = <starlette.testclient.TestClient object at 0x7f88372e1070>
+app = <fastapi.applications.FastAPI object at 0x7f8834f6dbe0>
+adoption_fixture = ({'a_share_migration_status': 'UNVERIFIED', 'abstract': '量化研究方法', 'achieved_evidence_levels': ['E0'], 'asset_status': ...413286d3307a30f8ea948eae7081314a8cdae74ad', 'id': 'pf_comparison_1fa394c56badb1a569c69644', 'kind': 'comparison', ...})
+
+    @pytest.fixture
+    def translated_adoption(client,app,adoption_fixture):
+        source,oldcard,adoption_body,_,manifest=adoption_fixture
+        detail=client.get('/api/v1/research-items/'+source['id']).json()
+        text=next(v for v in detail['versions'] if v['id']==oldcard['version_id'])
+        chinese='自编合成夹具：成本必须衡量；没有真实论文复现主张。'
+        a=create(client,app,text,segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':chinese}])
+        assert review(client,app,a).status_code==201
+        as_role(client,app,'researcher')
+        e=post(client,f"/research-items/{source['id']}/evidence",{'version_id':text['id'],
+            'anchor':text['segments'][0]['anchor'],'quote':text['segments'][0]['original'],
+            'claim':'Independent edition-bound draft','claim_type':'SYSTEM_INFERENCE',
+            'translation_edition_id':a['id'],'translation_segment_id':a['segments'][0]['source_segment_id'],'translated_quote':chinese})
+>       assert e.status_code==201,e.text
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_292d7808e0ae48598a070d1bcfa6ba94","retryable":false,"resource_scope":"本次资料请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body.claim_type","message":"字段值不符合约束","code":"literal_error"}]},"request_id":"req_292d7808e0ae48598a070d1bcfa6ba94"}
+E       assert 422 == 201
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_cont25_independent.py:133: AssertionError
+_ ERROR at setup of test_independent_withdrawal_after_comparison_computation_blocks_publication_keeps_report _
+
+client = <starlette.testclient.TestClient object at 0x7f883722e3c0>
+app = <fastapi.applications.FastAPI object at 0x7f883518ab70>
+adoption_fixture = ({'a_share_migration_status': 'UNVERIFIED', 'abstract': '量化研究方法', 'achieved_evidence_levels': ['E0'], 'asset_status': ...237e76c14ba8f56d3548cddfc6cc957460bd23d25', 'id': 'pf_comparison_a50fd114161a6a1c30324732', 'kind': 'comparison', ...})
+
+    @pytest.fixture
+    def translated_adoption(client,app,adoption_fixture):
+        source,oldcard,adoption_body,_,manifest=adoption_fixture
+        detail=client.get('/api/v1/research-items/'+source['id']).json()
+        text=next(v for v in detail['versions'] if v['id']==oldcard['version_id'])
+        chinese='自编合成夹具：成本必须衡量；没有真实论文复现主张。'
+        a=create(client,app,text,segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':chinese}])
+        assert review(client,app,a).status_code==201
+        as_role(client,app,'researcher')
+        e=post(client,f"/research-items/{source['id']}/evidence",{'version_id':text['id'],
+            'anchor':text['segments'][0]['anchor'],'quote':text['segments'][0]['original'],
+            'claim':'Independent edition-bound draft','claim_type':'SYSTEM_INFERENCE',
+            'translation_edition_id':a['id'],'translation_segment_id':a['segments'][0]['source_segment_id'],'translated_quote':chinese})
+>       assert e.status_code==201,e.text
+E       AssertionError: {"error":{"code":"VALIDATION_ERROR","message":"输入未满足业务约束","request_id":"req_96e1636401434b9a81bba3bd2ece9098","retryable":false,"resource_scope":"本次资料请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","details":[{"field":"body.claim_type","message":"字段值不符合约束","code":"literal_error"}]},"request_id":"req_96e1636401434b9a81bba3bd2ece9098"}
+E       assert 422 == 201
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_cont25_independent.py:133: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+ERROR tests/test_cont25_independent.py::test_independent_wording_then_withdrawal_impacts_frozen_score_candidate_and_report
+ERROR tests/test_cont25_independent.py::test_independent_withdrawal_after_comparison_computation_blocks_publication_keeps_report
+12 passed, 1 warning, 2 errors in 5.95s

@@ -345,6 +345,7 @@ def batch_import_items(body:BatchResearchImport,request:Request):
 
 
 def item_detail(conn, item_id: str) -> dict:
+    from .library_translations import evidence_overlay,review_overlay
     item = _get(conn, "research_item", item_id)
     item['review_version']=current_version(conn,'review:'+item_id)
     versions = []
@@ -353,8 +354,8 @@ def item_detail(conn, item_id: str) -> dict:
         version["translations"] = [_hydrate(conn, json.loads(t["data"])) for t in conn.execute("SELECT data FROM translation_job WHERE version_id=? ORDER BY created_at", (version["id"],))]
         versions.append(version)
     item.update({"versions": versions,
-        "reviews": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM review WHERE item_id=? ORDER BY created_at", (item_id,))],
-        "evidence": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM evidence WHERE item_id=? ORDER BY created_at", (item_id,))],
+        "reviews": [review_overlay(conn,_catalog_root(conn),json.loads(row["data"])) for row in conn.execute("SELECT data FROM review WHERE item_id=? ORDER BY created_at", (item_id,))],
+        "evidence": [evidence_overlay(conn,_catalog_root(conn),json.loads(row["data"])) for row in conn.execute("SELECT data FROM evidence WHERE item_id=? ORDER BY created_at", (item_id,))],
         "source_records": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM source_record WHERE item_id=? ORDER BY created_at", (item_id,))],
         "events": [{**dict(row), "data": json.loads(row["data"])} for row in conn.execute("SELECT * FROM ingestion_event WHERE item_id=? ORDER BY created_at", (item_id,))]})
     return item
@@ -563,6 +564,9 @@ def create_translation(version_id: str, body: TranslationCreate, request: Reques
 class EvidenceCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     parse_id: str | None = None
+    translation_edition_id: str | None = None
+    translation_segment_id: str | None = None
+    translated_quote: str | None = Field(default=None,max_length=50000)
     version_id: str
     anchor: str = Field(min_length=1, max_length=300)
     quote: str = Field(min_length=1, max_length=50_000)
@@ -597,6 +601,11 @@ def create_evidence(item_id: str, body: EvidenceCreate, request: Request):
         if version["item_id"] != item_id or source_segment is None or body.quote not in source_segment["original"]:
             fail("INVALID_EVIDENCE", "引文不属于当前条目的固定版本")
         value = {**body.model_dump(), **parse_binding, "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
+        if any((body.translation_edition_id,body.translation_segment_id,body.translated_quote)):
+            if not all((body.translation_edition_id,body.translation_segment_id,body.translated_quote)):
+                fail('TRANSLATION_EVIDENCE_MISMATCH','译文引用须同时指定版次、段落与译文引文',422)
+            from .library_translations import evidence_binding
+            value['translation_snapshot']=evidence_binding(conn,request.app.state.var_dir,value,require_eligible=True)
         conn.execute("INSERT INTO evidence VALUES (?,?,?,?,?)", (value["id"], item_id, body.version_id, value["created_at"], json.dumps(value, ensure_ascii=False)))
         event(conn, item_id, "evidence_created", {"evidence_id": value["id"]})
         return value
@@ -668,7 +677,13 @@ def create_review(item_id: str, body: ReviewCreate, request: Request):
         for evidence_id in evidence_ids:
             if not conn.execute("SELECT id FROM evidence WHERE id=? AND item_id=?", (evidence_id, item_id)).fetchone():
                 fail("INVALID_EVIDENCE", "评审引用的证据卡不存在或属于其他条目")
-        review = {**body.model_dump(exclude={'expected_version'}), "id": uid("rev"), "item_id": item_id, "created_at": now(), "actor": actor(request), "scoring": scoring,
+        from .library_translations import evidence_binding
+        translation_snapshots=[]
+        for evidence_id in evidence_ids:
+            e=json.loads(conn.execute('SELECT data FROM evidence WHERE id=?',(evidence_id,)).fetchone()['data'])
+            binding=evidence_binding(conn,request.app.state.var_dir,e,require_eligible=True)
+            if binding:translation_snapshots.append({'evidence_id':evidence_id,'snapshot':binding})
+        review = {**body.model_dump(exclude={'expected_version'}), "translation_snapshots":translation_snapshots, "id": uid("rev"), "item_id": item_id, "created_at": now(), "actor": actor(request), "scoring": scoring,
             "status": "REVIEWED" if body.decision == "REJECT" or evidence_ids else "NEEDS_EVIDENCE", "evidence_level": item["evidence_level"],
             "adoption_approved": False, "independent_review": "NOT_VERIFIED"}
         conn.execute("INSERT INTO review VALUES (?,?,?,?)", (review["id"], item_id, review["created_at"], json.dumps(review, ensure_ascii=False)))

@@ -1,0 +1,1306 @@
+--- a/apps/api/artifact_publication.py
++++ b/apps/api/artifact_publication.py
+@@ -276,6 +276,7 @@
+     'model': ('business.sqlite', 'model_experiments', 'metadata'),
+     'manual_parse': ('research_catalog.sqlite', 'research_version', 'data'),
+     'manual_translation': ('research_catalog.sqlite', 'translation_job', 'data'),
++    'library_translation_edition': ('research_catalog.sqlite', 'library_translation_editions', 'data'),
+     'document_parse': ('research_catalog.sqlite', 'document_parse', 'data'),
+     'document_translation': ('research_catalog.sqlite', 'document_translation', 'data'),
+     'document_asset': ('research_catalog.sqlite', 'document_asset', 'data'),
+--- a/apps/api/comparison_research.py
++++ b/apps/api/comparison_research.py
+@@ -212,14 +212,19 @@
+         row=c.execute('SELECT p.report_id FROM comparison_reports p JOIN comparison_runs r ON r.job_id=p.job_id WHERE p.comparison_id=? ORDER BY r.attempt_no DESC LIMIT 1',(identifier,)).fetchone()
+     if not row:fail('COMPARISON_REPORT_NOT_READY','比较没有已发表报告；请查看保留的尝试与失败原因')
+     return read_object(var,row[0],'comparison_report')
++def _translation_report_overlay(var,identifier,value):
++    # Current corrections are separate from the immutable historical report bytes.
++    from .library_translations import comparison_translation_overlay
++    return {**value,'translation_review':comparison_translation_overlay(var,identifier)}
++
+ @router.get('/portfolio-comparisons/{identifier}/report')
+ def report(identifier:str,request:Request):
+     var=request.app.state.var_dir;manifest=read_object(var,identifier,'comparison')
+-    return review_overlay(var,_report(var,identifier),manifest['content']['target_bindings'])
++    return _translation_report_overlay(var,identifier,review_overlay(var,_report(var,identifier),manifest['content']['target_bindings']))
+ @router.get('/portfolio-comparisons/{identifier}/bundle')
+ def bundle(identifier:str,request:Request):
+     var=request.app.state.var_dir;manifest=read_object(var,identifier,'comparison');attempts,scope=_history(var,identifier)
+-    return {'manifest':review_overlay(var,manifest,manifest['content']['target_bindings']),'report':review_overlay(var,_report(var,identifier),manifest['content']['target_bindings']),'attempts':attempts,'scope_attempts':scope,
++    return {'manifest':review_overlay(var,manifest,manifest['content']['target_bindings']),'report':_translation_report_overlay(var,identifier,review_overlay(var,_report(var,identifier),manifest['content']['target_bindings'])),'attempts':attempts,'scope_attempts':scope,
+             'environment':manifest['content']['environment'],'source_hashes':manifest['content']['code_identity'],'input_hashes':manifest['content']['input_hashes'],
+             'raw_data_exported':False,'license_scope':'fixed synthetic provenance and authorized reconstruction identifiers only',
+             'reproduction_status':'SAME_ENVIRONMENT_DIAGNOSTIC_NOT_CLEAN_INSTALL_CERTIFICATION'}
+--- a/apps/api/document_jobs.py
++++ b/apps/api/document_jobs.py
+@@ -545,10 +545,13 @@
+         fail("BUDGET_RESERVATION_INVALID", "翻译任务预算预留已失效，未调用供应商", 409)
+     if active_job is None or active_job[0] != "RUNNING" or active_job[1] != 1:
+         fail("PAID_RETRY_BLOCKED", "首次租约以外的付费调用禁止自动重试；需先核对上次调用费用与结果", 409)
++    started_at=now()
+     generated = translate_segments(translation_selection(var_dir, task), config, task["max_output_tokens"], transport=transport)
+     result = {"id": "dtr_" + payload["task_id"], "task_id": payload["task_id"], "version_id": task["version_id"], "parse_id": task["parse_id"],
+         "source_sha256": task["source"]["sha256"], "provider": "openai_compatible", "model": config.model, "prompt_version": task["prompt_version"],
+-        "budget_reservation_id": task["budget_reservation_id"], **generated}
++        "budget_reservation_id": task["budget_reservation_id"], **generated,
++        "transport_scope":"SYNTHETIC_FIXTURE" if transport is not None else "PROVIDER_REQUEST",
++        "started_at":started_at,"finished_at":now()}
+     result["result_sha256"] = digest(result)
+     return result
+ 
+@@ -559,6 +562,12 @@
+     require_rights(read_catalog(var_dir, "research_version", task["version_id"]), "local_parse", "translate", "third_party")
+     if result.get("status") not in {"NEEDS_REVIEW", "QA_FAILED"} or result.get("actual_cost") is not None or result.get("human_reviewed") is not False:
+         raise ValueError("INVALID_TRANSLATION_PUBLICATION")
++    if result.get('transport_scope') not in {'SYNTHETIC_FIXTURE','PROVIDER_REQUEST'}:
++        raise ValueError('TRANSLATION_TRANSPORT_UNVERIFIED')
++    if result.get('network_mode') != ('fixture' if result['transport_scope']=='SYNTHETIC_FIXTURE' else 'remote'):
++        raise ValueError('TRANSLATION_TRANSPORT_MISMATCH')
++    if result.get('provider')!='openai_compatible' or result.get('model')!=task['provider_config']['model'] or result.get('prompt_version')!=task['prompt_version']:
++        raise ValueError('TRANSLATION_PROVIDER_MISMATCH')
+     selected=translation_selection(var_dir,task)
+     if len(result.get("segments", [])) != len(selected):
+         raise ValueError("TRANSLATION_ALIGNMENT_FAILED")
+--- a/apps/api/library.py
++++ b/apps/api/library.py
+@@ -345,6 +345,7 @@
+ 
+ 
+ def item_detail(conn, item_id: str) -> dict:
++    from .library_translations import evidence_overlay,review_overlay
+     item = _get(conn, "research_item", item_id)
+     item['review_version']=current_version(conn,'review:'+item_id)
+     versions = []
+@@ -353,8 +354,8 @@
+         version["translations"] = [_hydrate(conn, json.loads(t["data"])) for t in conn.execute("SELECT data FROM translation_job WHERE version_id=? ORDER BY created_at", (version["id"],))]
+         versions.append(version)
+     item.update({"versions": versions,
+-        "reviews": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM review WHERE item_id=? ORDER BY created_at", (item_id,))],
+-        "evidence": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM evidence WHERE item_id=? ORDER BY created_at", (item_id,))],
++        "reviews": [review_overlay(conn,_catalog_root(conn),json.loads(row["data"])) for row in conn.execute("SELECT data FROM review WHERE item_id=? ORDER BY created_at", (item_id,))],
++        "evidence": [evidence_overlay(conn,_catalog_root(conn),json.loads(row["data"])) for row in conn.execute("SELECT data FROM evidence WHERE item_id=? ORDER BY created_at", (item_id,))],
+         "source_records": [json.loads(row["data"]) for row in conn.execute("SELECT data FROM source_record WHERE item_id=? ORDER BY created_at", (item_id,))],
+         "events": [{**dict(row), "data": json.loads(row["data"])} for row in conn.execute("SELECT * FROM ingestion_event WHERE item_id=? ORDER BY created_at", (item_id,))]})
+     return item
+@@ -563,6 +564,9 @@
+ class EvidenceCreate(BaseModel):
+     model_config = ConfigDict(extra="forbid")
+     parse_id: str | None = None
++    translation_edition_id: str | None = None
++    translation_segment_id: str | None = None
++    translated_quote: str | None = Field(default=None,max_length=50000)
+     version_id: str
+     anchor: str = Field(min_length=1, max_length=300)
+     quote: str = Field(min_length=1, max_length=50_000)
+@@ -597,6 +601,11 @@
+         if version["item_id"] != item_id or source_segment is None or body.quote not in source_segment["original"]:
+             fail("INVALID_EVIDENCE", "引文不属于当前条目的固定版本")
+         value = {**body.model_dump(), **parse_binding, "id": uid("ev"), "item_id": item_id, "source_sha256": version["sha256"], "offset": version["content"].find(body.quote), "created_at": now(), "review_status": "UNREVIEWED", "actor": actor(request)}
++        if any((body.translation_edition_id,body.translation_segment_id,body.translated_quote)):
++            if not all((body.translation_edition_id,body.translation_segment_id,body.translated_quote)):
++                fail('TRANSLATION_EVIDENCE_MISMATCH','译文引用须同时指定版次、段落与译文引文',422)
++            from .library_translations import evidence_binding
++            value['translation_snapshot']=evidence_binding(conn,request.app.state.var_dir,value,require_eligible=True)
+         conn.execute("INSERT INTO evidence VALUES (?,?,?,?,?)", (value["id"], item_id, body.version_id, value["created_at"], json.dumps(value, ensure_ascii=False)))
+         event(conn, item_id, "evidence_created", {"evidence_id": value["id"]})
+         return value
+@@ -668,7 +677,13 @@
+         for evidence_id in evidence_ids:
+             if not conn.execute("SELECT id FROM evidence WHERE id=? AND item_id=?", (evidence_id, item_id)).fetchone():
+                 fail("INVALID_EVIDENCE", "评审引用的证据卡不存在或属于其他条目")
+-        review = {**body.model_dump(exclude={'expected_version'}), "id": uid("rev"), "item_id": item_id, "created_at": now(), "actor": actor(request), "scoring": scoring,
++        from .library_translations import evidence_binding
++        translation_snapshots=[]
++        for evidence_id in evidence_ids:
++            e=json.loads(conn.execute('SELECT data FROM evidence WHERE id=?',(evidence_id,)).fetchone()['data'])
++            binding=evidence_binding(conn,request.app.state.var_dir,e,require_eligible=True)
++            if binding:translation_snapshots.append({'evidence_id':evidence_id,'snapshot':binding})
++        review = {**body.model_dump(exclude={'expected_version'}), "translation_snapshots":translation_snapshots, "id": uid("rev"), "item_id": item_id, "created_at": now(), "actor": actor(request), "scoring": scoring,
+             "status": "REVIEWED" if body.decision == "REJECT" or evidence_ids else "NEEDS_EVIDENCE", "evidence_level": item["evidence_level"],
+             "adoption_approved": False, "independent_review": "NOT_VERIFIED"}
+         conn.execute("INSERT INTO review VALUES (?,?,?,?)", (review["id"], item_id, review["created_at"], json.dumps(review, ensure_ascii=False)))
+--- a/apps/api/library_governance.py
++++ b/apps/api/library_governance.py
+@@ -122,6 +122,8 @@
+         version,evidence=_evidence(c,request.app.state.var_dir,item_id,body.version_id,body.evidence_ids)
+         from .library_lineage import require_source_eligible
+         require_source_eligible(c,item_id,[body.version_id])
++        from .library_translations import require_evidence_eligible
++        require_evidence_eligible(c,request.app.state.var_dir,body.evidence_ids)
+         value={**body.model_dump(exclude={'expected_version'}),'id':uid('intake'),'item_id':item_id,'version':advance_version(c,'integration:'+item_id,v),
+                'source_version_sha256':version['sha256'],'evidence_snapshots':evidence,'created_at':now(),'submitted_by':actor(request)}
+         stored=_store(c,'library_integration_cards',value);event(c,item_id,'integration_card_created',{'card_id':stored['id']})
+@@ -176,6 +178,8 @@
+     if item['integration_card_sha256']!=card['content_sha256']:
+         fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结接入卡变化',409)
+     eligibility=source_eligibility(c,item['item_id'],[card['version_id']])
++    from .library_translations import evidence_eligibility
++    eligibility['reasons'].extend(evidence_eligibility(c,var,card['evidence_ids'])['reasons'])
+     if item['evidence_level'] not in current_item['achieved_evidence_levels']:
+         eligibility['reasons'].append({'code':'LIBRARY_EVIDENCE_LEVEL_CHANGED'})
+     try: _current(var,item['comparison_id'])
+@@ -205,6 +209,8 @@
+         if card['item_id']!=item_id:fail('LIBRARY_CROSS_ITEM','接入卡不属于当前条目',409)
+         from .library_lineage import require_source_eligible
+         require_source_eligible(c,item_id,[card['version_id']])
++        from .library_translations import require_evidence_eligible
++        require_evidence_eligible(c,var,card['evidence_ids'])
+         if body.evidence_level not in source['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_UNATTAINED','不能自行提升证据等级',409)
+         version=require_version(c,'adoptions:'+item_id,request,body.expected_version,{},body.model_dump(),'adoption_request')
+         comparison,supported=_comparison(var,body.comparison_id,card,body.strategy_version)
+--- a/apps/api/library_lineage.py
++++ b/apps/api/library_lineage.py
+@@ -88,6 +88,9 @@
+     segment=next((s for s in segments if s['anchor']==evidence.get('anchor')),None)
+     if evidence.get('source_sha256')!=version.get('sha256') or not segment or evidence.get('quote') not in segment['original']:
+         fail('LIBRARY_CROSS_VERSION','证据引文不属于固定原件',409)
++    if evidence.get('translation_edition_id'):
++        from .library_translations import evidence_binding
++        snapshot['translation_snapshot']=evidence_binding(c,var,evidence)
+     return version,snapshot
+ 
+ 
+@@ -122,6 +125,8 @@
+                 if obj.get('comparison_id')!=comparison_id: continue
+                 card=governance._card(c,var,obj['integration_card_id'])
+                 require_source_eligible(c,card['item_id'],[card['version_id']])
++                from .library_translations import require_evidence_eligible
++                require_evidence_eligible(c,var,card['evidence_ids'])
+ 
+ 
+ class Strict(BaseModel):
+@@ -145,6 +150,8 @@
+         card=governance._card(c,var,body.integration_card_id)
+         if card['item_id']!=item_id: fail('LIBRARY_CROSS_ITEM','接入卡不属于资料条目',409)
+         require_source_eligible(c,item_id,[card['version_id']])
++        from .library_translations import require_evidence_eligible
++        require_evidence_eligible(c,var,card['evidence_ids'])
+         manifest,config,resolved=_current(var,body.comparison_id)
+         actual={'MODEL':resolved[-2]['id'],'PORTFOLIO':resolved[0]['inputs']['policy_id']}.get(card['target_module'])
+         if not actual or card.get('implementation_ref')!=actual:
+@@ -178,7 +185,11 @@
+     if (card['content_sha256']!=obj['integration_card_sha256'] or manifest['content_sha256']!=obj['comparison_manifest_sha256']
+             or manifest['content']['config']!=obj['comparison_config']):
+         fail('LIBRARY_FROZEN_EXPERIMENT_CHANGED','冻结接入卡或实验配置变化',409)
+-    return {**obj,'current_eligibility':source_eligibility(c,obj['item_id'],[obj['source_version_id']])}
++    from .library_translations import evidence_eligibility
++    current=source_eligibility(c,obj['item_id'],[obj['source_version_id']])
++    current['reasons'].extend(evidence_eligibility(c,var,card['evidence_ids'])['reasons'])
++    current['eligible']=not current['reasons']
++    return {**obj,'current_eligibility':current}
+ 
+ 
+ class SourceChange(Strict):
+@@ -270,7 +281,7 @@
+ def _impact(c,var,change):
+     from . import library_governance as governance
+     versions=set(change['affected_version_ids'])
+-    result={key:[] for key in ('versions','assets','parses','evidence','cards','experiment_links','comparisons','adoptions','strategy_versions')}
++    result={key:[] for key in ('versions','assets','parses','evidence','cards','experiment_links','comparisons','adoptions','strategy_versions','translation_editions','translation_reviews','reviews')}
+     result['versions']=sorted(versions)
+     for table,key in (('document_asset','assets'),('document_parse','parses'),('evidence','evidence')):
+         for row in c.execute(f'SELECT id,data FROM {table}'):
+@@ -281,6 +292,14 @@
+                 version_id=json.loads(task['data']).get('version_id') if task else None
+             else: version_id=obj.get('version_id')
+             if version_id in versions: result[key].append(row['id'])
++    for row in c.execute('SELECT id,scope_id FROM library_translation_editions'):
++        if row['scope_id'] in versions: result['translation_editions'].append(row['id'])
++    for row in c.execute('SELECT id,scope_id FROM library_translation_reviews'):
++        if row['scope_id'] in result['translation_editions']: result['translation_reviews'].append(row['id'])
++    for row in c.execute('SELECT id,data FROM review'):
++        review=json.loads(row['data'])
++        if isinstance(review.get('evidence'),list) and set(review['evidence']).intersection(result['evidence']):
++            result['reviews'].append(row['id'])
+     for row in c.execute('SELECT id FROM library_integration_cards WHERE item_id=?',(change['item_id'],)):
+         card=governance._read(c,'library_integration_cards',row['id'])
+         if card['version_id'] in versions: result['cards'].append(card['id'])
+--- /dev/null
++++ b/apps/api/library_translations.py
+@@ -0,0 +1,444 @@
++"""Immutable bilingual editions; review records are role attestations, not human goldens."""
++from __future__ import annotations
++import hashlib
++import json
++import sqlite3
++from pathlib import Path
++from typing import Literal
++from fastapi import APIRouter, Request
++from pydantic import BaseModel, ConfigDict, Field
++from .core import database, db, digest, now, uid
++from .library import CATALOG, _get, actor, fail, verify_asset, translation_quality, event
++from .versioning import current_version, require_version, advance_version
++from .artifact_publication import stage_json, bind_after_commit, pending_guard, verify_publication, owner_reference, register_owner
++from .library import _catalog_root
++
++router=APIRouter()
++TABLES=('library_translation_editions','library_translation_reviews','library_translation_withdrawals')
++
++
++def init_db(var):
++    with database(var,CATALOG) as c:
++        for table in TABLES:
++            c.execute(f'CREATE TABLE IF NOT EXISTS {table}(id TEXT PRIMARY KEY,scope_id TEXT NOT NULL,data TEXT NOT NULL)')
++            for verb in (('DELETE',) if table == TABLES[0] else ('UPDATE','DELETE')):
++                c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'translation history immutable'); END")
++
++
++        c.execute('DROP TRIGGER IF EXISTS library_translation_editions_update')
++        c.execute("""CREATE TRIGGER library_translation_editions_update BEFORE UPDATE ON library_translation_editions
++        WHEN NOT COALESCE((OLD.id=NEW.id AND OLD.scope_id=NEW.scope_id
++          AND json_extract(OLD.data,'$.publication_intent') IS NOT NULL
++          AND json_extract(OLD.data,'$.publication_ref') IS NULL
++          AND json_extract(NEW.data,'$.publication_intent') IS NULL
++          AND json_extract(OLD.data,'$.publication_intent')=json_extract(NEW.data,'$.publication_ref.publication_id')
++          AND json_remove(OLD.data,'$.publication_intent')=json_remove(NEW.data,'$.publication_ref')),0)
++        BEGIN SELECT RAISE(ABORT,'translation history immutable'); END""")
++
++
++def _publication_owner(var,record):
++    with sqlite3.connect((Path(var).resolve()/CATALOG).as_uri()+'?mode=ro',uri=True) as c:
++        row=c.execute('SELECT data FROM library_translation_editions WHERE id=?',(record['owner_id'],)).fetchone()
++    return 'COMMITTED' if row and owner_reference(json.loads(row[0])).get('publication_id')==record['id'] else 'ORPHAN'
++
++
++register_owner('library_translation_edition',_publication_owner)
++
++
++def _role(request):
++    if actor(request) not in {'owner','researcher'}: fail('FORBIDDEN','仅研究者或所有者可以写译文记录',403)
++
++
++def _read(c,table,identifier):
++    if table not in TABLES: raise ValueError('invalid translation table')
++    row=c.execute(f'SELECT scope_id,data FROM {table} WHERE id=?',(identifier,)).fetchone()
++    if not row: fail('TRANSLATION_NOT_FOUND','译文版次或声明不存在',404)
++    value=json.loads(row['data'])
++    reference=None
++    if table==TABLES[0]:
++        pending_guard(value)
++        if set(value)!={'id','scope_id','publication_ref'} or value['id']!=identifier or value['scope_id']!=row['scope_id']:
++            fail('TRANSLATION_INTEGRITY','译文版次必须引用已发布文件',409)
++        reference=value['publication_ref']
++        manifest=verify_publication(_catalog_root(c),reference)
++        if manifest['owner_kind']!='library_translation_edition' or manifest['owner_id']!=identifier:
++            fail('TRANSLATION_INTEGRITY','译文发布所有者不符',409)
++        value=json.loads((_catalog_root(c)/manifest['path']).read_text())
++    if (value.get('id')!=identifier or value.get('scope_id')!=row['scope_id']
++            or value.get('content_sha256')!=digest({k:v for k,v in value.items() if k!='content_sha256'})):
++        fail('TRANSLATION_INTEGRITY','译文历史摘要异常',409)
++    return {**value, **({'publication_ref':reference} if reference else {})}
++
++
++def _all(c,table,scope):
++    return [_read(c,table,row['id']) for row in c.execute(f'SELECT id FROM {table} WHERE scope_id=? ORDER BY rowid',(scope,))]
++
++
++def _store(c,table,value):
++    value={**value,'content_sha256':digest(value)}
++    persisted=value
++    if table==TABLES[0]:
++        var=_catalog_root(c)
++        reference=stage_json(var,'library_translation_edition',value['id'],uid('manual'),value)
++        persisted={'id':value['id'],'scope_id':value['scope_id'],'publication_intent':reference['publication_id']}
++        bind_after_commit(var,reference['publication_id'],CATALOG)
++        value={**value,'publication_ref':reference}
++    c.execute(f'INSERT INTO {table} VALUES(?,?,?)',(value['id'],value['scope_id'],json.dumps(persisted,ensure_ascii=False)))
++    return value
++
++
++def text_sha(value): return hashlib.sha256(value.encode()).hexdigest()
++
++
++def _source(c,var,version_id,parse_id):
++    from . import document_jobs as docs
++    version=_get(c,'research_version',version_id)
++    docs.require_rights(version,'local_parse','translate')
++    verify_asset(Path(var),version)
++    binding={'version_id':version_id,'parse_id':parse_id,'parse_result_sha256':None,'source_asset_id':None,'source_sha256':version.get('sha256')}
++    if parse_id:
++        parsed=docs.published(var,'document_parse',parse_id)
++        task=docs.read_catalog(var,'document_task',parsed['task_id'])
++        if parsed['version_id']!=version_id or task['version_id']!=version_id:
++            fail('TRANSLATION_SOURCE_MISMATCH','解析不属于此固定原文版本',409)
++        docs.source_bytes(var,task['source'])
++        if task['source'].get('id'):
++            asset=docs.read_catalog(var,'document_asset',task['source']['id'])
++            docs.source_bytes(var,asset)
++            if asset['version_id']!=version_id or asset['sha256']!=parsed['source_sha256']:
++                fail('TRANSLATION_SOURCE_MISMATCH','解析资产版本或摘要不符',409)
++        raw=parsed['segments']
++        binding.update(parse_result_sha256=parsed['result_sha256'],source_asset_id=task['source'].get('id'),source_sha256=parsed['source_sha256'])
++    else:
++        raw=version.get('segments',[])
++    if not raw or not binding['source_sha256']:
++        fail('TRANSLATION_SOURCE_UNAVAILABLE','缺少可靠原文段落，不能补写译文',409)
++    segments=[]
++    for order,value in enumerate(raw):
++        anchor=value['anchor']
++        segments.append({'source_segment_id':anchor,'anchor':anchor,'original':value['original'],
++            'original_sha256':text_sha(value['original']),'page':value.get('page'),'order':value.get('order',order),
++            'bbox':value.get('bbox'),'formula_uncertain':value.get('formula_uncertain',False)})
++    if len({s['source_segment_id'] for s in segments})!=len(segments):
++        fail('TRANSLATION_SOURCE_MISMATCH','源段落身份重复',409)
++    binding['segment_map_sha256']=digest(segments)
++    return version,binding,segments
++
++
++class Strict(BaseModel):
++    model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
++
++
++class SegmentInput(Strict):
++    source_segment_id:str=Field(min_length=1,max_length=300)
++    translation:str=Field(min_length=1,max_length=20000)
++
++
++class EditionInput(Strict):
++    parse_id:str|None=None
++    parent_edition_id:str|None=None
++    origin:Literal['MANUAL_ENTRY','ASSISTANT_DRAFT','SYNTHETIC_FIXTURE']
++    segments:list[SegmentInput]=Field(min_length=1,max_length=50)
++    terminology_version:str=Field(min_length=1,max_length=100)
++    reason:str=Field(min_length=1,max_length=5000)
++    change_kind:Literal['INITIAL','WORDING_ONLY','SEMANTIC_CORRECTION']
++    expected_version:int=Field(ge=0,strict=True)
++
++
++class MachineInput(Strict):
++    translation_id:str=Field(min_length=1,max_length=200)
++    reason:str=Field(min_length=1,max_length=5000)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++class ReviewInput(Strict):
++    decision:Literal['ACCEPT','NEEDS_REVISION','SEMANTIC_ERROR']
++    reason:str=Field(min_length=1,max_length=5000)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++class WithdrawalInput(Strict):
++    reason:str=Field(min_length=1,max_length=5000)
++    expected_version:int=Field(ge=0,strict=True)
++
++
++def _view(c,var,identifier,*,candidate=None):
++    edition=candidate if candidate is not None else _read(c,TABLES[0],identifier)
++    _,binding,source=_source(c,var,edition['version_id'],edition['parse_id'])
++    if binding!=edition['source_binding']:
++        fail('TRANSLATION_SOURCE_MISMATCH','固定原文或解析摘要已变化',409)
++    translated={s['source_segment_id']:s for s in edition['segments']}
++    segments=[]
++    for original in source:
++        content=translated.get(original['source_segment_id'])
++        segments.append({**original,**(content or {'translation':None,'translation_sha256':None,'issues':[], 'status':'UNTRANSLATED'})})
++    reviews=_all(c,TABLES[1],identifier);withdrawals=_all(c,TABLES[2],identifier)
++    for record in reviews+withdrawals:
++        if record['edition_sha256']!=edition['content_sha256']:
++            fail('TRANSLATION_INTEGRITY','审核或撤回引用版次摘要异常',409)
++    from .library_lineage import source_eligibility
++    reasons=list(source_eligibility(c,edition['item_id'],[edition['version_id']])['reasons'])
++    if any(s['issues'] for s in edition['segments']): reasons.append({'code':'TRANSLATION_QA_FAILED','edition_id':identifier})
++    if withdrawals: reasons.append({'code':'TRANSLATION_WITHDRAWN','edition_id':identifier,'withdrawal_id':withdrawals[-1]['id']})
++    if any(r['decision']=='SEMANTIC_ERROR' for r in reviews): reasons.append({'code':'TRANSLATION_SEMANTIC_ERROR','edition_id':identifier})
++    family=[_read(c,TABLES[0],r['id']) for r in c.execute('SELECT id FROM library_translation_editions WHERE scope_id=? AND id!=?',(edition['version_id'],identifier))]
++    children=[e for e in family if e.get('parent_edition_id')==identifier and e['change_kind']=='SEMANTIC_CORRECTION']
++    ancestor=edition
++    visited={identifier}
++    for _ in range(128):
++        if ancestor['change_kind']!='WORDING_ONLY' or not ancestor.get('parent_edition_id'): break
++        parent_id=ancestor['parent_edition_id']
++        if parent_id in visited: fail('TRANSLATION_INTEGRITY','译文先祖循环',409)
++        visited.add(parent_id)
++        ancestor=_read(c,TABLES[0],parent_id)
++        if ancestor['version_id']!=edition['version_id'] or ancestor['source_binding']!=edition['source_binding']:
++            fail('TRANSLATION_INTEGRITY','译文先祖来源不符',409)
++        parent_reviews=_all(c,TABLES[1],parent_id)
++        if any(r['edition_sha256']!=ancestor['content_sha256'] for r in parent_reviews):
++            fail('TRANSLATION_INTEGRITY','先祖审核摘要不符',409)
++        if any(r['decision']=='SEMANTIC_ERROR' for r in parent_reviews) or any(e.get('parent_edition_id')==parent_id and e['change_kind']=='SEMANTIC_CORRECTION' for e in family):
++            reasons.append({'code':'TRANSLATION_ANCESTOR_SEMANTIC_ERROR','edition_id':identifier,'ancestor_edition_id':parent_id})
++    else: fail('TRANSLATION_ANCESTRY_BUDGET','译文继承超过128层，需显式复核',409)
++    if children: reasons.append({'code':'TRANSLATION_SEMANTIC_CORRECTION','edition_id':identifier,'corrected_by':[e['id'] for e in children]})
++    accepted=reviews[-1] if reviews and reviews[-1]['decision']=='ACCEPT' and reviews[-1]['independence']=='INDEPENDENT_ROLE' else None
++    if not accepted: reasons.append({'code':'TRANSLATION_INDEPENDENT_ATTESTATION_REQUIRED','edition_id':identifier})
++    return {**edition,'segments':segments,'reviews':reviews,'withdrawals':withdrawals,
++        'review_version':current_version(c,'translation_review:'+identifier),
++        'coverage':{'source_segments':len(source),'translated_segments':len(translated),
++            'fraction':len(translated)/len(source),'scope':'AVAILABLE_SOURCE_SEGMENTS_NOT_DOCUMENT_LAYOUT_COMPLETENESS'},
++        'current_eligibility':{'eligible':not reasons,'reasons':reasons},
++        'accepted_review':accepted,'status':'REVIEW_ATTESTED' if not reasons else 'QA_FAILED' if any(s['issues'] for s in edition['segments']) else 'REVIEW_REQUIRED',
++        'official_translation':False,'human_semantic_goldens_verified':False}
++
++
++def _create(c,var,version_id,body,request,provenance=None):
++    parent=_view(c,var,body.parent_edition_id) if body.parent_edition_id else None
++    if (parent is None)!=(body.change_kind=='INITIAL'):
++        fail('TRANSLATION_PARENT_REQUIRED','初版与修订必须明确前版关系',422)
++    if parent and (parent['version_id']!=version_id or parent['parse_id']!=body.parse_id):
++        fail('TRANSLATION_SOURCE_MISMATCH','修订必须保持同一原文和解析版本',409)
++    if parent and body.change_kind=='WORDING_ONLY' and not parent['current_eligibility']['eligible']:
++        fail('TRANSLATION_CORRECTION_REQUIRED','失效或未通过审核的版次不得用措辞修订取得资格',409)
++    version,binding,source=_source(c,var,version_id,body.parse_id)
++    index={s['source_segment_id']:s for s in source}
++    if len({s.source_segment_id for s in body.segments})!=len(body.segments) or any(s.source_segment_id not in index for s in body.segments):
++        fail('TRANSLATION_SOURCE_MISMATCH','译段身份重复或不属于固定原文',422)
++    selected={s['source_segment_id']:s for s in parent['segments'] if s['translation'] is not None} if parent else {}
++    for supplied in body.segments:
++        original=index[supplied.source_segment_id]
++        issues=translation_quality(original['original'],supplied.translation)
++        selected[supplied.source_segment_id]={'source_segment_id':supplied.source_segment_id,
++            'translation':supplied.translation,'translation_sha256':text_sha(supplied.translation),
++            'original_sha256':original['original_sha256'],'issues':issues,'status':'QA_FAILED' if issues else 'NEEDS_REVIEW'}
++    if len(selected)>50: fail('TRANSLATION_SEGMENT_BUDGET','版次最多50个译段，未译源段仍保留分母',422)
++    if body.change_kind=='WORDING_ONLY' and any(s['issues'] for s in selected.values()):
++        fail('TRANSLATION_WORDING_QA','措辞修订存在机械语义阻断，须明确重大更正',409)
++    version_no=require_version(c,'translation_editions:'+version_id,request,body.expected_version,{},body.model_dump(),'translation_edition')
++    origin=provenance['origin'] if provenance else body.origin
++    value={'id':uid('ted'),'scope_id':version_id,'version_id':version_id,'parse_id':body.parse_id,
++        'item_id':version['item_id'],'source_sha256':binding['source_sha256'],'source_asset_id':binding['source_asset_id'],
++        'source_binding':binding,'parent_edition_id':body.parent_edition_id,'origin':origin,
++        'provenance':provenance or {'origin':body.origin,'verification':'USER_DECLARED','provider':None,'model':None,
++            'prompt_version':None,'parameters':None,'started_at':None,'finished_at':None,'cost':None,'external_calls':0},
++        'segments':[{k:v for k,v in s.items() if k in {'source_segment_id','translation','translation_sha256','original_sha256','issues','status'}} for s in selected.values()],
++        'terminology_version':body.terminology_version,'reason':body.reason,'change_kind':body.change_kind,
++        'created_at':now(),'created_by':actor(request),'edition_number':advance_version(c,'translation_editions:'+version_id,version_no),
++        'review_scope':'ROLE_ATTESTATION_NOT_HUMAN_GOLDEN','qa_version':'numeric-formula-negation-v1'}
++    stored=_store(c,TABLES[0],value)
++    event(c,version['item_id'],'translation_edition_created',{'edition_id':stored['id'],'parent_edition_id':body.parent_edition_id,'change_kind':body.change_kind})
++    return _view(c,var,stored['id'],candidate=stored)
++
++
++@router.post('/research-versions/{version_id}/translation-editions',status_code=201)
++def create_edition(version_id:str,body:EditionInput,request:Request):
++    _role(request)
++    with db(request,CATALOG) as c:return _create(c,request.app.state.var_dir,version_id,body,request)
++
++
++@router.post('/research-versions/{version_id}/translation-editions/from-machine',status_code=201)
++def from_machine(version_id:str,body:MachineInput,request:Request):
++    _role(request)
++    from . import document_jobs as docs
++    var=request.app.state.var_dir
++    machine=docs.published(var,'document_translation',body.translation_id)
++    task=docs.read_catalog(var,'document_task',machine['task_id'])
++    if machine['version_id']!=version_id or task['version_id']!=version_id or machine['parse_id']!=task['parse_id']:
++        fail('TRANSLATION_SOURCE_MISMATCH','机器译文与固定原文解析不一致',409)
++    scope=machine.get('transport_scope','UNVERIFIED_TRANSPORT')
++    origin='MACHINE_PUBLISHED' if scope=='PROVIDER_REQUEST' else 'SYNTHETIC_FIXTURE' if scope=='SYNTHETIC_FIXTURE' else 'UNVERIFIED_TRANSPORT'
++    provenance={'origin':origin,'verification':'PUBLISHED_WORKER_ARTIFACT','translation_id':machine['id'],
++        'translation_result_sha256':machine['result_sha256'],'transport_scope':scope,'provider':machine.get('provider'),
++        'model':machine.get('model'),'prompt_version':machine.get('prompt_version'),'parameters':task.get('provider_config'),
++        'started_at':machine.get('started_at'),'finished_at':machine.get('finished_at'),'cost':machine.get('actual_cost'),
++        'cost_status':machine.get('cost_status'),'human_reviewed':False}
++    # Exclude credential refs/endpoints from edition display and exported metadata.
++    provenance['parameters']={'temperature':0,'max_output_tokens':task['max_output_tokens']}
++    parsed=docs.published(var,'document_parse',machine['parse_id'])
++    anchors={s['id']:s['anchor'] for s in parsed['segments']}
++    if len(anchors)!=len(parsed['segments']) or any(s['id'] not in anchors for s in machine['segments']):
++        fail('TRANSLATION_SOURCE_MISMATCH','机器译文段落与固定解析映射不符',409)
++    raw={'parse_id':machine['parse_id'],'origin':'SYNTHETIC_FIXTURE','segments':[{'source_segment_id':anchors[s['id']],'translation':s['translation']} for s in machine['segments']],
++         'terminology_version':task.get('terminology_version','UNRECORDED'),'reason':body.reason,'change_kind':'INITIAL','expected_version':body.expected_version}
++    with db(request,CATALOG) as c:return _create(c,var,version_id,EditionInput.model_validate(raw),request,provenance)
++
++
++@router.get('/research-versions/{version_id}/translation-editions')
++def editions(version_id:str,request:Request):
++    with db(request,CATALOG) as c:
++        _get(c,'research_version',version_id)
++        return {'items':[_view(c,request.app.state.var_dir,v['id']) for v in _all(c,TABLES[0],version_id)],
++                'version':current_version(c,'translation_editions:'+version_id)}
++
++
++@router.get('/translation-editions/{identifier}')
++def edition(identifier:str,request:Request):
++    with db(request,CATALOG) as c:return _view(c,request.app.state.var_dir,identifier)
++
++
++@router.post('/translation-editions/{identifier}/reviews',status_code=201)
++def review(identifier:str,body:ReviewInput,request:Request):
++    _role(request)
++    with db(request,CATALOG) as c:
++        edition=_view(c,request.app.state.var_dir,identifier)
++        if body.decision=='ACCEPT' and any(s['issues'] for s in edition['segments']):
++            fail('TRANSLATION_QA_FAILED','机械阻断未修复，不能声明接受',409)
++        version=require_version(c,'translation_review:'+identifier,request,body.expected_version,{},body.model_dump(),'translation_review')
++        record={**body.model_dump(exclude={'expected_version'}),'id':uid('ter'),'scope_id':identifier,'edition_id':identifier,
++            'edition_sha256':edition['content_sha256'],'created_at':now(),'reviewed_by':actor(request),
++            'independence':'SELF_REVIEW' if actor(request)==edition['created_by'] else 'INDEPENDENT_ROLE',
++            'review_scope':'ROLE_ATTESTATION_NOT_HUMAN_GOLDEN','human_semantic_goldens_verified':False,
++            'version':advance_version(c,'translation_review:'+identifier,version)}
++        result=_store(c,TABLES[1],record);event(c,edition['item_id'],'translation_review_recorded',{'edition_id':identifier,'review_id':result['id']})
++        return result
++
++
++@router.post('/translation-editions/{identifier}/withdrawals',status_code=201)
++def withdraw(identifier:str,body:WithdrawalInput,request:Request):
++    _role(request)
++    with db(request,CATALOG) as c:
++        edition=_view(c,request.app.state.var_dir,identifier)
++        version=require_version(c,'translation_review:'+identifier,request,body.expected_version,{},body.model_dump(),'translation_withdrawal')
++        value={**body.model_dump(exclude={'expected_version'}),'id':uid('tew'),'scope_id':identifier,'edition_id':identifier,
++            'edition_sha256':edition['content_sha256'],'created_at':now(),'withdrawn_by':actor(request),
++            'version':advance_version(c,'translation_review:'+identifier,version)}
++        result=_store(c,TABLES[2],value);event(c,edition['item_id'],'translation_withdrawn',{'edition_id':identifier,'withdrawal_id':result['id']})
++        return result
++
++
++def evidence_binding(c,var,evidence,require_eligible=False):
++    identifier=evidence.get('translation_edition_id')
++    if not identifier:return None
++    edition=_view(c,var,identifier)
++    segment=next((s for s in edition['segments'] if s['source_segment_id']==evidence.get('translation_segment_id')),None)
++    if (edition['version_id']!=evidence['version_id'] or edition['parse_id']!=evidence.get('parse_id')
++            or edition['source_sha256']!=evidence['source_sha256'] or not segment or segment['translation'] is None
++            or segment['anchor']!=evidence['anchor'] or evidence['quote'] not in segment['original']
++            or not evidence.get('translated_quote') or evidence['translated_quote'] not in segment['translation']):
++        fail('TRANSLATION_EVIDENCE_MISMATCH','证据原文、译段与冻结译文版次不一致',409)
++    frozen=evidence.get('translation_snapshot')
++    if frozen:
++        review=_read(c,TABLES[1],frozen['review_id'])
++        expected={'edition_id':identifier,'edition_sha256':edition['content_sha256'],
++            'segment_id':segment['source_segment_id'],'translation_sha256':segment['translation_sha256'],
++            'review_id':review['id'],'review_sha256':review['content_sha256']}
++        if (frozen!=expected or review['edition_id']!=identifier or review['decision']!='ACCEPT'
++                or review['independence']!='INDEPENDENT_ROLE' or review['edition_sha256']!=edition['content_sha256']):
++            fail('TRANSLATION_EVIDENCE_MISMATCH','冻结译文审核快照异常',409)
++    else:
++        review=edition['accepted_review']
++        if not review:fail('TRANSLATION_REVIEW_REQUIRED','译文证据须先完成独立角色审核声明',409)
++        expected={'edition_id':identifier,'edition_sha256':edition['content_sha256'],
++            'segment_id':segment['source_segment_id'],'translation_sha256':segment['translation_sha256'],
++            'review_id':review['id'],'review_sha256':review['content_sha256']}
++    if require_eligible and not edition['current_eligibility']['eligible']:
++        fail('TRANSLATION_REVIEW_REQUIRED','译文已失效或待复核，禁止新的证据采用',409)
++    return expected
++
++
++def evidence_eligibility(c,var,ids):
++    reasons=[]
++    for identifier in ids:
++        row=c.execute('SELECT data FROM evidence WHERE id=?',(identifier,)).fetchone()
++        if not row:fail('LIBRARY_EVIDENCE_MISSING','依赖证据缺失',409)
++        evidence=json.loads(row['data'])
++        if evidence.get('translation_edition_id'):
++            evidence_binding(c,var,evidence)
++            edition=_view(c,var,evidence['translation_edition_id'])
++            reasons.extend(edition['current_eligibility']['reasons'])
++    return {'eligible':not reasons,'reasons':reasons}
++
++
++def require_evidence_eligible(c,var,ids):
++    value=evidence_eligibility(c,var,ids)
++    if not value['eligible']:fail('TRANSLATION_REVIEW_REQUIRED','所引用译文需要重新审核；历史事实保留',409)
++    return value
++
++
++def evidence_overlay(c,var,value):
++    if not value.get('translation_edition_id'):return value
++    eligibility=evidence_eligibility(c,var,[value['id']])
++    return {**value,'current_eligibility':eligibility,'effective_status':'CURRENT' if eligibility['eligible'] else 'TRANSLATION_REVIEW_REQUIRED'}
++
++
++def review_overlay(c,var,value):
++    ids=value.get('evidence') if isinstance(value.get('evidence'),list) else []
++    linked=bool(value.get('translation_snapshots'))
++    for identifier in ids:
++        row=c.execute('SELECT data FROM evidence WHERE id=?',(identifier,)).fetchone()
++        if row and json.loads(row['data']).get('translation_edition_id'):
++            linked=True
++            break
++    # Historical and original-only reviews retain their exact stored read shape.
++    # Eligibility projections describe only an actually registered translation dependency.
++    if not linked:return value
++    eligibility=evidence_eligibility(c,var,ids)
++    return {**value,'current_eligibility':eligibility,'effective_status':value.get('status') if eligibility['eligible'] else 'TRANSLATION_REVIEW_REQUIRED',
++            'unstructured_score_evidence_linkage':'UNKNOWN_NOT_INFERRED'}
++
++
++def comparison_translation_overlay(var,comparison_id):
++    from . import library_governance as governance, library_lineage as lineage
++    corrections=[]
++    with database(var,CATALOG) as c:
++        for table in ('library_experiment_links','library_adoptions'):
++            for row in c.execute(f'SELECT id FROM {table}'):
++                value=lineage._read(c,table,row['id']) if table=='library_experiment_links' else governance._read(c,table,row['id'])
++                if value['comparison_id']!=comparison_id:continue
++                card=governance._read(c,'library_integration_cards',value['integration_card_id'])
++                status=evidence_eligibility(c,var,card['evidence_ids'])
++                corrections.extend(status['reasons'])
++    return {'comparison_id':comparison_id,'corrections':corrections,'historical_report_preserved':True,
++            'current_eligibility':{'eligible':not corrections,'reasons':corrections}}
++
++
++@router.get('/translation-editions/{identifier}/impact')
++def impact(identifier:str,request:Request):
++    from . import library_governance as governance, library_lineage as lineage
++    var=request.app.state.var_dir
++    with db(request,CATALOG) as c:
++        edition=_view(c,var,identifier)
++        impacted_editions={identifier}
++        for row in c.execute('SELECT id FROM library_translation_editions WHERE scope_id=?',(edition['version_id'],)):
++            if row['id']==identifier:continue
++            descendant=_view(c,var,row['id'])
++            if any(reason.get('ancestor_edition_id')==identifier for reason in descendant['current_eligibility']['reasons']):
++                impacted_editions.add(row['id'])
++        affected={k:[] for k in ('evidence','reviews','cards','experiment_links','comparisons','adoptions')}
++        affected['translation_editions']=sorted(impacted_editions)
++        for row in c.execute('SELECT id,data FROM evidence'):
++            if json.loads(row['data']).get('translation_edition_id') in impacted_editions:affected['evidence'].append(row['id'])
++        for row in c.execute('SELECT id,data FROM review'):
++            value=json.loads(row['data'])
++            if isinstance(value.get('evidence'),list) and set(value['evidence']).intersection(affected['evidence']):affected['reviews'].append(row['id'])
++        for row in c.execute('SELECT id FROM library_integration_cards'):
++            card=governance._read(c,'library_integration_cards',row['id'])
++            if set(card['evidence_ids']).intersection(affected['evidence']):affected['cards'].append(card['id'])
++        for table,key in (('library_experiment_links','experiment_links'),('library_adoptions','adoptions')):
++            for row in c.execute(f'SELECT id FROM {table}'):
++                obj=lineage._read(c,table,row['id']) if table=='library_experiment_links' else governance._read(c,table,row['id'])
++                if obj['integration_card_id'] in affected['cards']:
++                    affected[key].append(obj['id']);affected['comparisons'].append(obj['comparison_id'])
++        return {'edition':edition,'affected':{k:sorted(set(v)) for k,v in affected.items()},
++                'current_eligibility':edition['current_eligibility'],
++                'limitations':['UNREGISTERED_FREE_TEXT_SCORE_LINKAGE_UNKNOWN','ROLE_ATTESTATIONS_NOT_HUMAN_SEMANTIC_GOLDENS'],
++                'historical_reports_preserved':True}
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -31,7 +31,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir)
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','shadow_runtime'):
++    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         for method in ('init_db','init_storage'):
+             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -26,6 +26,9 @@
+     if (re.fullmatch(r'/research-items/[^/]+/acquisition-versions',path)
+             or re.fullmatch(r'/research-versions/[^/]+/downloads',path)
+             or re.fullmatch(r'/document-assets/[^/]+/revalidate',path)):
++        return role in ('owner','researcher') or (read and role=='viewer')
++    if (re.fullmatch(r'/research-versions/[^/]+/translation-editions(?:/from-machine)?',path)
++            or path.startswith('/translation-editions/')):
+         return role in ('owner','researcher') or (read and role=='viewer')
+     if re.fullmatch(r'/source-changes/[^/]+/(decisions|reviews)',path):return role=='owner'
+     if re.fullmatch(r'/research-items/[^/]+/(experiment-links|source-changes)',path):
+--- a/apps/web/src/DataLibrary.tsx
++++ b/apps/web/src/DataLibrary.tsx
+@@ -1,3 +1,4 @@
++import { LibraryTranslations } from './LibraryTranslations';
+ import { LibraryLineage } from './LibraryLineage';
+ import { LibraryRetrieval } from './LibraryRetrieval';
+ import { LibraryAcquisition } from './LibraryAcquisition';
+@@ -31,7 +32,7 @@
+   const [reviewVersion,setReviewVersion] = useState<number | null>(null);
+   useEffect(() => {if (resource.data) setReviewVersion(v => v ?? resource.data?.review_version ?? 0);},[resource.data]);
+   const d = resource.data, versions: Row[] = d?.versions || []; const selectedVersion = versions.find(v => v.id === versionId) || versions[0];
+-  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3><LibraryAcquisition itemId={id} onCreated={resource.refresh}/>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256 || '尚无已获取原文摘要'}</p>{v.content && <pre className="original-text">{v.content}</pre>}<JsonDetails title="原文版本来源与许可登记" value={v}/><DocumentParsing versionId={v.id} remote={Boolean(v.acquisition || v.asset_kind || v.remote_url)}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryGovernance key={id} itemId={id} versions={versions}/><LibraryLineage key={'lineage-'+id} itemId={id} versions={versions}/></>}</Panel>;
++  return <Panel title={d?.title || '资料详情'} subtitle={`资料 ID：${id}`}><ResourceState resource={resource}/>{d && <><div className="detail-meta"><Badge value={d.status || 'METADATA_ONLY'}/><span>许可：{d.license || '未知'}</span><span>{d.external_id || '未登记外部标识'}</span>{d.source_url && <a className="text-link" href={d.source_url} target="_blank" rel="noopener noreferrer">打开原始来源<ExternalLink size={13}/></a>}</div><p className="abstract">{d.abstract || '暂无摘要。元数据登记不代表已获取或复现全文。'}</p><div className="two-columns"><div><h3 className="subheading">原文版本与人工译文</h3><LibraryAcquisition itemId={id} onCreated={resource.refresh}/>{versions.map(v => <details className="version-block" key={v.id}><summary><strong>{v.version}</strong><Badge value={v.status || '手工原文'}/><Badge value={v.publication_status === 'PUBLISHED' ? '产物发布：已核验' : v.publication_status === 'LEGACY_DOMAIN_RECORD' ? '旧版域记录 · 无发布日志' : '产物发布状态待确认'} tone={v.publication_status === 'PUBLISHED' ? 'good' : 'amber'}/></summary><p className="muted-note">许可：{v.license || '未知'} · SHA256：{v.sha256 || '尚无已获取原文摘要'}</p>{v.content && <pre className="original-text">{v.content}</pre>}<JsonDetails title="原文版本来源与许可登记" value={v}/><DocumentParsing versionId={v.id} remote={Boolean(v.acquisition || v.asset_kind || v.remote_url)}/>{(v.translations || []).map((t: Row) => <div key={t.id} className="translation"><Badge value={t.status}/>{(t.segments || []).map((s: Row,i: number) => <div key={i}><strong>证据锚点：{s.anchor}</strong><p>原文：{s.original}</p><p>译文：{s.translation}</p>{s.issues?.length > 0 && <Info warning>{JSON.stringify(s.issues)}</Info>}</div>)}</div>)}</details>)}{!versions.length && <Empty title="尚无原文版本" detail="可手工添加有权使用的原文；系统不会伪造下载或翻译记录。"/>}<details className="editor-details"><summary>添加原文版本</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/versions`,'POST',{version,content,license});resource.refresh();setContent('');return result;},'原文版本已保存。');}}><div className="form-grid"><Field label="版本标识"><input required value={version} onChange={e => setVersion(e.target.value)}/></Field><Field label="本版本许可" hint="必须有明确授权；例如自己的作品填 SELF-AUTHORED。unknown 将阻止全文版本导入与翻译。"><input required value={license} onChange={e => setLicense(e.target.value)}/></Field></div><Field label="已授权原文"><textarea required rows={6} value={content} onChange={e => setContent(e.target.value)}/></Field><Submit busy={busy}>保存不可变版本</Submit></form></details>{versions.length > 0 && <details className="editor-details"><summary>提交人工对照译文</summary><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-versions/${versionId || versions[0]?.id}/translations`,'POST',{segments:[{anchor:anchor || selectedVersion?.segments?.[0]?.anchor,original:original || selectedVersion?.segments?.[0]?.original,translation}]});resource.refresh();return result;},'人工译文已提交质量检查，请查看数字、公式和否定语义检查结果。');}}><Field label="原文版本"><select value={versionId || versions[0]?.id} onChange={e => {setVersionId(e.target.value);setAnchor('');setOriginal('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><Field label="证据锚点"><input required placeholder="paragraph:1" value={anchor || selectedVersion?.segments?.[0]?.anchor || ''} onChange={e => setAnchor(e.target.value)}/></Field><Field label="精确原文片段"><textarea required value={original || selectedVersion?.segments?.[0]?.original || ''} onChange={e => setOriginal(e.target.value)}/></Field><Field label="人工中文译文"><textarea required value={translation} onChange={e => setTranslation(e.target.value)}/></Field><Submit busy={busy}>保存并校验译文</Submit></form></details>}</div><div><h3 className="subheading">研究评审与证据</h3><LibraryEvidence itemId={id} versions={versions} onCreated={evidenceId => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(JSON.stringify([evidenceId]));resource.refresh();}}/><Info warning>“研究采用”只表示资料评审，不构成策略有效或实盘获批。作者主张需要独立实验验证。</Info><Info>本次仅保存文字评审，未执行七维评分；各维度记为未知。需要评分请用下方七维评分表。</Info><form onSubmit={e => {e.preventDefault();void run(async () => {const result = await api(`/research-items/${id}/reviews`,'POST',{expected_version:reviewVersion ?? d?.review_version,decision,score_missing_reasons:Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'本次仅保存文字评审，未执行七维评分'])),evidence:evidence.trim().startsWith('[') ? JSON.parse(evidence) : evidence,notes});setReviewVersion(null);resource.refresh();return result;},'评审与证据已保存。');}}><Field label="评审决定"><select value={decision} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setDecision(e.target.value);}}><option value="NEEDS_EVIDENCE">待补充证据</option><option value="ACCEPT">采用为研究资料</option><option value="REJECT">不采用 / 保留负结果</option></select></Field><Field label="证据 / 原文锚点" hint="手工说明保存为待补证；已有证据 ID 可用 JSON 字符串数组提交正式引用。"><textarea required rows={3} value={evidence} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setEvidence(e.target.value);}} placeholder="记录章节、公式、版本或关联实验 ID"/></Field><Field label="评审意见与局限"><textarea required rows={3} value={notes} onChange={e => {setReviewVersion(v => v ?? d?.review_version ?? 0);setNotes(e.target.value);}}/></Field><Submit busy={busy || resource.loading}>保存评审</Submit><button type="button" className="button secondary compact" disabled={busy} onClick={() => {setReviewVersion(null);setEvidence('');setNotes('');resource.refresh();}}>重新读取评审并清空草稿</button></form><div className="review-list">{(d.reviews || []).map((r: Row) => <div key={r.id} className="review"><Badge value={r.decision}/><small>{dateTime(r.created_at)}</small><p>{r.notes}</p><div className="evidence-text">{typeof r.evidence === 'string' ? r.evidence : JSON.stringify(r.evidence)}</div></div>)}</div></div></div><JsonDetails value={{id:d.id,evidence:d.evidence,created_at:d.created_at}}/><LibraryTranslations key={'translations-'+id} versions={versions}/><LibraryGovernance key={id} itemId={id} versions={versions}/><LibraryLineage key={'lineage-'+id} itemId={id} versions={versions}/></>}</Panel>;
+ }
+ export function LibraryPage({id,navigate}: {id: string; navigate: Navigate}) {
+   const [query,setQuery] = useState(''), [search,setSearch] = useState(''), [showImport,setShowImport] = useState(false), [title,setTitle] = useState(''), [kind,setKind] = useState('paper'), [url,setUrl] = useState(''), [externalId,setExternalId] = useState(''), [abstract,setAbstract] = useState(''), [license,setLicense] = useState('unknown'), {busy,run} = useMutation();
+--- a/apps/web/src/LibraryEvidence.tsx
++++ b/apps/web/src/LibraryEvidence.tsx
+@@ -3,8 +3,8 @@
+ import type { Row } from './api';
+ import { Field, Info, ResourceState, Submit, useMutation } from './ui';
+ export function LibraryEvidence({itemId,versions,onCreated}: {itemId: string; versions: Row[]; onCreated: (id: string) => void}) {
+-  const [versionId,setVersionId] = useState(''), [parseId,setParseId]=useState(''),[anchor,setAnchor] = useState(''), [claim,setClaim] = useState(''), [kind,setKind] = useState('AUTHOR_CLAIM'), {busy,run} = useMutation();
+-  const version = versions.find(v => v.id === versionId) || versions[0], parses=useResource(version?`/research-versions/${version.id}/parses`:null),parsed=items(parses.data).find(p=>p.id===parseId),segments: Row[] = parsed?.segments || version?.segments || [], segment = segments.find(s => s.anchor === anchor) || segments[0];
++  const [versionId,setVersionId] = useState(''), [parseId,setParseId]=useState(''),[editionId,setEditionId]=useState(''),[anchor,setAnchor] = useState(''), [claim,setClaim] = useState(''), [kind,setKind] = useState('AUTHOR_CLAIM'), {busy,run} = useMutation();
++  const version = versions.find(v => v.id === versionId) || versions[0], editions=useResource(version?`/research-versions/${version.id}/translation-editions`:null,4000),edition=items(editions.data).find(e=>e.id===editionId),parses=useResource(version?`/research-versions/${version.id}/parses`:null),parsed=items(parses.data).find(p=>p.id===parseId),segments: Row[] = parsed?.segments || version?.segments || [], segment = segments.find(s => s.anchor === anchor) || segments[0],translated=edition?.segments?.find((s:Row)=>s.source_segment_id===segment?.anchor);
+   if (!versions.length) return null;
+-  return <details className="editor-details"><summary>从原文建立可追溯证据</summary><form onSubmit={e => {e.preventDefault();void run(async () => {if (!segment) throw new Error('请选择有可用原文段落的版本或已发布解析。');const result = await api(`/research-items/${itemId}/evidence`,'POST',{version_id:version.id,...(parsed?{parse_id:parsed.id}:{}),anchor:segment.anchor,quote:segment.original,claim,claim_type:kind});onCreated(result.id);return result;},'人工证据已绑定原文版本与段落，并填入评审引用。');}}><Field label="证据原文版本"><select aria-label="证据原文版本" value={versionId || version?.id} onChange={e => {setVersionId(e.target.value);setParseId('');setAnchor('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><ResourceState resource={parses}/><Field label="证据原文解析"><select aria-label="证据原文解析" value={parseId} onChange={e=>{setParseId(e.target.value);setAnchor('');}}><option value="">手工版本原文（如有）</option>{items(parses.data).map(p=><option key={p.id} value={p.id}>{p.id} · {p.status} · {p.segments?.length||0} 段</option>)}</select></Field><Info>中文主张由填写者人工撰写，不是自动译文；系统核验精确引文、解析身份和原件 SHA，不自动证明主张成立。</Info><Field label="证据段落"><select aria-label="证据段落" value={anchor || segment?.anchor || ''} onChange={e => setAnchor(e.target.value)}>{segments.map(s => <option value={s.anchor} key={s.anchor}>{s.anchor}</option>)}</select></Field><Field label="绑定的精确原文"><textarea aria-label="绑定的精确原文" value={segment?.original || ''} readOnly rows={3}/></Field><Field label="证据类型"><select aria-label="证据类型" value={kind} onChange={e => setKind(e.target.value)}><option value="AUTHOR_CLAIM">作者主张</option><option value="REVIEWER_INFERENCE">评审者推断</option><option value="LIMITATION">局限</option><option value="COUNTEREVIDENCE">反例证据</option></select></Field><Field label="由原文支持的主张"><textarea aria-label="由原文支持的主张" required value={claim} onChange={e => setClaim(e.target.value)} rows={3}/></Field><Submit busy={busy}>保存证据引用</Submit></form></details>;
++  return <details className="editor-details"><summary>从原文建立可追溯证据</summary><form onSubmit={e => {e.preventDefault();void run(async () => {if(editionId&&!translated?.translation)throw new Error('选定版次该段未译，不可建立中文引用。');if (!segment) throw new Error('请选择有可用原文段落的版本或已发布解析。');const result = await api(`/research-items/${itemId}/evidence`,'POST',{version_id:version.id,...(parsed?{parse_id:parsed.id}:{}),anchor:segment.anchor,quote:segment.original,claim,claim_type:kind,...(editionId?{translation_edition_id:editionId,translation_segment_id:translated?.source_segment_id,translated_quote:translated?.translation}:{})});onCreated(result.id);return result;},'人工证据已绑定原文版本与段落，并填入评审引用。');}}><Field label="证据原文版本"><select aria-label="证据原文版本" value={versionId || version?.id} onChange={e => {setVersionId(e.target.value);setParseId('');setEditionId('');setAnchor('');}}>{versions.map(v => <option key={v.id} value={v.id}>{v.version}</option>)}</select></Field><ResourceState resource={parses}/><Field label="证据原文解析"><select aria-label="证据原文解析" value={parseId} onChange={e=>{setParseId(e.target.value);setEditionId('');setAnchor('');}}><option value="">手工版本原文（如有）</option>{items(parses.data).map(p=><option key={p.id} value={p.id}>{p.id} · {p.status} · {p.segments?.length||0} 段</option>)}</select></Field><Info>中文主张由填写者人工撰写，不是自动译文；系统核验精确引文、解析身份和原件 SHA，不自动证明主张成立。</Info><Field label="证据段落"><select aria-label="证据段落" value={anchor || segment?.anchor || ''} onChange={e => setAnchor(e.target.value)}>{segments.map(s => <option value={s.anchor} key={s.anchor}>{s.anchor}</option>)}</select></Field><Field label="绑定的精确原文"><textarea aria-label="绑定的精确原文" value={segment?.original || ''} readOnly rows={3}/></Field><ResourceState resource={editions}/><Field label="证据固定中文版次"><select aria-label="证据固定中文版次" value={editionId} onChange={e=>setEditionId(e.target.value)}><option value="">不引用中文译文，仅原文证据</option>{items(editions.data).filter(e=>(e.parse_id||'')===parseId).map(e=><option key={e.id} value={e.id}>{e.id} · {e.origin}</option>)}</select></Field>{editionId&&<Field label="绑定的固定中文片段"><textarea aria-label="绑定的固定中文片段" readOnly value={translated?.translation||'本版此段未译，不能引用'}/></Field>}<Field label="证据类型"><select aria-label="证据类型" value={kind} onChange={e => setKind(e.target.value)}><option value="AUTHOR_CLAIM">作者主张</option><option value="REVIEWER_INFERENCE">评审者推断</option><option value="LIMITATION">局限</option><option value="COUNTEREVIDENCE">反例证据</option></select></Field><Field label="由原文支持的主张"><textarea aria-label="由原文支持的主张" required value={claim} onChange={e => setClaim(e.target.value)} rows={3}/></Field><Submit busy={busy}>保存证据引用</Submit></form></details>;
+ }
+--- /dev/null
++++ b/apps/web/src/LibraryTranslations.tsx
+@@ -0,0 +1,14 @@
++import { useState } from 'react';
++import { api, ApiError, items, useResource } from './api';
++import type { Row } from './api';
++import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++const origins:Record<string,string>={MANUAL_ENTRY:'人工录入声明',ASSISTANT_DRAFT:'助手草稿声明',SYNTHETIC_FIXTURE:'合成测试夹具',MACHINE_PUBLISHED:'真实已发布机器产物'};
++export function LibraryTranslations({versions}: {versions:Row[]}) {
++ const [versionId,setVersionId]=useState(''),[parseId,setParseId]=useState(''),[parent,setParent]=useState<Row|null>(null),[anchor,setAnchor]=useState(''),[translation,setTranslation]=useState(''),[origin,setOrigin]=useState('MANUAL_ENTRY'),[term,setTerm]=useState(''),[reason,setReason]=useState(''),[change,setChange]=useState('INITIAL'),[selected,setSelected]=useState(''),[reviewReason,setReviewReason]=useState(''),[decision,setDecision]=useState('NEEDS_REVISION'),[machine,setMachine]=useState(''),[base,setBase]=useState<number|null>(null),[reviewBase,setReviewBase]=useState<number|null>(null),[pending,setPending]=useState<{path:string;body:Row}|null>(null),[last,setLast]=useState<Row|null>(null),{busy,run}=useMutation();
++ const version=versions.find(v=>v.id===versionId)||versions[0],parses=useResource(version?`/research-versions/${version.id}/parses`:null),editions=useResource(version?`/research-versions/${version.id}/translation-editions`:null,4000),detail=useResource(selected?`/translation-editions/${selected}`:null,4000),impact=useResource(selected?`/translation-editions/${selected}/impact`:null,4000);
++ const segments:Row[]=parent?.segments||items(parses.data).find(p=>p.id===parseId)?.segments||version?.segments||[],segment=segments.find(s=>(s.source_segment_id||s.anchor)===anchor)||segments[0],d=detail.data;
++ const touch=()=>setBase(v=>v??editions.data?.version??0),touchReview=()=>setReviewBase(v=>v??d?.review_version??0);
++ const send=(path:string,body:Row)=>void run(async()=>{try{const result=await api(path,'POST',body);setPending(null);setLast(result);setBase(null);setReviewBase(null);editions.refresh();detail.refresh();impact.refresh();if(result.segments&&result.id)setSelected(result.id);return result;}catch(e){if(e instanceof ApiError&&e.idempotencyKey)setPending({path,body});throw e;}},'译文记录已保存。机械检查和角色声明不等于真人语义验收。');
++ if(!version)return null;
++ return <Panel title="固定译文版次、段落对照与复核" subtitle="原文不回写，旧版保留；中文来源声明与真实机器任务分开"><Info warning>自动 QA 通过不代表语义正确。审核记录仅证明角色操作，不证明真实人工金样或两名自然人。未译片段保留未知；本界面不调用外部模型或付费翻译。</Info><fieldset disabled={busy||Boolean(pending)}><legend>译文版本操作</legend><Field label="译文绑定原文版本"><select aria-label="译文绑定原文版本" value={version.id} onChange={e=>{setVersionId(e.target.value);setParseId('');setParent(null);setSelected('');setAnchor('');setTranslation('');setReason('');setBase(null);setChange('INITIAL');}}>{versions.map(v=><option key={v.id} value={v.id}>{v.version} · {v.id}</option>)}</select></Field><ResourceState resource={editions}/><button type="button" onClick={()=>{editions.refresh();setBase(null);setParent(null);setAnchor('');setTranslation('');setReason('');setChange('INITIAL');}}>重新读取版次并清空译文草稿</button><Field label="查看固定中文版次"><select aria-label="查看固定中文版次" value={selected} onChange={e=>{setSelected(e.target.value);setReviewBase(null);setReviewReason('');}}><option value="">选择版次</option>{items(editions.data).map(e=><option key={e.id} value={e.id}>{e.id} · {origins[e.origin]||e.origin}</option>)}</select></Field><form onSubmit={e=>{e.preventDefault();if(!segment)return;send(`/research-versions/${version.id}/translation-editions`,{parse_id:parent?parent.parse_id:parseId||null,parent_edition_id:parent?.id||null,origin,segments:[{source_segment_id:segment.source_segment_id||segment.anchor,translation}],terminology_version:term,reason,change_kind:change,expected_version:base??editions.data?.version??0});}}><ResourceState resource={parses}/><Field label="译文绑定已发布解析"><select aria-label="译文绑定已发布解析" disabled={Boolean(parent)} value={parent?.parse_id||parseId} onChange={e=>{touch();setParseId(e.target.value);setAnchor('');setTranslation('');setReason('');}}><option value="">手工原文版本（如有）</option>{items(parses.data).map(p=><option key={p.id} value={p.id}>{p.id}</option>)}</select></Field><p>修订父版：{parent?.id||'无 · 新建首版'}。只提交选中段落，修订时其余译段由后端继承。</p><Field label="待译或修订原文段落"><select aria-label="待译或修订原文段落" value={segment?.source_segment_id||segment?.anchor||''} onChange={e=>{touch();setAnchor(e.target.value);setTranslation('');}}>{segments.map(s=><option key={s.source_segment_id||s.anchor} value={s.source_segment_id||s.anchor}>{s.source_segment_id||s.anchor}</option>)}</select></Field><div className="two-columns"><Field label="固定待译原文"><textarea aria-label="固定待译原文" readOnly value={segment?.original||''} rows={5}/></Field><Field label="本段中文译文"><textarea aria-label="本段中文译文" required value={translation} onChange={e=>{touch();setTranslation(e.target.value);}} rows={5}/></Field></div><Field label="中文输入来源声明"><select aria-label="中文输入来源声明" value={origin} onChange={e=>{touch();setOrigin(e.target.value);}}>{['MANUAL_ENTRY','ASSISTANT_DRAFT','SYNTHETIC_FIXTURE'].map(o=><option key={o} value={o}>{origins[o]}</option>)}</select></Field><Field label="术语版本声明"><input aria-label="术语版本声明" required value={term} onChange={e=>{touch();setTerm(e.target.value);}}/></Field><Field label="本次新增或修订原因"><textarea aria-label="本次新增或修订原因" required value={reason} onChange={e=>{touch();setReason(e.target.value);}}/></Field><Field label="译文变更性质"><select aria-label="译文变更性质" value={change} onChange={e=>{touch();setChange(e.target.value);}}>{parent?<><option value="WORDING_ONLY">措辞优化</option><option value="SEMANTIC_CORRECTION">重大语义更正（父版依赖需重审）</option></>:<option value="INITIAL">初版</option>}</select></Field><Submit busy={busy||!segment}>保存固定中文版次</Submit>{parent&&<button type="button" onClick={()=>{setParent(null);setChange('INITIAL');setAnchor('');setTranslation('');setBase(null);}}>取消修订并准备新首版</button>}</form><details className="editor-details"><summary>引用已有机器翻译任务产物</summary><Info>只接纳服务器已发布产物；模拟网络结果仍标为合成。这里不会启动机器翻译，也不能代填模型、供应商或费用。</Info><Field label="已发布机器译文 ID"><input aria-label="已发布机器译文 ID" value={machine} onChange={e=>{touch();setMachine(e.target.value);}}/></Field><button disabled={!machine.trim()||!reason.trim()} onClick={()=>send(`/research-versions/${version.id}/translation-editions/from-machine`,{translation_id:machine,reason,expected_version:base??editions.data?.version??0})}>从已发布机器产物登记版次</button><p>登记理由使用上方“本次新增或修订原因”。</p></details><ResourceState resource={detail}/>{d&&<><div className="detail-meta"><Badge value={origins[d.origin]||d.origin}/><span>版次 {d.edition_number} · {d.id}</span><span>原文 SHA：{d.source_sha256}</span><span>版次 SHA：{d.content_sha256}</span></div><JsonDetails title="译文来源、真实调用信息和覆盖范围" value={{provenance:d.provenance,coverage:d.coverage,origin:d.origin,current_eligibility:d.current_eligibility}}/><button onClick={()=>{setParent(d);setParseId(d.parse_id||'');setAnchor('');setTranslation('');setReason('');setChange('WORDING_ONLY');setBase(editions.data?.version??0);}}>以此固定版次创建修订</button><Table headers={['原文定位','固定原文','本版中文','机械检查 / 当前状态']} rows={(d.segments||[]).map((s:Row,i:number)=>[<button type="button" className="text-button" onClick={()=>document.getElementById(`translation-source-${d.id}-${i}`)?.scrollIntoView({block:'center'})}>{s.anchor||s.source_segment_id}<small>{s.page==null?'源页未知':`源页 ${s.page}`}</small></button>,<div id={`translation-source-${d.id}-${i}`}>{s.original}</div>,s.translation===null?<Badge value="未译 · 不补写"/>:<span>{s.translation}</span>,<span><Badge value={s.status}/>{(s.issues||[]).map((issue:Row,j:number)=><small key={j}>{issue.code}：{issue.message}</small>)}</span>])}/><Field label="译文角色复核决定"><select aria-label="译文角色复核决定" value={decision} onChange={e=>{touchReview();setDecision(e.target.value);}}><option value="NEEDS_REVISION">需要修订</option><option value="ACCEPT">接受作为研究引用（角色声明）</option><option value="SEMANTIC_ERROR">重大语义错误</option></select></Field><Field label="译文复核或撤回理由"><textarea aria-label="译文复核或撤回理由" value={reviewReason} onChange={e=>{touchReview();setReviewReason(e.target.value);}}/></Field><button disabled={!reviewReason.trim()} onClick={()=>send(`/translation-editions/${d.id}/reviews`,{decision,reason:reviewReason,expected_version:reviewBase??d.review_version??0})}>保存译文角色复核</button><button disabled={!reviewReason.trim()} onClick={()=>send(`/translation-editions/${d.id}/withdrawals`,{reason:reviewReason,expected_version:reviewBase??d.review_version??0})}>撤回此固定译文版次</button><JsonDetails title="固定版次与完整复核撤回历史" value={d}/><ResourceState resource={impact}/>{impact.data&&<><h3>固定译文的下游影响</h3><Info warning={impact.data.current_eligibility?.eligible!==true}>当前资格：{impact.data.current_eligibility?.eligible===true?'允许研究引用（非真人金样）':'受阻或待审'}。旧原文、译文和报告不删除。</Info><Table headers={['对象类型','精确关联对象']} rows={Object.entries(impact.data.affected||{}).map(([k,v])=>[k,<pre>{JSON.stringify(v,null,2)}</pre>])}/><JsonDetails title="译文依赖、更正说明及覆盖限制" value={impact.data}/></>}</>}</fieldset>{pending&&<><Info warning>请求结果不明，输入锁定；请沿用原请求确认，不换键重做。</Info><button disabled={busy} onClick={()=>send(pending.path,pending.body)}>沿用原请求确认译文记录</button></>}{last&&<JsonDetails title="最近译文操作返回记录" value={last}/>}</Panel>;
++}
+--- /dev/null
++++ b/scripts/browser-cont25-translation-lineage.cjs
+@@ -0,0 +1,83 @@
++// Real UI registration and ledger-derived diagnostics; synthetic data, no mocked reports.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {isDeepStrictEqual:equal}=require('util');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
++ const tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))),token=tokens.owner;
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[],finalReads=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().endsWith('/final-report'))finalReads.push(r.url());});
++ const headers={Authorization:'Bearer '+token};
++ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix){const w=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await w;if(!r.ok())throw Error(await r.text());return r.json();}
++ async function finished(job){await expect.poll(async()=> (await get('/jobs/'+(job.job_id||job.id))).status,{timeout:60000}).toBe('SUCCEEDED');}
++ try{
++  const demo=await post('/datasets/demo',{});
++  if(!demo)throw Error('Missing explicitly synthetic demo fixture');
++  const raw=await (await page.request.get(base+'/api/v1/datasets/'+demo.id+'/rows',{headers})).json();
++  const allowed=['symbol','date','open','high','low','close','volume','available_at','event_time','revision','trade_status','limit_up_price','limit_down_price','price_type','currency','volume_unit','company_action'];
++  const rows=raw.items.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]])));
++  const dates=[...new Set(rows.map(r=>r.date))].sort();
++  for(const row of rows){row.limit_up_price=Number((row.high*1.2).toFixed(2));row.limit_down_price=Number((row.low*0.8).toFixed(2));row.volume=1000000;}
++  const calendar=[];
++  for(let d=new Date(demo.start_date+'T00:00:00Z');d<=new Date(demo.end_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1)){
++   for(const exchange of ['SH','SZ'])calendar.push({exchange,date:d.toISOString().slice(0,10),is_open:d.getUTCDay()!==0&&d.getUTCDay()!==6,available_at:'2024-01-01T00:00:00Z',reason:'Synthetic weekday calendar; not exchange evidence'});
++  }
++  const reference={name:'压力浏览器独立合成主数据日历',source:'browser-cont25-translation-lineage-owned-synthetic-fixture',source_version:'cont25-library-v1',source_document:'fixture://browser-cont25-translation-lineage-reference',license:'SELF-AUTHORED',synthetic:true,provenance:'synthetic_fixture',coverage_start:demo.start_date,coverage_end:demo.end_date,calendar,instruments:demo.symbols.map(symbol=>({instrument_id:'ins_'+symbol.replace('.','_'),exchange:symbol.slice(0,2),local_code:symbol.slice(3),listed_at:'2000-01-01',name_history:[{name:'合成证券'+symbol,effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}],status_history:[{status:'TRADING',effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}]}))};
++  const refRequest=await page.request.post(base+'/api/v1/data/reference-versions',{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:reference});
++  if(refRequest.status()!==201)throw Error(await refRequest.text());const ref=await refRequest.json();
++  const dataset=await post('/datasets/import',{name:'压力研究独立合成完整日历',source:'browser-cont25-translation-lineage-owned-synthetic-fixture',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows});
++  const end=d=>d+'T23:59:59.999999+08:00',span=(a,b)=>({start:dates[a],end:dates[b]});
++  const body={name:'真实时间折叠浏览器验收',question:'仅用过去训练和验证信息是否产生可追溯的开发与最终诊断',hypothesis:'严格按预登记时间窗口，不通过最终测试挑选候选',model:{factors:['momentum','volatility'],lookback:3,horizon:1,candidate_alphas:[0.1,1]},plan:{id:'synthetic-stress-ui-folds',version:1,mode:'EXPANDING',refit_every_sessions:10,folds:[{fold_id:'fold-one',train:span(0,19),validation:span(22,29),test:span(32,39),refit_cutoff:end(dates[31])},{fold_id:'fold-two',train:span(0,29),validation:span(32,39),test:span(42,49),refit_cutoff:end(dates[41])}],final_holdout:span(60,69),evaluation_cutoff:end(dates[52]),final_evaluation_cutoff:end(dates[69]),embargo:{label_horizon_sessions:1,publish_delay_sessions:0}},uncertainty:{method:'PAIRED_CIRCULAR_MOVING_BLOCK',block_length:2,repetitions:50,seed:15,confidence:'0.95',minimum_sessions:20},method_known_at:new Date().toISOString(),historical_claim:'POST_HOC_TRANSFER',research_source:{kind:'USER_PROPOSAL',id:'synthetic-walkforward-ui',version:'1',known_at:new Date().toISOString()},max_seconds:30};
++  const sample=JSON.parse(fs.readFileSync(path.join(__dirname,'../docs/continuation/cont11/engine/synthetic-example.json')));
++  const policy=await post('/portfolio-policies',{...sample.policy,id:'cont25-library-synthetic-policy',allowed_symbols:dataset.symbols,top_n:2,cash_buffer:'0.10',max_weight:'0.60',max_participation:'0.10',slippage_bps:'2',valid_until:end(dates[79]),data_cutoff_time:'23:59'});
++  const rules=await post('/portfolio-rules',{...sample.rules,id:'cont25-library-synthetic-fees',rules:[{...sample.rules.rules[0],symbols:dataset.symbols,effective_from:dates[0],effective_to:dates[79],available_at:'2024-01-01T00:00:00+08:00'}]});
++  const account=await post('/research-account-snapshots',{...sample.account,id:'cont25-library-development-account',as_of:end(dates[32]),cash_cny:'100000.00'});
++  const finalAccount=await post('/research-account-snapshots',{...sample.account,id:'cont25-library-final-account',as_of:end(dates[60]),cash_cny:'120000.00'});
++  const actions=await post('/portfolio-actions',{id:'cont25-library-synthetic-empty-actions',version:1,source_version:'self-authored-cont25-library',synthetic:true,available_at:'2024-01-01T00:00:00+08:00',coverage:dataset.symbols.map(symbol=>({symbol,coverage_start:dates[0],coverage_end:dates[79],status:'COMPLETE'})),actions:[]});
++  const flows=await post('/portfolio-flows',{id:'cont25-library-synthetic-empty-flows',version:1,synthetic:true,coverage_start:dates[0],coverage_end:dates[79],completeness:'COMPLETE',valuation_policy:'EXACT_SESSION_CLOSE',flows:[]});
++  const exit={id:'cont25-library-explicit-no-exit',version:1,kind:'NONE',max_holding_sessions:null,drawdown_threshold:null,signal_time:'SESSION_END_AFTER_FLOWS',execution:'NEXT_DECLARED_SESSION_DAILY_CLOSE',reentry:'FORBIDDEN'},schedule={id:'cont25-library-schedule',version:1,rebalance_every_forecast_sessions:2,gap_policy:'KEEP_PENDING',cross_fold_policy:'CARRY',receivable_policy:'BLOCK_WHILE_RECEIVABLES',stale_policy:'BLOCK_REBALANCE',partial_universe_policy:'BLOCK_DAY',order_replace_policy:'KEEP_IDENTICAL_CANCEL_CHANGED'};
++  const training=await post('/datasets/import',{name:'影子独立早期合成训练集',source:'browser-cont25-translation-lineage-training-only',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows:rows.filter(r=>r.date<=dates[29])});
++  const model=await post('/model-experiments',{name:'影子冻结模型合成训练',dataset_id:training.id,factors:['momentum'],lookback:2,horizon:1,candidate_alphas:[0.1,1]});
++  await post('/model-experiments/'+model.id+'/runs',{});
++  await expect.poll(async()=> (await get('/model-experiments/'+model.id)).status,{timeout:60000}).toBe('COMPLETED');
++  const batch=await post('/model-experiments/'+model.id+'/predict',{dataset_id:dataset.id,as_of:end(dates[68])});
++  const portfolioAccount=await post('/research-account-snapshots',{...sample.account,id:'cont25-comparison-account',as_of:batch.decision_time,cash_cny:'100000.00'});
++  const target=await post('/portfolios/targets',{prediction_batch_id:batch.batch_id,policy_id:policy.id,account_snapshot_id:portfolioAccount.id,rules_id:rules.id,action_version_id:actions.id,flow_version_id:flows.id});
++  const comparison=await post('/portfolio-comparisons',{name:'资料接入绑定真实合成比较',hypothesis:'仅核验治理引用链，不证明论文因果或盈利',target_id:target.id,end_date:dates[73],primary_metric:'TOTAL_RETURN_DIFFERENCE_VS_TRADABLE_EQUAL_WEIGHT',method_known_at:new Date().toISOString(),historical_claim:'POST_HOC_TRANSFER',exit_policies:[{id:'cont25-hold',version:1,kind:'MAX_HOLDING_SESSIONS',max_holding_sessions:2},{id:'cont25-dd',version:1,kind:'UNIT_NAV_DRAWDOWN',drawdown_threshold:'0.01'}],uncertainty:{method:'PAIRED_CIRCULAR_MOVING_BLOCK',block_length:2,repetitions:50,seed:22,confidence:'0.95',minimum_sessions:20},max_seconds:30});
++  const job=await post('/portfolio-comparisons/'+comparison.id+'/runs',{});await finished(job);
++  const item=await post('/research-items/imports',{title:'CONT25自著合成中英对照验收',kind:'method',source_url:'https://example.com/cont25/self-authored-translation',external_id:'cont25-synthetic-translation',abstract:'自著合成例，不是Qlib论文译文或真人语义金样。',license:'SELF-AUTHORED'});
++  const source=await post('/research-items/'+item.id+'/versions',{version:'synthetic-original-v1',content:'After costs, annual return is 2% and is not guaranteed.\n\nThe sample contains 20 sessions.',license:'SELF-AUTHORED'});
++  const runtimeBefore=await get('/runtime-controls');
++  async function login(role){await page.goto(base);if(await page.getByRole('button',{name:'退出登录',exact:true}).count())await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens[role]);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library?id='+item.id);}
++  await login('researcher');await page.getByLabel('译文绑定原文版本',{exact:true}).selectOption(source.id);await page.getByLabel('中文输入来源声明',{exact:true}).selectOption('ASSISTANT_DRAFT');await page.getByLabel('本段中文译文',{exact:true}).fill('成本后，年收益为 2%，并不保证。');await page.getByLabel('术语版本声明',{exact:true}).fill('cont25-synthetic-terms-v1');await page.getByLabel('本次新增或修订原因',{exact:true}).fill('助手填写的自著合成对照，用于软件验证；不是实际人工语义金样。');
++  const edition=await click('保存固定中文版次','/research-versions/'+source.id+'/translation-editions');expect(edition.origin).toBe('ASSISTANT_DRAFT');expect(edition.segments).toHaveLength(2);expect(edition.segments[1].translation).toBeNull();expect(edition.source_sha256).toBe(source.sha256);
++  await expect(page.getByText('未译 · 不补写',{exact:true})).toBeVisible();await page.getByLabel('译文角色复核决定',{exact:true}).selectOption('ACCEPT');await page.getByLabel('译文复核或撤回理由',{exact:true}).fill('同一researcher角色自审测试，不能取得正式引用资格。');const selfReview=await click('保存译文角色复核','/translation-editions/'+edition.id+'/reviews');
++  const selfState=await get('/translation-editions/'+edition.id);expect(selfState.current_eligibility.eligible).toBe(false);
++  await login('owner');await page.getByLabel('查看固定中文版次',{exact:true}).selectOption(edition.id);await page.getByLabel('译文角色复核决定',{exact:true}).selectOption('ACCEPT');await page.getByLabel('译文复核或撤回理由',{exact:true}).fill('独立角色软件验收声明，保留原文数值和否定；不证明真人语义金样。');const accepted=await click('保存译文角色复核','/translation-editions/'+edition.id+'/reviews');
++  expect((await get('/translation-editions/'+edition.id)).current_eligibility.eligible).toBe(true);
++  await login('researcher');await page.getByText('从原文建立可追溯证据',{exact:true}).click();await page.getByLabel('证据原文版本',{exact:true}).selectOption(source.id);await page.getByLabel('证据固定中文版次',{exact:true}).selectOption(edition.id);await expect(page.getByLabel('绑定的固定中文片段',{exact:true})).toHaveValue('成本后，年收益为 2%，并不保证。');await page.getByLabel('证据类型',{exact:true}).selectOption('LIMITATION');await page.getByLabel('由原文支持的主张',{exact:true}).fill('合成例明确收益不保证，仅验证固定中英引文；不用于盈利结论。');const evidence=await click('保存证据引用','/research-items/'+item.id+'/evidence');expect(evidence.translation_edition_id).toBe(edition.id);
++  await page.getByLabel('接入卡原文版本',{exact:true}).selectOption(source.id);await page.getByLabel('技术接入目标模块',{exact:true}).selectOption('PORTFOLIO');await page.getByLabel('接入卡实际实现版本',{exact:true}).selectOption(policy.id);
++  const texts={'输入数据':'自著合成原文、固定中文版次与真实本地合成比较','数据可用时点与约束':'冻结版本与合成可用时点，不主张历史盲测','输出类型':'固定证据与组合比较引用','与现有方法的差异':'无策略改进，仅工程引用验证','额外依赖':'既有锁定本地依赖，不调用模型','计算成本与预算':'实际本地有界比较，无外部付费','预期研究或工程效果':'核验固定译文影响链，不预期盈利','失败条件':'来源、译文或比较身份变化需重审','明确回退目标':policy.id,'原文方法与公式条件':source.segments[0].original,'本系统适配假设':'合成市场，只验证账本与权限'};
++  for(const [label,value]of Object.entries(texts))await page.getByLabel('接入卡：'+label,{exact:true}).fill(value);
++  await page.getByLabel(/^接入卡原文证据 ID/).fill(evidence.id);const card=await click('发布版本化技术接入卡','/research-items/'+item.id+'/integration-cards');
++  await page.getByLabel('实验关联接入卡',{exact:true}).selectOption(card.id);await page.getByLabel('关联真实比较配置',{exact:true}).selectOption(comparison.id);const link=await click('绑定资料与比较配置','/research-items/'+item.id+'/experiment-links');
++  await page.getByLabel('申请使用的接入卡',{exact:true}).selectOption(card.id);await page.getByLabel('采用申请实验比较',{exact:true}).selectOption(comparison.id);
++  for(const [label,value]of [['比较绑定的策略版本',policy.content.strategy_version],['实际资源成本','本地实际执行无外部付费'],['兼容性','同一固定政策'],['采用风险','合成测试不证明收益'],['采用回退目标',policy.id]])await page.getByLabel(label,{exact:true}).fill(value);
++  await page.getByLabel('申请证据等级',{exact:true}).selectOption('E0');await page.getByLabel('申请结果状态',{exact:true}).selectOption('RESEARCH_ONLY');const proposal=await click('提交技术采用申请','/research-items/'+item.id+'/adoptions');expect(proposal.status).toBe('REQUESTED');
++  await login('owner');await page.getByRole('button',{name:proposal.id,exact:true}).click();await page.getByLabel('所有者独立决定理由',{exact:true}).fill('仅角色分离软件验证，不证明不同自然人或策略有效。');await click('所有者批准研究申请','/research-adoptions/'+proposal.id+'/decisions');const frozen=await get('/research-adoptions/'+proposal.id+'/experiment-config');
++  await login('researcher');await page.getByLabel('查看固定中文版次',{exact:true}).selectOption(edition.id);await page.getByRole('button',{name:'以此固定版次创建修订',exact:true}).click();await page.getByLabel('中文输入来源声明',{exact:true}).selectOption('ASSISTANT_DRAFT');await page.getByLabel('本段中文译文',{exact:true}).fill('成本后，年收益为 2%，并无保证。');await page.getByLabel('术语版本声明',{exact:true}).fill('cont25-synthetic-terms-v1');await page.getByLabel('本次新增或修订原因',{exact:true}).fill('普通措辞优化：不保证改为无保证，保留数值与否定。');const wording=await click('保存固定中文版次','/research-versions/'+source.id+'/translation-editions');expect(wording.parent_edition_id).toBe(edition.id);
++  const afterWording=await get('/research-adoptions/'+proposal.id+'/experiment-config');expect(afterWording.current_eligibility.eligible).toBe(true);expect(afterWording.report.id).toBe(frozen.report.id);expect((await get('/translation-editions/'+edition.id)).segments[0].translation).toBe('成本后，年收益为 2%，并不保证。');
++  await page.getByLabel('查看固定中文版次',{exact:true}).selectOption(edition.id);await page.getByRole('button',{name:'以此固定版次创建修订',exact:true}).click();await page.getByLabel('本段中文译文',{exact:true}).fill('成本后，年收益为 2%，并不保证；这是合成研究限制说明。');await page.getByLabel('本次新增或修订原因',{exact:true}).fill('合成重大语义更正测试，要求旧译文依赖重新复核。');await page.getByLabel('译文变更性质',{exact:true}).selectOption('SEMANTIC_CORRECTION');const conflictReason=await page.getByLabel('本次新增或修订原因',{exact:true}).inputValue();
++  const latestEditions=await get('/research-versions/'+source.id+'/translation-editions');const concurrent=await post('/research-versions/'+source.id+'/translation-editions',{origin:'SYNTHETIC_FIXTURE',segments:[{source_segment_id:source.segments[1].anchor,translation:'样本包含 20 个交易时段。'}],terminology_version:'cont25-concurrent-synthetic',reason:'明确合成并发修改，用于验证旧草稿CAS冲突，非人工金样',change_kind:'INITIAL',expected_version:latestEditions.version});
++  const conflictWait=page.waitForResponse(r=>r.url().endsWith('/research-versions/'+source.id+'/translation-editions')&&r.request().method()==='POST');await page.getByRole('button',{name:'保存固定中文版次',exact:true}).click();expect((await conflictWait).status()).toBe(409);await expect(page.getByRole('alert').last()).toContainText('VERSION_CONFLICT');await expect(page.getByLabel('本次新增或修订原因',{exact:true})).toHaveValue(conflictReason);
++  await page.getByRole('button',{name:'重新读取版次并清空译文草稿',exact:true}).click();await expect(page.getByLabel('本段中文译文',{exact:true})).toHaveValue('');await expect(page.getByLabel('查看固定中文版次',{exact:true}).getByRole('option',{name:new RegExp(concurrent.id)})).toHaveCount(1);await page.getByRole('button',{name:'以此固定版次创建修订',exact:true}).click();await page.getByLabel('本段中文译文',{exact:true}).fill('成本后，年收益为 2%，并不保证；这是合成研究限制说明。');await page.getByLabel('本次新增或修订原因',{exact:true}).fill(conflictReason);await page.getByLabel('译文变更性质',{exact:true}).selectOption('SEMANTIC_CORRECTION');const semantic=await click('保存固定中文版次','/research-versions/'+source.id+'/translation-editions');
++  const afterSemantic=await get('/research-adoptions/'+proposal.id+'/experiment-config');expect(afterSemantic.current_eligibility.eligible).toBe(false);expect(afterSemantic.report.id).toBe(frozen.report.id);
++  await page.getByLabel('查看固定中文版次',{exact:true}).selectOption(edition.id);await page.getByLabel('译文复核或撤回理由',{exact:true}).fill('撤回此合成测试旧译文，保留所有原件、版次、审核与已固定报告。');const withdrawal=await click('撤回此固定译文版次','/translation-editions/'+edition.id+'/withdrawals');await page.reload();await page.getByLabel('查看固定中文版次',{exact:true}).selectOption(edition.id);
++  const impact=await get('/translation-editions/'+edition.id+'/impact');expect(impact.affected.adoptions).toContain(proposal.id);expect(impact.current_eligibility.eligible).toBe(false);await expect(page.getByText('固定译文的下游影响',{exact:true})).toBeVisible();
++  const denied=await page.request.post(base+afterSemantic.reproduce_path,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:{}});expect(denied.status()).toBe(409);
++  const history=await get('/research-adoptions/'+proposal.id);expect(history.decisions.some(d=>d.decision==='APPROVE')).toBe(true);const finalSource=await get('/research-items/'+item.id);expect(finalSource.versions.find(v=>v.id===source.id).sha256).toBe(source.sha256);
++  const runtimeAfter=await get('/runtime-controls');expect(runtimeAfter.live_enabled).toBe(false);expect(runtimeAfter.stopped).toBe(runtimeBefore.stopped);expect(errors).toEqual([]);
++  fs.writeFileSync(path.join(out,'cont25-translation-lineage-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,origin:'ASSISTANT_DRAFT_ON_SELF_AUTHORED_SYNTHETIC_ORIGINAL',market:'SYNTHETIC_FIXTURE',human_semantic_golden:false,external_model_calls:0,flows:['original-chinese-edition-untranslated-and-role-attestation','fixed-chinese-evidence-card-real-comparison-and-adoption','wording-preserves-old-qualification-semantic-correction-and-withdrawal-impact','concurrent-edition-conflict-retains-draft-and-explicit-reload'],source,edition,selfReview,accepted,evidence,card,link,proposal,wording,concurrent,semantic,withdrawal,impact,frozen_report_id:frozen.report.id,history,page_errors:errors},null,2));console.log('PASS CONT25 translation lineage four flow groups');
++ }catch(e){await page.screenshot({path:path.join(out,'cont25-translation-lineage-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -50,6 +50,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-library-governance.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-library-acquisition.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-cont24-research-journey.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-cont25-translation-lineage.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -104,6 +104,7 @@
+                 'browser-shadow-continuity-test.cjs',
+                 'browser-library-governance.cjs',
+                 'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
++                'browser-cont25-translation-lineage.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont25_independent.py
+@@ -0,0 +1,337 @@
++"""Independent CONT25 edition goldens. Role actions are not human semantic verification."""
++from uuid import uuid4
++import pytest
++from tests.test_library import item,version
++from tests.test_library_governance import as_role
++
++
++def post(client,path,body,*,key=None):
++    return client.post('/api/v1'+path,json=body,headers={'Idempotency-Key':key or str(uuid4())})
++
++
++def original(client):
++    source=item(client,source_url='https://example.com/independent-cont25',external_id=None,license='SELF-AUTHORED')
++    text=version(client,source['id'],content='The return is not 10% before costs.\n\nThe sample contains 20 observations.')
++    return source,text
++
++
++def body(text,**changes):
++    return {'origin':'ASSISTANT_DRAFT','segments':[{'source_segment_id':text['segments'][0]['anchor'],
++        'translation':'扣除成本前，收益不是10%。'}],'terminology_version':'independent-v1','reason':'Assistant draft, no human semantic goldens',
++        'change_kind':'INITIAL','expected_version':0,**changes}
++
++
++def create(client,app,text,**changes):
++    as_role(client,app,'researcher')
++    response=post(client,f"/research-versions/{text['id']}/translation-editions",body(text,**changes))
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def review(client,app,edition,role='owner',decision='ACCEPT',expected_version=0):
++    as_role(client,app,role)
++    return post(client,f"/translation-editions/{edition['id']}/reviews",{
++        'decision':decision,'reason':'Synthetic role attestation, not human verification','expected_version':expected_version})
++
++
++def test_independent_partial_coverage_origin_and_self_review_are_truthful(client,app):
++    _,text=original(client);edition=create(client,app,text)
++    assert edition['coverage']['source_segments']==2 and edition['coverage']['translated_segments']==1
++    assert edition['coverage']['fraction']==0.5
++    assert edition['segments'][1]['translation'] is None and edition['segments'][1]['status']=='UNTRANSLATED'
++    assert edition['provenance']['verification']=='USER_DECLARED'
++    assert edition['provenance']['provider'] is None and edition['provenance']['model'] is None
++    own=review(client,app,edition,role='researcher');assert own.status_code==201,own.text
++    value=client.get('/api/v1/translation-editions/'+edition['id']).json()
++    assert own.json()['independence']=='SELF_REVIEW' and value['current_eligibility']['eligible'] is False
++    accepted=review(client,app,edition,expected_version=1);assert accepted.status_code==201,accepted.text
++    value=client.get('/api/v1/translation-editions/'+edition['id']).json()
++    assert value['current_eligibility']['eligible'] is True
++    assert value['human_semantic_goldens_verified'] is False and value['official_translation'] is False
++
++
++@pytest.mark.parametrize('extra',[{'origin':'MACHINE_PUBLISHED'},{'provider':'claimed-real-model'},{'human_semantic_goldens_verified':True}])
++def test_independent_forged_machine_or_human_provenance_rejected(client,app,extra):
++    _,text=original(client);as_role(client,app,'researcher')
++    path=f"/research-versions/{text['id']}/translation-editions"
++    response=post(client,path,body(text,**extra));assert response.status_code==422,response.text
++    assert client.get('/api/v1'+path).json()['items']==[]
++
++
++def test_independent_nonexistent_machine_artifact_cannot_create_edition(client,app):
++    _,text=original(client);as_role(client,app,'researcher')
++    response=post(client,f"/research-versions/{text['id']}/translation-editions/from-machine",{
++        'translation_id':'fabricated-machine-record','reason':'cannot manufacture provenance','expected_version':0})
++    assert response.status_code in (404,409),response.text
++    assert client.get(f"/api/v1/research-versions/{text['id']}/translation-editions").json()['items']==[]
++
++
++def test_independent_qa_error_cannot_become_eligible_by_role_accept(client,app):
++    _,text=original(client)
++    bad=create(client,app,text,segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':'收益为99%。'}])
++    assert bad['status']=='QA_FAILED'
++    response=review(client,app,bad)
++    assert response.status_code in (201,409),response.text
++    result=client.get('/api/v1/translation-editions/'+bad['id']).json()
++    assert result['current_eligibility']['eligible'] is False
++    assert any(r['code']=='TRANSLATION_QA_FAILED' for r in result['current_eligibility']['reasons'])
++
++
++def test_independent_wording_revision_preserves_old_edition_and_stale_cas_rejects(client,app):
++    _,text=original(client);a=create(client,app,text)
++    assert review(client,app,a).status_code==201
++    as_role(client,app,'researcher')
++    path=f"/research-versions/{text['id']}/translation-editions"
++    payload=body(text,parent_edition_id=a['id'],change_kind='WORDING_ONLY',expected_version=1,
++                 segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':'在成本前，收益不是10%。'}])
++    key=str(uuid4());first=post(client,path,payload,key=key);assert first.status_code==201,first.text
++    assert post(client,path,payload,key=key).json()==first.json()
++    assert post(client,path,{**payload,'reason':'different'},key=key).status_code==409
++    assert post(client,path,payload).status_code==409
++    old=client.get('/api/v1/translation-editions/'+a['id']).json()
++    assert old['content_sha256']==a['content_sha256'] and old['segments']==a['segments']
++    assert old['current_eligibility']['eligible'] is True
++    assert client.get(f"/api/v1/research-items/{text['item_id']}").status_code==200
++
++
++def test_independent_semantic_error_cannot_be_laundered_by_later_accept_or_wording(client,app):
++    _,text=original(client);a=create(client,app,text)
++    assert review(client,app,a).status_code==201
++    assert review(client,app,a,decision='SEMANTIC_ERROR',expected_version=1).status_code==201
++    later=review(client,app,a,expected_version=2);assert later.status_code in (201,409),later.text
++    value=client.get('/api/v1/translation-editions/'+a['id']).json()
++    assert value['current_eligibility']['eligible'] is False
++    as_role(client,app,'researcher')
++    response=post(client,f"/research-versions/{text['id']}/translation-editions",body(text,
++        parent_edition_id=a['id'],change_kind='WORDING_ONLY',expected_version=1))
++    assert response.status_code==409,response.text
++
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_independent_translation_writes_reject_unprivileged_roles(client,app,role):
++    as_role(client,app,role)
++    response=post(client,'/translation-editions/missing/withdrawals',{'reason':'not permitted','expected_version':0})
++    assert response.status_code==403,response.text
++
++
++from tests.test_library_governance import adoption_fixture,card_body,decide
++
++
++@pytest.fixture
++def translated_adoption(client,app,adoption_fixture):
++    source,oldcard,adoption_body,_,manifest=adoption_fixture
++    detail=client.get('/api/v1/research-items/'+source['id']).json()
++    text=next(v for v in detail['versions'] if v['id']==oldcard['version_id'])
++    chinese='自编合成夹具：成本必须衡量；没有真实论文复现主张。'
++    a=create(client,app,text,segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':chinese}])
++    assert review(client,app,a).status_code==201
++    as_role(client,app,'researcher')
++    e=post(client,f"/research-items/{source['id']}/evidence",{'version_id':text['id'],
++        'anchor':text['segments'][0]['anchor'],'quote':text['segments'][0]['original'],
++        'claim':'Independent edition-bound draft','claim_type':'REVIEWER_INFERENCE',
++        'translation_edition_id':a['id'],'translation_segment_id':a['segments'][0]['source_segment_id'],'translated_quote':chinese})
++    assert e.status_code==201,e.text
++    evidence=e.json()
++    dimensions=('relevance','method','data','reproducibility','complementarity','integration','risk')
++    scored=post(client,f"/research-items/{source['id']}/reviews",{'decision':'NEEDS_EVIDENCE','evidence':[evidence['id']],
++        'scores':{'relevance':3},'score_evidence':{'relevance':'Specific referenced translated evidence'},
++        'score_missing_reasons':{k:'Not evaluated by synthetic test' for k in dimensions if k!='relevance'}})
++    assert scored.status_code==201,scored.text
++    cb=card_body(text,evidence,oldcard['implementation_ref']);cb['expected_version']=1
++    card=post(client,f"/research-items/{source['id']}/integration-cards",cb);assert card.status_code==201,card.text
++    application=post(client,f"/research-items/{source['id']}/adoptions",{**adoption_body,'integration_card_id':card.json()['id']})
++    assert application.status_code==201,application.text
++    assert decide(client,app,application.json()['id']).status_code==201
++    return {'source':source,'text':text,'edition':a,'evidence':evidence,'score':scored.json(),
++            'card':card.json(),'adoption':application.json(),'manifest':manifest}
++
++
++def test_independent_wording_then_withdrawal_impacts_frozen_score_candidate_and_report(client,app,translated_adoption):
++    f=translated_adoption;a=f['edition'];text=f['text'];identifier=f['manifest']['id']
++    path='/api/v1/portfolio-comparisons/'+identifier+'/report'
++    before=client.get(path).json()
++    as_role(client,app,'researcher')
++    revised=post(client,f"/research-versions/{text['id']}/translation-editions",body(text,
++        parent_edition_id=a['id'],change_kind='WORDING_ONLY',expected_version=1,
++        segments=[{'source_segment_id':a['segments'][0]['source_segment_id'],
++                   'translation':'这是自编合成夹具：需要衡量成本；没有真实论文复现主张。'}]))
++    assert revised.status_code==201,revised.text
++    current=client.get('/api/v1/research-adoptions/'+f['adoption']['id']).json()
++    assert current['effective_status']=='APPROVED_RESEARCH_ONLY'
++    assert f['evidence']['translation_snapshot']['edition_id']==a['id']
++    withdrawn=post(client,f"/translation-editions/{a['id']}/withdrawals",{'reason':'Independent semantic withdrawal','expected_version':1})
++    assert withdrawn.status_code==201,withdrawn.text
++    impact=client.get(f"/api/v1/translation-editions/{a['id']}/impact").json()
++    for key,obj in [('evidence','evidence'),('reviews','score'),('cards','card'),('adoptions','adoption'),('comparisons','manifest')]:
++        assert f[obj]['id'] in impact['affected'][key]
++    after=client.get(path);assert after.status_code==200,after.text
++    assert after.json()['content']==before['content'] and after.json()['content_sha256']==before['content_sha256']
++    assert after.json()['translation_review']['current_eligibility']['eligible'] is False
++    assert after.json()['translation_review']['corrections']
++    assert post(client,f"/portfolio-comparisons/{identifier}/reproduce",{}).status_code==409
++    shown=client.get('/api/v1/research-items/'+f['source']['id']).json()
++    score=next(r for r in shown['reviews'] if r['id']==f['score']['id'])
++    assert score['current_eligibility']['eligible'] is False
++    evidence=next(e for e in shown['evidence'] if e['id']==f['evidence']['id'])
++    assert evidence['current_eligibility']['eligible'] is False
++
++
++def test_independent_withdrawal_after_comparison_computation_blocks_publication_keeps_report(client,app,translated_adoption):
++    from tests.test_comparison_research import claim,complete
++    from apps.api.comparison_research import execute_comparison
++    f=translated_adoption;as_role(client,app,'owner')
++    path='/api/v1/portfolio-comparisons/'+f['manifest']['id']+'/report';before=client.get(path).json()
++    job=claim(client,app,f['manifest'],'reproduce');result=execute_comparison(job['payload'],app.state.var_dir)
++    response=post(client,f"/translation-editions/{f['edition']['id']}/withdrawals",{
++        'reason':'Withdraw exactly between compute and publication','expected_version':1})
++    assert response.status_code==201,response.text
++    rejected=complete(client,app,job,result)
++    assert rejected.status_code==409 and 'TRANSLATION_REVIEW_REQUIRED' in rejected.text,rejected.text
++    after=client.get(path).json();assert after['id']==before['id'] and after['content']==before['content']
++    assert after['translation_review']['corrections']
++
++
++def test_independent_edition_catalog_commit_failure_publishes_nothing_and_retry_is_single(client,app,monkeypatch):
++    import sqlite3
++    from apps.api import core,artifact_publication as ap
++    from apps.api.library import CATALOG
++    _,text=original(client);as_role(client,app,'researcher')
++    real=core.connect
++    class FailedCommit:
++        def __init__(self,connection):self.connection=connection
++        def __getattr__(self,name):return getattr(self.connection,name)
++        def commit(self):raise sqlite3.OperationalError('independent catalog commit failure')
++    monkeypatch.setattr(core,'connect',lambda path:FailedCommit(real(path)) if path.name==CATALOG else real(path))
++    path=f"/research-versions/{text['id']}/translation-editions"
++    response=post(client,path,body(text));assert response.status_code>=500,response.text
++    monkeypatch.setattr(core,'connect',real)
++    ap.recover_publications(app.state.var_dir)
++    shown=client.get('/api/v1'+path);assert shown.status_code==200,shown.text
++    assert shown.json()['items']==[] and shown.json()['version']==0
++    retried=post(client,path,body(text));assert retried.status_code==201,retried.text
++    current=client.get('/api/v1'+path).json()
++    assert len(current['items'])==1 and current['version']==1
++
++
++def test_independent_edition_postcommit_publication_failure_hides_and_recovers_exact_text(client,app,monkeypatch):
++    import json
++    from apps.api import artifact_publication as ap,core
++    from apps.api.library import CATALOG
++    _,text=original(client);as_role(client,app,'researcher')
++    original_publish=ap._publish_committed
++    def unavailable(*args,**kwargs):raise OSError('independent edition publication failure')
++    monkeypatch.setattr(ap,'_publish_committed',unavailable)
++    path=f"/research-versions/{text['id']}/translation-editions"
++    response=post(client,path,body(text));assert response.status_code>=500,response.text
++    with core.database(app.state.var_dir,CATALOG) as conn:
++        rows=conn.execute('SELECT data FROM library_translation_editions').fetchall()
++        assert len(rows)==1
++        pending=json.loads(rows[0][0])
++        assert pending.get('publication_intent') and 'segments' not in pending
++    blocked=client.get('/api/v1'+path)
++    assert blocked.status_code==409 or blocked.status_code==200 and blocked.json()['items']==[],blocked.text
++    monkeypatch.setattr(ap,'_publish_committed',original_publish)
++    recovered=ap.recover_publications(app.state.var_dir)
++    assert pending['publication_intent'] in recovered['published'],recovered
++    visible=client.get('/api/v1'+path);assert visible.status_code==200,visible.text
++    assert len(visible.json()['items'])==1 and visible.json()['version']==1
++    assert visible.json()['items'][0]['segments'][0]['translation']==body(text)['segments'][0]['translation']
++
++
++def test_independent_translation_artifact_tamper_is_rejected_not_reinterpreted_as_review(client,app):
++    from pathlib import Path
++    from apps.api import artifact_publication as ap
++    _,text=original(client);a=create(client,app,text)
++    manifest=ap.verify_publication(app.state.var_dir,a['publication_ref'])
++    payload=Path(app.state.var_dir)/manifest['path'];payload.chmod(0o644)
++    payload.write_bytes(payload.read_bytes()+b' ')
++    readback=client.get('/api/v1/translation-editions/'+a['id'])
++    assert readback.status_code==409,readback.text
++    accepted=review(client,app,a)
++    assert accepted.status_code==409,accepted.text
++
++
++def test_independent_later_parent_semantic_error_invalidates_existing_wording_child_until_explicit_correction(client,app):
++    _,text=original(client);a=create(client,app,text)
++    assert review(client,app,a).status_code==201
++    b=create(client,app,text,parent_edition_id=a['id'],change_kind='WORDING_ONLY',expected_version=1,
++        segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':'在成本前，收益不是10%。'}])
++    assert review(client,app,b).status_code==201
++    for e in (a,b):
++        assert client.get('/api/v1/translation-editions/'+e['id']).json()['current_eligibility']['eligible'] is True
++    assert review(client,app,a,decision='SEMANTIC_ERROR',expected_version=1).status_code==201
++    invalid=client.get('/api/v1/translation-editions/'+b['id']).json()
++    assert invalid['current_eligibility']['eligible'] is False
++    assert invalid['segments']==b['segments'] and invalid['content_sha256']==b['content_sha256']
++    c=create(client,app,text,parent_edition_id=b['id'],change_kind='SEMANTIC_CORRECTION',expected_version=2,
++        segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':'扣除成本前，收益不是10%。'}])
++    assert c['current_eligibility']['eligible'] is False
++    assert review(client,app,c).status_code==201
++    assert client.get('/api/v1/translation-editions/'+c['id']).json()['current_eligibility']['eligible'] is True
++    assert client.get('/api/v1/translation-editions/'+b['id']).json()['current_eligibility']['eligible'] is False
++
++
++from tests.test_document_jobs import provider
++
++
++def test_independent_published_fixture_machine_bridge_keeps_parse_anchors_task_parameters_and_truthful_origin(client,app,provider):
++    import httpx
++    from tests.test_document_jobs import parsed_source,write,claim,complete,provider_payload,docs
++    source_version,parsed=parsed_source(client)
++    assert write(client,'/budgets',{'category':'translation','limit':'1.00'},method='PUT').status_code==200
++    queued=write(client,'/document-jobs/translate',{'parse_id':parsed['id'],'max_cost':'0.20','max_output_tokens':1024})
++    assert queued.status_code==202,queued.text
++    job=claim(client)
++    result=docs.execute_translation(job['payload'],app.state.var_dir,
++        transport=httpx.MockTransport(lambda request:httpx.Response(200,json=provider_payload())))
++    complete(client,job,result)
++    as_role(client,app,'researcher')
++    response=post(client,f"/research-versions/{source_version['id']}/translation-editions/from-machine",{
++        'translation_id':result['id'],'reason':'Published worker fixture, no external model call','expected_version':0})
++    assert response.status_code==201,response.text
++    edition=response.json()
++    assert edition['origin']=='SYNTHETIC_FIXTURE'
++    assert edition['provenance']['transport_scope']=='SYNTHETIC_FIXTURE'
++    assert edition['provenance']['parameters']=={'temperature':0,'max_output_tokens':1024}
++    assert edition['provenance']['model']=='fixture-model-v1'
++    assert edition['provenance']['cost'] is None and edition['human_semantic_goldens_verified'] is False
++    assert [s['source_segment_id'] for s in edition['segments']]==[s['anchor'] for s in parsed['segments']]
++    assert [s['translation'] for s in edition['segments']]==[s['translation'] for s in result['segments']]
++    _,different=original(client)
++    cross=post(client,f"/research-versions/{different['id']}/translation-editions/from-machine",{
++        'translation_id':result['id'],'reason':'Cross-version rejection','expected_version':0})
++    assert cross.status_code==409,cross.text
++
++
++def test_independent_confirmed_source_retraction_blocks_edition_and_report_consistently_without_rewriting(client,app,translated_adoption):
++    from tests.test_cont24_independent import notice,confirm
++    f=translated_adoption;a=f['edition'];path='/api/v1/translation-editions/'+a['id']
++    reportpath='/api/v1/portfolio-comparisons/'+f['manifest']['id']+'/report'
++    before=client.get(reportpath).json()
++    change=notice(client,app,f['source'],a['version_id'])
++    assert client.get(path).json()['current_eligibility']['eligible'] is True
++    assert client.get(reportpath).json()['translation_review']['current_eligibility']['eligible'] is True
++    assert confirm(client,app,change).status_code==201
++    edition=client.get(path);assert edition.status_code==200,edition.text
++    assert edition.json()['current_eligibility']['eligible'] is False
++    assert edition.json()['content_sha256']==a['content_sha256']
++    after=client.get(reportpath).json()
++    assert after['content']==before['content'] and after['content_sha256']==before['content_sha256']
++    assert after['translation_review']['current_eligibility']['eligible'] is False
++    assert post(client,f"/portfolio-comparisons/{f['manifest']['id']}/reproduce",{}).status_code==409
++    impact=client.get('/api/v1/source-changes/'+change['id']+'/impact').json()
++    assert a['id'] in impact['affected']['translation_editions']
++
++
++def test_independent_withdrawal_is_exact_edition_not_whole_source_or_wording_family(client,app):
++    _,text=original(client);a=create(client,app,text)
++    assert review(client,app,a).status_code==201
++    b=create(client,app,text,parent_edition_id=a['id'],change_kind='WORDING_ONLY',expected_version=1,
++        segments=[{'source_segment_id':text['segments'][0]['anchor'],'translation':'在成本前，收益不是10%。'}])
++    assert review(client,app,b).status_code==201
++    withdrawn=post(client,f"/translation-editions/{a['id']}/withdrawals",{'reason':'Withdraw this edition only, no semantic-error claim','expected_version':1})
++    assert withdrawn.status_code==201,withdrawn.text
++    assert client.get('/api/v1/translation-editions/'+a['id']).json()['current_eligibility']['eligible'] is False
++    current=client.get('/api/v1/translation-editions/'+b['id']).json()
++    assert current['current_eligibility']['eligible'] is True
++    assert current['content_sha256']==b['content_sha256']
+--- /dev/null
++++ b/tests/test_cont25_translations.py
+@@ -0,0 +1,122 @@
++"""Author fault probes: synthetic text and transport, no human/model/live validation."""
++import json
++import sqlite3
++from uuid import uuid4
++import httpx
++import pytest
++from apps.api import library_translations as editions
++from apps.api.core import database
++from apps.api.artifact_publication import recover_publications
++from tests.test_library import item, version
++from tests.test_library_governance import as_role
++from tests.test_document_jobs import provider, write, claim, complete, provider_payload
++from apps.api import document_jobs as docs
++
++
++def fixture(client,app):
++    as_role(client,app,'researcher')
++    entry=item(client,title='CONT25 self-authored synthetic text',source_url='https://example.com/cont25',external_id=None,license='SELF-AUTHORED')
++    original=version(client,entry['id'],content='Returns are not 10% before costs.\n\nFormula $x=-2$.')
++    body={'origin':'SYNTHETIC_FIXTURE','segments':[{'source_segment_id':original['segments'][0]['anchor'],'translation':'成本前收益不是10%。'}],
++        'terminology_version':'fixture-v1','reason':'Synthetic software test','change_kind':'INITIAL','expected_version':0}
++    return original,body
++
++
++def post(client,path,body):
++    return client.post('/api/v1'+path,json=body,headers={'Idempotency-Key':str(uuid4())})
++
++
++def create(client,original,body):
++    response=post(client,f"/research-versions/{original['id']}/translation-editions",body)
++    assert response.status_code==201,response.text
++    return response.json()
++
++
++def test_edition_body_is_published_file_and_tamper_is_rejected(client,app):
++    original,body=fixture(client,app)
++    key=str(uuid4());url=f"/api/v1/research-versions/{original['id']}/translation-editions"
++    response=client.post(url,json=body,headers={'Idempotency-Key':key})
++    assert response.status_code==201,response.text
++    edition=response.json()
++    assert client.post(url,json=body,headers={'Idempotency-Key':key}).json()==edition
++    with database(app.state.var_dir,editions.CATALOG) as c:
++        raw=c.execute('SELECT data FROM library_translation_editions WHERE id=?',(edition['id'],)).fetchone()[0]
++        assert set(json.loads(raw))=={'id','scope_id','publication_ref'}
++        assert '成本前' not in raw and 'segments' not in raw
++        with pytest.raises(sqlite3.IntegrityError):
++            c.execute('UPDATE library_translation_editions SET data=? WHERE id=?',(raw,edition['id']))
++    path=app.state.var_dir/edition['publication_ref']['path']
++    assert '成本前' in path.read_text()
++    path.chmod(0o600);path.write_text('{}')
++    assert client.get('/api/v1/translation-editions/'+edition['id']).status_code==409
++    assert client.post(url,json=body,headers={'Idempotency-Key':key}).status_code==409
++
++
++def test_rollback_orphan_and_pending_commit_are_not_readable(client,app,monkeypatch):
++    original,body=fixture(client,app)
++    payload={'id':'ted_rolled_back','scope_id':original['id'],'version_id':original['id']}
++    with pytest.raises(RuntimeError):
++        with database(app.state.var_dir,editions.CATALOG) as c:
++            editions._store(c,editions.TABLES[0],payload)
++            raise RuntimeError('forced rollback')
++    assert client.get('/api/v1/translation-editions/ted_rolled_back').status_code==404
++    real_bind=editions.bind_after_commit
++    monkeypatch.setattr(editions,'bind_after_commit',lambda *args:None)
++    # Direct internal staged record never becomes a readable committed edition.
++    with database(app.state.var_dir,editions.CATALOG) as c:
++        editions._store(c,editions.TABLES[0],{'id':'ted_pending','scope_id':original['id']})
++    response=client.get('/api/v1/translation-editions/ted_pending')
++    assert response.status_code==409 and response.json()['error']['code']=='ARTIFACT_NOT_PUBLISHED'
++    monkeypatch.setattr(editions,'bind_after_commit',real_bind)
++
++
++def test_crashed_publication_can_recover_without_inline_body(client,app,monkeypatch):
++    original,body=fixture(client,app)
++    monkeypatch.setattr(editions,'bind_after_commit',lambda *args:None)
++    edition=create(client,original,body)
++    assert client.get('/api/v1/translation-editions/'+edition['id']).status_code==409
++    recover_publications(app.state.var_dir)
++    response=client.get('/api/v1/translation-editions/'+edition['id'])
++    assert response.status_code==200,response.text
++    assert response.json()['content_sha256']==edition['content_sha256']
++
++
++def test_wording_descendant_cannot_launder_later_semantic_error(client,app):
++    original,body=fixture(client,app);a=create(client,original,body)
++    as_role(client,app,'owner')
++    assert post(client,f"/translation-editions/{a['id']}/reviews",{'decision':'ACCEPT','reason':'Role test','expected_version':0}).status_code==201
++    as_role(client,app,'researcher')
++    b=create(client,original,{**body,'parent_edition_id':a['id'],'change_kind':'WORDING_ONLY','expected_version':1})
++    as_role(client,app,'owner')
++    assert post(client,f"/translation-editions/{b['id']}/reviews",{'decision':'ACCEPT','reason':'Role test','expected_version':0}).status_code==201
++    assert client.get('/api/v1/translation-editions/'+b['id']).json()['current_eligibility']['eligible']
++    assert post(client,f"/translation-editions/{a['id']}/reviews",{'decision':'SEMANTIC_ERROR','reason':'Synthetic later discovery','expected_version':1}).status_code==201
++    result=client.get('/api/v1/translation-editions/'+b['id']).json()
++    assert not result['current_eligibility']['eligible']
++    assert any(r['code']=='TRANSLATION_ANCESTOR_SEMANTIC_ERROR' for r in result['current_eligibility']['reasons'])
++
++
++def test_published_fixture_machine_import_maps_id_to_anchor_and_keeps_parameters(client,app,provider,monkeypatch):
++    original,body=fixture(client,app)
++    original_segments=docs._segments
++    def distinct_ids(*args,**kwargs):
++        return [{**s,'id':'synthetic-id:'+s['id']} for s in original_segments(*args,**kwargs)]
++    monkeypatch.setattr(docs,'_segments',distinct_ids)
++    response=write(client,'/document-jobs/parse',{'version_id':original['id']})
++    assert response.status_code==202,response.text
++    job=claim(client);parsed=docs.execute_parse(job['payload'],app.state.var_dir);complete(client,job,parsed)
++    assert parsed['segments'][0]['id']!=parsed['segments'][0]['anchor']
++    assert write(client,'/budgets',{'category':'translation','limit':'1.00'},method='PUT').status_code==200
++    response=write(client,'/document-jobs/translate',{'parse_id':parsed['id'],'max_cost':'0.20','max_output_tokens':512})
++    assert response.status_code==202,response.text
++    job=claim(client)
++    machine=docs.execute_translation(job['payload'],app.state.var_dir,transport=httpx.MockTransport(lambda request:httpx.Response(200,json=provider_payload())))
++    complete(client,job,machine)
++    as_role(client,app,'researcher')
++    response=post(client,f"/research-versions/{original['id']}/translation-editions/from-machine",{'translation_id':machine['id'],'reason':'Synthetic transport provenance probe','expected_version':0})
++    assert response.status_code==201,response.text
++    edition=response.json()
++    assert edition['origin']=='SYNTHETIC_FIXTURE'
++    assert edition['provenance']['parameters']=={'temperature':0,'max_output_tokens':512}
++    assert edition['segments'][0]['source_segment_id']==parsed['segments'][0]['anchor']
++    assert edition['provenance']['cost'] is None and not edition['current_eligibility']['eligible']

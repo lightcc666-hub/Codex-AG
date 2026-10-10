@@ -276,6 +276,7 @@ DOMAIN_TARGETS = {
     'model': ('business.sqlite', 'model_experiments', 'metadata'),
     'manual_parse': ('research_catalog.sqlite', 'research_version', 'data'),
     'manual_translation': ('research_catalog.sqlite', 'translation_job', 'data'),
+    'library_translation_edition': ('research_catalog.sqlite', 'library_translation_editions', 'data'),
     'document_parse': ('research_catalog.sqlite', 'document_parse', 'data'),
     'document_translation': ('research_catalog.sqlite', 'document_translation', 'data'),
     'document_asset': ('research_catalog.sqlite', 'document_asset', 'data'),

@@ -88,6 +88,9 @@ def resolve_evidence(c,var,item_id,version_id,evidence_id):
     segment=next((s for s in segments if s['anchor']==evidence.get('anchor')),None)
     if evidence.get('source_sha256')!=version.get('sha256') or not segment or evidence.get('quote') not in segment['original']:
         fail('LIBRARY_CROSS_VERSION','证据引文不属于固定原件',409)
+    if evidence.get('translation_edition_id'):
+        from .library_translations import evidence_binding
+        snapshot['translation_snapshot']=evidence_binding(c,var,evidence)
     return version,snapshot
 
 
@@ -122,6 +125,8 @@ def require_comparison_source_eligible(var,comparison_id):
                 if obj.get('comparison_id')!=comparison_id: continue
                 card=governance._card(c,var,obj['integration_card_id'])
                 require_source_eligible(c,card['item_id'],[card['version_id']])
+                from .library_translations import require_evidence_eligible
+                require_evidence_eligible(c,var,card['evidence_ids'])
 
 
 class Strict(BaseModel):
@@ -145,6 +150,8 @@ def create_experiment_link(item_id:str,body:ExperimentLink,request:Request):
         card=governance._card(c,var,body.integration_card_id)
         if card['item_id']!=item_id: fail('LIBRARY_CROSS_ITEM','接入卡不属于资料条目',409)
         require_source_eligible(c,item_id,[card['version_id']])
+        from .library_translations import require_evidence_eligible
+        require_evidence_eligible(c,var,card['evidence_ids'])
         manifest,config,resolved=_current(var,body.comparison_id)
         actual={'MODEL':resolved[-2]['id'],'PORTFOLIO':resolved[0]['inputs']['policy_id']}.get(card['target_module'])
         if not actual or card.get('implementation_ref')!=actual:
@@ -178,7 +185,11 @@ def verify_experiment_link(c,var,obj):
     if (card['content_sha256']!=obj['integration_card_sha256'] or manifest['content_sha256']!=obj['comparison_manifest_sha256']
             or manifest['content']['config']!=obj['comparison_config']):
         fail('LIBRARY_FROZEN_EXPERIMENT_CHANGED','冻结接入卡或实验配置变化',409)
-    return {**obj,'current_eligibility':source_eligibility(c,obj['item_id'],[obj['source_version_id']])}
+    from .library_translations import evidence_eligibility
+    current=source_eligibility(c,obj['item_id'],[obj['source_version_id']])
+    current['reasons'].extend(evidence_eligibility(c,var,card['evidence_ids'])['reasons'])
+    current['eligible']=not current['reasons']
+    return {**obj,'current_eligibility':current}
 
 
 class SourceChange(Strict):
@@ -270,7 +281,7 @@ def decide_source_change(identifier:str,body:ChangeDecision,request:Request):
 def _impact(c,var,change):
     from . import library_governance as governance
     versions=set(change['affected_version_ids'])
-    result={key:[] for key in ('versions','assets','parses','evidence','cards','experiment_links','comparisons','adoptions','strategy_versions')}
+    result={key:[] for key in ('versions','assets','parses','evidence','cards','experiment_links','comparisons','adoptions','strategy_versions','translation_editions','translation_reviews','reviews')}
     result['versions']=sorted(versions)
     for table,key in (('document_asset','assets'),('document_parse','parses'),('evidence','evidence')):
         for row in c.execute(f'SELECT id,data FROM {table}'):
@@ -281,6 +292,14 @@ def _impact(c,var,change):
                 version_id=json.loads(task['data']).get('version_id') if task else None
             else: version_id=obj.get('version_id')
             if version_id in versions: result[key].append(row['id'])
+    for row in c.execute('SELECT id,scope_id FROM library_translation_editions'):
+        if row['scope_id'] in versions: result['translation_editions'].append(row['id'])
+    for row in c.execute('SELECT id,scope_id FROM library_translation_reviews'):
+        if row['scope_id'] in result['translation_editions']: result['translation_reviews'].append(row['id'])
+    for row in c.execute('SELECT id,data FROM review'):
+        review=json.loads(row['data'])
+        if isinstance(review.get('evidence'),list) and set(review['evidence']).intersection(result['evidence']):
+            result['reviews'].append(row['id'])
     for row in c.execute('SELECT id FROM library_integration_cards WHERE item_id=?',(change['item_id'],)):
         card=governance._read(c,'library_integration_cards',row['id'])
         if card['version_id'] in versions: result['cards'].append(card['id'])

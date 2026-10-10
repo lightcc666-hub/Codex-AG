@@ -122,6 +122,8 @@ def create_card(item_id:str,body:IntegrationCard,request:Request):
         version,evidence=_evidence(c,request.app.state.var_dir,item_id,body.version_id,body.evidence_ids)
         from .library_lineage import require_source_eligible
         require_source_eligible(c,item_id,[body.version_id])
+        from .library_translations import require_evidence_eligible
+        require_evidence_eligible(c,request.app.state.var_dir,body.evidence_ids)
         value={**body.model_dump(exclude={'expected_version'}),'id':uid('intake'),'item_id':item_id,'version':advance_version(c,'integration:'+item_id,v),
                'source_version_sha256':version['sha256'],'evidence_snapshots':evidence,'created_at':now(),'submitted_by':actor(request)}
         stored=_store(c,'library_integration_cards',value);event(c,item_id,'integration_card_created',{'card_id':stored['id']})
@@ -176,6 +178,8 @@ def _adoption(c,var,identifier):
     if item['integration_card_sha256']!=card['content_sha256']:
         fail('LIBRARY_ADOPTION_REFERENCE_CHANGED','采用申请的冻结接入卡变化',409)
     eligibility=source_eligibility(c,item['item_id'],[card['version_id']])
+    from .library_translations import evidence_eligibility
+    eligibility['reasons'].extend(evidence_eligibility(c,var,card['evidence_ids'])['reasons'])
     if item['evidence_level'] not in current_item['achieved_evidence_levels']:
         eligibility['reasons'].append({'code':'LIBRARY_EVIDENCE_LEVEL_CHANGED'})
     try: _current(var,item['comparison_id'])
@@ -205,6 +209,8 @@ def create_adoption(item_id:str,body:AdoptionInput,request:Request):
         if card['item_id']!=item_id:fail('LIBRARY_CROSS_ITEM','接入卡不属于当前条目',409)
         from .library_lineage import require_source_eligible
         require_source_eligible(c,item_id,[card['version_id']])
+        from .library_translations import require_evidence_eligible
+        require_evidence_eligible(c,var,card['evidence_ids'])
         if body.evidence_level not in source['achieved_evidence_levels']:fail('LIBRARY_EVIDENCE_LEVEL_UNATTAINED','不能自行提升证据等级',409)
         version=require_version(c,'adoptions:'+item_id,request,body.expected_version,{},body.model_dump(),'adoption_request')
         comparison,supported=_comparison(var,body.comparison_id,card,body.strategy_version)

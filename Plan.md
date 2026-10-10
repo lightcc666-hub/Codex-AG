@@ -970,3 +970,8 @@ RQ-E052/RQ-E058仅补充已验的Linux子集，完整234项状态仍为5 impleme
 ## CONT24 检索导入与研究采用
 
 已验收有界软件流程，原始PRD没有新增整条完成。R16工程已实现但真实网络集成未验，单status纠正partial；R54手工影响闭环partial。实际测试、矩阵与缺口见docs/continuation/cont24/CHECKPOINT.md，下一步骤及真正外部输入见NEXT-SLICE.md。无实盘/付费/权限扩展。
+
+
+## CONT25 中文译文修订与证据追溯
+
+RQ-R33软件条款闭合；RQ-E064译文影响子链partial。R16仍partial，不能把真字节模拟HTTP当LIVE。准确矩阵及四轮实际证据见docs/continuation/cont25/CHECKPOINT.md；真人语义/市场/Windows等外部验收和下一工程见NEXT-SLICE.md。
