@@ -6,8 +6,8 @@
   "conclusion": "24项独立业务反例及7项独立运维回归通过，IR-01至IR-13在所测范围关闭；234项PRD仍属部分开发和离线软件验证，不能声明全量实现或全部验收",
   "requirements_total": 234,
   "summary": {
-    "partial": 176,
-    "not_implemented": 41,
+    "partial": 179,
+    "not_implemented": 38,
     "blocked": 5,
     "implemented": 12
   },
@@ -3335,27 +3335,39 @@
       "title": "四种运行模式与首阶段交付边界",
       "source_line": 932,
       "status": "partial",
-      "implemented_scope": "历史回测和手工shadow清楚区分，实盘不可启用",
-      "gap": "真实前向shadow及broker_test未实现，不能将手工成交记账称P7",
+      "implemented_scope": "新增服务器拥有模式的独立合成影子/历史补算账户、冻结策略及资金/订单版本，界面/API/报告显式标记模拟；实盘入口持续硬关闭。",
+      "gap": "仅合成影子与历史补算；真实前向行情、券商测试、真实通道尚未验收。新版本是独立现金起点，不拼接旧账户绩效。",
       "evidence_paths": [
         "apps/api/quant.py",
         "tests/test_quant.py",
         "tests/test_independent.py",
         "apps/api/ledger.py",
-        "tests/test_ledger.py"
+        "tests/test_ledger.py",
+        "docs/continuation/cont20/CHECKPOINT.md",
+        "docs/continuation/cont20/review/core-acceptance.md",
+        "docs/continuation/cont20/evidence/round-3/full-backend.json",
+        "tests/test_shadow_runtime.py",
+        "tests/test_cont20_independent.py",
+        "tests/test_cont20_recovery.py"
       ],
-      "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围",
+      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 932 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
-      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据"
+      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
+      "prior_assessment_cont19": {
+        "status": "partial",
+        "implemented_scope": "历史回测和手工shadow清楚区分，实盘不可启用",
+        "gap": "真实前向shadow及broker_test未实现，不能将手工成交记账称P7",
+        "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      }
     },
     {
       "requirement_id": "RQ-Q30",
       "chapter": "第15章 日线影子运行 未来实盘与分钟级范围",
       "title": "日线运行日程与真实时间证据",
       "source_line": 936,
-      "status": "not_implemented",
-      "implemented_scope": "通用停止/任务恢复与手工账本可用",
-      "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+      "status": "partial",
+      "implemented_scope": "新增实际训练模型冻结推理、日历/到达/新鲜度/字段门禁、持久DailyRun、系统内显式启用调度、后续会话模拟成交与精确对账。账户+策略版本+交易日业务唯一，租约围栏和原子发布支持同日故障重试。",
+      "gap": "跨交易日缺失会话暂停旧版本并要求独立新版本，尚无原版本持仓自动续接。真实数据接入、公司行为/资金流/复权模型、初始持仓及更细字段依赖分离未闭合；当前最多60会话。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3363,20 +3375,32 @@
         "services/worker/main.py",
         "tests/test_independent.py",
         "apps/api/ledger.py",
-        "tests/test_ledger.py"
+        "tests/test_ledger.py",
+        "docs/continuation/cont20/CHECKPOINT.md",
+        "docs/continuation/cont20/review/core-acceptance.md",
+        "docs/continuation/cont20/evidence/round-3/full-backend.json",
+        "tests/test_shadow_runtime.py",
+        "tests/test_cont20_independent.py",
+        "tests/test_cont20_recovery.py"
       ],
-      "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围",
+      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 936 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
-      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据"
+      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
+      "prior_assessment_cont19": {
+        "status": "not_implemented",
+        "implemented_scope": "通用停止/任务恢复与手工账本可用",
+        "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+        "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      }
     },
     {
       "requirement_id": "RQ-Q32",
       "chapter": "第15章 日线影子运行 未来实盘与分钟级范围",
       "title": "日报 周报 月报与收益配置",
       "source_line": 945,
-      "status": "not_implemented",
-      "implemented_scope": "通用停止/任务恢复与手工账本可用",
-      "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+      "status": "partial",
+      "implemented_scope": "新增可选日/周/月ReportPolicy与不可变系统内报告，依权威逐日TWR复利、费用按业务日去重、截止时间控制、缺失/陈旧/MTD标记；关闭周期保留历史。",
+      "gap": "完整基准相对收益、换手、集中度变化和月度完整归因未实现；当前仅成本后系统内报告。真实公司行为/资金流在每日适配器中明确拒绝，未完成端到端验收。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3384,20 +3408,32 @@
         "services/worker/main.py",
         "tests/test_independent.py",
         "apps/api/ledger.py",
-        "tests/test_ledger.py"
+        "tests/test_ledger.py",
+        "docs/continuation/cont20/CHECKPOINT.md",
+        "docs/continuation/cont20/review/core-acceptance.md",
+        "docs/continuation/cont20/evidence/round-3/full-backend.json",
+        "tests/test_shadow_runtime.py",
+        "tests/test_cont20_independent.py",
+        "tests/test_cont20_recovery.py"
       ],
-      "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围",
+      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 945 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
-      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据"
+      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
+      "prior_assessment_cont19": {
+        "status": "not_implemented",
+        "implemented_scope": "通用停止/任务恢复与手工账本可用",
+        "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+        "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      }
     },
     {
       "requirement_id": "RQ-Q35",
       "chapter": "第15章 日线影子运行 未来实盘与分钟级范围",
       "title": "模式切换 API 运维失败与恢复演练",
       "source_line": 960,
-      "status": "not_implemented",
-      "implemented_scope": "通用停止/任务恢复与手工账本可用",
-      "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+      "status": "partial",
+      "implemented_scope": "新增账户/日运行/报告/恢复API、健康状态与审计，实际子进程终止后的同日租约恢复、重复业务身份、原子发布和过期围栏验证；中文手册保留限制。",
+      "gap": "真实供应商超时/断网与告警服务失效、Windows、跨日原版本持仓恢复、真实市场持续运行仍未验证；本轮故障测试区分注入与实际进程终止，不冒称真实服务演练。",
       "evidence_paths": [
         "apps/web/src/App.tsx",
         "apps/api/platform.py",
@@ -3405,11 +3441,23 @@
         "services/worker/main.py",
         "tests/test_independent.py",
         "apps/api/ledger.py",
-        "tests/test_ledger.py"
+        "tests/test_ledger.py",
+        "docs/continuation/cont20/CHECKPOINT.md",
+        "docs/continuation/cont20/review/core-acceptance.md",
+        "docs/continuation/cont20/evidence/round-3/full-backend.json",
+        "tests/test_shadow_runtime.py",
+        "tests/test_cont20_independent.py",
+        "tests/test_cont20_recovery.py"
       ],
-      "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围",
+      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 960 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
-      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据"
+      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
+      "prior_assessment_cont19": {
+        "status": "not_implemented",
+        "implemented_scope": "通用停止/任务恢复与手工账本可用",
+        "gap": "缺DailyRun真实时钟调度、日历/行情到齐、日周月ReportPolicy、影子完整运行/中断恢复链",
+        "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      }
     },
     {
       "requirement_id": "RQ-Q31",
@@ -3417,18 +3465,30 @@
       "title": "影子观察 稳定性与晋级依据",
       "source_line": 941,
       "status": "blocked",
-      "implemented_scope": "仅保留未来60交易日要求",
-      "gap": "没有冻结真实数据通道和至少60个真实交易日ShadowReview，不能压缩模拟替代",
+      "implemented_scope": "新增软件ShadowReview，关联逐日来源、数值、费用、风险/暂停/恢复与排除理由；合成及补算实际前向天数恒0，不自动晋级。真实时间验收仍阻塞。",
+      "gap": "至少60个真实交易日及真实通道稳定性/策略样本须实际经过时间和独立验收，合成回放与测试时钟不能替代。完整策略风险收益/风险场景门槛仍待证。",
       "evidence_paths": [
         "AGENTS.md",
         "Plan.md",
         "PRD.md",
         "agents/tasks.json",
-        "docs/decision_log.md"
+        "docs/decision_log.md",
+        "docs/continuation/cont20/CHECKPOINT.md",
+        "docs/continuation/cont20/review/core-acceptance.md",
+        "docs/continuation/cont20/evidence/round-3/full-backend.json",
+        "tests/test_shadow_runtime.py",
+        "tests/test_cont20_independent.py",
+        "tests/test_cont20_recovery.py"
       ],
-      "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围",
+      "verification": "CONT20冻结实际验证与独立审核见CHECKPOINT和当前证据索引；全部条款尚未闭合。",
       "required_acceptance": "按 PRD.md 第 941 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
-      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据"
+      "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
+      "prior_assessment_cont19": {
+        "status": "blocked",
+        "implemented_scope": "仅保留未来60交易日要求",
+        "gap": "没有冻结真实数据通道和至少60个真实交易日ShadowReview，不能压缩模拟替代",
+        "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围"
+      }
     },
     {
       "requirement_id": "RQ-Q33",
@@ -5515,5 +5575,22 @@
     "backend_tests": 1227,
     "frontend_tests": 10,
     "recorded_browser_flows": 90
+  },
+  "continuation_cont20": {
+    "scope": "bounded synthetic daily shadow and in-app reporting",
+    "requirements_changed": [
+      "RQ-Q29",
+      "RQ-Q30",
+      "RQ-Q31",
+      "RQ-Q32",
+      "RQ-Q35"
+    ],
+    "status_changes": 3,
+    "release": "v0.20.0-rc.1",
+    "verification": "FROZEN_SOFTWARE_SCOPE_PASSED",
+    "source_sha256": "fa978ac489c14dd620dc21b3a101d774567c3f4599ef6c999f2adfe48209aeaf",
+    "backend_tests": 1335,
+    "frontend_tests": 10,
+    "recorded_browser_flows": 93
   }
 }

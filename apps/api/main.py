@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio, importlib, os, sqlite3
 from pathlib import Path
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse,FileResponse
@@ -15,14 +16,22 @@ from .platform import init_platform
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
-    app=FastAPI(title='衡川量化研究 · A股本地工作台',version='0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
+    @asynccontextmanager
+    async def lifespan(app):
+        from .shadow_runtime import start_scheduler,stop_scheduler
+        start_scheduler(app)
+        try:
+            yield
+        finally:
+            await stop_scheduler(app)
+    app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version='0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
     app.state.var_dir=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).resolve();app.state.var_dir.mkdir(parents=True,exist_ok=True)
     init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
     init_artifacts(app.state.var_dir)
     app.state.tokens=tokens_for(app.state.var_dir)
     app.state.mutation_lock=asyncio.Lock()
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
-    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs'):
+    for name in ('platform','evidence_index','jobs','reference_data','data','raw_inputs','library','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','shadow_runtime'):
         module=importlib.import_module('apps.api.'+name)
         for method in ('init_db','init_storage'):
             if hasattr(module,method):getattr(module,method)(app.state.var_dir);break

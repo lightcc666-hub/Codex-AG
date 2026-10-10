@@ -1,0 +1,521 @@
+"""API-owned, persistent synthetic daily shadow workflow; no external scheduler or broker."""
+from __future__ import annotations
+import asyncio,copy,hashlib,json,shutil,time
+from datetime import date,datetime,timedelta,timezone,time as day_time
+from pathlib import Path
+from typing import Literal
+from zoneinfo import ZoneInfo
+from fastapi import APIRouter,Request,HTTPException
+from pydantic import BaseModel,ConfigDict,Field,model_validator,field_validator
+from .core import database,digest,uid,require_running,runtime_state
+from .portfolio_engine import cents,money,aware,AccountSnapshot,ExitPolicy
+from .walkforward_portfolio_engine import SchedulePolicy
+from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
+
+router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
+TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED'}
+
+def clock():return datetime.now(timezone.utc)
+def stamp():return clock().isoformat()
+def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+def identity():
+    names=('shadow_runtime.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
+
+def init_db(var):
+    with database(var) as c:
+        c.executescript('''
+        CREATE TABLE IF NOT EXISTS shadow_accounts(id TEXT PRIMARY KEY,content TEXT NOT NULL,paused INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT '',enabled INTEGER NOT NULL DEFAULT 0,last_clock TEXT);
+        CREATE TABLE IF NOT EXISTS shadow_strategies(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,content TEXT NOT NULL,sha TEXT NOT NULL,report_policy_id TEXT NOT NULL,state TEXT,active INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS shadow_observations(id TEXT PRIMARY KEY,strategy_id TEXT NOT NULL,snapshot_id TEXT NOT NULL,received_at TEXT NOT NULL,content TEXT NOT NULL,UNIQUE(strategy_id,snapshot_id));
+        CREATE TABLE IF NOT EXISTS shadow_daily_runs(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,strategy_id TEXT NOT NULL,trade_date TEXT NOT NULL,status TEXT NOT NULL,fence INTEGER NOT NULL DEFAULT 0,lease_until TEXT,content TEXT NOT NULL,UNIQUE(account_id,strategy_id,trade_date));
+        CREATE TABLE IF NOT EXISTS shadow_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,account_id TEXT NOT NULL,at TEXT NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL,previous_sha TEXT NOT NULL,sha TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS shadow_report_objects(id TEXT PRIMARY KEY,kind TEXT NOT NULL,content TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS shadow_scheduler_health(id INTEGER PRIMARY KEY CHECK(id=1),last_tick TEXT,last_error TEXT);
+        CREATE TRIGGER IF NOT EXISTS shadow_report_no_update BEFORE UPDATE ON shadow_report_objects BEGIN SELECT RAISE(ABORT,'shadow report immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS shadow_report_no_delete BEFORE DELETE ON shadow_report_objects BEGIN SELECT RAISE(ABORT,'shadow report immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS shadow_event_no_update BEFORE UPDATE ON shadow_events BEGIN SELECT RAISE(ABORT,'shadow event immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS shadow_event_no_delete BEFORE DELETE ON shadow_events BEGIN SELECT RAISE(ABORT,'shadow event immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS shadow_strategy_identity BEFORE UPDATE OF content,sha,account_id ON shadow_strategies BEGIN SELECT RAISE(ABORT,'shadow strategy immutable'); END;
+        CREATE TRIGGER IF NOT EXISTS shadow_strategy_history BEFORE DELETE ON shadow_strategies BEGIN SELECT RAISE(ABORT,'shadow strategy history immutable'); END;
+        ''')
+
+def event(c,account,kind,data):
+    old=c.execute('SELECT sha FROM shadow_events WHERE account_id=? ORDER BY seq DESC LIMIT 1',(account,)).fetchone();previous=old[0] if old else 'GENESIS'
+    body={'account_id':account,'at':stamp(),'kind':kind,'data':data,'previous_sha':previous};sha=digest(body)
+    c.execute('INSERT INTO shadow_events(account_id,at,kind,data,previous_sha,sha) VALUES(?,?,?,?,?,?)',(account,body['at'],kind,json.dumps(data),previous,sha))
+
+def account(c,identifier):
+    row=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(identifier,)).fetchone()
+    if row is None:fail('SHADOW_ACCOUNT_NOT_FOUND','影子账户不存在',404)
+    return {**dict(row),'content':json.loads(row['content'])}
+
+def strategy(c,identifier):
+    row=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(identifier,)).fetchone()
+    if row is None:fail('SHADOW_STRATEGY_NOT_FOUND','冻结影子策略不存在',404)
+    obj={**dict(row),'content':json.loads(row['content']),'state':json.loads(row['state']) if row['state'] else None}
+    if digest(obj['content'])!=obj['sha']:fail('SHADOW_STRATEGY_INTEGRITY','冻结策略摘要不一致')
+    return obj
+
+def _public_strategy(s):return {k:v for k,v in s.items() if k!='state'}
+def _public_run(row):return {**json.loads(row['content']),'completion_state':row['status'],'status':row['status'],'fence':row['fence'],'lease_until':row['lease_until']}
+def save_run(c,row,data,status):
+    data.update(completion_state=status,status=status,updated_at=stamp())
+    c.execute('UPDATE shadow_daily_runs SET content=?,status=? WHERE id=?',(json.dumps(data),status,row['id']))
+    return _public_run(c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
+
+def current_guard(var,s):
+    if s['content']['code_identity']!=identity():fail('SHADOW_CODE_CHANGED','代码已变化，请保留旧记录并登记新策略版本')
+    from .data_withdrawals import assert_dataset_active
+    assert_dataset_active(var,s['content']['training_dataset_id'])
+    if not s['active']:fail('SHADOW_STRATEGY_INACTIVE','旧策略版本已停止产生新决策')
+
+class Strict(BaseModel):model_config=ConfigDict(extra='forbid')
+class AccountInput(Strict):
+    name:str=Field(min_length=1,max_length=100)
+    mode:Literal['SYNTHETIC_SHADOW','BACKFILL']
+    initial_cash:str
+    @field_validator('initial_cash')
+    @classmethod
+    def cash(cls,v):
+        amount=cents(v)
+        if amount<=0:raise ValueError('初始模拟现金必须为正')
+        return money(amount)
+class DailySchedule(Strict):
+    start_date:date
+    end_date:date
+    scheduled_time:str
+    latest_decision_time:str
+    late_policy:Literal['SKIP','DEFER']
+    max_data_age_seconds:int=Field(ge=1,le=86400,strict=True)
+    max_sessions:int=Field(ge=2,le=60,strict=True)
+    @field_validator('scheduled_time','latest_decision_time')
+    @classmethod
+    def tod(cls,v):
+        if len(v)!=5 or day_time.fromisoformat(v).isoformat(timespec='minutes')!=v:raise ValueError('时间必须HH:MM')
+        return v
+    @model_validator(mode='after')
+    def bounds(self):
+        if self.end_date<self.start_date or self.latest_decision_time<self.scheduled_time:raise ValueError('日程边界无效')
+        return self
+class StrategyInput(Strict):
+    account_id:str
+    name:str=Field(min_length=1,max_length=100)
+    model_experiment_id:str
+    policy_id:str
+    rules_id:str
+    action_version_id:str
+    flow_version_id:str
+    reference_version_id:str
+    report_policy_id:str
+    daily_schedule:DailySchedule
+    schedule_policy:SchedulePolicy
+    exit_policy:ExitPolicy
+class ObserveInput(Strict):
+    strategy_version:str
+    snapshot_id:str
+    unavailable_fields:list[str]=Field(default_factory=list,max_length=10)
+class RunInput(Strict):
+    strategy_version:str
+    trade_date:date|None=None
+    snapshot_id:str|None=None
+class Control(Strict):
+    reason:str=Field(min_length=1,max_length=1000)
+class Enable(Control):enabled:bool=Field(strict=True)
+class PolicyChange(Control):report_policy_id:str
+class ReportInput(Strict):
+    strategy_version:str
+    period:Literal['DAILY','WEEKLY','MONTHLY']
+    period_date:date
+
+@router.post('/shadow-accounts',status_code=201)
+def create_account(body:AccountInput,request:Request):
+    var=request.app.state.var_dir;identifier=uid('sha');content={**body.model_dump(),'id':identifier,'created_at':stamp(),'synthetic':True,'real_forward_verified':False,'live_enabled':False,'origin':'EXPLICIT_SIMULATED_CASH_NO_REAL_ACCOUNT'}
+    with database(var) as c:
+        c.execute('INSERT INTO shadow_accounts(id,content) VALUES(?,?)',(identifier,json.dumps(content)));event(c,identifier,'ACCOUNT_CREATED',{'mode':body.mode,'actor':request.state.actor})
+    return content
+@router.get('/shadow-accounts')
+def list_accounts(request:Request):
+    with database(request.app.state.var_dir) as c:return {'items':[account(c,r[0]) for r in c.execute('SELECT id FROM shadow_accounts ORDER BY id').fetchall()]}
+
+@router.post('/report-policies',status_code=201)
+def create_report_policy(body:ReportPolicy,request:Request):
+    content=body.model_dump(mode='json');identifier='srp_'+digest(content)[:24]
+    with database(request.app.state.var_dir) as c:c.execute('INSERT OR IGNORE INTO shadow_report_objects VALUES(?,?,?,?)',(identifier,'POLICY',json.dumps(content),stamp()))
+    return {'id':identifier,'content':content,'content_sha256':digest(content)}
+def policy(c,identifier):
+    row=c.execute('SELECT content FROM shadow_report_objects WHERE id=? AND kind=?',(identifier,'POLICY')).fetchone()
+    if not row:fail('SHADOW_REPORT_POLICY_NOT_FOUND','报告政策不存在',404)
+    return json.loads(row[0])
+@router.get('/report-policies')
+def list_report_policies(request:Request):
+    with database(request.app.state.var_dir) as c:return {'items':[{'id':r['id'],'content':json.loads(r['content'])} for r in c.execute("SELECT * FROM shadow_report_objects WHERE kind='POLICY'")]}
+
+@router.post('/shadow-strategies',status_code=201)
+def create_strategy(body:StrategyInput,request:Request):
+    from .models import _detail,verify_model_report_identity,ModelExperiment
+    from .portfolio_research import read_object
+    from .reference_data import get_reference
+    var=request.app.state.var_dir;require_running(var)
+    with database(var) as c:
+        a=account(c,body.account_id);policy(c,body.report_policy_id)
+        report=_detail(var,body.model_experiment_id)
+        if report['status']!='COMPLETED':fail('SHADOW_MODEL_NOT_READY','模型尚未完成训练')
+        model=verify_model_report_identity(var,report);config=ModelExperiment.model_validate(report['config'])
+        if config.research_view_id:fail('SHADOW_ADJUSTED_MODEL_UNSUPPORTED','当前每日影子尚未支持调整视图模型，请使用明确原价模型')
+        if model['input']['synthetic'] is not True:fail('SHADOW_SYNTHETIC_ONLY','当前流程仅验收合成数据与规则',403)
+        objects={key:read_object(var,getattr(body,field),kind)['content'] for key,field,kind in [('policy','policy_id','policy'),('rules','rules_id','rules'),('action_version','action_version_id','actions'),('flow_version','flow_version_id','flows')]}
+        ref=get_reference(var,body.reference_version_id)
+        if ref['synthetic'] is not True or any(objects[k].get('synthetic') is not True for k in ('action_version','flow_version')) or objects['rules']['provenance']!='SYNTHETIC_ASSUMPTION':fail('SHADOW_SYNTHETIC_ONLY','参考日历、规则、公司行为及资金流须明确合成',403)
+        if set(objects['policy']['allowed_symbols'])!=set(model['universe']):fail('SHADOW_UNIVERSE','策略股票池须与冻结模型一致')
+        exchanges={s[:2] for s in model['universe']};byday={}
+        for row in ref['calendar']:
+            if row['exchange'] in exchanges:byday.setdefault(row['date'],{})[row['exchange']]=row['is_open']
+        axis=sorted(d for d,values in byday.items() if set(values)==exchanges and all(values.values()))
+        daily=body.daily_schedule
+        if not ref['coverage_start']<=str(daily.start_date)<=str(daily.end_date)<=ref['coverage_end']:fail('SHADOW_CALENDAR_COVERAGE','日程超出冻结日历覆盖')
+        if daily.scheduled_time<objects['policy']['data_cutoff_time']:fail('SHADOW_SCHEDULE_BEFORE_DATA_CUTOFF','日程不能早于组合数据截止时间')
+        selected=[d for d in axis if str(daily.start_date)<=d<=str(daily.end_date)]
+        if not selected or len(selected)>daily.max_sessions:fail('SHADOW_SESSION_BUDGET','日程必须包含有界有效会话')
+        content={'config':body.model_dump(mode='json'),'model':model,'model_sha256':digest(model),'model_config':config.model_dump(mode='json'),**objects,'reference':ref,'session_dates':axis,'scheduled_sessions':selected,'training_dataset_id':config.dataset_id,'model_experiment_id':body.model_experiment_id,'code_identity':identity(),'created_at':stamp(),'account_mode':a['content']['mode'],'synthetic':True,'live_enabled':False}
+        identifier='shs_'+digest(content)[:24]
+        prior_versions=[r[0] for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(body.account_id,))]
+        c.execute('UPDATE shadow_strategies SET active=0 WHERE account_id=?',(body.account_id,))
+        if prior_versions:event(c,body.account_id,'STRATEGY_VERSION_REPLACED',{'previous':prior_versions,'new':identifier,'initial_cash_reset':'NEW_EXPLICIT_STRATEGY_VERSION'})
+        c.execute('INSERT INTO shadow_strategies(id,account_id,content,sha,report_policy_id) VALUES(?,?,?,?,?)',(identifier,body.account_id,json.dumps(content),digest(content),body.report_policy_id));event(c,body.account_id,'STRATEGY_REGISTERED',{'strategy_version':identifier,'model_sha256':digest(model),'actor':request.state.actor})
+    return {'id':identifier,'content':content,'content_sha256':digest(content)}
+@router.get('/shadow-strategies')
+def list_strategies(request:Request):
+    with database(request.app.state.var_dir) as c:return {'items':[_public_strategy(strategy(c,r[0])) for r in c.execute('SELECT id FROM shadow_strategies ORDER BY id').fetchall()]}
+@router.get('/shadow-strategies/{identifier}')
+def get_strategy(identifier:str,request:Request):
+    with database(request.app.state.var_dir) as c:return _public_strategy(strategy(c,identifier))
+
+@router.post('/shadow-observations',status_code=201)
+def observe(body:ObserveInput,request:Request):return register_observation(request.app.state.var_dir,body,request.state.actor)
+def register_observation(var,body,actor):
+    from .data import get_dataset_manifest,load_rows
+    from .data_withdrawals import assert_dataset_active
+    with database(var) as c:
+        s=strategy(c,body.strategy_version);current_guard(var,s);a=account(c,s['account_id'])
+        old=c.execute('SELECT * FROM shadow_observations WHERE strategy_id=? AND snapshot_id=?',(s['id'],body.snapshot_id)).fetchone()
+        if old:
+            obj=json.loads(old['content'])
+            if obj['unavailable_fields']!=body.unavailable_fields:fail('SHADOW_OBSERVATION_CONFLICT','同一快照的到达声明不可改写')
+            return obj
+        assert_dataset_active(var,body.snapshot_id);meta=get_dataset_manifest(var,body.snapshot_id)
+        if meta.get('synthetic') is not True or meta.get('contains_revisions') or meta['row_count']>20000:fail('SHADOW_INPUT_SCOPE','仅接受有界、明确合成且无修订的原始快照')
+        if meta.get('reference_version_id')!=s['content']['reference']['id']:fail('SHADOW_REFERENCE_MISMATCH','快照必须绑定策略冻结参考日历')
+        allowed={'open','high','low','close','volume','amount'}
+        if not set(body.unavailable_fields)<=allowed:fail('SHADOW_UNKNOWN_FIELD','未知未到齐字段',422)
+        rows=load_rows(var,body.snapshot_id,include_revisions=False);now=clock();today=now.astimezone(TZ).date().isoformat()
+        if a['content']['mode']=='SYNTHETIC_SHADOW' and (meta['end_date']>today or any(aware(r['available_at'])>now for r in rows)):fail('SHADOW_FUTURE_OBSERVATION','实时影子不能登记尚未发生或尚不可用的行情')
+        obj={'id':'sho_'+digest({'strategy':s['id'],'snapshot':body.snapshot_id})[:24],'strategy_version':s['id'],'snapshot_id':body.snapshot_id,'snapshot_sha256':meta['content_sha256'],'received_at':now.isoformat(),'unavailable_fields':body.unavailable_fields,'start_date':meta['start_date'],'end_date':meta['end_date'],'synthetic':True,'source_time_authority':'IMPORTER_ASSERTED_SYNTHETIC_FIXTURE'}
+        c.execute('INSERT INTO shadow_observations VALUES(?,?,?,?,?)',(obj['id'],s['id'],body.snapshot_id,obj['received_at'],json.dumps(obj)));event(c,s['account_id'],'OBSERVATION_RECEIVED',obj)
+    return obj
+
+
+def day_time_at(day,tod):return datetime.combine(date.fromisoformat(day),day_time.fromisoformat(tod),TZ)
+def make_run(c,a,s,day):
+    identifier='day_'+digest({'account':a['id'],'strategy':s['id'],'day':day})[:24]
+    row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
+    if row:return row
+    scheduled=day_time_at(day,s['content']['config']['daily_schedule']['scheduled_time']).isoformat()
+    body={'id':identifier,'run_id':identifier,'account_id':a['id'],'strategy_version':s['id'],'trade_date':day,'business_date':day,'scheduled_at':scheduled,'started_at':None,'data_cutoff':None,'snapshot_id':None,'decision_id':None,'target_id':None,'execution_session':None,'completion_state':'WAITING_DATA','late_reason':None,'mode':a['content']['mode'],'synthetic':True,'real_forward_verified':False,'valid_forward_observation':False,'exclusion_reasons':['SYNTHETIC_SOFTWARE_ONLY'],'report_generation':'EXPLICIT_USER_REQUEST_REQUIRED','created_at':stamp()}
+    c.execute('INSERT INTO shadow_daily_runs(id,account_id,strategy_id,trade_date,status,content) VALUES(?,?,?,?,?,?)',(identifier,a['id'],s['id'],day,'WAITING_DATA',json.dumps(body)));event(c,a['id'],'DAILY_RUN_CREATED',{'run_id':identifier,'trade_date':day})
+    return c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
+
+@router.post('/shadow-runs')
+def run_daily(body:RunInput,request:Request):
+    if body.snapshot_id:register_observation(request.app.state.var_dir,ObserveInput(strategy_version=body.strategy_version,snapshot_id=body.snapshot_id),request.state.actor)
+    return advance(request.app.state.var_dir,body.strategy_version,str(body.trade_date) if body.trade_date else None,request.state.actor)
+
+
+def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
+    """Persist reservation, compute without write lock, then atomically publish once."""
+    from .data import load_rows,get_dataset_manifest
+    from .data_withdrawals import assert_dataset_active
+    from .models import FACTOR_REGISTRY
+    from .shadow_engine import advance_shadow
+    now=clock();today=now.astimezone(TZ).date().isoformat();require_running(var)
+    with database(var) as c:
+        s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);mode=a['content']['mode'];schedule=s['content']['config']['daily_schedule']
+        day=trade_day or today
+        if mode=='SYNTHETIC_SHADOW' and day!=today:fail('SHADOW_NO_BACKDATING','实时影子只处理服务器当前业务日；中断历史须独立补算账户')
+        if not schedule['start_date']<=day<=schedule['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
+        row=make_run(c,a,s,day);data=json.loads(row['content'])
+        if row['status'] in TERMINAL:return _public_run(row)
+        if a['paused']:return save_run(c,row,{**data,'blocked_reason':a['reason']},'PAUSED')
+        if a['last_clock'] and now<aware(a['last_clock']):
+            c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('CLOCK_REGRESSION',a['id']));event(c,a['id'],'CLOCK_REGRESSION',{'previous':a['last_clock'],'observed':now.isoformat()});return save_run(c,row,{**data,'blocked_reason':'CLOCK_REGRESSION'},'PAUSED')
+        c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(now.isoformat(),a['id']))
+        if day not in s['content']['scheduled_sessions']:return save_run(c,row,{**data,'exclusion_reasons':data['exclusion_reasons']+['EXCHANGE_CALENDAR_CLOSED']},'SKIPPED_CLOSED')
+        if s['state'] and day<=s['state']['session_date']:fail('SHADOW_HISTORY_IMMUTABLE','已完成日期不能插入或改写历史')
+        if s['state']:
+            missing=[d for d in s['content']['scheduled_sessions'] if s['state']['session_date']<d<day]
+            if missing:
+                for missed in missing:
+                    missed_run=make_run(c,a,s,missed)
+                    if missed_run['status'] not in TERMINAL:save_run(c,missed_run,{**json.loads(missed_run['content']),'late_reason':'SERVICE_INTERRUPTION_NO_RETROACTIVE_DECISION'},'SKIPPED_LATE')
+                c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('MISSED_SESSION_REQUIRES_NEW_VERSION',a['id']))
+                event(c,a['id'],'MISSED_SESSIONS_PAUSED',{'dates':missing,'rule':'NO_IMPLICIT_BACKDATED_REPLAY'})
+                return save_run(c,row,{**data,'blocked_reason':'MISSED_SESSION_REQUIRES_NEW_VERSION'},'PAUSED')
+        if row['status']=='RUNNING' and row['lease_until'] and aware(row['lease_until'])>now:return _public_run(row)
+        active=c.execute("SELECT id FROM shadow_daily_runs WHERE strategy_id=? AND status='RUNNING' AND lease_until>? AND id!=?",(identifier,now.isoformat(),row['id'])).fetchone()
+        if active:fail('SHADOW_PRIOR_RUN_ACTIVE','先前日任务仍持有有效租约')
+        if mode=='SYNTHETIC_SHADOW' and now<day_time_at(day,schedule['scheduled_time']):return save_run(c,row,data,'WAITING_SCHEDULE')
+        if mode=='SYNTHETIC_SHADOW' and now>day_time_at(day,schedule['latest_decision_time']):
+            data['late_reason']='SERVER_TIME_AFTER_REGISTERED_DECISION_WINDOW';data['deferred_to']=next((d for d in s['content']['scheduled_sessions'] if d>day),None)
+            event(c,a['id'],'LATE_'+schedule['late_policy'],{'run_id':row['id'],'deferred_to':data['deferred_to'],'rule':'NEXT_SESSION_RECOMPUTE_NO_OLD_SIGNAL_REPLAY'})
+            return save_run(c,row,data,'DEFERRED' if schedule['late_policy']=='DEFER' else 'SKIPPED_LATE')
+        candidates=c.execute('SELECT * FROM shadow_observations WHERE strategy_id=? ORDER BY received_at DESC,id DESC',(identifier,)).fetchall()
+        observation=next((json.loads(o['content']) for o in candidates if json.loads(o['content'])['start_date']<=day<=json.loads(o['content'])['end_date']),None)
+        if observation is None:return save_run(c,row,{**data,'blocked_reason':'DATA_NOT_ARRIVED'},'WAITING_DATA')
+        if aware(observation['received_at'])>now:fail('SHADOW_ARRIVAL_IN_FUTURE','服务器时钟早于已记录的数据到达时间')
+        fields={'open','high','low','close','volume'}|{f for factor in s['content']['model_config']['factors'] for f in FACTOR_REGISTRY[factor]['fields']}
+        missing=fields&set(observation['unavailable_fields'])
+        if missing:return save_run(c,row,{**data,'blocked_reason':'REQUIRED_FIELDS_NOT_READY','missing_fields':sorted(missing),'snapshot_id':observation['snapshot_id']},'WAITING_FIELDS')
+        assert_dataset_active(var,observation['snapshot_id']);meta=get_dataset_manifest(var,observation['snapshot_id'])
+        if meta['content_sha256']!=observation['snapshot_sha256']:fail('SHADOW_SNAPSHOT_CHANGED','登记快照内容已变化')
+        rows=[r for r in load_rows(var,observation['snapshot_id'],include_revisions=False) if r['date']<=day]
+        current=[r for r in rows if r['date']==day]
+        if set(r['symbol'] for r in current)!=set(s['content']['policy']['allowed_symbols']):return save_run(c,row,{**data,'blocked_reason':'INCOMPLETE_CURRENT_UNIVERSE'},'WAITING_DATA')
+        if mode=='SYNTHETIC_SHADOW':
+            if any(aware(r['available_at'])>now for r in rows):return save_run(c,row,{**data,'blocked_reason':'FUTURE_AVAILABILITY'},'WAITING_DATA')
+            if (now-min(aware(r['available_at']) for r in current)).total_seconds()>schedule['max_data_age_seconds'] or (now-aware(observation['received_at'])).total_seconds()>schedule['max_data_age_seconds']:return save_run(c,row,{**data,'blocked_reason':'STALE_DATA'},'WAITING_DATA')
+        if shutil.disk_usage(var).free<16*1024*1024:
+            c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('INSUFFICIENT_DISK',a['id']));event(c,a['id'],'DISK_PAUSE',{'run_id':row['id']})
+            return save_run(c,row,{**data,'blocked_reason':'INSUFFICIENT_DISK'},'PAUSED')
+        prior=s['state'];old_rows=prior['accepted_rows'] if prior else [];old_batches=prior['accepted_batches'] if prior else []
+        index={(r['symbol'],r['date']):r for r in old_rows}
+        if any((r['symbol'],r['date']) in index and digest(r)!=digest(index[(r['symbol'],r['date'])]) for r in rows):fail('SHADOW_HISTORY_REVISION','新快照改写已接受历史；保留原运行，需新版本独立重算')
+        new_rows=[r for r in rows if (r['symbol'],r['date']) not in index]
+        decision=now.isoformat();economic_time=decision if mode=='SYNTHETIC_SHADOW' else day_time_at(day,s['content']['policy']['data_cutoff_time']).isoformat()
+        initial=prior['frozen_account'] if prior else AccountSnapshot(id=a['id'],version=1,as_of=economic_time,cash_cny=a['content']['initial_cash'],frozen_cash_cny='0.00',lots=[]).model_dump(mode='json')
+        frozen={key:s['content'][key] for key in ('model','model_sha256','model_config','policy','rules','action_version','flow_version','reference','session_dates')}
+        frozen.update(account=initial,strategy_version=frozen['policy']['strategy_version'],protocol_sha256=s['sha'],schedule_policy=s['content']['config']['schedule_policy'],exit_policy=s['content']['config']['exit_policy'])
+        fence=row['fence']+1;lease=(now+timedelta(seconds=LEASE_SECONDS)).isoformat()
+        data.update(started_at=decision,actual_decision_at=None,data_cutoff=max(r['available_at'] for r in current),snapshot_id=observation['snapshot_id'],received_at=observation['received_at'],snapshot_sha256=meta['content_sha256'],decision_id='decision_'+digest({'run':row['id']})[:24],blocked_reason=None,attempt=fence)
+        data['input_sha256']=digest({'frozen':frozen,'rows':old_rows,'batches':old_batches,'new_rows':new_rows,'day':day,'decision':decision})
+        c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']));event(c,a['id'],'RUN_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'input_sha256':data['input_sha256']})
+    try:
+        result=advance_shadow(frozen,old_rows,old_batches,new_rows=new_rows,session_date=day,server_decision_at=decision,mode=mode,previous=prior['engine_result'] if prior else None)
+        finished=clock()
+        with database(var) as c:
+            live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,latest);require_running(var)
+            if live['fence']!=fence or live['status']!='RUNNING' or finished>aware(live['lease_until']):fail('SHADOW_STALE_FENCE','旧租约不能发表日运行')
+            if a['paused']:fail('SHADOW_PAUSED_DURING_RUN','运行期间账户已暂停')
+            if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','账户状态已变化，请恢复同一任务')
+            if mode=='SYNTHETIC_SHADOW' and (finished.astimezone(TZ).date().isoformat()!=day or finished>day_time_at(day,schedule['latest_decision_time'])):fail('SHADOW_DECISION_WINDOW_EXPIRED','计算结束已越过决策窗口，禁止倒签发表')
+            assert_dataset_active(var,observation['snapshot_id'])
+            state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
+            public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
+            data.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
+            c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
+            return save_run(c,dict(live),data,'COMPLETED')
+    except Exception as exc:
+        with database(var) as c:
+            live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
+            if live['fence']==fence and live['status']=='RUNNING':
+                reason=exc.detail.get('code') if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) else type(exc).__name__
+                data.update(blocked_reason=reason,error={'code':reason,'message':'日运行未成功持久发表；请检查数据/冻结版本/账务，原决策身份保留后重试'})
+                save_run(c,live,data,'FAILED');event(c,s['account_id'],'DAILY_RUN_FAILED',{'run_id':row['id'],'fence':fence,'reason':reason})
+        raise
+
+
+def check_history(c,identifier):
+    previous='GENESIS';count=0
+    for row in c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq',(identifier,)):
+        body={'account_id':row['account_id'],'at':row['at'],'kind':row['kind'],'data':json.loads(row['data']),'previous_sha':row['previous_sha']}
+        if row['previous_sha']!=previous or digest(body)!=row['sha']:fail('SHADOW_EVENT_HISTORY_INTEGRITY','账户事件链不一致')
+        previous=row['sha'];count+=1
+    for row in c.execute('SELECT id FROM shadow_strategies WHERE account_id=?',(identifier,)):
+        s=strategy(c,row['id']);state=s['state']
+        if state:
+            engine=state['engine_result']
+            if engine.get('state_sha256')!=digest({k:v for k,v in engine.items() if k!='state_sha256'}):fail('SHADOW_STATE_INTEGRITY','已保存影子状态摘要不一致')
+            if state['accepted_rows']!=engine['accepted_rows'] or state['accepted_batches']!=engine['accepted_batches'] or state['session_date']!=engine['business_date']:fail('SHADOW_STATE_INTEGRITY','持久账户与已对账前缀不一致')
+            if engine['reconciliation']['status']!='EXACT':fail('SHADOW_RECONCILIATION_REQUIRED','当前账本未精确对账')
+    return {'status':'VERIFIED','events':count,'event_head_sha256':previous}
+
+
+@router.get('/daily-runs')
+@router.get('/shadow-runs')
+def list_runs(request:Request,strategy_version:str|None=None):
+    with database(request.app.state.var_dir) as c:
+        rows=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(strategy_version,)).fetchall() if strategy_version else c.execute('SELECT * FROM shadow_daily_runs ORDER BY trade_date,id').fetchall()
+        return {'items':[_public_run(row) for row in rows]}
+@router.get('/daily-runs/{identifier}')
+@router.get('/shadow-runs/{identifier}')
+def get_run(identifier:str,request:Request):
+    with database(request.app.state.var_dir) as c:
+        row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
+        if row is None:fail('SHADOW_RUN_NOT_FOUND','日运行不存在',404)
+        return _public_run(row)
+
+
+@router.post('/shadow-accounts/{identifier}/pause')
+def pause(identifier:str,body:Control,request:Request):
+    with database(request.app.state.var_dir) as c:
+        account(c,identifier)
+        c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',(body.reason,identifier))
+        event(c,identifier,'PAUSED',{'reason':body.reason,'actor':request.state.actor})
+        return account(c,identifier)
+
+def resume_account(var,identifier,reason,actor):
+    require_running(var)
+    with database(var) as c:
+        a=account(c,identifier);integrity=check_history(c,identifier);now=clock()
+        if a['last_clock'] and now<aware(a['last_clock']):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','当前时钟仍早于最后可信时点')
+        if shutil.disk_usage(var).free<16*1024*1024:fail('SHADOW_DISK_LOW','可用磁盘空间不足，不能恢复')
+        active=[strategy(c,r[0]) for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]
+        for s in active:
+            current_guard(var,s)
+            from .data_withdrawals import assert_dataset_active
+            for observation in c.execute('SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],)):assert_dataset_active(var,observation['snapshot_id'])
+            if s['state'] and a['reason']=='MISSED_SESSION_REQUIRES_NEW_VERSION':fail('SHADOW_GAP_UNRESOLVED','历史会话缺失，须登记新版本或独立补算账户，禁止隐式追补')
+            if c.execute("SELECT 1 FROM shadow_daily_runs WHERE strategy_id=? AND status='RUNNING' AND lease_until>?",(s['id'],now.isoformat())).fetchone():fail('SHADOW_RUN_STILL_ACTIVE','运行仍持有效租约，先等待结束')
+        c.execute('UPDATE shadow_accounts SET paused=0,reason=? WHERE id=?',('',identifier));event(c,identifier,'RESUMED',{'reason':reason,'actor':actor,'integrity':integrity})
+        return account(c,identifier)
+@router.post('/shadow-accounts/{identifier}/resume')
+def resume(identifier:str,body:Control,request:Request):return resume_account(request.app.state.var_dir,identifier,body.reason,request.state.actor)
+class RuntimeResume(Control):account_id:str
+@router.post('/runtime/resume')
+def runtime_resume(body:RuntimeResume,request:Request):return resume_account(request.app.state.var_dir,body.account_id,body.reason,request.state.actor)
+
+
+@router.post('/shadow-accounts/{identifier}/schedule')
+def set_schedule(identifier:str,body:Enable,request:Request):
+    var=request.app.state.var_dir
+    with database(var) as c:
+        a=account(c,identifier);check_history(c,identifier)
+        if body.enabled:
+            require_running(var)
+            if a['paused']:fail('SHADOW_PAUSED','暂停账户不能启用调度')
+            if a['content']['mode']!='SYNTHETIC_SHADOW':fail('SHADOW_BACKFILL_MANUAL_ONLY','补算账户必须显式逐日请求，不能伪装实时调度')
+            active=[strategy(c,r[0]) for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]
+            if not active:fail('SHADOW_STRATEGY_REQUIRED','先登记冻结策略版本')
+            for s in active:current_guard(var,s)
+        c.execute('UPDATE shadow_accounts SET enabled=? WHERE id=?',(int(body.enabled),identifier));event(c,identifier,'SCHEDULE_CHANGED',{'enabled':body.enabled,'reason':body.reason,'actor':request.state.actor})
+        return account(c,identifier)
+
+
+@router.get('/shadow-accounts/{identifier}/events')
+def events(identifier:str,request:Request):
+    with database(request.app.state.var_dir) as c:
+        account(c,identifier);verified=check_history(c,identifier)
+        return {**verified,'items':[{**dict(r),'data':json.loads(r['data'])} for r in c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq',(identifier,))]}
+@router.get('/shadow-accounts/{identifier}/health')
+def health(identifier:str,request:Request):
+    var=request.app.state.var_dir
+    with database(var) as c:
+        a=account(c,identifier);verified=check_history(c,identifier)
+        scheduler=c.execute('SELECT * FROM shadow_scheduler_health WHERE id=1').fetchone()
+        running=c.execute("SELECT id,lease_until FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(identifier,)).fetchall()
+        return {'account_id':identifier,'paused':bool(a['paused']),'reason':a['reason'],'scheduler_enabled':bool(a['enabled']),
+            'scheduler_process_active':bool(getattr(request.app.state,'shadow_scheduler_task',None) and not request.app.state.shadow_scheduler_task.done()),
+            'scheduler':dict(scheduler) if scheduler else None,'integrity':verified,'runtime':runtime_state(var),
+            'scheduler_error':getattr(request.app.state,'shadow_scheduler_error',None),
+            'active_strategies':[{'id':s['id'],'last_session':s['state']['session_date'] if s['state'] else None,'last_reconciliation':s['state']['engine_result']['reconciliation'] if s['state'] else None,'ledger_sha256':digest(s['state']['engine_result']['canonical_ledger']) if s['state'] else None,'data_watermark':max((r['available_at'] for r in s['state']['accepted_rows']),default=None) if s['state'] else None} for s in [strategy(c,row[0]) for row in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]],
+            'inflight':[dict(r) for r in running],'disk_available_bytes':shutil.disk_usage(var).free,'effective_forward_days':0,'live_enabled':False,'report_generation':'EXPLICIT_USER_REQUEST_REQUIRED'}
+
+
+@router.post('/shadow-strategies/{identifier}/report-policy')
+def change_report_policy(identifier:str,body:PolicyChange,request:Request):
+    with database(request.app.state.var_dir) as c:
+        s=strategy(c,identifier);policy(c,body.report_policy_id)
+        c.execute('UPDATE shadow_strategies SET report_policy_id=? WHERE id=?',(body.report_policy_id,identifier))
+        event(c,s['account_id'],'REPORT_POLICY_CHANGED',{'strategy_version':identifier,'previous':s['report_policy_id'],'new':body.report_policy_id,'reason':body.reason,'actor':request.state.actor})
+        return _public_strategy(strategy(c,identifier))
+
+def _records(c,identifier):
+    s=strategy(c,identifier);records=[_public_run(row) for row in c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(identifier,))]
+    audits=[{**dict(r),'data':json.loads(r['data'])} for r in c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq',(s['account_id'],))]
+    for record in records:
+        cutoff=record.get('completed_at') or record.get('updated_at') or record['created_at']
+        relevant=[e for e in audits if aware(e['at'])<=aware(cutoff) and (e['data'].get('run_id')==record['id'] or e['kind'] in ('PAUSED','RESUMED','CLOCK_REGRESSION','DISK_PAUSE','MISSED_SESSIONS_PAUSED'))]
+        record['risk_events']=[e for e in relevant if e['kind'] in ('CLOCK_REGRESSION','DISK_PAUSE','DAILY_RUN_FAILED')]
+        record['downtime_events']=[e for e in relevant if e['kind'] in ('PAUSED','MISSED_SESSIONS_PAUSED')]
+        record['recovery_events']=[e for e in relevant if e['kind']=='RESUMED']
+        record['manual_interventions']=[e for e in relevant if e['kind'] in ('PAUSED','RESUMED')]
+    return records
+def _store_report(c,kind,content):
+    identifier=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]
+    c.execute('INSERT OR IGNORE INTO shadow_report_objects VALUES(?,?,?,?)',(identifier,kind,json.dumps(content),stamp()))
+    return _read_report(c,identifier,kind)
+@router.post('/reports',status_code=201)
+@router.post('/shadow-reports',status_code=201)
+def create_shadow_report(body:ReportInput,request:Request):
+    with database(request.app.state.var_dir) as c:
+        s=strategy(c,body.strategy_version);check_history(c,s['account_id']);report_policy=policy(c,s['report_policy_id'])
+        report=build_period_report(_records(c,s['id']),report_policy,period=body.period,as_of=stamp(),strategy_version=s['id'],
+            version_start=s['content']['config']['daily_schedule']['start_date'],expected_sessions=s['content']['scheduled_sessions'],period_date=str(body.period_date))
+        if report['status']=='DISABLED':return report
+        content={**report['content'],'report_policy_id':s['report_policy_id']}
+        result=_store_report(c,'REPORT',content);event(c,s['account_id'],'REPORT_CREATED',{'id':result['id'],'strategy_version':s['id'],'period':body.period});return result
+class ReviewInput(Strict):strategy_version:str
+@router.post('/shadow-reviews',status_code=201)
+def create_review(body:ReviewInput,request:Request):
+    with database(request.app.state.var_dir) as c:
+        s=strategy(c,body.strategy_version);check_history(c,s['account_id'])
+        report=build_shadow_review(_records(c,s['id']),strategy_version=s['id'],version_start=s['content']['config']['daily_schedule']['start_date'],expected_sessions=s['content']['scheduled_sessions'],as_of=stamp())
+        result=_store_report(c,'REVIEW',report['content']);event(c,s['account_id'],'SHADOW_REVIEW_CREATED',{'id':result['id'],'strategy_version':s['id']});return result
+
+def _read_report(c,identifier,kind):
+    row=c.execute('SELECT * FROM shadow_report_objects WHERE id=? AND kind=?',(identifier,kind)).fetchone()
+    if not row:fail('SHADOW_REPORT_NOT_FOUND','报告不存在',404)
+    content=json.loads(row['content'])
+    if identifier!=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]:fail('SHADOW_REPORT_INTEGRITY','报告摘要不一致')
+    return {'id':identifier,'kind':kind,'content':content,'content_sha256':digest(content),'generated_at':row['created_at']}
+@router.get('/shadow-reports')
+def report_list(request:Request):
+    with database(request.app.state.var_dir) as c:return {'items':[_read_report(c,r[0],'REPORT') for r in c.execute("SELECT id FROM shadow_report_objects WHERE kind='REPORT' ORDER BY created_at")]}
+@router.get('/shadow-reports/{identifier}')
+def report_detail(identifier:str,request:Request):
+    with database(request.app.state.var_dir) as c:return _read_report(c,identifier,'REPORT')
+@router.get('/shadow-reviews')
+def review_list(request:Request):
+    with database(request.app.state.var_dir) as c:return {'items':[_read_report(c,r[0],'REVIEW') for r in c.execute("SELECT id FROM shadow_report_objects WHERE kind='REVIEW' ORDER BY created_at")]}
+@router.get('/shadow-reviews/{identifier}')
+def review_detail(identifier:str,request:Request):
+    with database(request.app.state.var_dir) as c:return _read_report(c,identifier,'REVIEW')
+
+
+def scheduler_tick(var,stop_requested=None):
+    """One bounded scan. Missed historical sessions never get backdated decisions."""
+    if runtime_state(var)['stopped']:return
+    errors=[];now=clock();today=now.astimezone(TZ).date().isoformat()
+    with database(var) as c:
+        selected=c.execute('SELECT s.id,s.content FROM shadow_strategies s JOIN shadow_accounts a ON s.account_id=a.id WHERE s.active=1 AND a.enabled=1 AND a.paused=0 ORDER BY s.id LIMIT 100').fetchall()
+    for row in selected:
+        if stop_requested is not None and stop_requested():break
+        schedule=json.loads(row['content'])['config']['daily_schedule']
+        if not schedule['start_date']<=today<=schedule['end_date']:continue
+        try:advance(var,row['id'])
+        except Exception as exc:
+            errors.append({'strategy_version':row['id'],'code':exc.detail.get('code') if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) else type(exc).__name__})
+    with database(var) as c:c.execute('INSERT OR REPLACE INTO shadow_scheduler_health VALUES(1,?,?)',(now.isoformat(),json.dumps(errors) if errors else None))
+
+async def _scheduler(app):
+    stopped=app.state.shadow_scheduler_stop
+    while not stopped.is_set():
+        try:
+            await asyncio.to_thread(scheduler_tick,app.state.var_dir,stopped.is_set)
+            app.state.shadow_scheduler_error=None
+        except Exception as exc:
+            # Health failure is visible without dumping data or credentials.
+            app.state.shadow_scheduler_error=type(exc).__name__
+        try:await asyncio.wait_for(stopped.wait(),timeout=15)
+        except asyncio.TimeoutError:pass
+
+def start_scheduler(app):
+    task=getattr(app.state,'shadow_scheduler_task',None)
+    if task is not None and not task.done():return task
+    app.state.shadow_scheduler_stop=asyncio.Event();app.state.shadow_scheduler_task=asyncio.create_task(_scheduler(app))
+    return app.state.shadow_scheduler_task
+
+async def stop_scheduler(app):
+    task=getattr(app.state,'shadow_scheduler_task',None)
+    if task is not None:
+        app.state.shadow_scheduler_stop.set()
+        await task

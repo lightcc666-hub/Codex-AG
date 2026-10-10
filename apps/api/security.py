@@ -23,6 +23,7 @@ def tokens_for(var_dir):
 
 def permitted(role,method,path):
     read=method in ('GET','HEAD')
+    if path.startswith(('/shadow-','/daily-runs','/report-policies','/reports','/runtime/resume')) and not read:return role=='owner'
     if path.startswith(('/portfolio-policies','/portfolio-rules','/research-account-snapshots','/portfolio-actions','/portfolio-flows','/research-adjustment-versions','/benchmark-total-return-versions')) and not read:return role=='owner'
     if method=='POST' and re.fullmatch(r'/data/snapshots/[^/]+/(withdraw|restore|publish)',path):return role=='owner'
     if path.startswith('/data/quarantine-drafts') and not read:return role=='owner'
