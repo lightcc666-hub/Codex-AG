@@ -1,0 +1,8 @@
+{
+  "status": "SUPERSEDED_INTERRUPTED",
+  "reason": "New integer range defect triggered source re-freeze and SIGINT of verified own pytest. Pytest teardown failed on KeyboardInterrupt; partial JUnit still records966cases. One real failure: startup failure returned before owned API Popen.poll observed exit.",
+  "source_sha256": "e8d5d74612ca469c0aea5bc381e807f93ae038220bc930f10532363427215640",
+  "runtime_concurrency_disposition": "Final managed-process regression will run fully serial without other TestClient/isolated/real-process tests.",
+  "failed_case": "tests/test_cont28_independent.py::test_actual_active_startup_failure_cleans_api_and_keeps_recovery_gate",
+  "followup": "Targeted existing case passed serially but race independently investigated; start_active now awaits every owned child after _stop, matching candidate cleanup contract. New independent actual-process regression required."
+}

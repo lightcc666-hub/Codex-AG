@@ -30,7 +30,8 @@ def main():
     from apps.api.connectors import execute_search
     from apps.api.document_jobs import execute_parse,execute_translation
     from apps.api.portfolio_research import execute_portfolio
-    handlers={'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
+    from apps.api.minute_research import execute_minute
+    handlers={'minute_replay':execute_minute,'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
     while True:
         try:
             if release_context is not None:release_context.check(writing=True)
@@ -57,7 +58,7 @@ def main():
                 if job['kind']=='model_train':body['actual_wall_seconds']=time.monotonic()-execution_started
                 stop.set();thread.join(timeout=1)
             # Comparison publication independently replays its bounded calculation (up to 120s).
-            post('/internal/jobs/'+job['id']+'/complete',body,timeout=135 if job['kind'] in ('portfolio_comparison','walkforward_development','walkforward_final') else 20)
+            post('/internal/jobs/'+job['id']+'/complete',body,timeout=135 if job['kind'] in ('minute_replay','portfolio_comparison','walkforward_development','walkforward_final') else 20)
             if args.once:return
         except httpx.HTTPError:
             if args.once:raise

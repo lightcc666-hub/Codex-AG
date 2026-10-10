@@ -1,0 +1,68 @@
+..FFF.                                                                   [100%]
+=================================== FAILURES ===================================
+_____ test_minute_malformed_existing_tables_do_not_pass_schema_version[0] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing0')
+old_version = 0
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+>       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_cont29_independent.py:42: Failed
+_____ test_minute_malformed_existing_tables_do_not_pass_schema_version[1] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing1')
+old_version = 1
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+>       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_cont29_independent.py:42: Failed
+_____ test_minute_malformed_existing_tables_do_not_pass_schema_version[2] ______
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing2')
+old_version = 2
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+>       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_cont29_independent.py:42: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont29/review/evidence/round-2/independent-minute-migration-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont29_independent.py::test_minute_malformed_existing_tables_do_not_pass_schema_version[0]
+FAILED tests/test_cont29_independent.py::test_minute_malformed_existing_tables_do_not_pass_schema_version[1]
+FAILED tests/test_cont29_independent.py::test_minute_malformed_existing_tables_do_not_pass_schema_version[2]
+3 failed, 3 passed, 1 warning in 0.07s

@@ -1,0 +1,1539 @@
+--- a/apps/api/artifact_publication.py
++++ b/apps/api/artifact_publication.py
+@@ -270,6 +270,7 @@
+ 
+ TARGET_KEYS = {'api_response': 'scope'}
+ DOMAIN_TARGETS = {
++    'minute_snapshot': ('business.sqlite','minute_snapshots','data'),
+     'operational_metrics_report': ('business.sqlite','operational_metrics_reports','data'),
+     'portfolio_object': ('business.sqlite','portfolio_objects','data'),
+     'prediction': ('business.sqlite','prediction_batches','data'),
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -41,7 +41,7 @@
+     app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+-    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
++    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','minute_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+         if release_context is None:
+             for method in ('init_db','init_storage'):
+@@ -51,6 +51,7 @@
+         if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
+         if name=='portfolio_research':register_handler('portfolio_simulation',module.execute_portfolio,module.publish_portfolio)
+         if name=='comparison_research':register_handler('portfolio_comparison',module.execute_comparison,module.publish_comparison)
++        if name=='minute_research':register_handler('minute_replay',module.execute_minute,module.publish_minute)
+         if name=='walkforward_research':
+             register_handler('walkforward_development',module.execute_development,module.publish_development)
+             register_handler('walkforward_final',module.execute_final,module.publish_final)
+--- /dev/null
++++ b/apps/api/minute_research.py
+@@ -0,0 +1,154 @@
++"""Offline minute snapshots and fenced research replay; never a market adapter."""
++from __future__ import annotations
++import hashlib,json,sqlite3,time
++from pathlib import Path
++import pyarrow as pa
++import pyarrow.parquet as pq
++from fastapi import APIRouter,Request,Query,HTTPException
++from pydantic import BaseModel,ConfigDict,Field
++from .core import database,db,digest,now,require_running
++from . import artifact_publication as ap
++from .portfolio_research import store_object,read_object,_list
++from .minute_schema import apply_schema
++from packages.quant.minute_research import TapeInput,ReplayConfig,InitialAccount,validate_tape,replay_minute,demo_tape,demo_config,demo_account
++router=APIRouter()
++LIMITATIONS=['OFFLINE_RESEARCH_ONLY','NO_REALTIME_SUBSCRIPTION','NO_BROKER_OR_LIVE_EXECUTION','IMPORTER_ASSERTED_CALENDAR_AND_LICENSE','SYNTHETIC_ENGINEERING_NOT_STRATEGY_VALIDATION']
++def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
++def checked(fn,*args):
++    try:return fn(*args)
++    except ValueError:fail('MINUTE_CONTRACT_INVALID','分钟输入、账户或规则不符合冻结契约',422)
++def init_db(var):
++    with database(var) as c:apply_schema(c)
++def _owner(var,record):
++    with sqlite3.connect((Path(var)/'business.sqlite').resolve().as_uri()+'?mode=ro',uri=True) as c:
++        row=c.execute('SELECT data FROM minute_snapshots WHERE id=?',(record['owner_id'],)).fetchone()
++    return 'COMMITTED' if row and ap.owner_reference(json.loads(row[0])).get('publication_id')==record['id'] else 'ORPHAN'
++ap.register_owner('minute_snapshot',_owner)
++def identity():
++    root=Path(__file__).resolve().parents[2]
++    return {n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in ('apps/api/minute_research.py','apps/api/minute_schema.py','packages/quant/minute_research.py','requirements.lock','apps/web/pnpm-lock.yaml')}
++def snapshot(var,identifier):
++    with database(var) as c:row=c.execute('SELECT * FROM minute_snapshots WHERE id=?',(identifier,)).fetchone()
++    if not row:fail('MINUTE_SNAPSHOT_NOT_FOUND','分钟快照不存在',404)
++    value=json.loads(row['data']);ap.pending_guard(value)
++    manifest=ap.verify_publication(var,value['publication_ref'])
++    if manifest['owner_kind']!='minute_snapshot' or manifest['owner_id']!=identifier or identifier!='minute_'+row['sha256'][:24] or value['content_sha256']!=row['sha256']:fail('MINUTE_SNAPSHOT_INTEGRITY','分钟输入身份不一致')
++    try:
++        rows=pq.read_table(Path(var)/manifest['path']).to_pylist()
++        tape={**value['tape_metadata'],'events':rows};source=tape['source']
++        valid=(digest(tape)==row['sha256'] and value['source']==source and value['name']==source['source_id']
++               and value['synthetic']==(source['provenance']=='SYNTHETIC_FIXTURE') and value['license']==source['license_declaration']
++               and value['row_count']==len(rows) and value['frequency']=='1m' and value['created_at']==row['created_at'])
++    except (ValueError,KeyError,TypeError,OSError):fail('MINUTE_SNAPSHOT_INTEGRITY','分钟快照无法校验')
++    if not valid:fail('MINUTE_SNAPSHOT_INTEGRITY','分钟元数据与固定输入不一致')
++    return value
++
++def read_tape(var,identifier):
++    value=snapshot(var,identifier)
++    try:rows=pq.read_table(Path(var)/value['publication_ref']['path']).to_pylist()
++    except Exception:fail('MINUTE_PARQUET_INVALID','分钟Parquet无法读取')
++    tape={**value['tape_metadata'],'events':rows}
++    if digest(tape)!=value['content_sha256']:fail('MINUTE_INPUT_INTEGRITY','分钟内容摘要不一致')
++    return tape
++
++@router.get('/minute-research/template')
++def template():return {'tape':demo_tape(),'config':demo_config(),'account':demo_account(),'limitations':LIMITATIONS}
++@router.post('/minute-snapshots',status_code=201)
++def create_snapshot(body:TapeInput,request:Request):
++    var=request.app.state.var_dir;require_running(var)
++    tape=checked(validate_tape,body.model_dump(mode='json'));checksum=digest(tape);identifier='minute_'+checksum[:24]
++    rows=tape['events'];metadata={k:v for k,v in tape.items() if k!='events'}
++    with db(request) as c:
++        if c.execute('SELECT 1 FROM minute_snapshots WHERE id=?',(identifier,)).fetchone():return snapshot(var,identifier)
++        table=pa.Table.from_pylist(rows)
++        def check(path):
++            if pq.read_table(path).to_pylist()!=rows:fail('MINUTE_PARQUET_VALIDATION','分钟Parquet往返不一致')
++        ref=ap.stage_file(var,'minute_snapshot',identifier,identifier,lambda p:pq.write_table(table,p),check,f'datasets/minute/{identifier}.parquet')
++        value={'id':identifier,'name':tape['source']['source_id'],'frequency':'1m','synthetic':tape['source']['provenance']=='SYNTHETIC_FIXTURE','source':tape['source'],'license':tape['source']['license_declaration'],'row_count':len(rows),'content_sha256':checksum,'created_at':now(),'tape_metadata':metadata,'quality':{'status':'VALIDATED_DECLARED_CONTRACT','provider_verified':False},'publication_ref':ref,'limitations':LIMITATIONS}
++        c.execute('INSERT INTO minute_snapshots VALUES(?,?,?,?)',(identifier,checksum,value['created_at'],json.dumps(ap.pending_value(value),ensure_ascii=False)))
++        ap.bind_after_commit(var,ref['publication_id'])
++    return value
++@router.get('/minute-snapshots')
++def snapshots(request:Request,limit:int=Query(100,ge=1,le=200)):
++    var=request.app.state.var_dir
++    with db(request) as c:ids=[r[0] for r in c.execute('SELECT id FROM minute_snapshots ORDER BY created_at DESC,id LIMIT ?',(limit,))]
++    return {'items':[snapshot(var,i) for i in ids]}
++@router.get('/minute-snapshots/{identifier}')
++def snapshot_detail(identifier:str,request:Request):return snapshot(request.app.state.var_dir,identifier)
++@router.get('/minute-snapshots/{identifier}/tape')
++def tape_detail(identifier:str,request:Request):return read_tape(request.app.state.var_dir,identifier)
++
++class ReplayInput(BaseModel):
++    model_config=ConfigDict(extra='forbid')
++    name:str=Field(min_length=1,max_length=120)
++    snapshot_id:str=Field(min_length=1,max_length=100)
++    config:ReplayConfig
++    account:InitialAccount
++@router.post('/minute-replays',status_code=201)
++def create_replay(body:ReplayInput,request:Request):
++    var=request.app.state.var_dir;require_running(var);tape=read_tape(var,body.snapshot_id)
++    config=body.config.model_dump(mode='json');account=body.account.model_dump(mode='json')
++    # Validate joint account/calendar/rule assumptions before registering work.
++    checked(replay_minute,tape,config,account)
++    return store_object(var,'minute_replay',{'name':body.name,'snapshot_id':body.snapshot_id,'input_sha256':digest(tape),'config':config,'account':account,'code_identity':identity(),'mode':'offline-minute-research','created_at':now(),'limitations':LIMITATIONS})
++def history(var,identifier):
++    with database(var) as c:
++        rows=[dict(r) for r in c.execute('SELECT r.*,j.status,j.error,p.report_id FROM minute_runs r LEFT JOIN jobs j ON j.id=r.job_id LEFT JOIN minute_reports p ON p.job_id=r.job_id WHERE r.manifest_id=? ORDER BY r.attempt_no',(identifier,))]
++    for number,row in enumerate(rows,1):
++        if row['attempt_no']!=number or row['status'] is None:fail('MINUTE_HISTORY_MISSING','分钟任务历史缺失')
++    return rows
++@router.get('/minute-replays')
++def replays(request:Request,limit:int=Query(100,ge=1,le=200)):return _list(request.app.state.var_dir,'minute_replay',limit)
++@router.get('/minute-replays/{identifier}')
++def replay_detail(identifier:str,request:Request):
++    var=request.app.state.var_dir
++    return {**read_object(var,identifier,'minute_replay'),'attempts':history(var,identifier)}
++def current(var,identifier):
++    obj=read_object(var,identifier,'minute_replay');v=obj['content'];tape=read_tape(var,v['snapshot_id'])
++    if identity()!=v['code_identity']:fail('MINUTE_CODE_CHANGED','回放代码或依赖已变化，请登记新研究，旧记录保留')
++    if digest(tape)!=v['input_sha256']:fail('MINUTE_INPUT_CHANGED','分钟输入已变化')
++    return obj,tape
++@router.post('/minute-replays/{identifier}/runs',status_code=202)
++def run(identifier:str,request:Request):
++    from .jobs import enqueue
++    var=request.app.state.var_dir;require_running(var);obj,tape=current(var,identifier)
++    with db(request) as c:
++        attempts=history(var,identifier)
++        if any(a['status'] in ('QUEUED','RUNNING','CANCEL_REQUESTED') for a in attempts):fail('MINUTE_RUN_ACTIVE','此清单已有未终止任务，先查看原任务')
++        if c.execute("SELECT COUNT(*) FROM jobs WHERE kind='minute_replay' AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')").fetchone()[0]>=2:fail('MINUTE_QUEUE_BUDGET','分钟研究最多同时两个任务')
++        stamp=now();payload={'manifest_id':identifier,'attempt_no':len(attempts)+1,'requested_at':stamp,'code_sha256':digest(identity())}
++        job=enqueue(request,'minute_replay',payload)
++        c.execute('INSERT INTO minute_runs VALUES(?,?,?,?)',(identifier,len(attempts)+1,job['id'],stamp))
++    return {**job,'job_id':job['id']}
++def execute_minute(payload,var):
++    require_running(var);started=time.monotonic();obj,tape=current(var,payload['manifest_id']);v=obj['content']
++    with database(var) as c:
++        row=c.execute('SELECT * FROM minute_runs WHERE manifest_id=? AND attempt_no=?',(obj['id'],payload['attempt_no'])).fetchone()
++    if not row or row['created_at']!=payload['requested_at'] or payload['code_sha256']!=digest(identity()):fail('MINUTE_ATTEMPT_IDENTITY','分钟任务身份不一致')
++    result=replay_minute(tape,v['config'],v['account'])
++    if time.monotonic()-started>30:fail('MINUTE_TIME_BUDGET','分钟回放超过30秒预算，不发表部分报告')
++    if len(json.dumps(result,ensure_ascii=False).encode())>6*1024*1024:fail('MINUTE_REPORT_BUDGET','分钟报告超过6MiB预算')
++    return {**result,'manifest_id':obj['id'],'manifest_sha256':obj['content_sha256'],'run_id':row['job_id'],'snapshot_id':v['snapshot_id'],'input_sha256':v['input_sha256'],'code_identity':v['code_identity'],'generated_at':payload['requested_at'],'economic_sha256':digest(result),'mode':'offline-minute-research','trading_authorized':False}
++def publish_minute(payload,result,var):
++    expected=execute_minute(payload,var)
++    if digest(expected)!=digest(result):fail('MINUTE_RESULT_MISMATCH','分钟结果与固定输入独立重算不一致')
++    with database(var) as c:
++        job=c.execute('SELECT status,payload FROM jobs WHERE id=?',(expected['run_id'],)).fetchone()
++        if not job or job['status']!='RUNNING' or json.loads(job['payload'])!=payload:fail('MINUTE_JOB_REQUIRED','分钟报告须由当前围栏任务发表')
++        obj=store_object(var,'minute_report',expected,expected['run_id'])
++        c.execute('INSERT INTO minute_reports VALUES(?,?,?)',(expected['run_id'],expected['manifest_id'],obj['id']))
++    return obj
++
++def report_value(var,identifier,job_id=None):
++    attempts=history(var,identifier)
++    chosen=next((a for a in reversed(attempts) if a['report_id'] and (job_id is None or a['job_id']==job_id)),None)
++    if not chosen:fail('MINUTE_REPORT_NOT_READY','没有已发表分钟报告，请查看任务状态')
++    return read_object(var,chosen['report_id'],'minute_report')
++@router.get('/minute-replays/{identifier}/report')
++def report(identifier:str,request:Request,job_id:str|None=None):
++    read_object(request.app.state.var_dir,identifier,'minute_replay')
++    return report_value(request.app.state.var_dir,identifier,job_id)
++@router.get('/minute-replays/{identifier}/bundle')
++def bundle(identifier:str,request:Request,job_id:str|None=None):
++    var=request.app.state.var_dir;obj=read_object(var,identifier,'minute_replay')
++    return {'manifest':obj,'snapshot':snapshot(var,obj['content']['snapshot_id']),'report':report_value(var,identifier,job_id),'attempts':history(var,identifier),'limitations':LIMITATIONS,'raw_data_exported':False}
+--- /dev/null
++++ b/apps/api/minute_schema.py
+@@ -0,0 +1,27 @@
++"""Allowlisted offline-minute metadata schema; no dynamic SQL from packages."""
++STATEMENTS = (
++    'CREATE TABLE IF NOT EXISTS minute_snapshots(id TEXT PRIMARY KEY, sha256 TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL)',
++    "CREATE TRIGGER IF NOT EXISTS minute_snapshot_identity BEFORE UPDATE OF id,sha256,created_at ON minute_snapshots BEGIN SELECT RAISE(ABORT,'minute snapshot identity immutable'); END",
++    "CREATE TRIGGER IF NOT EXISTS minute_snapshot_delete BEFORE DELETE ON minute_snapshots BEGIN SELECT RAISE(ABORT,'minute input retained'); END",
++    'CREATE TABLE IF NOT EXISTS minute_runs(manifest_id TEXT NOT NULL, attempt_no INTEGER NOT NULL, job_id TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, PRIMARY KEY(manifest_id,attempt_no))',
++    "CREATE TRIGGER IF NOT EXISTS minute_run_update BEFORE UPDATE ON minute_runs BEGIN SELECT RAISE(ABORT,'minute attempt immutable'); END",
++    "CREATE TRIGGER IF NOT EXISTS minute_run_delete BEFORE DELETE ON minute_runs BEGIN SELECT RAISE(ABORT,'minute attempt retained'); END",
++    'CREATE TABLE IF NOT EXISTS minute_reports(job_id TEXT PRIMARY KEY, manifest_id TEXT NOT NULL, report_id TEXT NOT NULL)',
++    "CREATE TRIGGER IF NOT EXISTS minute_report_update BEFORE UPDATE ON minute_reports BEGIN SELECT RAISE(ABORT,'minute report immutable'); END",
++    "CREATE TRIGGER IF NOT EXISTS minute_report_delete BEFORE DELETE ON minute_reports BEGIN SELECT RAISE(ABORT,'minute report retained'); END",
++)
++def validate_schema(connection):
++    import sqlite3
++    expected=sqlite3.connect(':memory:')
++    try:
++        for statement in STATEMENTS: expected.execute(statement)
++        for name in ('minute_snapshots','minute_runs','minute_reports'):
++            actual=[tuple(r) for r in connection.execute('PRAGMA table_info('+name+')')]
++            if actual != expected.execute('PRAGMA table_info('+name+')').fetchall(): raise ValueError('MINUTE_SCHEMA_MISMATCH: '+name)
++            def objects(c):
++                return [(r[0],r[1],r[2]) for r in c.execute("SELECT type,name,sql FROM sqlite_master WHERE tbl_name=? ORDER BY type,name",(name,))]
++            if objects(connection)!=objects(expected): raise ValueError('MINUTE_SCHEMA_MISMATCH: constraints '+name)
++    finally: expected.close()
++def apply_schema(connection):
++    for statement in STATEMENTS: connection.execute(statement)
++    validate_schema(connection)
+--- a/apps/web/src/App.tsx
++++ b/apps/web/src/App.tsx
+@@ -5,6 +5,7 @@
+ import { Badge, dateTime, Empty, Info, NoticeContext, PageTitle, Panel, ResourceState, RowLink, Stat } from './ui';
+ import type { Notice } from './ui';
+ import { DataPage, LibraryPage } from './DataLibrary';
++import { MinuteResearch } from './MinuteResearch';
+ import { OperationalMetrics } from './OperationalMetrics';
+ import { ShadowDaily } from './ShadowDaily';
+ import { PortfolioResearch } from './PortfolioResearch';
+@@ -22,6 +23,7 @@
+   {id:'shadow-daily',title:'日线影子运行',icon:Activity},
+   {id:'orders',title:'订单与对账',icon:ChartNoAxesCombined},
+   {id:'risk',title:'风控与运行',icon:ShieldCheck},
++  {id:'minute-research',title:'离线分钟研究',icon:Activity},
+   {id:'operational-metrics',title:'运行成效指标',icon:Activity},
+   {id:'settings',title:'设置与审计',icon:Settings2},
+ ];
+@@ -44,6 +46,6 @@
+   useEffect(() => { setNotice(null); }, [route.page]);
+   const navigate: Navigate = (page,id) => { location.hash = `${page}${id ? `?id=${encodeURIComponent(id)}` : ''}`; };
+   const pageTitle = sections.find(s => s.id === route.page)?.title, latest = items(datasets.data)[0], offline = Boolean(runtime.error);
+-  return <NoticeContext.Provider value={setNotice}><a className="skip-link" href="#main-content">跳到主要内容</a><div className="app-shell"><aside className={`sidebar ${menu ? 'open' : ''}`} aria-label="主导航"><a className="brand" href="#overview"><div className="brand-mark"><ChartNoAxesCombined size={22}/></div><div><strong>衡川<span>研究工作台</span></strong><small>HENGCHUAN RESEARCH</small></div></a><button className="mobile-close icon-button" aria-label="关闭导航" onClick={() => setMenu(false)}><PanelLeftClose size={21}/></button><nav>{sections.map(s => <div key={s.id}>{s.group && <div className="nav-label">{s.group}</div>}<a href={`#${s.id}`} className={route.page === s.id ? 'active' : ''} aria-current={route.page === s.id ? 'page' : undefined}><s.icon size={19}/><span>{s.title}</span>{route.page === s.id && <span className="nav-current"/>}</a></div>)}</nav><div className="sidebar-bottom"><div className="local-badge"><span className="status-dot teal"/>本地工作空间</div><p>数据与实验留在你的环境中</p><div className="sidebar-version">研究版 v0.1 <span>CN · A-SHARE</span></div></div></aside>{menu && <button className="menu-backdrop" aria-label="关闭导航遮罩" onClick={() => setMenu(false)}/>}<div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="展开导航" onClick={() => setMenu(true)}><Menu size={22}/></button><span>我的研究空间</span><ChevronRight size={14}/><strong>{pageTitle}</strong></div><div className="topbar-actions"><span className="environment-tag"><span className="status-dot teal"/>{['portfolio','orders','shadow-daily'].includes(route.page) ? '影子模拟' : '研究环境'}</span><button className="icon-button" title="退出登录" aria-label="退出登录" onClick={logout}><LogOut size={17}/></button></div></header><div className="environment-bar"><div><span className={`status-dot ${offline ? 'red' : runtime.data?.stopped ? 'amber' : runtime.data ? 'teal' : 'gray'}`}/><strong>{offline ? '连接异常 · 状态待确认' : runtime.data?.stopped ? '新增风险已停止' : runtime.data ? '本地服务已连接' : '正在检查连接'}</strong><span className="environment-divider"/><span>数据快照：{latest ? (latest.name || latest.id) : '未选择 / 尚无快照'}</span><span className="hide-small">· 上海交易日</span></div><button className="text-button" onClick={() => navigate('risk')}>运行状态<ArrowRight size={13}/></button></div><main id="main-content" tabIndex={-1}><div className="provenance-banner"><ShieldCheck size={16}/><span>研究与本地模拟用途。演示快照始终标记为<strong>合成数据</strong>；导入数据保留来源和许可。<b>实盘未启用</b></span></div>{notice && <div className={`toast ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button className="icon-button" aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16}/></button></div>}{route.page === 'overview' && <Overview navigate={navigate}/ >}{route.page === 'data' && <DataPage id={route.id} navigate={navigate}/ >}{route.page === 'experiments' && <ExperimentsPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio-research' && <PortfolioResearch id={route.id} navigate={navigate}/>} {route.page === 'research' && <ResearchPage id={route.id} navigate={navigate}/>}{route.page === 'library' && <LibraryPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio' && <PortfolioPage id={route.id} navigate={navigate}/ >}{route.page === 'shadow-daily' && <ShadowDaily/>}{route.page === 'orders' && <OrdersPage id={route.id} navigate={navigate}/ >}{route.page === 'risk' && <RiskPage onChange={runtime.refresh}/ >}{route.page === 'operational-metrics' && <OperationalMetrics/>}{route.page === 'settings' && <SettingsPage/>}<footer className="page-footer"><span>衡川 · A 股量化研究系统</span><span>研究证据与实盘授权独立 · Asia/Shanghai</span><button className="text-button" onClick={() => {runtime.refresh();datasets.refresh();}}><RefreshCw size={12}/>刷新环境</button></footer></main></div></div></NoticeContext.Provider>;
++  return <NoticeContext.Provider value={setNotice}><a className="skip-link" href="#main-content">跳到主要内容</a><div className="app-shell"><aside className={`sidebar ${menu ? 'open' : ''}`} aria-label="主导航"><a className="brand" href="#overview"><div className="brand-mark"><ChartNoAxesCombined size={22}/></div><div><strong>衡川<span>研究工作台</span></strong><small>HENGCHUAN RESEARCH</small></div></a><button className="mobile-close icon-button" aria-label="关闭导航" onClick={() => setMenu(false)}><PanelLeftClose size={21}/></button><nav>{sections.map(s => <div key={s.id}>{s.group && <div className="nav-label">{s.group}</div>}<a href={`#${s.id}`} className={route.page === s.id ? 'active' : ''} aria-current={route.page === s.id ? 'page' : undefined}><s.icon size={19}/><span>{s.title}</span>{route.page === s.id && <span className="nav-current"/>}</a></div>)}</nav><div className="sidebar-bottom"><div className="local-badge"><span className="status-dot teal"/>本地工作空间</div><p>数据与实验留在你的环境中</p><div className="sidebar-version">研究版 v0.1 <span>CN · A-SHARE</span></div></div></aside>{menu && <button className="menu-backdrop" aria-label="关闭导航遮罩" onClick={() => setMenu(false)}/>}<div className="workspace"><header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" aria-label="展开导航" onClick={() => setMenu(true)}><Menu size={22}/></button><span>我的研究空间</span><ChevronRight size={14}/><strong>{pageTitle}</strong></div><div className="topbar-actions"><span className="environment-tag"><span className="status-dot teal"/>{['portfolio','orders','shadow-daily'].includes(route.page) ? '影子模拟' : '研究环境'}</span><button className="icon-button" title="退出登录" aria-label="退出登录" onClick={logout}><LogOut size={17}/></button></div></header><div className="environment-bar"><div><span className={`status-dot ${offline ? 'red' : runtime.data?.stopped ? 'amber' : runtime.data ? 'teal' : 'gray'}`}/><strong>{offline ? '连接异常 · 状态待确认' : runtime.data?.stopped ? '新增风险已停止' : runtime.data ? '本地服务已连接' : '正在检查连接'}</strong><span className="environment-divider"/><span>数据快照：{latest ? (latest.name || latest.id) : '未选择 / 尚无快照'}</span><span className="hide-small">· 上海交易日</span></div><button className="text-button" onClick={() => navigate('risk')}>运行状态<ArrowRight size={13}/></button></div><main id="main-content" tabIndex={-1}><div className="provenance-banner"><ShieldCheck size={16}/><span>研究与本地模拟用途。演示快照始终标记为<strong>合成数据</strong>；导入数据保留来源和许可。<b>实盘未启用</b></span></div>{notice && <div className={`toast ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button className="icon-button" aria-label="关闭提示" onClick={() => setNotice(null)}><X size={16}/></button></div>}{route.page === 'overview' && <Overview navigate={navigate}/ >}{route.page === 'data' && <DataPage id={route.id} navigate={navigate}/ >}{route.page === 'experiments' && <ExperimentsPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio-research' && <PortfolioResearch id={route.id} navigate={navigate}/>} {route.page === 'research' && <ResearchPage id={route.id} navigate={navigate}/>}{route.page === 'library' && <LibraryPage id={route.id} navigate={navigate}/ >}{route.page === 'portfolio' && <PortfolioPage id={route.id} navigate={navigate}/ >}{route.page === 'shadow-daily' && <ShadowDaily/>}{route.page === 'orders' && <OrdersPage id={route.id} navigate={navigate}/ >}{route.page === 'risk' && <RiskPage onChange={runtime.refresh}/ >}{route.page === 'minute-research' && <MinuteResearch/>}{route.page === 'operational-metrics' && <OperationalMetrics/>}{route.page === 'settings' && <SettingsPage/>}<footer className="page-footer"><span>衡川 · A 股量化研究系统</span><span>研究证据与实盘授权独立 · Asia/Shanghai</span><button className="text-button" onClick={() => {runtime.refresh();datasets.refresh();}}><RefreshCw size={12}/>刷新环境</button></footer></main></div></div></NoticeContext.Provider>;
+ }
+ export default function App() { const [authenticated,setAuthenticated] = useState(Boolean(sessionStorage.getItem(TOKEN_KEY))); return authenticated ? <Workspace logout={() => {endSession();setAuthenticated(false);}}/> : <Login onLogin={() => setAuthenticated(true)}/>; }
+--- /dev/null
++++ b/apps/web/src/MinuteResearch.tsx
+@@ -0,0 +1,78 @@
++import { useState } from 'react';
++import { api, ApiError, download, items, useResource } from './api';
++import type { Row } from './api';
++import { Badge, dateTime, Field, Info, JsonDetails, PageTitle, Panel, ResourceState, Submit, Table, useMutation } from './ui';
++
++function MinuteTapePreview({value}:{value:Row}){
++ const rows:Row[]=value.events||[];
++ return <><Table headers={['来源声明','许可','时区','事件数']} rows={[[value.source?.source_id||'未知',value.source?.license_declaration||'未知',value.timezone||'未知',rows.length]]}/><p>来源属性：{value.source?.provenance||'未知'}；授权依据：{value.source?.authorization_ref||'未提供'}。这里只保留声明，不认证供应商权益。</p><Table headers={['证券 / 序号 / 修订','Bar 开始 → 结束','完成时间','取得时间','最终 / 交易状态']} rows={rows.slice(0,80).map((r:Row)=>[`${r.symbol} / ${r.sequence} / ${r.revision}`,`${r.bar_start} → ${r.bar_end}`,r.bar_finalized_at||'尚未完成',r.received_at,`${r.is_final ? '已完成声明' : '未完成'} / ${r.trade_status}`])} empty="输入没有分钟事件"/>{rows.length>80&&<p>本表显示前80条，共{rows.length}条；完整冻结输入见下方证据或导出。</p>}<JsonDetails title="完整分钟输入与日历声明" value={value}/></>;
++}
++const shown=(value:unknown)=>value==null?'未知':typeof value==='object'?JSON.stringify(value):String(value);
++const CONFIG_FIELDS:[string,string,number,number][]=[['lookback_bars','连续窗口 / 分钟',2,120],['buy_threshold_bps','买入阈值 / bps（窗口收益不高于）',-10000,10000],['sell_threshold_bps','卖出阈值 / bps（窗口收益不低于）',-10000,10000],['stop_loss_bps','持仓成本止损观察阈值 / bps',1,10000],['order_quantity','单次意图数量 / 股',1,10000000],['buy_lot_size','买入手数 / 股',1,10000],['max_bar_age_seconds','最大 Bar 陈旧时间 / 秒',0,3600],['max_future_source_skew_seconds','来源时钟未来容忍 / 秒',0,300],['max_participation_bps','单 Bar 成交参与上限 / bps',1,10000],['slippage_bps','不利滑点 / bps',0,1000]];
++function ConfigurationFields({config,account,setConfig,setAccount,disabled}:{config:Row;account:Row;setConfig:(r:Row)=>void;setAccount:(r:Row)=>void;disabled:boolean}){
++ const updatePosition=(index:number,key:string,value:unknown)=>setAccount({...account,positions:account.positions.map((p:Row,i:number)=>i===index?{...p,[key]:value}:p)});
++ return <><Info warning>下方为显式研究假设，不认证真实交易所费用或执行能力。1 bps = 0.01%；金额按整数分填写，100 分 = 1 元。只有完成且已取得的正常 Bar 才可能参与；匹配使用后续合格完成 Bar，剩余量取消。</Info>
++  <Field label="分钟规则版本"><input aria-label="分钟规则版本" required disabled={disabled} value={config.strategy_version} onChange={e=>setConfig({...config,strategy_version:e.target.value})}/></Field><p>固定规则：{config.strategy_kind}；买入阈值必须小于卖出阈值，意图股数必须为买入手数整数倍。</p>
++  <div className="form-grid">{CONFIG_FIELDS.map(([key,label,min,max])=><Field key={key} label={label}><input aria-label={label} type="number" step="1" required min={min} max={max} disabled={disabled} value={config[key]??''} onChange={e=>setConfig({...config,[key]:e.target.value===''?null:Number(e.target.value)})}/></Field>)}</div>
++  <h3>逐笔费用假设</h3><div className="form-grid">{[['commission_bps','佣金 / bps'],['sell_tax_bps','卖出税 / bps'],['transfer_bps','过户费 / bps']].map(([key,label])=><Field key={key} label={label}><input aria-label={label} type="number" step="1" min="0" max="10000" required disabled={disabled} value={config.fee_policy[key]??''} onChange={e=>setConfig({...config,fee_policy:{...config.fee_policy,[key]:e.target.value===''?null:Number(e.target.value)}})}/></Field>)}<Field label="最低佣金 / 分"><input aria-label="最低佣金 / 分" inputMode="numeric" pattern="[0-9]+" required disabled={disabled} value={config.fee_policy.minimum_commission_cents??''} onChange={e=>setConfig({...config,fee_policy:{...config.fee_policy,minimum_commission_cents:e.target.value}})}/></Field></div>
++  <h3>初始研究账户确认</h3><div className="form-grid"><Field label="账户确认时点（含时区 ISO）"><input aria-label="账户确认时点" required disabled={disabled} value={account.as_of} onChange={e=>setAccount({...account,as_of:e.target.value})}/></Field><Field label="初始现金 / 分"><input aria-label="初始现金 / 分" inputMode="numeric" pattern="[0-9]+" required disabled={disabled} value={account.cash_cents??''} onChange={e=>setAccount({...account,cash_cents:e.target.value})}/></Field><Field label="账户确认依据"><input aria-label="账户确认依据" required disabled={disabled} value={account.confirmation_ref} onChange={e=>setAccount({...account,confirmation_ref:e.target.value})}/></Field></div>
++  <Info warning>初始持仓只按本次确认生效，可卖量不得超过总量。同日买入不可卖；跨日没有新账户确认就停止交易，显示 ACCOUNT_CONFIRMATION_REQUIRED，不自动滚入可卖量。</Info>
++  {(account.positions||[]).map((p:Row,index:number)=><fieldset key={index}><legend>初始持仓 {index+1}</legend><div className="form-grid"><Field label="证券标识"><input aria-label={`初始持仓${index+1}证券`} required disabled={disabled} value={p.symbol} onChange={e=>updatePosition(index,'symbol',e.target.value)}/></Field>{[['quantity','总股数'],['confirmed_sellable','已确认可卖股数']].map(([key,label])=><Field key={key} label={label}><input aria-label={`初始持仓${index+1}${label}`} type="number" step="1" min="0" required disabled={disabled} value={p[key]} onChange={e=>updatePosition(index,key,e.target.value===''?null:Number(e.target.value))}/></Field>)}<Field label="持仓取得日期界限"><input aria-label={`初始持仓${index+1}取得日期界限`} type="date" required disabled={disabled} value={p.acquired_before_date} onChange={e=>updatePosition(index,'acquired_before_date',e.target.value)}/></Field><Field label="持仓总成本 / 分"><input aria-label={`初始持仓${index+1}总成本 / 分`} inputMode="numeric" pattern="[0-9]+" required disabled={disabled} value={p.total_cost_cents} onChange={e=>updatePosition(index,'total_cost_cents',e.target.value)}/></Field></div><button type="button" className="button secondary" disabled={disabled} onClick={()=>setAccount({...account,positions:account.positions.filter((_:Row,i:number)=>i!==index)})}>移除此初始持仓</button></fieldset>)}
++  <button type="button" className="button secondary" disabled={disabled||account.positions.length>=20} onClick={()=>setAccount({...account,positions:[...account.positions,{symbol:'',quantity:0,confirmed_sellable:0,acquired_before_date:String(account.as_of).slice(0,10),total_cost_cents:'0'}]})}>添加初始研究持仓</button>
++  <JsonDetails title="待冻结完整配置与初始账户" value={{config,account}}/>
++ </>;
++}
++function MinuteReport({value}:{value:Row}){
++ const r=value.content||{},positions=r.account_end?.positions||{},limit=150;
++ return <><Info warning>离线回放 · 实盘启用 {String(r.live_enabled)} · 已核验前向天数 {shown(r.effective_forward_days)} · 策略证据 {shown(r.strategy_evidence_decision)}。原决策不因迟到修订改写；重算仅诊断，不补做历史成交。</Info>
++  <p>报告 {value.id} · 输入摘要 {r.input_sha256} · 规则摘要 {r.config_sha256}</p><Table headers={['期末现金 / 元','研究净资产 / 元','估值状态','最后观察时点']} rows={[[r.account_end?.cash_cny??'未知',r.valuation?.nav_cny??'估值不完整，不能计算',shown(r.valuation?.status),shown(r.valuation?.as_of)]]}/>
++  <h3>持仓与 T+1</h3><Table headers={['证券','总股数','已确认可卖股数','本轮买入日期与数量（不自动可卖）','持仓成本 / 分']} rows={Object.entries(positions).map(([symbol,v])=>{const p=v as Row;return [symbol,p.quantity,p.confirmed_sellable,shown(p.new_buys_by_date),shown(p.total_cost_cents)];})} empty="期末无持仓"/>
++  <h3>估值来源</h3><Table headers={['证券','数量','市值 / 分','定价 Bar / 取得时间','价格是否陈旧']} rows={(r.valuation?.positions||[]).map((p:Row)=>[p.symbol,p.quantity,shown(p.market_value_cents),p.mark?`${p.mark.bar_end} / ${p.mark.received_at}`:'缺少合法估值',p.stale?'陈旧 / 缺失':'本次范围内未陈旧'])}/>
++  <h3>可得时间与观察资格</h3><Table headers={['序号 / 修订','Bar 起止','完成 / 取得','状态 / 可用','排除或使用原因']} rows={(r.observations||[]).slice(0,limit).map((o:Row)=>[`${o.event.sequence} / ${o.event.revision}`,`${o.event.bar_start} → ${o.event.bar_end}`,`${o.event.bar_finalized_at||'尚未完成'} / ${o.event.received_at}`,`${o.event.trade_status} / ${o.eligible?'可用标记':'不可用'}`,shown(o.reason)])}/>
++  <h3>不可变原始决策</h3><Table headers={['决策 ID','时点 / 证券','信号 / 原因','使用的 Bar 版本','意图阻塞']} rows={(r.decisions||[]).slice(0,limit).map((d:Row)=>[d.id,`${d.decision_at} / ${d.symbol}`,`${d.signal} / ${d.reason}`,(d.bar_version_ids||[]).join('、'),shown(d.intent_block_reason)])}/>
++  <h3>迟到修订与诊断差异</h3><Table headers={['原决策','修订取得时间','旧 / 新观察版本','原信号 → 重算信号','原决策是否保留 / 执行范围']} rows={(r.corrections||[]).slice(0,limit).map((c:Row)=>[c.original_decision_id||'没有原决策',c.received_at,`${c.old_observation_id} → ${c.new_observation_id}`,`${c.original_signal||'无'} → ${c.recomputed_signal||'无法重算'}`,`${c.old_decision_unchanged?'保持不变':'需核查'} / ${c.mode}`])} empty="没有迟到修订记录"/>
++  <h3>成交与费用</h3><Table headers={['成交 ID / 证券','方向 / 股数','成交价 / 分','成交观察时间','佣金 / 税 / 过户费 / 总费（分）','现金变化 / 分']} rows={(r.fills||[]).slice(0,limit).map((f:Row)=>[`${f.id} / ${f.symbol}`,`${f.side} / ${f.quantity}`,shown(f.price_cents),f.observed_at,[f.fees?.commission_cents,f.fees?.sell_tax_cents,f.fees?.transfer_cents,f.fees?.total_cents].map(shown).join(' / '),shown(f.cash_delta_cents)])} empty="没有实际模拟成交；不代表成功退出"/>
++  <h3>意图与未执行原因</h3><Table headers={['意图 ID','方向 / 原始数量','状态','成交 / 取消数量','原因']} rows={(r.intents||[]).slice(0,limit).map((i:Row)=>[i.id,`${i.side} / ${i.quantity}`,<Badge value={i.status}/>,`${i.filled_quantity??0} / ${i.cancelled_quantity??0}`,shown(i.reason)])}/>
++  <h3>数据异常与覆盖缺口</h3><Table headers={['异常代码','证券','观察时点 / 分钟范围','详情']} rows={(r.quality_events||[]).slice(0,limit).map((q:Row)=>[q.code,shown(q.symbol),q.at||[q.bar_start,q.bar_end].filter(Boolean).join(' → '),<JsonDetails title="该异常证据" value={q}/>])} empty="本次没有记录的异常；不证明来源完整"/>
++  <p>各事件表最多展示前 {limit} 行；完整条数：观察 {(r.observations||[]).length}、决策 {(r.decisions||[]).length}、修订 {(r.corrections||[]).length}、成交 {(r.fills||[]).length}、异常 {(r.quality_events||[]).length}。完整版本见导出。</p><JsonDetails title="覆盖、限制与本次完整账本" value={{coverage:r.coverage,limitations:r.limitations,ledger_events:r.ledger_events}}/><JsonDetails title="服务端原始分钟报告" value={value}/>
++ </>;
++}
++export function MinuteResearch(){
++ const template=useResource('/minute-research/template'),snapshots=useResource('/minute-snapshots'),history=useResource('/minute-replays');
++ const [tapeText,setTapeText]=useState(''),[manual,setManual]=useState(false),[authorized,setAuthorized]=useState(false),[preview,setPreview]=useState<Row|null>(null);
++ const [snapshotId,setSnapshotId]=useState(''),[replayId,setReplayId]=useState(''),[jobId,setJobId]=useState(''),[name,setName]=useState('离线分钟研究'),[config,setConfig]=useState<Row|null>(null),[account,setAccount]=useState<Row|null>(null),[pending,setPending]=useState<Row|null>(null);
++ const snapshot=useResource(snapshotId?'/minute-snapshots/'+encodeURIComponent(snapshotId):null),tape=useResource(snapshotId?'/minute-snapshots/'+encodeURIComponent(snapshotId)+'/tape':null);
++ const replay=useResource(replayId?'/minute-replays/'+encodeURIComponent(replayId):null,2000),attempts:Row[]=replay.data?.attempts||[];
++ const selectedAttempt=jobId?attempts.find(a=>a.job_id===jobId):attempts.find(a=>a.status==='SUCCEEDED'),selectedJob=selectedAttempt?.job_id||jobId;
++ const report=useResource(replayId&&selectedAttempt?.status==='SUCCEEDED'?'/minute-replays/'+encodeURIComponent(replayId)+'/report?job_id='+encodeURIComponent(selectedJob):null);
++ const {busy,run}=useMutation(),locked=busy||!!pending,active=attempts.some(a=>['QUEUED','RUNNING','CANCEL_REQUESTED'].includes(a.status));
++ async function write(request:Row){
++  try{const result=await api(request.path,'POST',request.body);setPending(null);
++   if(request.kind==='snapshot'){snapshots.refresh();setSnapshotId(result.id);}
++   if(request.kind==='replay'){history.refresh();setReplayId(result.id);setJobId('');}
++   if(request.kind==='run'){setJobId(result.job_id||result.id);replay.refresh();}
++   if(request.kind==='cancel')replay.refresh();return result;
++  }catch(error){if(error instanceof ApiError&&error.idempotencyKey)setPending(request);throw error;}
++ }
++ async function readFile(file:File){if(file.size>8*1024*1024)throw new Error('文件超过本页 8 MiB 上限；请先按后端允许范围整理离线输入。');const raw=await file.text(),value=JSON.parse(raw);if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('文件必须是分钟输入 JSON 对象。');setTapeText(raw);setPreview(value);setManual(true);setAuthorized(false);}
++ function synthetic(){if(!template.data)return;setTapeText(JSON.stringify(template.data.tape,null,2));setPreview(template.data.tape);setManual(false);setAuthorized(false);setConfig(structuredClone(template.data.config));setAccount(structuredClone(template.data.account));}
++ async function exportBundle(){const bundle=await api('/minute-replays/'+encodeURIComponent(replayId)+'/bundle?job_id='+encodeURIComponent(selectedJob));download(replayId+'-'+selectedJob+'-minute-research.json',JSON.stringify(bundle,null,2));}
++ return <><PageTitle eyebrow="RESEARCH / OFFLINE MINUTE" title="离线分钟研究" description="有权使用的分钟输入 → 固定配置 → 离线回放 → 原始决策、修订差异与账户约束。"/>
++  <Info warning>本页仅离线研究。合成演示不能证明策略有效；手工导入不代表来源已认证。未接入实时行情、分钟前向影子或实盘，日线模型不能直接当作分钟模型。</Info>
++  {pending&&<Info warning>写入结果尚未确认，原输入已锁定。先查历史记录，再沿原请求重试；不会换键重复提交。<button className="button secondary" disabled={busy} onClick={()=>void run(()=>write(pending),'原请求结果已确认。')}>沿原分钟请求重试</button></Info>}
++  <Panel title="1. 准备与发布离线分钟输入" subtitle="演示或上传均先预览，再显式发布不可变版本"><ResourceState resource={template}/><button className="button secondary" disabled={locked||!template.data||!!template.error} onClick={synthetic}>载入明确合成的分钟演示</button>
++   <Field label="有权使用的分钟 JSON 文件" hint="只读本地文件；本页不会向外部模型或供应商发送内容。"><input aria-label="有权使用的分钟 JSON 文件" type="file" accept="application/json,.json" disabled={locked} onChange={e=>{const file=e.target.files?.[0];if(file)void run(()=>readFile(file),'文件已载入待核对，尚未发布。');}}/></Field>
++   {preview&&<><Info warning>{manual?'手工导入待确认授权':'明确合成演示 · 非市场观测'}</Info><MinuteTapePreview value={preview}/></>}
++   {manual&&<label><input type="checkbox" checked={authorized} disabled={locked} onChange={e=>setAuthorized(e.target.checked)}/>我确认有权在本地研究中使用该文件，且文件已如实声明来源、许可与合成属性。</label>}
++   <button className="button primary" disabled={locked||!tapeText||(manual&&!authorized)} onClick={()=>void run(()=>write({kind:'snapshot',path:'/minute-snapshots',body:JSON.parse(tapeText)}),'分钟快照已发布，尚未运行研究。')}>发布分钟快照</button>
++  </Panel>
++  <Panel title="2. 选择固定分钟快照" action={<button className="button secondary" onClick={snapshots.refresh}>刷新分钟快照</button>}><ResourceState resource={snapshots}/><Field label="分钟快照"><select aria-label="分钟快照" value={snapshotId} disabled={locked} onChange={e=>setSnapshotId(e.target.value)}><option value="">选择已发布输入</option>{items(snapshots.data).map(s=><option key={s.id} value={s.id}>{s.name||s.id} · {s.synthetic?'合成':'手工登记'} · {s.row_count}条</option>)}</select></Field><ResourceState resource={snapshot}/>{snapshot.data&&<><Table headers={['版本','频率','来源 / 许可','Bar 条数','发布时间']} rows={[[snapshot.data.id,snapshot.data.frequency,shown(snapshot.data.source?.source_id)+' / '+shown(snapshot.data.license),shown(snapshot.data.row_count),dateTime(snapshot.data.created_at)]]}/><p>固定输入 SHA256：{snapshot.data.content_sha256}</p><JsonDetails title="分钟输入质量与异常" value={snapshot.data.quality}/></>}<ResourceState resource={tape}/>{tape.data&&<MinuteTapePreview value={tape.data}/>}</Panel>
++  <Panel title="3. 冻结规则、成本与持仓" subtitle="确定性离线规则不复用日线模型；修改配置须建立新清单"><button className="button secondary" disabled={locked||!template.data||!!template.error} onClick={()=>{setConfig(structuredClone(template.data!.config));setAccount(structuredClone(template.data!.account));}}>载入合成规则与账户假设</button>
++   <form onSubmit={e=>{e.preventDefault();void run(()=>write({kind:'replay',path:'/minute-replays',body:{name,snapshot_id:snapshotId,config,account}}),'回放清单已冻结，尚未启动任务。');}}><Field label="分钟研究名称"><input aria-label="分钟研究名称" required value={name} disabled={locked} onChange={e=>setName(e.target.value)}/></Field>
++    {config&&account&&<ConfigurationFields config={config} account={account} setConfig={setConfig} setAccount={setAccount} disabled={locked}/>}<Submit busy={locked||!snapshotId||!snapshot.data||!!snapshot.error||!config||!account}>保存分钟回放清单</Submit>
++   </form>
++  </Panel>
++  <Panel title="4. 回放历史与任务" action={<button className="button secondary" onClick={history.refresh}>刷新分钟回放历史</button>}><ResourceState resource={history}/><Field label="分钟回放清单"><select aria-label="分钟回放清单" disabled={locked} value={replayId} onChange={e=>{setReplayId(e.target.value);setJobId('');}}><option value="">选择已冻结研究</option>{items(history.data).map(r=><option key={r.id} value={r.id}>{r.content?.name||r.name||r.id} · {r.id}</option>)}</select></Field><ResourceState resource={replay}/>{replay.data&&<><JsonDetails title="固定回放输入与成本假设" value={replay.data.content}/><button className="button primary" disabled={locked||active||!!replay.error} onClick={()=>void run(()=>write({kind:'run',path:'/minute-replays/'+replayId+'/runs',body:{}}),'离线分钟任务已排队，尚无完成结论。')}>启动新的离线分钟回放</button><Table headers={['尝试','任务','状态','错误','报告 / 操作']} rows={attempts.map(a=>[a.attempt_no,a.job_id,<Badge value={a.status}/>,shown(a.error),<div className="button-row"><button className="text-button" onClick={()=>setJobId(a.job_id)}>选择此尝试</button>{['QUEUED','RUNNING'].includes(a.status)&&<button disabled={locked} onClick={()=>void run(()=>write({kind:'cancel',path:'/jobs/'+a.job_id+'/cancel',body:{}}),'已申请取消；等待服务端确认终态。')}>申请取消任务</button>}</div>])} empty="尚未提交运行任务"/></>}</Panel>
++  {selectedJob&&<Panel title="5. 固定分钟研究报告" subtitle={'对应任务 '+selectedJob} action={<button className="button secondary" disabled={locked||!report.data||!!report.error} onClick={()=>void run(exportBundle,'服务端固定回放包已导出。')}>导出固定分钟研究包</button>}><ResourceState resource={report}/>{selectedAttempt?.status!=='SUCCEEDED'&&<Info warning>此尝试尚未成功发布报告；排队、运行或失败都不视为研究完成。</Info>}{report.data&&<MinuteReport value={report.data}/>}</Panel>}
++ </>;
++}
+--- /dev/null
++++ b/packages/quant/minute_research.py
+@@ -0,0 +1,456 @@
++"""Bounded deterministic offline minute research; no providers, clocks or broker calls."""
++from __future__ import annotations
++from datetime import date, datetime, timedelta
++from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR
++import hashlib
++import json
++from typing import Literal
++from zoneinfo import ZoneInfo
++from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
++
++SH = ZoneInfo('Asia/Shanghai')
++
++
++class MinuteResearchError(ValueError):
++    def __init__(self, code, location=''):
++        self.code, self.location = code, location
++        super().__init__(code + (': ' + location if location else ''))
++
++
++def fail(code, location=''):
++    raise MinuteResearchError(code, location)
++
++
++def digest(value):
++    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode()).hexdigest()
++
++
++def aware(value):
++    if isinstance(value, str):
++        try: value = datetime.fromisoformat(value.replace('Z', '+00:00'))
++        except ValueError: fail('INVALID_TIMESTAMP')
++    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
++        fail('TIMEZONE_REQUIRED')
++    return value.astimezone(SH)
++
++
++def cents(value):
++    if not isinstance(value, str) or len(value)>32: fail('PRICE_MUST_BE_DECIMAL_STRING')
++    try: number = Decimal(value)
++    except InvalidOperation: fail('INVALID_PRICE')
++    if not number.is_finite() or number <= 0 or number>Decimal('1000000000') or number * 100 != (number * 100).to_integral_value():
++        fail('INVALID_PRICE')
++    return int(number * 100)
++
++
++def money(value):
++    return format(Decimal(value) / 100, '.2f')
++
++
++def integer_money(value):
++    if not isinstance(value,str) or not value.isascii() or not value.isdigit() or len(value)>16:
++        fail('MONEY_REQUIRES_NONNEGATIVE_INTEGER_STRING')
++    return str(int(value))
++
++
++def json_money(value):
++    if isinstance(value,list):return [json_money(v) for v in value]
++    if isinstance(value,dict):return {k:(str(v) if k.endswith('_cents') and isinstance(v,int) and not isinstance(v,bool) else json_money(v)) for k,v in value.items()}
++    return value
++
++
++class Model(BaseModel):
++    model_config = ConfigDict(extra='forbid')
++
++
++class Source(Model):
++    source_id: str = Field(min_length=1, max_length=100)
++    provenance: Literal['SYNTHETIC_FIXTURE', 'MANUAL_AUTHORIZED']
++    authorization_ref: str = Field(min_length=1, max_length=500)
++    license_declaration: str = Field(min_length=1, max_length=1000)
++    volume_unit: Literal['SHARES'] = 'SHARES'
++    price_unit: Literal['CNY_PER_SHARE'] = 'CNY_PER_SHARE'
++    adjustment: Literal['RAW_UNADJUSTED'] = 'RAW_UNADJUSTED'
++
++
++class Segment(Model):
++    start: datetime
++    end: datetime
++    _times = field_validator('start','end',mode='before')(aware)
++    @model_validator(mode='after')
++    def valid(self):
++        if self.end <= self.start or any(t.second or t.microsecond for t in (self.start,self.end)):
++            fail('INVALID_SESSION_SEGMENT')
++        return self
++
++
++class Session(Model):
++    trading_date: date
++    segments: list[Segment] = Field(min_length=1,max_length=4)
++    @model_validator(mode='after')
++    def valid(self):
++        previous=None
++        for segment in self.segments:
++            if segment.start.date()!=self.trading_date or segment.end.date()!=self.trading_date:
++                fail('CROSS_DATE_SESSION')
++            if previous and segment.start < previous:fail('OVERLAPPING_SESSION')
++            previous=segment.end
++        return self
++
++
++class Calendar(Model):
++    calendar_id: str = Field(min_length=1,max_length=100)
++    version: str = Field(min_length=1,max_length=100)
++    sessions: list[Session] = Field(min_length=1,max_length=10)
++    @model_validator(mode='after')
++    def valid(self):
++        dates=[s.trading_date for s in self.sessions]
++        if dates!=sorted(set(dates)):fail('CALENDAR_ORDER_OR_DUPLICATE')
++        return self
++
++
++class TradeRange(Model):
++    start: datetime
++    end: datetime
++    _times = field_validator('start','end',mode='before')(aware)
++
++
++class MinuteEvent(Model):
++    source_id: str
++    symbol: str = Field(min_length=1,max_length=32)
++    bar_start: datetime
++    bar_end: datetime
++    bar_finalized_at: datetime | None
++    source_timestamp: datetime
++    received_at: datetime
++    sequence: StrictInt = Field(ge=0,le=2**63-1)
++    is_final: StrictBool
++    revision: StrictInt = Field(ge=0,le=2**63-1)
++    trade_status: Literal['TRADING','NO_TRADES','SUSPENDED','FEED_GAP']
++    trade_range: TradeRange | None
++    open: str | None
++    high: str | None
++    low: str | None
++    close: str | None
++    volume_shares: StrictInt | None = Field(ge=0,le=10**12)
++    upper_limit: str | None = None
++    lower_limit: str | None = None
++    _times = field_validator('bar_start','bar_end','source_timestamp','received_at',mode='before')(aware)
++    @field_validator('bar_finalized_at',mode='before')
++    @classmethod
++    def final_time(cls,value):return None if value is None else aware(value)
++    @model_validator(mode='after')
++    def valid(self):
++        if self.bar_end-self.bar_start!=timedelta(minutes=1) or self.bar_start.second or self.bar_start.microsecond:
++            fail('INVALID_MINUTE_BOUNDARY')
++        if self.trade_range and not (self.bar_start<=self.trade_range.start<=self.trade_range.end<=self.bar_end):
++            fail('TRADE_RANGE_OUTSIDE_BAR')
++        if self.trade_status=='TRADING':
++            if any(v is None for v in (self.open,self.high,self.low,self.close)) or self.volume_shares is None or self.volume_shares<=0 or self.trade_range is None:
++                fail('TRADING_BAR_INCOMPLETE')
++            o,h,l,c=[cents(v) for v in (self.open,self.high,self.low,self.close)]
++            if not l<=min(o,c)<=max(o,c)<=h:fail('INVALID_OHLC')
++        else:
++            if any(v is not None for v in (self.open,self.high,self.low,self.close)) or self.trade_range is not None:
++                fail('NONTRADING_BAR_HAS_PRICE')
++            if self.trade_status=='NO_TRADES' and self.volume_shares!=0:fail('NO_TRADES_VOLUME_INVALID')
++            if self.trade_status!='NO_TRADES' and self.volume_shares is not None:fail('UNAVAILABLE_VOLUME_MUST_BE_NULL')
++        if self.is_final and self.bar_finalized_at is None:fail('FINAL_TIME_REQUIRED')
++        if self.upper_limit is not None:cents(self.upper_limit)
++        if self.lower_limit is not None:cents(self.lower_limit)
++        if self.upper_limit is not None and self.lower_limit is not None and cents(self.lower_limit)>=cents(self.upper_limit):fail('LIMIT_RANGE_INVALID')
++        return self
++
++
++class TapeInput(Model):
++    schema_version: Literal[1] = 1
++    timezone: Literal['Asia/Shanghai'] = 'Asia/Shanghai'
++    source: Source
++    calendar: Calendar
++    events: list[MinuteEvent] = Field(min_length=1,max_length=2000)
++    @model_validator(mode='after')
++    def valid(self):
++        if len({e.symbol for e in self.events})>20:fail('SYMBOL_LIMIT')
++        previous=None; identities={}; revisions={}; lastseq=-1
++        for i,event in enumerate(self.events):
++            if event.source_id!=self.source.source_id:fail('SOURCE_MISMATCH',str(i))
++            if previous and event.received_at<previous:fail('RECEIPT_ORDER_INVALID',str(i))
++            previous=event.received_at
++            if segment_for(self,event) is None:fail('BAR_OUTSIDE_DECLARED_SESSION',str(i))
++            raw=event.model_dump(mode='json'); key=event.sequence
++            if key in identities:
++                if identities[key]!=raw:fail('DUPLICATE_SEQUENCE_CONFLICT',str(i))
++            else:
++                if key<=lastseq:fail('SEQUENCE_ORDER_INVALID',str(i))
++                identities[key]=raw;lastseq=key
++            core={k:v for k,v in raw.items() if k not in ('received_at','sequence')}
++            rev=(event.symbol,event.bar_start,event.bar_end,event.revision)
++            if rev in revisions and revisions[rev]!=core:fail('DUPLICATE_REVISION_CONFLICT',str(i))
++            revisions[rev]=core
++        return self
++
++
++def segment_for(tape,event):
++    for session in tape.calendar.sessions:
++        if session.trading_date==event.bar_start.date():
++            for i,segment in enumerate(session.segments):
++                if segment.start<=event.bar_start<event.bar_end<=segment.end:return f'{session.trading_date}:{i}'
++    return None
++
++
++class FeePolicy(Model):
++    commission_bps: StrictInt = Field(ge=0,le=10000)
++    minimum_commission_cents: str
++    _minimum=field_validator('minimum_commission_cents',mode='before')(integer_money)
++    sell_tax_bps: StrictInt = Field(ge=0,le=10000)
++    transfer_bps: StrictInt = Field(ge=0,le=10000)
++
++
++class ReplayConfig(Model):
++    strategy_kind: Literal['MINUTE_THRESHOLD_V1'] = 'MINUTE_THRESHOLD_V1'
++    strategy_version: str = Field(min_length=1,max_length=100)
++    lookback_bars: StrictInt = Field(ge=2,le=120)
++    buy_threshold_bps: StrictInt = Field(ge=-10000,le=10000)
++    sell_threshold_bps: StrictInt = Field(ge=-10000,le=10000)
++    stop_loss_bps: StrictInt = Field(ge=1,le=10000)
++    order_quantity: StrictInt = Field(gt=0,le=10000000)
++    max_bar_age_seconds: StrictInt = Field(ge=0,le=3600)
++    max_future_source_skew_seconds: StrictInt = Field(ge=0,le=300)
++    max_participation_bps: StrictInt = Field(gt=0,le=10000)
++    slippage_bps: StrictInt = Field(ge=0,le=1000)
++    buy_lot_size: StrictInt = Field(ge=1,le=10000)
++    fee_policy: FeePolicy
++    @model_validator(mode='after')
++    def valid(self):
++        if self.buy_threshold_bps>=self.sell_threshold_bps:fail('OVERLAPPING_SIGNAL_THRESHOLDS')
++        if self.order_quantity%self.buy_lot_size:fail('ORDER_NOT_BUY_LOT_MULTIPLE')
++        return self
++
++
++class Position(Model):
++    symbol: str = Field(min_length=1,max_length=32)
++    quantity: StrictInt = Field(ge=0,le=10**12)
++    confirmed_sellable: StrictInt = Field(ge=0,le=10**12)
++    acquired_before_date: date
++    total_cost_cents: str
++    _cost=field_validator('total_cost_cents',mode='before')(integer_money)
++    @model_validator(mode='after')
++    def valid(self):
++        if self.confirmed_sellable>self.quantity:fail('SELLABLE_EXCEEDS_HOLDING')
++        if self.quantity==0 and int(self.total_cost_cents):fail('EMPTY_POSITION_HAS_COST')
++        return self
++
++
++class InitialAccount(Model):
++    as_of: datetime
++    cash_cents: str
++    _cash=field_validator('cash_cents',mode='before')(integer_money)
++    positions: list[Position] = Field(max_length=20)
++    confirmation_ref: str = Field(min_length=1,max_length=500)
++    _time=field_validator('as_of',mode='before')(aware)
++    @model_validator(mode='after')
++    def valid(self):
++        if len({p.symbol for p in self.positions})!=len(self.positions):fail('DUPLICATE_POSITION')
++        if any(p.acquired_before_date>=self.as_of.date() and p.confirmed_sellable for p in self.positions):fail('T1_INITIAL_CONFIRMATION_INVALID')
++        return self
++
++
++def validate_tape(tape):
++    value=tape if isinstance(tape,TapeInput) else TapeInput.model_validate(tape)
++    return value.model_dump(mode='json')
++
++
++def _fee(notional,side,policy):
++    ceil=lambda bps:(notional*bps+9999)//10000
++    commission=max(int(policy.minimum_commission_cents),ceil(policy.commission_bps))
++    tax=ceil(policy.sell_tax_bps) if side=='SELL' else 0
++    transfer=ceil(policy.transfer_bps)
++    return {'commission_cents':commission,'sell_tax_cents':tax,'transfer_cents':transfer,'total_cents':commission+tax+transfer}
++
++
++def replay_minute(tape,config,account):
++    tape=TapeInput.model_validate(tape); config=ReplayConfig.model_validate(config); account=InitialAccount.model_validate(account)
++    if account.as_of>tape.events[0].received_at:fail('ACCOUNT_FROM_FUTURE')
++    normalized=tape.model_dump(mode='json'); frozen_config=config.model_dump(mode='json'); frozen_account=account.model_dump(mode='json')
++    observations=[]; decisions=[]; intents=[]; fills=[]; ledger=[]; corrections=[]; quality=[]
++    positions={p.symbol:{'quantity':p.quantity,'confirmed_sellable':p.confirmed_sellable,'total_cost_cents':int(p.total_cost_cents),'new_buys_by_date':{}} for p in account.positions}
++    cash=int(account.cash_cents); latest={}; first_versions={}; pending={}; last_segment={}; seen_sequences=set(); seen_revisions=set(); decided={}; marks={}
++    first_day=account.as_of.date(); last_event_time=None; event_versions={}; forward_cursor={}
++    def quality_add(code,event,index,**details):
++        quality.append({'code':code,'event_index':index,'symbol':event.symbol,'at':event.received_at.isoformat(),**details})
++    def snapshot():return {'cash_cents':cash,'positions':json.loads(json.dumps(positions))}
++    def cancel(intent,reason,at):intent.update(status='CANCELLED',reason=reason,completed_at=at.isoformat())
++    def window_for(event):
++        result=[]
++        for offset in reversed(range(config.lookback_bars)):
++            key=(event.symbol,event.bar_start-timedelta(minutes=offset))
++            row=latest.get(key)
++            if not row or row['segment']!=segment_for(tape,event) or row['event'].trade_status!='TRADING':return []
++            result.append(row)
++        return result
++    def signal_for(window,position):
++        start=cents(window[0]['event'].close); end=cents(window[-1]['event'].close)
++        numerator=(end-start)*10000
++        risk=position['quantity']>0 and end*position['quantity']*10000<=position['total_cost_cents']*(10000-config.stop_loss_bps)
++        if risk:return 'SELL','STOP_LOSS_OBSERVATION',numerator,start
++        if numerator>=config.sell_threshold_bps*start:return 'SELL','UPPER_THRESHOLD',numerator,start
++        if numerator<=config.buy_threshold_bps*start:return 'BUY','LOWER_THRESHOLD',numerator,start
++        return 'HOLD','BETWEEN_THRESHOLDS',numerator,start
++    for index,event in enumerate(tape.events):
++        last_event_time=event.received_at
++        raw=event.model_dump(mode='json'); version_key=(event.symbol,event.bar_start,event.revision); bar_key=(event.symbol,event.bar_start)
++        event_id='minute_'+digest(raw)[:24]; segment=segment_for(tape,event)
++        observation={'id':event_id,'event_index':index,'event':raw,'eligible':False,'reason':None}
++        observations.append(observation)
++        event_versions[event_id]={'event':event,'id':event_id,'segment':segment}
++        if event.sequence in seen_sequences or version_key in seen_revisions:
++            observation['reason']='DUPLICATE_OBSERVATION';quality_add('DUPLICATE_OBSERVATION',event,index);continue
++        seen_sequences.add(event.sequence);seen_revisions.add(version_key)
++        if not event.is_final:
++            observation['reason']='BAR_NOT_FINAL';quality_add('BAR_NOT_FINAL',event,index);continue
++        available=max(event.bar_end,event.bar_finalized_at,event.received_at,event.source_timestamp)
++        if event.bar_finalized_at<event.bar_end or event.received_at<event.bar_finalized_at or event.source_timestamp>event.received_at+timedelta(seconds=config.max_future_source_skew_seconds):
++            observation['reason']='CLOCK_SKEW';quality_add('CLOCK_SKEW',event,index);continue
++        if available>event.received_at:
++            observation['reason']='SOURCE_NOT_YET_AVAILABLE';quality_add('SOURCE_NOT_YET_AVAILABLE',event,index);continue
++        if (event.received_at-event.bar_end).total_seconds()>config.max_bar_age_seconds:
++            # Revisions remain visible as corrections, but never become retroactive execution opportunities.
++            stale=True
++        else:stale=False
++        prior=latest.get(bar_key)
++        if prior and event.revision<=prior['event'].revision:
++            observation['reason']='STALE_REVISION';quality_add('STALE_REVISION',event,index);continue
++        if prior:
++            latest[bar_key]={'event':event,'id':event_id,'segment':segment}
++            observation.update(eligible=not stale,reason='REVISION_DIAGNOSTIC_ONLY')
++            correction={'id':'correction_'+digest({'old':prior['id'],'new':event_id})[:24],'old_observation_id':prior['id'],'new_observation_id':event_id,'received_at':event.received_at.isoformat(),'original_decision_id':decided.get(bar_key,{}).get('id'),'mode':'COUNTERFACTUAL_DIAGNOSTIC_NO_EXECUTION','old_decision_unchanged':True}
++            affected=[]
++            for original in decisions:
++                frozen_window=[event_versions[identifier] for identifier in original['bar_version_ids']]
++                if not any((row['event'].symbol,row['event'].bar_start)==bar_key for row in frozen_window):continue
++                revised=[{'event':event,'id':event_id,'segment':segment} if (row['event'].symbol,row['event'].bar_start)==bar_key else row for row in frozen_window]
++                pos=original['account_snapshot']['positions'].get(event.symbol,{'quantity':0,'total_cost_cents':0})
++                new_signal=signal_for(revised,pos)[0] if event.trade_status=='TRADING' else None
++                affected.append({'decision_id':original['id'],'decision_at':original['decision_at'],'original_signal':original['signal'],'recomputed_signal':new_signal,'signal_changed':new_signal!=original['signal'],'original_bar_version_ids':original['bar_version_ids'],'recomputed_bar_version_ids':[row['id'] for row in revised]})
++            correction['affected_decisions']=affected
++            correction['changed_fields']=[key for key in raw if raw[key]!=prior['event'].model_dump(mode='json').get(key)]
++            if affected:
++                correction.update(original_signal=affected[0]['original_signal'],recomputed_signal=affected[0]['recomputed_signal'],signal_changed=affected[0]['signal_changed'])
++            else:correction['recomputed_signal']=None
++            corrections.append(correction);continue
++        if stale:
++            observation['reason']='LATE_BAR_EXCLUDED';quality_add('LATE_BAR_EXCLUDED',event,index);continue
++        if event.symbol in forward_cursor and event.bar_start<forward_cursor[event.symbol]:
++            latest[bar_key]={'event':event,'id':event_id,'segment':segment}
++            first_versions[bar_key]=event_id
++            observation.update(eligible=True,reason='OUT_OF_ORDER_HISTORY_ONLY')
++            quality_add('OUT_OF_ORDER_HISTORY_ONLY',event,index)
++            continue
++        forward_cursor[event.symbol]=event.bar_start
++        if event.symbol in pending and last_segment.get(event.symbol)!=segment:
++            cancel(pending.pop(event.symbol),'SESSION_BOUNDARY',event.received_at)
++        last_segment[event.symbol]=segment
++        observation.update(eligible=True,reason='AVAILABLE_FINAL')
++        latest[bar_key]={'event':event,'id':event_id,'segment':segment}; first_versions[bar_key]=event_id
++        if event.trade_status!='TRADING':
++            observation['reason']=event.trade_status; quality_add(event.trade_status,event,index)
++            if event.symbol in pending:cancel(pending.pop(event.symbol),event.trade_status,event.received_at)
++            continue
++        price=cents(event.close);marks[event.symbol]={'price_cents':price,'bar_end':event.bar_end.isoformat(),'received_at':event.received_at.isoformat(),'event_id':event_id}
++        position=positions.setdefault(event.symbol,{'quantity':0,'confirmed_sellable':0,'total_cost_cents':0,'new_buys_by_date':{}})
++        if event.received_at.date()!=first_day:
++            if event.symbol in pending:cancel(pending.pop(event.symbol),'ACCOUNT_CONFIRMATION_REQUIRED',event.received_at)
++            quality_add('ACCOUNT_CONFIRMATION_REQUIRED',event,index);continue
++        intent=pending.get(event.symbol)
++        if intent and event.bar_start>=aware(intent['created_at']):
++            pending.pop(event.symbol)
++            side=intent['side']; quantity=min(intent['quantity'],event.volume_shares*config.max_participation_bps//10000)
++            quantity=quantity//config.buy_lot_size*config.buy_lot_size if side=='BUY' else quantity
++            reason=None
++            if event.upper_limit is None or event.lower_limit is None:reason='EXECUTION_RULES_UNKNOWN'
++            elif not cents(event.lower_limit)<=price<=cents(event.upper_limit):reason='PRICE_OUTSIDE_LIMITS'
++            elif side=='BUY' and price>=cents(event.upper_limit):reason='LIMIT_UP_NO_FILL'
++            elif side=='SELL' and price<=cents(event.lower_limit):reason='LIMIT_DOWN_NO_FILL'
++            if side=='SELL':quantity=min(quantity,position['confirmed_sellable'],position['quantity'])
++            if quantity<=0:reason=reason or ('T1_OR_SELLABLE_ZERO' if side=='SELL' else 'VOLUME_CAPACITY_ZERO')
++            execution=(price*(10000+config.slippage_bps)+9999)//10000 if side=='BUY' else price*(10000-config.slippage_bps)//10000
++            if event.upper_limit and execution>cents(event.upper_limit) or event.lower_limit and execution<cents(event.lower_limit):reason=reason or 'SLIPPAGE_OUTSIDE_LIMITS'
++            fees=_fee(execution*quantity,side,config.fee_policy) if quantity>0 else None
++            if side=='BUY' and fees and execution*quantity+fees['total_cents']>cash:reason=reason or 'INSUFFICIENT_CASH'
++            if side=='SELL' and fees and cash+execution*quantity-fees['total_cents']<0:reason=reason or 'INSUFFICIENT_CASH_FOR_FEES'
++            if reason:cancel(intent,reason,event.received_at)
++            else:
++                before=snapshot();notional=execution*quantity
++                delta=-notional-fees['total_cents'] if side=='BUY' else notional-fees['total_cents'];cash+=delta
++                if side=='BUY':
++                    position['quantity']+=quantity;position['total_cost_cents']+=notional+fees['total_cents']
++                    day=str(event.bar_start.date());position['new_buys_by_date'][day]=position['new_buys_by_date'].get(day,0)+quantity
++                else:
++                    cost=position['total_cost_cents']*quantity//position['quantity'];position['quantity']-=quantity;position['confirmed_sellable']-=quantity;position['total_cost_cents']-=cost
++                fill_id='fill_'+digest({'intent':intent['id'],'bar':event_id})[:24]
++                fill={'id':fill_id,'intent_id':intent['id'],'event_id':event_id,'symbol':event.symbol,'side':side,'quantity':quantity,'price_cents':execution,'notional_cents':notional,'fees':fees,'cash_delta_cents':delta,'observed_at':event.received_at.isoformat(),'execution_bar_start':event.bar_start.isoformat(),'execution_bar_end':event.bar_end.isoformat(),'matching':'NEXT_VISIBLE_COMPLETED_BAR_CLOSE_RESEARCH_ASSUMPTION'}
++                fills.append(fill);ledger.append({'id':'ledger_'+fill_id,'fill_id':fill_id,'before':before,'after':snapshot(),'cash_delta_cents':delta})
++                intent.update(status='FILLED' if quantity==intent['quantity'] else 'PARTIALLY_FILLED_CANCELLED',filled_quantity=quantity,cancelled_quantity=intent['quantity']-quantity,completed_at=event.received_at.isoformat(),reason='ONE_ELIGIBLE_BAR_IOC')
++        window=window_for(event)
++        if not window:
++            quality_add('INCOMPLETE_CONTIGUOUS_WINDOW',event,index);continue
++        signal,reason,numerator,denominator=signal_for(window,position)
++        decision={'id':'decision_'+digest({'bar':event_id,'config':frozen_config})[:24],'symbol':event.symbol,'decision_at':event.received_at.isoformat(),'observation_id':event_id,'bar_version_ids':[r['id'] for r in window],'account_snapshot':snapshot(),'signal':signal,'reason':reason,'feature_return_bps':{'numerator':str(numerator),'denominator':str(denominator)}}
++        decisions.append(decision);decided[bar_key]=decision
++        if signal=='HOLD':continue
++        if event.symbol in pending:
++            decision['intent_block_reason']='PENDING_INTENT';continue
++        if signal=='SELL' and position['confirmed_sellable']<=0:
++            decision['intent_block_reason']='T1_OR_SELLABLE_ZERO';continue
++        quantity=min(config.order_quantity,position['confirmed_sellable']) if signal=='SELL' else config.order_quantity
++        intent={'id':'intent_'+decision['id'],'decision_id':decision['id'],'symbol':event.symbol,'side':signal,'quantity':quantity,'created_at':event.received_at.isoformat(),'status':'PENDING','segment':segment}
++        intents.append(intent);pending[event.symbol]=intent
++    for intent in pending.values():cancel(intent,'END_OF_REPLAY',last_event_time)
++    # Coverage excludes unobserved tail beyond last receipt, and never manufactures market bars.
++    symbols=sorted({e.symbol for e in tape.events})
++    for symbol in symbols:
++        for session in tape.calendar.sessions:
++            for segment in session.segments:
++                start=segment.start; missing_start=None
++                cutoff=min(segment.end,last_event_time)
++                while start+timedelta(minutes=1)<=cutoff:
++                    missing=(symbol,start) not in first_versions
++                    if missing and missing_start is None:missing_start=start
++                    if not missing and missing_start is not None:
++                        quality.append({'code':'MISSING_USABLE_OBSERVATION','symbol':symbol,'bar_start':missing_start.isoformat(),'bar_end':start.isoformat(),'missing_minutes':int((start-missing_start).total_seconds()//60)})
++                        missing_start=None
++                    start+=timedelta(minutes=1)
++                if missing_start is not None:
++                    quality.append({'code':'MISSING_USABLE_OBSERVATION','symbol':symbol,'bar_start':missing_start.isoformat(),'bar_end':start.isoformat(),'missing_minutes':int((start-missing_start).total_seconds()//60)})
++    valuation_positions=[];nav=cash;complete=True
++    for symbol,position in sorted(positions.items()):
++        if not position['quantity']:continue
++        mark=marks.get(symbol)
++        if not mark:complete=False;value=None
++        else:value=position['quantity']*mark['price_cents'];nav+=value
++        stale=not mark or aware(mark['bar_end'])<last_event_time-timedelta(seconds=config.max_bar_age_seconds)
++        valuation_positions.append({'symbol':symbol,'quantity':position['quantity'],'market_value_cents':value,'mark':mark,'stale':stale})
++    return json_money({'schema_version':1,'mode':'OFFLINE_MINUTE_RESEARCH','live_enabled':False,'effective_forward_days':0,'strategy_evidence_decision':'INCONCLUSIVE',
++            'provenance':{**tape.source.model_dump(mode='json'),'verification':'DECLARED_RESEARCH_SOURCE_NOT_PROVIDER_VERIFIED'},
++            'input_sha256':digest(normalized),'config_sha256':digest(frozen_config),'initial_account_sha256':digest(frozen_account),
++            'observations':observations,'decisions':decisions,'intents':intents,'fills':fills,'ledger_events':ledger,'corrections':corrections,'quality_events':quality,
++            'account_end':{'cash_cents':cash,'cash_cny':money(cash),'positions':positions},
++            'valuation':{'as_of':last_event_time.isoformat(),'status':'MARKED_RESEARCH_ONLY' if complete else 'INCOMPLETE_VALUATION','nav_cents':nav if complete else None,'nav_cny':money(nav) if complete else None,'positions':valuation_positions},
++            'coverage':{'observations':len(observations),'decisions':len(decisions),'fills':len(fills),'calendar_basis':'DECLARED_RESEARCH_CALENDAR'},
++            'limitations':['OFFLINE_REPLAY_NOT_FORWARD_SHADOW','NO_LIVE_EXECUTION','DECLARED_RULES_FEES_AND_LICENSE_NOT_VERIFIED','COMPLETED_BAR_CLOSE_MATCH_IS_RESEARCH_ASSUMPTION','NO_STATISTICAL_OR_PROFITABILITY_CLAIM','CROSS_DATE_REQUIRES_NEW_ACCOUNT_CONFIRMATION','PERFORMANCE_NOT_MEASURED']})
++
++
++def demo_tape():
++    base=datetime(2026,10,8,9,30,tzinfo=SH);events=[]
++    for index,price in enumerate(('10.10','10.00','10.00','10.00','10.20','10.20')):
++        start=base+timedelta(minutes=index);end=start+timedelta(minutes=1)
++        events.append({'source_id':'synthetic-minute-demo','symbol':'SYNTH_A','bar_start':start.isoformat(),'bar_end':end.isoformat(),'bar_finalized_at':end.isoformat(),'source_timestamp':end.isoformat(),'received_at':end.isoformat(),'sequence':index+1,'is_final':True,'revision':0,'trade_status':'TRADING','trade_range':{'start':start.isoformat(),'end':end.isoformat()},'open':price,'high':price,'low':price,'close':price,'volume_shares':10000,'upper_limit':'11.00','lower_limit':'9.00'})
++    return {'schema_version':1,'timezone':'Asia/Shanghai','source':{'source_id':'synthetic-minute-demo','provenance':'SYNTHETIC_FIXTURE','authorization_ref':'SELF_AUTHORED_SYNTHETIC','license_declaration':'Synthetic fixture; no actual security or market feed'},'calendar':{'calendar_id':'synthetic-calendar','version':'1','sessions':[{'trading_date':'2026-10-08','segments':[{'start':base.isoformat(),'end':(base+timedelta(minutes=6)).isoformat()}]}]},'events':events}
++
++
++def demo_config():
++    return {'strategy_kind':'MINUTE_THRESHOLD_V1','strategy_version':'synthetic-minute-v1','lookback_bars':2,'buy_threshold_bps':-50,'sell_threshold_bps':100,'stop_loss_bps':500,'order_quantity':100,'max_bar_age_seconds':30,'max_future_source_skew_seconds':0,'max_participation_bps':1000,'slippage_bps':0,'buy_lot_size':100,'fee_policy':{'commission_bps':0,'minimum_commission_cents':'500','sell_tax_bps':0,'transfer_bps':0}}
++
++
++def demo_account():
++    return {'as_of':'2026-10-08T09:30:00+08:00','cash_cents':'1000000','positions':[],'confirmation_ref':'SELF_AUTHORED_SYNTHETIC_ACCOUNT'}
+--- a/scripts/application_releases.py
++++ b/scripts/application_releases.py
+@@ -155,10 +155,14 @@
+     if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
+         _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
+     actual = {r['database']: r['user_version'] for r in _schema(runtime)}
++    if actual.get('business.sqlite') == 2:
++        from apps.api.minute_schema import validate_schema
++        with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
+     migrations = manifest.get('migrations', [])
+     for migration in migrations:
+-        if migration != {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite',
+-                         'from_version': 0, 'to_version': 1, 'reversible': True}:
++        if migration not in [
++            {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
++            *[{'registered_id': 'offline-minute-metadata-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)]]:
+             _fail('BLOCKED_REQUIRES_DECISION', 'Unknown or irreversible migration is not executable')
+     if len(migrations) > 1:
+         _fail('BLOCKED_REQUIRES_DECISION', 'Duplicate migration declarations are forbidden')
+@@ -299,10 +303,18 @@
+         with sqlite3.connect(runtime / 'business.sqlite') as c:
+             c.execute('BEGIN IMMEDIATE')
+             current = c.execute('PRAGMA user_version').fetchone()[0]
+-            if current == 1:
++            if current == migration['to_version']:
++                if migration['registered_id'] == 'offline-minute-metadata-v1':
++                    from apps.api.minute_schema import validate_schema
++                    validate_schema(c)
+                 continue
+-            if current != 0:
++            if current != migration['from_version']:
+                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
++            if migration['registered_id'] == 'offline-minute-metadata-v1':
++                from apps.api.minute_schema import apply_schema
++                apply_schema(c)
++                c.execute('PRAGMA user_version=2')
++                continue
+             c.execute('CREATE TABLE application_release_history(activation_id TEXT PRIMARY KEY,release_id TEXT NOT NULL,manifest_sha256 TEXT NOT NULL,runtime_generation TEXT NOT NULL,config_sha256 TEXT NOT NULL,created_at TEXT NOT NULL)')
+             c.execute('INSERT INTO application_release_history VALUES(?,?,?,?,?,?)',
+                       (activation['activation_id'], package['release_id'], package['manifest_sha256'], activation['runtime_generation'], _config_digest(runtime), _now()))
+--- /dev/null
++++ b/scripts/browser-cont29-minute-research.cjs
+@@ -0,0 +1,24 @@
++// Actual local API/worker; source fixtures are explicitly synthetic. No market/provider calls.
++const fs=require('fs'),path=require('path'),crypto=require('crypto');
++const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
++(async()=>{
++ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR,tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json')));
++ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']}),page=await browser.newPage({viewport:{width:1550,height:1100},locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
++ const headers={Authorization:'Bearer '+tokens.owner};
++ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
++ async function click(label,suffix,status){const pending=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await page.getByRole('button',{name:label,exact:true}).click();const r=await pending;expect(r.status()).toBe(status);return r.json();}
++ async function run(name){await page.getByLabel('分钟研究名称',{exact:true}).fill(name);const manifest=await click('保存分钟回放清单','/minute-replays',201);await expect(page.getByLabel('分钟回放清单',{exact:true})).toHaveValue(manifest.id);const job=await click('启动新的离线分钟回放','/minute-replays/'+manifest.id+'/runs',202);await expect.poll(async()=>(await get('/jobs/'+job.job_id)).status,{timeout:60000}).toBe('SUCCEEDED');await expect(page.getByRole('heading',{name:'不可变原始决策',exact:true})).toBeVisible();return {manifest,job,report:await get('/minute-replays/'+manifest.id+'/report?job_id='+job.job_id)};}
++ try{
++  const before=await get('/runtime-controls'),template=await get('/minute-research/template');await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#minute-research');await expect(page.getByRole('heading',{name:'离线分钟研究',exact:true})).toBeVisible();
++  await page.getByRole('button',{name:'载入明确合成的分钟演示',exact:true}).click();await expect(page.getByText('明确合成演示 · 非市场观测',{exact:true})).toBeVisible();const originalSnapshot=await click('发布分钟快照','/minute-snapshots',201);expect(originalSnapshot.synthetic).toBe(true);await expect(page.getByLabel('分钟快照',{exact:true})).toHaveValue(originalSnapshot.id);
++  await page.getByLabel('初始现金 / 分',{exact:true}).fill('1000000');await page.getByLabel('最低佣金 / 分',{exact:true}).fill('500');await page.getByLabel('连续窗口 / 分钟',{exact:true}).fill('2');const first=await run('CONT29 合成分钟浏览器 '+crypto.randomUUID());expect(first.manifest.content.account.cash_cents).toBe('1000000');expect(first.report.content.effective_forward_days).toBe(0);expect(first.report.content.live_enabled).toBe(false);expect(first.report.content.fills.length).toBeGreaterThan(0);expect(first.report.content.decisions.some(d=>d.intent_block_reason==='T1_OR_SELLABLE_ZERO')).toBe(true);await expect(page.getByRole('cell',{name:'T1_OR_SELLABLE_ZERO',exact:true}).first()).toBeVisible();await expect(page.getByRole('heading',{name:'持仓与 T+1',exact:true})).toBeVisible();
++  const manual=structuredClone(template.tape),correction=structuredClone(manual.events[1]);correction.sequence=100;correction.revision=1;correction.received_at='2026-10-08T09:36:10+08:00';correction.open=correction.high=correction.low=correction.close='10.50';manual.events.push(correction,structuredClone(correction));const unfinished=structuredClone(manual.events[5]);unfinished.sequence=101;unfinished.revision=1;unfinished.is_final=false;unfinished.bar_finalized_at=null;unfinished.received_at='2026-10-08T09:36:11+08:00';unfinished.high='99.00';manual.events.push(unfinished);manual.source.authorization_ref='SELF_AUTHORED_SYNTHETIC_CONT29_MANUAL_UPLOAD';
++  await page.getByLabel('有权使用的分钟 JSON 文件',{exact:true}).setInputFiles({name:'cont29-self-authored-synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(manual))});await expect(page.getByRole('button',{name:'发布分钟快照',exact:true})).toBeDisabled();await page.getByRole('checkbox',{name:'我确认有权在本地研究中使用该文件，且文件已如实声明来源、许可与合成属性。'}).check();const revisedSnapshot=await click('发布分钟快照','/minute-snapshots',201);expect(revisedSnapshot.id).not.toBe(originalSnapshot.id);const revised=await run('CONT29 合成迟到修订 '+crypto.randomUUID());
++  expect(revised.report.content.decisions).toEqual(first.report.content.decisions);expect(revised.report.content.fills).toEqual(first.report.content.fills);expect(revised.report.content.corrections.length).toBe(1);expect(revised.report.content.corrections[0].old_decision_unchanged).toBe(true);expect(revised.report.content.quality_events.some(q=>q.code==='DUPLICATE_OBSERVATION')).toBe(true);expect(revised.report.content.quality_events.some(q=>q.code==='BAR_NOT_FINAL')).toBe(true);await expect(page.getByRole('heading',{name:'迟到修订与诊断差异',exact:true})).toBeVisible();await expect(page.getByRole('cell',{name:'保持不变 / COUNTERFACTUAL_DIAGNOSTIC_NO_EXECUTION',exact:true})).toBeVisible();
++  await page.reload();await page.getByLabel('分钟回放清单',{exact:true}).selectOption(revised.manifest.id);await expect(page.getByRole('heading',{name:'不可变原始决策',exact:true})).toBeVisible();const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'导出固定分钟研究包',exact:true}).click();const file=await downloadPromise,chunks=[];for await(const chunk of await file.createReadStream())chunks.push(chunk);const exported=JSON.parse(Buffer.concat(chunks).toString());expect(exported.report).toEqual(revised.report);expect(exported.manifest.id).toBe(revised.manifest.id);
++  const invalid=structuredClone(template.tape);invalid.events[0].bar_end='2026-10-08T13:01:00+08:00';await page.getByLabel('有权使用的分钟 JSON 文件',{exact:true}).setInputFiles({name:'cont29-invalid-session.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(invalid))});await page.getByRole('checkbox').check();const rejected=await click('发布分钟快照','/minute-snapshots',422);expect(rejected.error||rejected.detail).toBeTruthy();await expect(page.getByRole('alert').first()).toBeVisible();
++  const forbidden=await page.request.post(base+'/api/v1/minute-snapshots',{headers:{Authorization:'Bearer '+tokens.viewer,'Idempotency-Key':crypto.randomUUID()},data:template.tape});expect(forbidden.status()).toBe(403);
++  const after=await get('/runtime-controls');expect(after.live_enabled).toBe(false);expect(after.stopped).toBe(before.stopped);expect(errors).toEqual([]);
++  fs.writeFileSync(path.join(out,'cont29-minute-research-summary.json'),JSON.stringify({status:'PASS',synthetic:true,manual_upload_is_synthetic:true,actual_worker:true,external_calls:0,flows:['synthetic-input-visible-rule-cost-account-form-actual-worker-T1-report','authorized-manual-file-revision-duplicate-unfinished-original-decisions-and-fills-unchanged','refresh-history-fixed-report-and-bundle-export','invalid-minute-boundary-rejection-and-viewer403'],original_snapshot_id:originalSnapshot.id,revised_snapshot_id:revisedSnapshot.id,original_manifest_id:first.manifest.id,revised_manifest_id:revised.manifest.id,jobs:[first.job.job_id,revised.job.job_id],report_ids:[first.report.id,revised.report.id],correction:revised.report.content.corrections[0],page_errors:errors},null,2));console.log('PASS CONT29 offline minute actual UI/worker');
++ }catch(error){await page.screenshot({path:path.join(out,'cont29-minute-research-failure.png'),fullPage:true});throw error;}finally{await browser.close();}
++})().catch(e=>{console.error(e);process.exit(1)});
+--- a/scripts/release_processes.py
++++ b/scripts/release_processes.py
+@@ -158,19 +158,19 @@
+             raise ReleaseRuntimeError('RELEASE_ADMISSION_UNAVAILABLE')
+         port=_port();env=_env(root,binding,active['mode'],port)
+         state={'port':port,'status':'STARTING','runtime_generation':active['runtime_generation'],'worker_id':None,'launch_id':uuid.uuid4().hex}
+-        records=[]
++        records=[];children=[]
+         atomic_json(pidfile,state)
+         env['ASHARE_RELEASE_LAUNCH_ID']=state['launch_id']
+         try:
+             api,record=_spawn(Path(package['slot_path']),env,var/'logs/release-api.log','uvicorn')
+-            records.append(record);state['api']=record;atomic_json(pidfile,state)
++            records.append(record);children.append(api);state['api']=record;atomic_json(pidfile,state)
+             tokens=read_json(root/'controller/auth_tokens.json')
+             health=_health(api,port,tokens['owner'],binding,package)
+             if active['mode']=='ACTIVE_RESEARCH':
+                 worker_id='release-'+uuid.uuid4().hex
+                 env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'],ASHARE_WORKER_ID=worker_id)
+                 started=time.time();worker,record=_spawn(Path(package['slot_path']),env,var/'logs/release-worker.log','services.worker.main')
+-                records.append(record);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
++                records.append(record);children.append(worker);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
+                 ready=False
+                 for _ in range(150):
+                     if worker.poll() is not None:break
+@@ -188,7 +188,11 @@
+             atomic_json(pidfile,state)
+             return {'status':state['status'],'port':port,'health':health,'live_enabled':False}
+         except BaseException:
+-            for record in reversed(records):_stop(record)
++            for record,child in reversed(list(zip(records,children))):
++                _stop(record)
++                # A psutil exit observation is not the owning Popen's reaped exit.
++                # Do not return from failed startup while our child can still run.
++                child.wait(timeout=5)
+             atomic_json(root/'activation.json',{**active,'mode':'RECOVERY_REQUIRED','startup_failure':True})
+             atomic_json(var/'release-stop.json',{'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'startup_failed':True})
+             pidfile.unlink(missing_ok=True)
+--- a/scripts/validate-release.py
++++ b/scripts/validate-release.py
+@@ -53,6 +53,7 @@
+     if not code:code=subprocess.call(['node','scripts/browser-cont25-translation-lineage.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-cont26-identity.cjs'],cwd=ROOT,env=env)
+     if not code:code=subprocess.call(['node','scripts/browser-cont27-operational-metrics.cjs'],cwd=ROOT,env=env)
++    if not code:code=subprocess.call(['node','scripts/browser-cont29-minute-research.cjs'],cwd=ROOT,env=env)
+ finally:
+     stopped=lifecycle('stop');code=code or stopped
+     diagnosis=lifecycle('diagnose')
+--- a/services/worker/main.py
++++ b/services/worker/main.py
+@@ -30,7 +30,8 @@
+     from apps.api.connectors import execute_search
+     from apps.api.document_jobs import execute_parse,execute_translation
+     from apps.api.portfolio_research import execute_portfolio
+-    handlers={'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
++    from apps.api.minute_research import execute_minute
++    handlers={'minute_replay':execute_minute,'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
+     while True:
+         try:
+             if release_context is not None:release_context.check(writing=True)
+@@ -57,7 +58,7 @@
+                 if job['kind']=='model_train':body['actual_wall_seconds']=time.monotonic()-execution_started
+                 stop.set();thread.join(timeout=1)
+             # Comparison publication independently replays its bounded calculation (up to 120s).
+-            post('/internal/jobs/'+job['id']+'/complete',body,timeout=135 if job['kind'] in ('portfolio_comparison','walkforward_development','walkforward_final') else 20)
++            post('/internal/jobs/'+job['id']+'/complete',body,timeout=135 if job['kind'] in ('minute_replay','portfolio_comparison','walkforward_development','walkforward_final') else 20)
+             if args.once:return
+         except httpx.HTTPError:
+             if args.once:raise
+--- a/tests/test_cont17_release_independent.py
++++ b/tests/test_cont17_release_independent.py
+@@ -107,6 +107,7 @@
+                 'browser-cont25-translation-lineage.cjs',
+                 'browser-cont26-identity.cjs',
+                 'browser-cont27-operational-metrics.cjs',
++                'browser-cont29-minute-research.cjs',
+             )
+         ])
+         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
+--- /dev/null
++++ b/tests/test_cont29_independent.py
+@@ -0,0 +1,308 @@
++"""Independent offline-minute goldens. Synthetic fixtures never imply live data."""
++import sqlite3
++
++import pytest
++
++
++def migration_package(from_version):
++    return {'manifest':{'migrations':[{'registered_id':'offline-minute-metadata-v1','database':'business.sqlite','from_version':from_version,'to_version':2,'reversible':True}]}}
++
++
++@pytest.mark.parametrize('old_version',[0,1])
++def test_minute_registered_migration_preserves_original_business_rows(tmp_path,old_version):
++    from scripts import application_releases as controller
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        db.execute('CREATE TABLE preserved(id INTEGER PRIMARY KEY,value TEXT)')
++        db.execute("INSERT INTO preserved VALUES(17,'old research record')")
++        db.execute('PRAGMA user_version='+str(old_version))
++    controller._migration(migration_package(old_version),runtime,{})
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute('PRAGMA user_version').fetchone()==(2,)
++        assert db.execute('SELECT * FROM preserved').fetchall()==[(17,'old research record')]
++        for name in ('minute_snapshots','minute_runs','minute_reports'):
++            assert db.execute('SELECT name FROM sqlite_master WHERE type=? AND name=?',('table',name)).fetchone()==(name,)
++        db.execute("INSERT INTO minute_snapshots VALUES('snapshot','hash','2026-10-10','{}')")
++        with pytest.raises(sqlite3.IntegrityError):db.execute("DELETE FROM minute_snapshots WHERE id='snapshot'")
++        db.execute("INSERT INTO minute_runs VALUES('manifest',1,'job','2026-10-10')")
++        with pytest.raises(sqlite3.IntegrityError):db.execute("UPDATE minute_runs SET job_id='other' WHERE job_id='job'")
++        db.execute("INSERT INTO minute_reports VALUES('job','manifest','report')")
++        with pytest.raises(sqlite3.IntegrityError):db.execute("DELETE FROM minute_reports WHERE job_id='job'")
++
++
++@pytest.mark.parametrize('old_version',[0,1,2])
++def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
++    from scripts import application_releases as controller
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        # Matching names alone must never certify a usable immutable metadata schema.
++        for name in ('minute_snapshots','minute_runs','minute_reports'):
++            db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
++        db.execute('PRAGMA user_version='+str(old_version))
++    with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute('PRAGMA user_version').fetchone()==(old_version,)
++        assert db.execute('PRAGMA table_info(minute_snapshots)').fetchall()[0][1]=='unrelated'
++
++
++def test_minute_migration_failure_rolls_back_schema_and_old_version(tmp_path,monkeypatch):
++    from scripts import application_releases as controller
++    from apps.api import minute_schema
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        db.execute('CREATE TABLE preserved(value INTEGER)')
++        db.execute('INSERT INTO preserved VALUES(37)')
++        db.execute('PRAGMA user_version=1')
++    original=minute_schema.apply_schema
++    def fail_after_schema(db):
++        original(db)
++        raise OSError('independent injected migration failure')
++    monkeypatch.setattr(minute_schema,'apply_schema',fail_after_schema)
++    with pytest.raises(OSError):controller._migration(migration_package(1),runtime,{})
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute('PRAGMA user_version').fetchone()==(1,)
++        assert db.execute('SELECT value FROM preserved').fetchall()==[(37,)]
++        assert db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'minute_%'").fetchall()==[]
++
++
++@pytest.mark.parametrize('target',[False,True])
++def test_minute_compatibility_rejects_version_two_with_missing_immutable_trigger(tmp_path,target):
++    from scripts import application_releases as controller,release_packages
++    from apps.api.minute_schema import apply_schema
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    contracts=[]
++    for name in sorted(release_packages.DATABASES):
++        with sqlite3.connect(runtime/name) as db:
++            if name=='business.sqlite':
++                db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)')
++                apply_schema(db)
++                db.execute('DROP TRIGGER minute_snapshot_delete')
++                db.execute('PRAGMA user_version=2')
++        version=2 if name=='business.sqlite' else 0
++        contracts.append({'database':name,'read_versions':[version],'write_version':version})
++    package={'manifest':{'config_contract':{'required_keys':[],'forbidden_keys':[]},'schema_contract':contracts,'migrations':[]}}
++    with pytest.raises(Exception):controller._compatibility(package,runtime,target=target)
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute("SELECT 1 FROM sqlite_master WHERE name='minute_snapshot_delete'").fetchone() is None
++        assert db.execute('PRAGMA user_version').fetchone()==(2,)
++
++
++def minute_inputs():
++    from packages.quant.minute_research import demo_tape,demo_config,demo_account
++    return demo_tape(),demo_config(),demo_account()
++
++
++def test_minute_cash_nav_and_t1_manual_golden():
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    result=replay_minute(tape,config,account)
++    assert len(result['fills'])==1
++    fill=result['fills'][0]
++    assert (fill['side'],fill['quantity'],fill['price_cents'],fill['cash_delta_cents'])==('BUY',100,'1000','-100500')
++    assert fill['fees']['total_cents']=='500'
++    assert result['account_end']['cash_cents']=='899500'
++    assert result['valuation']['nav_cents']=='1001500'
++    assert result['account_end']['positions']['SYNTH_A']['confirmed_sellable']==0
++    assert any(d.get('intent_block_reason')=='T1_OR_SELLABLE_ZERO' for d in result['decisions'])
++    assert result['effective_forward_days']==0 and result['strategy_evidence_decision']=='INCONCLUSIVE'
++
++
++def test_minute_unfinished_future_high_low_cannot_change_earlier_decisions():
++    from copy import deepcopy
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    event=tape['events'][1];event['is_final']=False;event['bar_finalized_at']=None
++    event['received_at']='2026-10-08T09:31:30+08:00';event['source_timestamp']=event['received_at']
++    changed=deepcopy(tape);changed['events'][1].update(high='1000.00',low='0.01')
++    a=replay_minute(tape,config,account);b=replay_minute(changed,config,account)
++    assert a['decisions']==b['decisions'] and a['fills']==b['fills']
++    assert a['observations'][1]['reason']=='BAR_NOT_FINAL'
++    assert all(d['observation_id']!=a['observations'][1]['id'] for d in a['decisions'])
++
++
++def test_minute_duplicate_delivery_charges_and_fills_only_once():
++    from copy import deepcopy
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs();baseline=replay_minute(tape,config,account)
++    tape['events'].insert(3,deepcopy(tape['events'][2]))
++    repeated=replay_minute(tape,config,account)
++    assert repeated['fills']==baseline['fills'] and repeated['ledger_events']==baseline['ledger_events']
++    assert repeated['account_end']==baseline['account_end']
++    assert any(q['code']=='DUPLICATE_OBSERVATION' for q in repeated['quality_events'])
++
++
++def test_minute_received_late_order_cannot_fill_already_started_interval():
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    tape['events'][1]['received_at']='2026-10-08T09:32:05+08:00'
++    result=replay_minute(tape,config,account)
++    assert result['fills'][0]['execution_bar_start']=='2026-10-08T09:33:00+08:00'
++    assert result['fills'][0]['observed_at']=='2026-10-08T09:34:00+08:00'
++
++
++def test_minute_ioc_capacity_and_minimum_commission_manual_golden():
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs();config['order_quantity']=200
++    tape['events'][2]['volume_shares']=1000
++    result=replay_minute(tape,config,account)
++    assert len(result['fills'])==1 and result['fills'][0]['quantity']==100
++    assert result['fills'][0]['fees']['total_cents']=='500'
++    intent=next(i for i in result['intents'] if i['id']==result['fills'][0]['intent_id'])
++    assert intent['status']=='PARTIALLY_FILLED_CANCELLED' and intent['cancelled_quantity']==100
++
++
++@pytest.mark.parametrize('status,volume',[('NO_TRADES',0),('SUSPENDED',None),('FEED_GAP',None)])
++def test_minute_nontrading_state_never_fabricates_executable_bar(status,volume):
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    tape['events'][2].update(trade_status=status,volume_shares=volume,trade_range=None,open=None,high=None,low=None,close=None)
++    result=replay_minute(tape,config,account)
++    assert result['fills']==[]
++    assert any(q['code']==status for q in result['quality_events'])
++    assert result['intents'][0]['reason']==status
++
++
++def test_minute_stale_morning_revision_does_not_cancel_afternoon_intent():
++    from copy import deepcopy
++    from datetime import datetime,timedelta
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    morning=deepcopy(tape['events'][:3]);afternoon=deepcopy(morning)
++    for i,event in enumerate(afternoon):
++        for field in ('bar_start','bar_end','bar_finalized_at','source_timestamp','received_at'):
++            event[field]=(datetime.fromisoformat(event[field])+timedelta(hours=3,minutes=30)).isoformat()
++        for field in ('start','end'):
++            event['trade_range'][field]=(datetime.fromisoformat(event['trade_range'][field])+timedelta(hours=3,minutes=30)).isoformat()
++        event['sequence']=4+i
++    tape['calendar']['sessions'][0]['segments']=[{'start':'2026-10-08T09:30:00+08:00','end':'2026-10-08T09:33:00+08:00'},{'start':'2026-10-08T13:00:00+08:00','end':'2026-10-08T13:03:00+08:00'}]
++    tape['events']=morning+afternoon
++    baseline=replay_minute(tape,config,account)
++    assert len(baseline['fills'])==2
++    corrected=deepcopy(tape);revision=deepcopy(morning[0]);revision.update(revision=1,sequence=6,received_at='2026-10-08T13:02:01+08:00')
++    corrected['events'].insert(5,revision);corrected['events'][-1]['sequence']=7
++    result=replay_minute(corrected,config,account)
++    assert len(result['corrections'])==1
++    assert [(f['side'],f['quantity'],f['price_cents']) for f in result['fills']]==[(f['side'],f['quantity'],f['price_cents']) for f in baseline['fills']]
++    assert result['account_end']==baseline['account_end']
++
++
++def test_minute_snapshot_summary_provenance_cannot_drift_from_frozen_tape(client,app):
++    import json
++    tape,_,_=minute_inputs()
++    response=client.post('/api/v1/minute-snapshots',json=tape,headers={'Idempotency-Key':'independent-minute-provenance'})
++    assert response.status_code==201,response.text
++    identifier=response.json()['id']
++    with sqlite3.connect(app.state.var_dir/'business.sqlite') as db:
++        raw=json.loads(db.execute('SELECT data FROM minute_snapshots WHERE id=?',(identifier,)).fetchone()[0])
++        raw['synthetic']=False
++        raw['source']={**raw['source'],'provenance':'MANUAL_AUTHORIZED','authorization_ref':'forged summary declaration'}
++        db.execute('UPDATE minute_snapshots SET data=? WHERE id=?',(json.dumps(raw),identifier))
++    # A summary is evidence too: it must not silently relabel synthetic data.
++    response=client.get('/api/v1/minute-snapshots/'+identifier)
++    assert response.status_code==409,response.text
++
++
++def test_minute_late_first_window_revision_only_adds_counterfactual_evidence():
++    from copy import deepcopy
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs();baseline=replay_minute(tape,config,account)
++    revision=deepcopy(tape['events'][0]);revision.update(revision=1,sequence=7,received_at='2026-10-08T09:36:01+08:00',open='9.50',high='9.50',low='9.50',close='9.50')
++    tape['events'].append(revision);result=replay_minute(tape,config,account)
++    assert result['decisions']==baseline['decisions'] and result['fills']==baseline['fills']
++    changed=next(row for row in result['corrections'][0]['affected_decisions'] if row['decision_id']==baseline['decisions'][0]['id'])
++    assert changed['decision_at']==baseline['decisions'][0]['decision_at']
++    assert changed['original_signal']=='BUY' and changed['recomputed_signal']=='SELL' and changed['signal_changed'] is True
++
++
++@pytest.mark.parametrize('blocked',[False,True])
++def test_minute_confirmed_old_holding_sell_and_limit_down_manual_cash(blocked):
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    for i,event in enumerate(tape['events']):
++        price='10.00' if i==0 else '10.20'
++        event.update(open=price,high=price,low=price,close=price)
++    if blocked:tape['events'][2]['lower_limit']='10.20'
++    account['positions']=[{'symbol':'SYNTH_A','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    result=replay_minute(tape,config,account)
++    if blocked:
++        assert result['fills']==[] and result['account_end']['cash_cents']=='1000000'
++        assert result['account_end']['positions']['SYNTH_A']['quantity']==100
++        assert any(i['reason']=='LIMIT_DOWN_NO_FILL' for i in result['intents'])
++    else:
++        assert len(result['fills'])==1 and result['fills'][0]['side']=='SELL'
++        assert result['account_end']['cash_cents']=='1101500'
++        assert result['valuation']['nav_cents']=='1101500'
++        assert result['account_end']['positions']['SYNTH_A']['quantity']==0
++
++
++def test_minute_unpriced_existing_holding_is_not_zero_or_invented_nav():
++    from packages.quant.minute_research import replay_minute
++    tape,config,account=minute_inputs()
++    account['positions']=[{'symbol':'UNQUOTED','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    result=replay_minute(tape,config,account)
++    assert result['valuation']['status']=='INCOMPLETE_VALUATION'
++    assert result['valuation']['nav_cents'] is None and result['valuation']['nav_cny'] is None
++
++
++@pytest.mark.parametrize('field,value',[('volume_shares',True),('sequence',False),('open','NaN')])
++def test_minute_invalid_numeric_event_fields_rejected(field,value):
++    from packages.quant.minute_research import validate_tape
++    tape,_,_=minute_inputs();tape['events'][0][field]=value
++    with pytest.raises(ValueError):validate_tape(tape)
++
++
++@pytest.mark.parametrize('field',['volume_shares','sequence'])
++def test_minute_oversized_integer_is_validation_error_without_publication(client,app,field):
++    tape,_,_=minute_inputs()
++    tape['events'][-1][field]=10**40
++    response=client.post('/api/v1/minute-snapshots',json=tape,headers={'Idempotency-Key':'independent-minute-overflow-'+field})
++    assert response.status_code==422,response.text
++    with sqlite3.connect(app.state.var_dir/'business.sqlite') as db:
++        assert db.execute('SELECT COUNT(*) FROM minute_snapshots').fetchone()[0]==0
++
++
++def test_actual_failed_start_waits_for_terminated_owned_child(tmp_path,monkeypatch):
++    import json,os,signal,socket,threading
++    from tests.test_cont28_runtime import make_install
++    from scripts import release_processes as process
++    from scripts import application_releases as controller
++    install,_,initial=make_install(tmp_path)
++    real_health=process._health;seen=[];timers=[];stop_observations=[]
++    def fail_after_real_health(child,port,*args):
++        real_health(child,port,*args)
++        seen.append((child,port))
++        raise OSError('independent startup failure after actual healthy API')
++    def terminate_without_wait(record):
++        child=seen[0][0]
++        assert record['pid']==child.pid
++        # Keep the real child alive until after this simulated asynchronous stop
++        # returns. SIGCONT then permits uvicorn to handle its pending SIGTERM.
++        os.kill(child.pid,signal.SIGSTOP)
++        os.waitpid(child.pid,os.WUNTRACED)
++        child.terminate()
++        stop_observations.append(child.poll())
++        def resume():
++            try:os.kill(child.pid,signal.SIGCONT)
++            except ProcessLookupError:pass
++        timer=threading.Timer(.2,resume);timers.append(timer);timer.start()
++    monkeypatch.setattr(process,'_health',fail_after_real_health)
++    monkeypatch.setattr(process,'_stop',terminate_without_wait)
++    try:
++        with pytest.raises(OSError,match='independent startup failure'):
++            process.start_active(install)
++        assert stop_observations==[None]
++        assert len(seen)==1
++        child,port=seen[0]
++        assert child.poll() is not None
++        with socket.socket() as sock:assert sock.connect_ex(('127.0.0.1',port))!=0
++        state=controller.status(install)['activation']
++        assert state['runtime_generation']==initial['activation']['runtime_generation']
++        assert state['mode']=='RECOVERY_REQUIRED' and state['startup_failure'] is True
++        runtime=controller._runtime(install,state)
++        assert not (runtime/'processes.json').exists()
++        assert json.loads((runtime/'release-stop.json').read_text())['startup_failed'] is True
++    finally:
++        for timer in timers:timer.join(timeout=2)
++        for child,_ in seen:
++            if child.poll() is None:
++                os.kill(child.pid,signal.SIGCONT);child.kill();child.wait(timeout=5)
+--- /dev/null
++++ b/tests/test_cont29_minute_api.py
+@@ -0,0 +1,108 @@
++"""Actual offline minute input / fenced worker / immutable publication journeys."""
++from copy import deepcopy
++import json
++from pathlib import Path
++from uuid import uuid4
++import pytest
++from apps.api import minute_research as m
++from apps.api.core import database,digest
++from apps.api.platform import create_backup,restore_backup
++from tests.test_document_jobs import write,claim,complete
++
++def prepared(client):
++    template=client.get('/api/v1/minute-research/template');assert template.status_code==200,template.text
++    data=template.json();response=write(client,'/minute-snapshots',data['tape']);assert response.status_code==201,response.text
++    snapshot=response.json();response=write(client,'/minute-replays',{'name':'独立分钟工程回放','snapshot_id':snapshot['id'],'config':data['config'],'account':data['account']});assert response.status_code==201,response.text
++    return snapshot,response.json(),data
++
++def completed(client,app):
++    snap,manifest,data=prepared(client);response=write(client,'/minute-replays/'+manifest['id']+'/runs');assert response.status_code==202,response.text
++    job=claim(client);result=m.execute_minute(job['payload'],app.state.var_dir);complete(client,job,result)
++    return snap,manifest,job,result
++
++def test_input_parquet_task_report_and_immutable_bundle(client,app):
++    snap,manifest,job,result=completed(client,app)
++    assert snap['synthetic'] is True and snap['frequency']=='1m'
++    assert snap['publication_ref']['path'].endswith('.parquet')
++    assert digest(m.read_tape(app.state.var_dir,snap['id']))==snap['content_sha256']
++    base='/api/v1/minute-replays/'+manifest['id']
++    response=client.get(base+'/report');assert response.status_code==200,response.text
++    assert response.json()['content']==result and not result['trading_authorized']
++    first=client.get(base+'/bundle').json();assert first['raw_data_exported'] is False
++    assert first['attempts'][0]['status']=='SUCCEEDED'
++    assert client.get(base+'/report?job_id='+job['id']).json()['content']==result
++    assert client.get(base+'/report?job_id=unknown').status_code==409
++    assert m.read_tape(app.state.var_dir,snap['id'])['source']['provenance']=='SYNTHETIC_FIXTURE'
++
++def test_duplicate_import_and_idempotent_queue_no_duplicate_task(client):
++    snap,manifest,data=prepared(client)
++    assert write(client,'/minute-snapshots',data['tape']).json()['id']==snap['id']
++    path='/api/v1/minute-replays/'+manifest['id']+'/runs';h={'Idempotency-Key':str(uuid4())}
++    a=client.post(path,json={},headers=h);b=client.post(path,json={},headers=h)
++    assert a.status_code==b.status_code==202 and a.json()['id']==b.json()['id']
++    assert write(client,path.removeprefix('/api/v1')).status_code==409
++    assert len(client.get('/api/v1/minute-replays/'+manifest['id']).json()['attempts'])==1
++
++def test_failed_cancelled_attempts_retained_and_replay_economics_same(client,app):
++    snap,manifest,job,result=completed(client,app);path='/minute-replays/'+manifest['id']
++    queued=write(client,path+'/runs').json();assert write(client,'/jobs/'+queued['id']+'/cancel').status_code==200
++    assert write(client,path+'/runs').status_code==202
++    next_job=claim(client);second=m.execute_minute(next_job['payload'],app.state.var_dir);complete(client,next_job,second)
++    assert result['economic_sha256']==second['economic_sha256']
++    assert [a['status'] for a in client.get('/api/v1'+path).json()['attempts']]==['SUCCEEDED','CANCELLED','SUCCEEDED']
++    assert client.get('/api/v1'+path+'/report?job_id='+job['id']).json()['content']==result
++
++def test_tampered_worker_result_cannot_publish(client,app):
++    snap,manifest,data=prepared(client);write(client,'/minute-replays/'+manifest['id']+'/runs');job=claim(client)
++    result=m.execute_minute(job['payload'],app.state.var_dir);result['trading_authorized']=True
++    response=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker','fence':job['fence'],'result':result},role='research_worker')
++    assert response.status_code==409,response.text
++    assert client.get('/api/v1/minute-replays/'+manifest['id']+'/report').status_code==409
++
++def test_cancel_after_claim_blocks_result_publication(client,app):
++    snap,manifest,data=prepared(client);write(client,'/minute-replays/'+manifest['id']+'/runs');job=claim(client)
++    result=m.execute_minute(job['payload'],app.state.var_dir)
++    assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
++    complete(client,job,result)
++    assert client.get('/api/v1/minute-replays/'+manifest['id']+'/report').status_code==409
++    assert client.get('/api/v1/jobs/'+job['id']).json()['status']=='CANCELLED'
++
++def test_stale_worker_fence_rejected(client,app):
++    snap,manifest,data=prepared(client);write(client,'/minute-replays/'+manifest['id']+'/runs');job=claim(client)
++    result=m.execute_minute(job['payload'],app.state.var_dir)
++    with database(app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
++    second=claim(client);assert second['fence']>job['fence']
++    response=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker','fence':job['fence'],'result':result},role='research_worker')
++    assert response.status_code==409 and client.get('/api/v1/minute-replays/'+manifest['id']+'/report').status_code==409
++    complete(client,second,result)
++
++def test_parquet_corruption_fails_closed(client,app):
++    snap,manifest,data=prepared(client);path=app.state.var_dir/snap['publication_ref']['path'];path.chmod(0o600);path.write_bytes(b'corrupt')
++    assert client.get('/api/v1/minute-snapshots/'+snap['id']).status_code==409
++    assert write(client,'/minute-replays/'+manifest['id']+'/runs').status_code==409
++
++def test_changed_engine_identity_preserves_history_blocks_new_run(client,app,monkeypatch):
++    snap,manifest,job,result=completed(client,app);monkeypatch.setattr(m,'identity',lambda:{'changed':'source'})
++    assert write(client,'/minute-replays/'+manifest['id']+'/runs').status_code==409
++    assert client.get('/api/v1/minute-replays/'+manifest['id']+'/report').json()['content']==result
++
++@pytest.mark.parametrize('role',['viewer','library_worker','research_worker','evaluator'])
++def test_role_cannot_create_minute_snapshot(client,role):
++    response=write(client,'/minute-snapshots',m.demo_tape(),role=role);assert response.status_code==403
++
++def test_stop_blocks_new_work(client):
++    snap,manifest,data=prepared(client);assert write(client,'/runtime-controls/stop',{'reason':'synthetic stop'}).status_code==200
++    assert write(client,'/minute-snapshots',data['tape']).status_code==409
++    assert write(client,'/minute-replays/'+manifest['id']+'/runs').status_code==409
++
++def test_daily_model_and_frequency_parameters_rejected(client):
++    snap,manifest,data=prepared(client)
++    for extra in ({'model_id':'daily_model'},{'frequency':'1d'}):
++        response=write(client,'/minute-replays',{'name':'must reject','snapshot_id':snap['id'],'config':{**data['config'],**extra},'account':data['account']})
++        assert response.status_code==422,response.text
++
++def test_backup_restore_preserves_minute_parquet_and_report(client,app,tmp_path):
++    snap,manifest,job,result=completed(client,app);backup=create_backup(app.state.var_dir);target=tmp_path/'restored'
++    restore_backup(app.state.var_dir/'backups'/backup['id'],target)
++    assert digest(m.read_tape(target,snap['id']))==snap['content_sha256']
++    assert m.report_value(target,manifest['id'])['content']==result
+--- /dev/null
++++ b/tests/test_cont29_minute_engine.py
+@@ -0,0 +1,186 @@
++"""Pure minute-engine financial and causal goldens; synthetic data only."""
++from copy import deepcopy
++from datetime import datetime,timedelta
++import pytest
++from pydantic import ValidationError
++from packages.quant.minute_research import (demo_tape,demo_config,demo_account,replay_minute,validate_tape,MinuteResearchError)
++
++
++def run(tape=None,config=None,account=None):
++    return replay_minute(tape or demo_tape(),config or demo_config(),account or demo_account())
++
++
++def test_exact_cash_nav_fee_and_same_day_buy_cannot_sell():
++    result=run()
++    assert result['account_end']['cash_cents']=='899500'
++    assert result['valuation']['nav_cents']=='1001500'
++    assert [(f['side'],f['quantity'],f['fees']['total_cents']) for f in result['fills']]==[('BUY',100,'500')]
++    assert any(d.get('intent_block_reason')=='T1_OR_SELLABLE_ZERO' for d in result['decisions'])
++    assert result['live_enabled'] is False and result['effective_forward_days']==0
++
++
++def test_input_is_not_mutated_and_same_inputs_are_deterministic():
++    tape,config,account=demo_tape(),demo_config(),demo_account();before=deepcopy((tape,config,account))
++    assert run(tape,config,account)==run(tape,config,account)
++    assert (tape,config,account)==before
++
++
++def test_duplicate_message_does_not_repeat_decision_or_economics():
++    tape=demo_tape();tape['events'].insert(2,deepcopy(tape['events'][1]))
++    result=run(tape);baseline=run()
++    for key in ('decisions','intents','fills','ledger_events','account_end'):assert result[key]==baseline[key]
++    assert any(q['code']=='DUPLICATE_OBSERVATION' for q in result['quality_events'])
++
++
++def test_duplicate_conflict_rejects_instead_of_first_or_last_wins():
++    tape=demo_tape();duplicate=deepcopy(tape['events'][1]);duplicate['close']='10.01';duplicate['high']='10.01';tape['events'].insert(2,duplicate)
++    with pytest.raises((MinuteResearchError,ValidationError)):run(tape)
++
++
++def test_unfinished_bar_cannot_use_extreme_high_low():
++    tape=demo_tape();event=tape['events'][1];event.update(is_final=False,bar_finalized_at=None,high='99.00',low='0.01')
++    result=run(tape)
++    assert not result['fills']
++    assert result['observations'][1]['reason']=='BAR_NOT_FINAL'
++
++
++def test_decision_delay_excludes_already_started_execution_bar():
++    tape=demo_tape();tape['events'][1]['received_at']='2026-10-08T09:32:01+08:00'
++    result=run(tape)
++    assert result['fills'][0]['execution_bar_start']=='2026-10-08T09:33:00+08:00'
++    assert result['fills'][0]['observed_at']=='2026-10-08T09:34:00+08:00'
++
++
++def test_revision_of_first_window_bar_preserves_all_economic_history():
++    tape=demo_tape();original=run(tape)
++    revision=deepcopy(tape['events'][0]);revision.update(sequence=7,revision=1,received_at='2026-10-08T09:36:01+08:00',open='9.50',high='9.50',low='9.50',close='9.50')
++    tape['events'].append(revision);result=run(tape)
++    for key in ('decisions','intents','fills','ledger_events','account_end'):assert result[key]==original[key]
++    affected=result['corrections'][0]['affected_decisions']
++    assert affected[0]['decision_id']==original['decisions'][0]['id']
++    assert affected[0]['original_signal']=='BUY' and affected[0]['recomputed_signal']=='SELL'
++
++
++@pytest.mark.parametrize('status,volume',[('NO_TRADES',0),('SUSPENDED',None),('FEED_GAP',None)])
++def test_nontrade_states_break_windows_without_price_fabrication(status,volume):
++    tape=demo_tape();tape['events'][1].update(trade_status=status,volume_shares=volume,trade_range=None,open=None,high=None,low=None,close=None)
++    result=run(tape)
++    assert result['observations'][1]['reason']==status
++    assert not result['fills']
++    assert result['observations'][1]['event']['close'] is None
++
++
++def test_volume_partial_ioc_has_one_fee_and_cancels_remainder():
++    tape=demo_tape();config=demo_config();config['order_quantity']=200
++    tape['events'][2]['volume_shares']=1000
++    result=run(tape,config)
++    assert len(result['fills'])==1 and result['fills'][0]['quantity']==100
++    intent=result['intents'][0]
++    assert intent['status']=='PARTIALLY_FILLED_CANCELLED' and intent['cancelled_quantity']==100
++    assert result['fills'][0]['fees']['commission_cents']=='500'
++
++
++def test_confirmed_existing_holdings_can_sell_with_exact_costs():
++    account=demo_account();account['positions']=[{'symbol':'SYNTH_A','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    config=demo_config();config['buy_threshold_bps']=-5000
++    result=run(config=config,account=account)
++    assert [(f['side'],f['quantity']) for f in result['fills']]==[('SELL',100)]
++    assert result['account_end']['cash_cents']=='1101500'
++    assert result['account_end']['positions']['SYNTH_A']['confirmed_sellable']==0
++
++
++def test_missing_limits_never_assumes_executable_market():
++    tape=demo_tape();tape['events'][2].update(upper_limit=None,lower_limit=None)
++    result=run(tape)
++    assert not result['fills']
++    assert result['intents'][0]['reason']=='EXECUTION_RULES_UNKNOWN'
++
++
++def test_limit_down_preserves_unexited_holdings():
++    tape=demo_tape();config=demo_config();config['buy_threshold_bps']=-5000
++    account=demo_account();account['positions']=[{'symbol':'SYNTH_A','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    tape['events'][-1]['lower_limit']='10.20'
++    result=run(tape,config,account)
++    assert not result['fills'] and result['account_end']['positions']['SYNTH_A']['quantity']==100
++    assert result['intents'][0]['reason']=='LIMIT_DOWN_NO_FILL'
++
++
++def test_cross_date_requires_fresh_account_confirmation():
++    tape=demo_tape();second=deepcopy(tape['events'][-1]);second.update(sequence=7,bar_start='2026-10-09T09:30:00+08:00',bar_end='2026-10-09T09:31:00+08:00',bar_finalized_at='2026-10-09T09:31:00+08:00',source_timestamp='2026-10-09T09:31:00+08:00',received_at='2026-10-09T09:31:00+08:00',trade_range={'start':'2026-10-09T09:30:00+08:00','end':'2026-10-09T09:31:00+08:00'})
++    tape['events'].append(second);tape['calendar']['sessions'].append({'trading_date':'2026-10-09','segments':[{'start':second['bar_start'],'end':second['bar_end']}]})
++    result=run(tape)
++    assert any(q['code']=='ACCOUNT_CONFIRMATION_REQUIRED' for q in result['quality_events'])
++    assert len(result['fills'])==1
++
++
++@pytest.mark.parametrize('field,value',[('cash_cents',True),('cash_cents',1000),('cash_cents','NaN'),('cash_cents','-1')])
++def test_money_requires_finite_nonnegative_integer_strings(field,value):
++    account=demo_account();account[field]=value
++    with pytest.raises((MinuteResearchError,ValidationError)):run(account=account)
++
++
++def test_naive_time_daily_model_and_cross_session_bar_rejected():
++    tape=demo_tape();tape['events'][0]['received_at']='2026-10-08T09:31:00'
++    with pytest.raises((MinuteResearchError,ValidationError)):validate_tape(tape)
++    config=demo_config();config['daily_model_id']='no-frequency-shortcut'
++    with pytest.raises(ValidationError):run(config=config)
++    tape=demo_tape();tape['calendar']['sessions'][0]['segments'][0]['start']='2026-10-08T09:31:00+08:00'
++    with pytest.raises((MinuteResearchError,ValidationError)):run(tape)
++
++
++def test_unknown_held_symbol_valuation_is_not_zero():
++    account=demo_account();account['positions']=[{'symbol':'UNOBSERVED','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    result=run(account=account)
++    assert result['valuation']['nav_cents'] is None
++    assert result['valuation']['status']=='INCOMPLETE_VALUATION'
++
++
++def test_adverse_buy_slippage_and_fractional_basis_point_fees_round_up():
++    config=demo_config();config['slippage_bps']=1
++    config['fee_policy'].update(commission_bps=3,minimum_commission_cents='0',transfer_bps=1,sell_tax_bps=5)
++    result=run(config=config);fill=result['fills'][0]
++    assert fill['price_cents']=='1001' and fill['notional_cents']=='100100'
++    assert fill['fees']=={'commission_cents':'31','sell_tax_cents':'0','transfer_cents':'11','total_cents':'42'}
++    assert result['account_end']['cash_cents']=='899858'
++    assert result['valuation']['nav_cents']=='1001858'
++
++
++def test_adverse_sell_slippage_and_all_fee_components_round_up():
++    config=demo_config();config.update(buy_threshold_bps=-5000,slippage_bps=1)
++    config['fee_policy'].update(commission_bps=3,minimum_commission_cents='0',transfer_bps=1,sell_tax_bps=5)
++    account=demo_account();account['positions']=[{'symbol':'SYNTH_A','quantity':100,'confirmed_sellable':100,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    result=run(config=config,account=account);fill=result['fills'][0]
++    assert fill['price_cents']=='1019' and fill['notional_cents']=='101900'
++    assert fill['fees']=={'commission_cents':'31','sell_tax_cents':'51','transfer_cents':'11','total_cents':'93'}
++    assert result['account_end']['cash_cents']=='1101807'
++
++
++def test_first_arrival_older_bar_does_not_backdate_marks_or_create_decision():
++    tape=demo_tape();late=tape['events'].pop(0)
++    late.update(sequence=7,received_at='2026-10-08T09:36:01+08:00')
++    tape['events'].append(late);config=demo_config();config['max_bar_age_seconds']=3600
++    result=run(tape,config)
++    assert result['observations'][-1]['reason']=='OUT_OF_ORDER_HISTORY_ONLY'
++    assert all(d['observation_id']!=result['observations'][-1]['id'] for d in result['decisions'])
++    assert result['account_end']['cash_cents']=='1000000'
++
++
++@pytest.mark.parametrize('field,maximum',[('sequence',2**63-1),('revision',2**63-1),('volume_shares',10**12)])
++def test_event_integer_bounds_reject_before_parquet_and_accept_exact_limit(field,maximum):
++    from packages.quant.minute_research import TapeInput
++    tape=demo_tape();tape['events']=tape['events'][:1]
++    tape['events'][0][field]=maximum
++    assert getattr(TapeInput.model_validate(tape).events[0],field)==maximum
++    for invalid in (maximum+1,10**40):
++        tape['events'][0][field]=invalid
++        with pytest.raises(ValidationError):TapeInput.model_validate(tape)
++
++
++@pytest.mark.parametrize('field',['quantity','confirmed_sellable'])
++def test_position_quantity_bounds_reject_resource_expansion(field):
++    from packages.quant.minute_research import InitialAccount
++    account=demo_account();account['positions']=[{'symbol':'SYNTH_A','quantity':10**12,'confirmed_sellable':10**12,'acquired_before_date':'2026-10-07','total_cost_cents':'100000'}]
++    assert getattr(InitialAccount.model_validate(account).positions[0],field)==10**12
++    for invalid in (10**12+1,10**40):
++        account['positions'][0][field]=invalid
++        with pytest.raises(ValidationError):InitialAccount.model_validate(account)

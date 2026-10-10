@@ -41,7 +41,7 @@ def create_app(var_dir=None):
     app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
     app.state.mutation_lock=asyncio.Lock()
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
-    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
+    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','minute_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
         module=importlib.import_module('apps.api.'+name)
         if release_context is None:
             for method in ('init_db','init_storage'):
@@ -51,6 +51,7 @@ def create_app(var_dir=None):
         if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
         if name=='portfolio_research':register_handler('portfolio_simulation',module.execute_portfolio,module.publish_portfolio)
         if name=='comparison_research':register_handler('portfolio_comparison',module.execute_comparison,module.publish_comparison)
+        if name=='minute_research':register_handler('minute_replay',module.execute_minute,module.publish_minute)
         if name=='walkforward_research':
             register_handler('walkforward_development',module.execute_development,module.publish_development)
             register_handler('walkforward_final',module.execute_final,module.publish_final)

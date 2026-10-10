@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="17" time="0.104" timestamp="2026-10-10T08:02:15.889157+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont29_independent" name="test_minute_registered_migration_preserves_original_business_rows[0]" time="0.008" /><testcase classname="tests.test_cont29_independent" name="test_minute_registered_migration_preserves_original_business_rows[1]" time="0.002" /><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[0]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[1]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[2]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_migration_failure_rolls_back_schema_and_old_version" time="0.002" /><testcase classname="tests.test_cont29_independent" name="test_minute_compatibility_rejects_version_two_with_missing_immutable_trigger[False]" time="0.005" /><testcase classname="tests.test_cont29_independent" name="test_minute_compatibility_rejects_version_two_with_missing_immutable_trigger[True]" time="0.003" /><testcase classname="tests.test_cont29_independent" name="test_minute_cash_nav_and_t1_manual_golden" time="0.002" /><testcase classname="tests.test_cont29_independent" name="test_minute_unfinished_future_high_low_cannot_change_earlier_decisions" time="0.002" /><testcase classname="tests.test_cont29_independent" name="test_minute_duplicate_delivery_charges_and_fills_only_once" time="0.002" /><testcase classname="tests.test_cont29_independent" name="test_minute_received_late_order_cannot_fill_already_started_interval" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_ioc_capacity_and_minimum_commission_manual_golden" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_nontrading_state_never_fabricates_executable_bar[NO_TRADES-0]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_nontrading_state_never_fabricates_executable_bar[SUSPENDED-None]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_nontrading_state_never_fabricates_executable_bar[FEED_GAP-None]" time="0.001" /><testcase classname="tests.test_cont29_independent" name="test_minute_stale_morning_revision_does_not_cancel_afternoon_intent" time="0.002"><failure message="AssertionError: assert [('BUY', 100, 1000)] == [('BUY', 100,...', 100, 1000)]&#10;  &#10;  Right contains one more item: ('BUY', 100, 1000)&#10;  Use -v to get more diff">def test_minute_stale_morning_revision_does_not_cancel_afternoon_intent():
+        from copy import deepcopy
+        from datetime import datetime,timedelta
+        from packages.quant.minute_research import replay_minute
+        tape,config,account=minute_inputs()
+        morning=deepcopy(tape['events'][:3]);afternoon=deepcopy(morning)
+        for i,event in enumerate(afternoon):
+            for field in ('bar_start','bar_end','bar_finalized_at','source_timestamp','received_at'):
+                event[field]=(datetime.fromisoformat(event[field])+timedelta(hours=3,minutes=30)).isoformat()
+            for field in ('start','end'):
+                event['trade_range'][field]=(datetime.fromisoformat(event['trade_range'][field])+timedelta(hours=3,minutes=30)).isoformat()
+            event['sequence']=4+i
+        tape['calendar']['sessions'][0]['segments']=[{'start':'2026-10-08T09:30:00+08:00','end':'2026-10-08T09:33:00+08:00'},{'start':'2026-10-08T13:00:00+08:00','end':'2026-10-08T13:03:00+08:00'}]
+        tape['events']=morning+afternoon
+        baseline=replay_minute(tape,config,account)
+        assert len(baseline['fills'])==2
+        corrected=deepcopy(tape);revision=deepcopy(morning[0]);revision.update(revision=1,sequence=6,received_at='2026-10-08T13:02:01+08:00')
+        corrected['events'].insert(5,revision);corrected['events'][-1]['sequence']=7
+        result=replay_minute(corrected,config,account)
+        assert len(result['corrections'])==1
+&gt;       assert [(f['side'],f['quantity'],f['price_cents']) for f in result['fills']]==[(f['side'],f['quantity'],f['price_cents']) for f in baseline['fills']]
+E       AssertionError: assert [('BUY', 100, 1000)] == [('BUY', 100,...', 100, 1000)]
+E         
+E         Right contains one more item: ('BUY', 100, 1000)
+E         Use -v to get more diff
+
+tests/test_cont29_independent.py:185: AssertionError</failure></testcase></testsuite></testsuites>

@@ -107,6 +107,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont25-translation-lineage.cjs',
                 'browser-cont26-identity.cjs',
                 'browser-cont27-operational-metrics.cjs',
+                'browser-cont29-minute-research.cjs',
             )
         ])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])

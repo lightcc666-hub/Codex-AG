@@ -158,19 +158,19 @@ def start_active(install_root):
             raise ReleaseRuntimeError('RELEASE_ADMISSION_UNAVAILABLE')
         port=_port();env=_env(root,binding,active['mode'],port)
         state={'port':port,'status':'STARTING','runtime_generation':active['runtime_generation'],'worker_id':None,'launch_id':uuid.uuid4().hex}
-        records=[]
+        records=[];children=[]
         atomic_json(pidfile,state)
         env['ASHARE_RELEASE_LAUNCH_ID']=state['launch_id']
         try:
             api,record=_spawn(Path(package['slot_path']),env,var/'logs/release-api.log','uvicorn')
-            records.append(record);state['api']=record;atomic_json(pidfile,state)
+            records.append(record);children.append(api);state['api']=record;atomic_json(pidfile,state)
             tokens=read_json(root/'controller/auth_tokens.json')
             health=_health(api,port,tokens['owner'],binding,package)
             if active['mode']=='ACTIVE_RESEARCH':
                 worker_id='release-'+uuid.uuid4().hex
                 env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'],ASHARE_WORKER_ID=worker_id)
                 started=time.time();worker,record=_spawn(Path(package['slot_path']),env,var/'logs/release-worker.log','services.worker.main')
-                records.append(record);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
+                records.append(record);children.append(worker);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
                 ready=False
                 for _ in range(150):
                     if worker.poll() is not None:break
@@ -188,7 +188,11 @@ def start_active(install_root):
             atomic_json(pidfile,state)
             return {'status':state['status'],'port':port,'health':health,'live_enabled':False}
         except BaseException:
-            for record in reversed(records):_stop(record)
+            for record,child in reversed(list(zip(records,children))):
+                _stop(record)
+                # A psutil exit observation is not the owning Popen's reaped exit.
+                # Do not return from failed startup while our child can still run.
+                child.wait(timeout=5)
             atomic_json(root/'activation.json',{**active,'mode':'RECOVERY_REQUIRED','startup_failure':True})
             atomic_json(var/'release-stop.json',{'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'startup_failed':True})
             pidfile.unlink(missing_ok=True)

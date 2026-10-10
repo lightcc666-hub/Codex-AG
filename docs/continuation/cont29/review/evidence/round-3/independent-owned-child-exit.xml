@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="0.900" timestamp="2026-10-10T08:30:08.022566+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont29_independent" name="test_actual_failed_start_waits_for_terminated_owned_child" time="0.742"><failure message="scripts.application_releases.ReleaseError: Cannot determine application process ownership">self = &lt;psutil._pslinux.Process object at 0x7faeaa5e66b0&gt;, args = ()
+kwargs = {}, pid = 202213, name = 'codex-linux-sandbox'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+&gt;           return fun(self, *args, **kwargs)
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1646: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1812: in environ
+    with open_text(f"{self._procfs_path}/{self.pid}/environ") as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fname = '/proc/202213/environ'
+
+    def open_text(fname):
+        """Open a file in text mode by using the proper FS encoding and
+        en/decoding error handlers.
+        """
+        # See:
+        # https://github.com/giampaolo/psutil/issues/675
+        # https://github.com/giampaolo/psutil/pull/733
+&gt;       fobj = open(  # noqa: SIM115
+            fname,
+            buffering=FILE_READ_BUFFER_SIZE,
+            encoding=ENCODING,
+            errors=ENCODING_ERRS,
+        )
+E       PermissionError: [Errno 13] Permission denied: '/proc/202213/environ'
+
+.venv/lib/python3.12/site-packages/psutil/_common.py:776: PermissionError
+
+The above exception was the direct cause of the following exception:
+
+runtime = PosixPath('/tmp/pytest-of-agent/pytest-236/test_actual_failed_start_waits0/source-runtime')
+
+    def _offline(runtime):
+        """Conservative cooperative-process check; not a hostile OS-user sandbox."""
+        import psutil
+        if (runtime / 'processes.json').exists():
+            _fail('RUNNING_OR_UNCERTAIN_PROCESS', 'Stop managed services and resolve their process record first')
+        for process in psutil.process_iter(['pid', 'name', 'cmdline']):
+            if process.pid == os.getpid():
+                continue
+            try:
+                cmd = process.info.get('cmdline') or []
+                relevant = any(x in ' '.join(cmd) for x in ('uvicorn', 'services.worker.main', 'scripts/manage.py'))
+&gt;               if relevant and (process.environ().get('ASHARE_VAR_DIR') == str(runtime) or str(runtime) in cmd):
+
+scripts/application_releases.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/__init__.py:909: in environ
+    return self._proc.environ()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;psutil._pslinux.Process object at 0x7faeaa5e66b0&gt;, args = ()
+kwargs = {}, pid = 202213, name = 'codex-linux-sandbox'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+            return fun(self, *args, **kwargs)
+        except PermissionError as err:
+&gt;           raise AccessDenied(pid, name) from err
+E           psutil.AccessDenied: (pid=202213, name='codex-linux-sandbox')
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1648: AccessDenied
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-236/test_actual_failed_start_waits0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7faeaa934740&gt;
+
+    def test_actual_failed_start_waits_for_terminated_owned_child(tmp_path,monkeypatch):
+        import json,os,signal,socket,threading
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+        from scripts import application_releases as controller
+&gt;       install,_,initial=make_install(tmp_path)
+
+tests/test_cont29_independent.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:48: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:349: in initialize_installation
+    _offline(source); _pending(source)
+scripts/application_releases.py:117: in _offline
+    _fail('PROCESS_OWNERSHIP_UNKNOWN', 'Cannot determine application process ownership')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'PROCESS_OWNERSHIP_UNKNOWN'
+message = 'Cannot determine application process ownership'
+
+    def _fail(code, message):
+&gt;       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Cannot determine application process ownership
+
+scripts/application_releases.py:20: ReleaseError</failure></testcase></testsuite></testsuites>

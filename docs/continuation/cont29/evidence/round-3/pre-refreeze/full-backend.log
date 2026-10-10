@@ -1,0 +1,71 @@
+........................................................................ [  4%]
+........................................................................ [  8%]
+........................................................................ [ 12%]
+........................................................................ [ 16%]
+........................................................................ [ 20%]
+.....F.................................................................. [ 24%]
+........................................................................ [ 28%]
+........................................................................ [ 32%]
+........................................................................ [ 36%]
+..........................................................
+=================================== FAILURES ===================================
+_ ReleaseOwnershipTests.test_success_checks_all_browser_scripts_and_redacts_token _
+
+self = <test_cont17_release_independent.ReleaseOwnershipTests testMethod=test_success_checks_all_browser_scripts_and_redacts_token>
+
+    def test_success_checks_all_browser_scripts_and_redacts_token(self):
+        result = self.exercise()
+        self.assertEqual(result['exit'], 0)
+>       self.assertEqual(result['browser_calls'], [
+            ['node', 'scripts/' + name] for name in (
+                'browser-test.cjs',
+                'browser-reference-test.cjs',
+                'browser-raw-test.cjs',
+                'browser-evidence-test.cjs',
+                'browser-errors-test.cjs',
+                'browser-versions-test.cjs',
+                'browser-config-test.cjs',
+                'browser-model-config-test.cjs',
+                'browser-prediction-lineage-test.cjs',
+                'browser-quarantine-test.cjs',
+                'browser-portfolio-test.cjs',
+                'browser-actions-test.cjs',
+                'browser-adjustments-test.cjs',
+                'browser-comparison-test.cjs',
+                'browser-walkforward-test.cjs',
+                'browser-walkforward-portfolio-test.cjs',
+                'browser-metrics-test.cjs',
+                'browser-stress-test.cjs',
+                'browser-research-gate-test.cjs',
+                'browser-shadow-daily-test.cjs',
+                'browser-shadow-continuity-test.cjs',
+                'browser-library-governance.cjs',
+                'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
+                'browser-cont25-translation-lineage.cjs',
+                'browser-cont26-identity.cjs',
+                'browser-cont27-operational-metrics.cjs',
+                'browser-cont29-minute-research.cjs',
+            )
+        ])
+E       AssertionError: Lists differ: [['no[1341 chars].cjs'], ['node', 'scripts/browser-cont29-minute-research.cjs']] != [['no[1341 chars].cjs']]
+E       
+E       First list contains 1 additional elements.
+E       First extra element 27:
+E       ['node', 'scripts/browser-cont29-minute-research.cjs']
+E       
+E       Diff is 1684 characters long. Set self.maxDiff to None to see it.
+
+tests/test_cont17_release_independent.py:82: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont29/evidence/round-3/full-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont17_release_independent.py::ReleaseOwnershipTests::test_success_checks_all_browser_scripts_and_redacts_token
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/threading.py:355: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+1 failed, 705 passed, 1 warning in 292.34s (0:04:52)

@@ -270,6 +270,7 @@ def stage_json(var_dir, owner_kind, owner_id, task_id, content, validator=None, 
 
 TARGET_KEYS = {'api_response': 'scope'}
 DOMAIN_TARGETS = {
+    'minute_snapshot': ('business.sqlite','minute_snapshots','data'),
     'operational_metrics_report': ('business.sqlite','operational_metrics_reports','data'),
     'portfolio_object': ('business.sqlite','portfolio_objects','data'),
     'prediction': ('business.sqlite','prediction_batches','data'),

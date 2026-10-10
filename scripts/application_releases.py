@@ -155,10 +155,14 @@ def _compatibility(package, runtime, *, target=False):
     if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
         _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
     actual = {r['database']: r['user_version'] for r in _schema(runtime)}
+    if actual.get('business.sqlite') == 2:
+        from apps.api.minute_schema import validate_schema
+        with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
     migrations = manifest.get('migrations', [])
     for migration in migrations:
-        if migration != {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite',
-                         'from_version': 0, 'to_version': 1, 'reversible': True}:
+        if migration not in [
+            {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
+            *[{'registered_id': 'offline-minute-metadata-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)]]:
             _fail('BLOCKED_REQUIRES_DECISION', 'Unknown or irreversible migration is not executable')
     if len(migrations) > 1:
         _fail('BLOCKED_REQUIRES_DECISION', 'Duplicate migration declarations are forbidden')
@@ -299,10 +303,18 @@ def _migration(package, runtime, activation):
         with sqlite3.connect(runtime / 'business.sqlite') as c:
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
-            if current == 1:
+            if current == migration['to_version']:
+                if migration['registered_id'] == 'offline-minute-metadata-v1':
+                    from apps.api.minute_schema import validate_schema
+                    validate_schema(c)
                 continue
-            if current != 0:
+            if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'offline-minute-metadata-v1':
+                from apps.api.minute_schema import apply_schema
+                apply_schema(c)
+                c.execute('PRAGMA user_version=2')
+                continue
             c.execute('CREATE TABLE application_release_history(activation_id TEXT PRIMARY KEY,release_id TEXT NOT NULL,manifest_sha256 TEXT NOT NULL,runtime_generation TEXT NOT NULL,config_sha256 TEXT NOT NULL,created_at TEXT NOT NULL)')
             c.execute('INSERT INTO application_release_history VALUES(?,?,?,?,?,?)',
                       (activation['activation_id'], package['release_id'], package['manifest_sha256'], activation['runtime_generation'], _config_digest(runtime), _now()))

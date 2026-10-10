@@ -1,0 +1,41 @@
+................F                                                        [100%]
+=================================== FAILURES ===================================
+_____ test_minute_stale_morning_revision_does_not_cancel_afternoon_intent ______
+
+    def test_minute_stale_morning_revision_does_not_cancel_afternoon_intent():
+        from copy import deepcopy
+        from datetime import datetime,timedelta
+        from packages.quant.minute_research import replay_minute
+        tape,config,account=minute_inputs()
+        morning=deepcopy(tape['events'][:3]);afternoon=deepcopy(morning)
+        for i,event in enumerate(afternoon):
+            for field in ('bar_start','bar_end','bar_finalized_at','source_timestamp','received_at'):
+                event[field]=(datetime.fromisoformat(event[field])+timedelta(hours=3,minutes=30)).isoformat()
+            for field in ('start','end'):
+                event['trade_range'][field]=(datetime.fromisoformat(event['trade_range'][field])+timedelta(hours=3,minutes=30)).isoformat()
+            event['sequence']=4+i
+        tape['calendar']['sessions'][0]['segments']=[{'start':'2026-10-08T09:30:00+08:00','end':'2026-10-08T09:33:00+08:00'},{'start':'2026-10-08T13:00:00+08:00','end':'2026-10-08T13:03:00+08:00'}]
+        tape['events']=morning+afternoon
+        baseline=replay_minute(tape,config,account)
+        assert len(baseline['fills'])==2
+        corrected=deepcopy(tape);revision=deepcopy(morning[0]);revision.update(revision=1,sequence=6,received_at='2026-10-08T13:02:01+08:00')
+        corrected['events'].insert(5,revision);corrected['events'][-1]['sequence']=7
+        result=replay_minute(corrected,config,account)
+        assert len(result['corrections'])==1
+>       assert [(f['side'],f['quantity'],f['price_cents']) for f in result['fills']]==[(f['side'],f['quantity'],f['price_cents']) for f in baseline['fills']]
+E       AssertionError: assert [('BUY', 100, 1000)] == [('BUY', 100,...', 100, 1000)]
+E         
+E         Right contains one more item: ('BUY', 100, 1000)
+E         Use -v to get more diff
+
+tests/test_cont29_independent.py:185: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont29/review/evidence/round-2/independent-minute-domain-first.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont29_independent.py::test_minute_stale_morning_revision_does_not_cancel_afternoon_intent
+1 failed, 16 passed, 1 warning in 0.10s

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="6" time="0.067" timestamp="2026-10-10T07:59:16.629671+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont29_independent" name="test_minute_registered_migration_preserves_original_business_rows[0]" time="0.008" /><testcase classname="tests.test_cont29_independent" name="test_minute_registered_migration_preserves_original_business_rows[1]" time="0.003" /><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[0]" time="0.001"><failure message="Failed: DID NOT RAISE &lt;class 'Exception'&gt;">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing0')
+old_version = 0
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+&gt;       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE &lt;class 'Exception'&gt;
+
+tests/test_cont29_independent.py:42: Failed</failure></testcase><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[1]" time="0.001"><failure message="Failed: DID NOT RAISE &lt;class 'Exception'&gt;">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing1')
+old_version = 1
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+&gt;       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE &lt;class 'Exception'&gt;
+
+tests/test_cont29_independent.py:42: Failed</failure></testcase><testcase classname="tests.test_cont29_independent" name="test_minute_malformed_existing_tables_do_not_pass_schema_version[2]" time="0.001"><failure message="Failed: DID NOT RAISE &lt;class 'Exception'&gt;">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-220/test_minute_malformed_existing2')
+old_version = 2
+
+    @pytest.mark.parametrize('old_version',[0,1,2])
+    def test_minute_malformed_existing_tables_do_not_pass_schema_version(tmp_path,old_version):
+        from scripts import application_releases as controller
+        runtime=tmp_path/'runtime';runtime.mkdir()
+        with sqlite3.connect(runtime/'business.sqlite') as db:
+            # Matching names alone must never certify a usable immutable metadata schema.
+            for name in ('minute_snapshots','minute_runs','minute_reports'):
+                db.execute('CREATE TABLE '+name+'(unrelated TEXT)')
+            db.execute('PRAGMA user_version='+str(old_version))
+&gt;       with pytest.raises(Exception):controller._migration(migration_package(1 if old_version==2 else old_version),runtime,{})
+E       Failed: DID NOT RAISE &lt;class 'Exception'&gt;
+
+tests/test_cont29_independent.py:42: Failed</failure></testcase><testcase classname="tests.test_cont29_independent" name="test_minute_migration_failure_rolls_back_schema_and_old_version" time="0.001" /></testsuite></testsuites>
