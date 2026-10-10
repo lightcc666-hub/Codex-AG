@@ -14,6 +14,7 @@ from .walkforward_engine import WalkForwardPlan,run_walkforward,evaluate_final_h
 from .comparison_evaluation import BootstrapSpec
 from .research_metrics import MetricsSpec,evaluate_research_metrics
 from .research_stress import StressSpec,run_stress_matrix
+from .research_gate import ResearchGateSpec,evaluate_research_gate
 from . import research_governance as governance
 from .research_governance import GovernanceSpec
 from .research_access import bounded_access,record_event,state,lineage
@@ -22,7 +23,7 @@ router=APIRouter()
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('research_stress.py','research_governance.py','research_replay.py','research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
+    names=('research_gate.py','research_training_replay.py','research_stress.py','research_governance.py','research_replay.py','research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment():
     import platform
@@ -98,6 +99,7 @@ class PlanInput(Strict):
     portfolio:PortfolioProtocol|None=None
     metrics:MetricsSpec|None=None
     stress:StressSpec|None=None
+    research_gate:ResearchGateSpec|None=None
     governance:GovernanceSpec|None=None
     name:str=Field(min_length=1,max_length=120)
     question:str=Field(min_length=1,max_length=2000)
@@ -118,6 +120,8 @@ class PlanInput(Strict):
     def metrics_require_ledger(self):
         if (self.metrics is not None or self.stress is not None) and self.portfolio is None:
             raise ValueError('绩效指标协议必须绑定事前组合账户与成本后账本')
+        if self.research_gate is not None and (self.portfolio is None or self.stress is None):
+            raise ValueError('研究门槛必须绑定预登记组合与压力矩阵')
         if self.governance is not None:
             family=candidate_family(self)
             if set(self.governance.candidate_ids)!=set(family):
@@ -394,6 +398,10 @@ def _execute(payload,var,phase):
             calculated['portfolio']['stress']=run_stress_matrix(batches,objects['policy']['content'],account,rows,ref,objects['rules']['content'],end,
                 action_version=objects['actions']['content'],flow_version=objects['flows']['content'],
                 schedule_policy=body.portfolio.schedule.model_dump(mode='json'),exit_policy=body.portfolio.exit_policy.model_dump(mode='json'),spec=body.stress,deadline=deadline)
+        if body.research_gate is not None:
+            calculated['portfolio']['research_gate']=evaluate_research_gate(calculated['portfolio']['stress'],body.research_gate,
+                access_state_at_reservation=payload['access_state_before_reservation'],
+                candidate_fit_budget=(len(candidate_family(body))+body.governance.prior_screening_attempts) if body.governance else None)
         if phase=='DEVELOPMENT':calculated['comparison']['tradable_comparison']={'status':'COMPLETED','report_field':'portfolio','protocol_sha256':protocol['protocol_sha256']}
     if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','计算超过预登记预算，不能发表部分成功')
     return {'plan_id':obj['id'],'run_id':attempt['job_id'],'phase':phase,'manifest_hash':obj['content_sha256'],'data_hash':meta['content_sha256'],'evaluator_version':VERSION,'generated_at':payload['requested_at'],
@@ -484,5 +492,47 @@ def ledger_replay_bundle(identifier:str,request:Request,phase:Literal['DEVELOPME
     value=freeze_bundle(inputs,expected,identity=obj['content']['code_identity'],environment=obj['content']['environment'],
         provenance={'plan_id':identifier,'phase':phase,'report_sha256':report['content_sha256'],'dataset_sha256':meta['content_sha256'],
                     'source_scope':'SYNTHETIC_SOFTWARE_FIXTURE','synthetic_rows_exported':True,'real_market_data_exported':False,'entire_experiment_reproducible':False})
+    if len(json.dumps(value,ensure_ascii=False).encode())>16*1024*1024:fail('REPLAY_BUNDLE_BUDGET','重建包超过16MiB限制',413)
+    return value
+
+@router.get('/walk-forward-plans/{identifier}/training-replay-bundle')
+def training_replay_bundle(identifier:str,request:Request,scope:Literal['DEVELOPMENT','FULL']='DEVELOPMENT'):
+    """Export explicitly synthetic frozen inputs; FULL is an explicit final read."""
+    from .data import load_rows
+    from .research_training_replay import freeze_training_bundle,freeze_experiment_bundle,expected_from_report,expected_from_final_report
+    var=request.app.state.var_dir;obj,body,resolved=_current(var,identifier)
+    meta,ref,axis,model,view=resolved
+    if meta.get('synthetic') is not True or ref.get('synthetic') is not True or meta.get('contains_revisions'):
+        fail('REPLAY_SYNTHETIC_ONLY','训练重建仅允许明确合成且无修订的测试数据',403)
+    protocol=obj['content'].get('portfolio_protocol');objects=protocol['objects'] if body.portfolio else None
+    if objects and any(objects[k]['content'].get('synthetic') is not True for k in ('actions','flows')):
+        fail('REPLAY_SYNTHETIC_ONLY','公司行为和资金流必须是合成测试夹具',403)
+    dev=_report(var,identifier,'DEVELOPMENT');final=None
+    if scope=='FULL':
+        if not _selection(var,identifier):fail('WALKFORWARD_SELECTION_REQUIRED','完整重建需要已冻结选择',409)
+        final=_report(var,identifier,'FINAL')
+        record_event(var,'FINAL_BUNDLE_READ',plan_id=identifier,dataset_id=body.dataset_id,start_date=str(body.plan.final_holdout.start),end_date=str(body.plan.final_holdout.end),actor=request.state.actor,details={'scope':'FULL_SYNTHETIC_TRAINING_REPLAY','report_sha256':final['content_sha256']})
+    def inputs(phase):
+        start=axis[max(0,axis.index(str(body.plan.final_holdout.start))-model.lookback)] if phase=='FINAL' else meta['start_date']
+        context=None
+        with bounded_access(var,identifier,phase,start_date=start):
+            rows=load_rows(var,body.dataset_id,include_revisions=False)
+            if body.research_view_id:
+                from .research_views import load_view_context
+                loaded=load_view_context(var,body.research_view_id,body.dataset_id)
+                if any(v.get('synthetic') is not True for v in loaded['action_versions'].values()):
+                    fail('REPLAY_SYNTHETIC_ONLY','调整视图来源必须是合成夹具',403)
+                context={'view':loaded['context'].spec.model_dump(mode='json'),'action_versions':loaded['action_versions']}
+        portfolio=None
+        if objects:
+            portfolio={key:objects[source]['content'] for key,source in [('policy','policy'),('account','final_account' if phase=='FINAL' else 'development_account'),('rules','rules'),('action_version','actions'),('flow_version','flows')]}
+            portfolio.update(schedule_policy=body.portfolio.schedule.model_dump(mode='json'),exit_policy=body.portfolio.exit_policy.model_dump(mode='json'),protocol_sha256=protocol['protocol_sha256'])
+        return {'rows':rows,'model_config':model.model_dump(mode='json'),'plan':body.plan.model_dump(mode='json'),'session_dates':axis,'reference':ref,'adjustment_context':context,'uncertainty':body.uncertainty.model_dump(mode='json'),'portfolio':portfolio,'metrics':body.metrics.model_dump(mode='json') if body.metrics else None,'stress':body.stress.model_dump(mode='json') if body.stress else None,'max_seconds':body.max_seconds}
+    frozen=inputs('DEVELOPMENT');expected=expected_from_report(dev['content'])
+    freeze=freeze_training_bundle
+    if scope=='FULL':
+        frozen={'development':frozen,'final':inputs('FINAL')}
+        expected={'development':expected,'final':expected_from_final_report(final['content'])};freeze=freeze_experiment_bundle
+    value=freeze(frozen,expected,identity=obj['content']['code_identity'],environment=obj['content']['environment'],provenance={'plan_id':identifier,'scope':scope,'development_report_sha256':dev['content_sha256'],'final_report_sha256':final['content_sha256'] if final else None,'dataset_sha256':meta['content_sha256'],'source_scope':'SYNTHETIC_SOFTWARE_FIXTURE','synthetic_rows_exported':True,'real_market_data_exported':False})
     if len(json.dumps(value,ensure_ascii=False).encode())>16*1024*1024:fail('REPLAY_BUNDLE_BUDGET','重建包超过16MiB限制',413)
     return value

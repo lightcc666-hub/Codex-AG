@@ -1,0 +1,71 @@
+...........FF                                                            [100%]
+=================================== FAILURES ===================================
+_ test_reconstruction_calls_actual_trainer_and_never_uses_expected_coefficients _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f54b8243d70>
+
+    def test_reconstruction_calls_actual_trainer_and_never_uses_expected_coefficients(monkeypatch):
+        from apps.api import research_training_replay as module
+>       packet=training_fixture();original=module.run_walkforward;calls=[]
+
+tests/test_cont19_independent.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont19_independent.py:97: in training_fixture
+    expected=reconstruct_development(inputs)
+apps/api/research_training_replay.py:51: in reconstruct_development
+    trained=run_walkforward(rows,config,plan,axis,context,deadline,reference=reference)
+apps/api/walkforward_engine.py:238: in run_walkforward
+    built=build_samples(bounded,config,session_dates,feature_start=plan.folds[0].train.start,feature_end=dev_end,adjustment_context=adjustment_context,deadline=deadline,reference=reference)
+apps/api/walkforward_engine.py:137: in build_samples
+    records=[];excluded=[];symbols=sorted({r['symbol'] for r in source});reference_context=_reference_context(reference)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+reference = {'calendar': [{'available_at': '2024-01-01T00:00:00+08:00', 'date': '2025-01-01', 'exchange': 'SH', 'is_open': True, .....}, {'exchange': 'SH', 'instrument_id': 'ins_SH_600036', 'listed_at': '2000-01-01', 'local_code': '600036', ...}], ...}
+
+    def _reference_context(reference):
+        if reference is None:return None
+        from .reference_data import ReferenceImport
+>       parsed=ReferenceImport.model_validate({k:reference[k] for k in ReferenceImport.model_fields if k in reference}).model_dump(mode='json')
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for ReferenceImport
+E         Value error, 日历必须完整覆盖沪深两个交易所的每个自然日（含休市日），不能缺失或重复 [type=value_error, input_value={'name': '合成主数据...ndependent synthetic'}]}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/value_error
+
+apps/api/walkforward_engine.py:86: ValidationError
+_____ test_training_bundle_external_anchor_and_final_rows_are_not_bypassed _____
+
+    def test_training_bundle_external_anchor_and_final_rows_are_not_bypassed():
+>       packet=training_fixture();anchor=packet['bundle_sha256']
+
+tests/test_cont19_independent.py:121: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont19_independent.py:97: in training_fixture
+    expected=reconstruct_development(inputs)
+apps/api/research_training_replay.py:51: in reconstruct_development
+    trained=run_walkforward(rows,config,plan,axis,context,deadline,reference=reference)
+apps/api/walkforward_engine.py:238: in run_walkforward
+    built=build_samples(bounded,config,session_dates,feature_start=plan.folds[0].train.start,feature_end=dev_end,adjustment_context=adjustment_context,deadline=deadline,reference=reference)
+apps/api/walkforward_engine.py:137: in build_samples
+    records=[];excluded=[];symbols=sorted({r['symbol'] for r in source});reference_context=_reference_context(reference)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+reference = {'calendar': [{'available_at': '2024-01-01T00:00:00+08:00', 'date': '2025-01-01', 'exchange': 'SH', 'is_open': True, .....}, {'exchange': 'SH', 'instrument_id': 'ins_SH_600036', 'listed_at': '2000-01-01', 'local_code': '600036', ...}], ...}
+
+    def _reference_context(reference):
+        if reference is None:return None
+        from .reference_data import ReferenceImport
+>       parsed=ReferenceImport.model_validate({k:reference[k] for k in ReferenceImport.model_fields if k in reference}).model_dump(mode='json')
+E       pydantic_core._pydantic_core.ValidationError: 1 validation error for ReferenceImport
+E         Value error, 日历必须完整覆盖沪深两个交易所的每个自然日（含休市日），不能缺失或重复 [type=value_error, input_value={'name': '合成主数据...ndependent synthetic'}]}, input_type=dict]
+E           For further information visit https://errors.pydantic.dev/2.13/v/value_error
+
+apps/api/walkforward_engine.py:86: ValidationError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont19_independent.py::test_reconstruction_calls_actual_trainer_and_never_uses_expected_coefficients
+FAILED tests/test_cont19_independent.py::test_training_bundle_external_anchor_and_final_rows_are_not_bypassed
+2 failed, 11 passed, 1 warning in 0.11s
