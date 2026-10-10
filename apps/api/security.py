@@ -69,6 +69,12 @@ def permitted(role,method,path):
 class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self,request:Request,call_next):
         path=request.url.path
+        from .release_runtime import request_allowed,ReleaseRuntimeError
+        try:
+            if not request_allowed(getattr(request.app.state,'release_context',None),path):
+                return error_response(request,503,{'code':'RELEASE_RECOVERY_REQUIRED','message':'版本处于隔离验证或恢复检查状态，业务读写暂不可用'})
+        except ReleaseRuntimeError:
+            return error_response(request,503,{'code':'RELEASE_ADMISSION_UNAVAILABLE','message':'运行代际已失效或版本状态不可核验，请使用版本控制器检查'})
         if not path.startswith('/api/v1'):
             return await call_next(request)
         request_id=getattr(request.state,'request_id',None) or uid('req');request.state.request_id=request_id

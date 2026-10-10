@@ -1,0 +1,78 @@
+..F.................................................                     [100%]
+=================================== FAILURES ===================================
+__________ test_real_research_task_report_and_assets_survive_upgrade ___________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-210/test_real_research_task_report0')
+
+    def test_real_research_task_report_and_assets_survive_upgrade(tmp_path):
+        import time
+        install,source,initial=make_install(tmp_path)
+        token=json.loads((install/'controller/auth_tokens.json').read_text())['owner']
+        def client(state):return httpx.Client(base_url=f"http://127.0.0.1:{state['port']}",headers={'Authorization':'Bearer '+token},trust_env=False,timeout=30)
+        first=start_active(install)
+        try:
+            with client(first) as c:
+                response=c.post('/api/v1/datasets/demo',json={},headers={'Idempotency-Key':'retention-data'});assert response.status_code==201,response.text
+                dataset=response.json()['id']
+                response=c.post('/api/v1/experiments',json={'name':'CONT28 synthetic artifact retention','dataset_id':dataset,'strategy':'equal_weight','initial_cash':'10000.00','holding_days':1},headers={'Idempotency-Key':'retention-experiment'});assert response.status_code==201,response.text
+                experiment=response.json()['id']
+                response=c.post(f'/api/v1/experiments/{experiment}/runs',headers={'Idempotency-Key':'retention-run'});assert response.status_code==202,response.text
+                job=response.json()['job_id'];deadline=time.monotonic()+60
+                while time.monotonic()<deadline:
+                    state=c.get('/api/v1/jobs/'+job).json()
+                    if state['status'] in ('SUCCEEDED','FAILED','CANCELLED'):break
+                    time.sleep(.1)
+                assert state['status']=='SUCCEEDED',state
+                response=c.get(f'/api/v1/experiments/{experiment}/report');assert response.status_code==200,response.text
+                report=response.json()
+        finally:stop_active(install)
+        original=install/'generations'/initial['activation']['runtime_generation']
+        assets={str(p.relative_to(original)):hashlib.sha256(p.read_bytes()).hexdigest() for p in original.rglob('*.parquet')}
+        assert assets
+>       check=controller.precheck(install,release_id='fixture-b')
+
+tests/test_cont28_runtime.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:362: in precheck
+    with _locks(root):
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+apps/api/release_runtime.py:101: in controller_locks
+    writers = _file_lock(root / 'writers.lock')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/tmp/pytest-of-agent/pytest-210/test_real_research_task_report0/installation/writers.lock')
+shared = False
+
+    def _file_lock(path, shared=False):
+        if os.name != 'posix':
+            raise ReleaseRuntimeError('RELEASE_PLATFORM_UNVERIFIED')
+        import fcntl
+        path = Path(path)
+        safe_directory(path.parent)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_symlink():
+            raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
+        handle = path.open('a+b')
+        try:
+            fcntl.flock(handle.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+>           raise ReleaseRuntimeError('RELEASE_RUNNING_OR_BUSY') from None
+E           apps.api.release_runtime.ReleaseRuntimeError: RELEASE_RUNNING_OR_BUSY
+
+apps/api/release_runtime.py:83: ReleaseRuntimeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont28_packages.py::test_invalid_zip_or_manifest_is_rejected[duplicate]
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'RELEASE.json'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont28/evidence/round-3/lifecycle-fixed.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont28_runtime.py::test_real_research_task_report_and_assets_survive_upgrade
+1 failed, 51 passed, 2 warnings in 25.80s

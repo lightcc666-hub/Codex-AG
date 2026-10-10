@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="52" time="25.796" timestamp="2026-10-10T07:18:34.919173+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont28_runtime" name="test_actual_two_application_versions_workers_offline_guard_and_rollback" time="10.693" /><testcase classname="tests.test_cont28_runtime" name="test_candidate_and_transaction_gates_are_before_business_initialization" time="1.956" /><testcase classname="tests.test_cont28_runtime" name="test_real_research_task_report_and_assets_survive_upgrade" time="5.108"><failure message="apps.api.release_runtime.ReleaseRuntimeError: RELEASE_RUNNING_OR_BUSY">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-210/test_real_research_task_report0')
+
+    def test_real_research_task_report_and_assets_survive_upgrade(tmp_path):
+        import time
+        install,source,initial=make_install(tmp_path)
+        token=json.loads((install/'controller/auth_tokens.json').read_text())['owner']
+        def client(state):return httpx.Client(base_url=f"http://127.0.0.1:{state['port']}",headers={'Authorization':'Bearer '+token},trust_env=False,timeout=30)
+        first=start_active(install)
+        try:
+            with client(first) as c:
+                response=c.post('/api/v1/datasets/demo',json={},headers={'Idempotency-Key':'retention-data'});assert response.status_code==201,response.text
+                dataset=response.json()['id']
+                response=c.post('/api/v1/experiments',json={'name':'CONT28 synthetic artifact retention','dataset_id':dataset,'strategy':'equal_weight','initial_cash':'10000.00','holding_days':1},headers={'Idempotency-Key':'retention-experiment'});assert response.status_code==201,response.text
+                experiment=response.json()['id']
+                response=c.post(f'/api/v1/experiments/{experiment}/runs',headers={'Idempotency-Key':'retention-run'});assert response.status_code==202,response.text
+                job=response.json()['job_id'];deadline=time.monotonic()+60
+                while time.monotonic()&lt;deadline:
+                    state=c.get('/api/v1/jobs/'+job).json()
+                    if state['status'] in ('SUCCEEDED','FAILED','CANCELLED'):break
+                    time.sleep(.1)
+                assert state['status']=='SUCCEEDED',state
+                response=c.get(f'/api/v1/experiments/{experiment}/report');assert response.status_code==200,response.text
+                report=response.json()
+        finally:stop_active(install)
+        original=install/'generations'/initial['activation']['runtime_generation']
+        assets={str(p.relative_to(original)):hashlib.sha256(p.read_bytes()).hexdigest() for p in original.rglob('*.parquet')}
+        assert assets
+&gt;       check=controller.precheck(install,release_id='fixture-b')
+
+tests/test_cont28_runtime.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:362: in precheck
+    with _locks(root):
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+apps/api/release_runtime.py:101: in controller_locks
+    writers = _file_lock(root / 'writers.lock')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/tmp/pytest-of-agent/pytest-210/test_real_research_task_report0/installation/writers.lock')
+shared = False
+
+    def _file_lock(path, shared=False):
+        if os.name != 'posix':
+            raise ReleaseRuntimeError('RELEASE_PLATFORM_UNVERIFIED')
+        import fcntl
+        path = Path(path)
+        safe_directory(path.parent)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.is_symlink():
+            raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
+        handle = path.open('a+b')
+        try:
+            fcntl.flock(handle.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+&gt;           raise ReleaseRuntimeError('RELEASE_RUNNING_OR_BUSY') from None
+E           apps.api.release_runtime.ReleaseRuntimeError: RELEASE_RUNNING_OR_BUSY
+
+apps/api/release_runtime.py:83: ReleaseRuntimeError</failure></testcase><testcase classname="tests.test_cont28_releases" name="test_real_migration_postwrite_backup_rollback_preserves_branch_and_original" time="0.365" /><testcase classname="tests.test_cont28_releases" name="test_failed_after_actual_migration_keeps_old_pointer_and_records_failure" time="0.229" /><testcase classname="tests.test_cont28_releases" name="test_configuration_drift_invalidates_precheck_and_samekey_different_request" time="0.218" /><testcase classname="tests.test_cont28_releases" name="test_rollback_confirmation_rejects_later_branch_changes" time="0.346" /><testcase classname="tests.test_cont28_releases" name="test_missing_credentials_blocks_without_regeneration" time="0.144" /><testcase classname="tests.test_cont28_releases" name="test_writer_lock_blocks_controller_from_other_process" time="0.123" /><testcase classname="tests.test_cont28_releases" name="test_unknown_and_irreversible_migration_rejected_before_candidate_writes" time="0.097" /><testcase classname="tests.test_cont28_releases" name="test_corrupt_snapshot_cannot_rollback_and_pointer_is_retained" time="0.417" /><testcase classname="tests.test_cont28_releases" name="test_epoch_binding_and_config_digest_are_actual_runtime_values" time="0.091" /><testcase classname="tests.test_cont28_releases" name="test_actual_candidate_http_migration_and_restricted_rollback" time="5.209" /><testcase classname="tests.test_cont28_releases" name="test_recover_initialization_interruption_without_pointer_closes_journal" time="0.100" /><testcase classname="tests.test_cont28_releases" name="test_new_precheck_blocked_by_other_incomplete_operation" time="0.155" /><testcase classname="tests.test_cont28_packages" name="test_approved_exact_package_register_and_verify_without_execution" time="0.020" /><testcase classname="tests.test_cont28_packages" name="test_no_catalog_no_self_approval" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_approval_requires_all_three_digests_and_provenance" time="0.009" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[../escape]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[/absolute]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a\\b]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a/../b]" time="0.005" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[AUX.txt]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a:stream]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a./b]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a//b]" time="0.005" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a/]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_unsafe_archive_names_rejected[a\x00b]" time="0.005" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[duplicate]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[case]" time="0.007" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[symlink]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[fifo]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[extra]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[missing]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[digest]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[unknown_manifest]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[schema_unknown]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[config_unknown]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[version]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[frontend]" time="0.007" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[lock]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_invalid_zip_or_manifest_is_rejected[duplicate_json]" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_limits_checked_before_extract" time="0.005" /><testcase classname="tests.test_cont28_packages" name="test_zip_bomb_ratio_rejected" time="0.008" /><testcase classname="tests.test_cont28_packages" name="test_slot_tampering_extras_and_links_rejected" time="0.019" /><testcase classname="tests.test_cont28_packages" name="test_environment_mismatch_refuses_without_install" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_build_deterministic_and_refuses_source_symlink_version_drift" time="0.012" /><testcase classname="tests.test_cont28_packages" name="test_unknown_irreversible_migration_declaration_never_executes" time="0.012" /><testcase classname="tests.test_cont28_packages" name="test_extra_zip_metadata_and_empty_slot_directory_rejected" time="0.013" /><testcase classname="tests.test_cont28_packages" name="test_builder_secret_path_and_hardlink_rejected" time="0.008" /><testcase classname="tests.test_cont28_packages" name="test_declared_sizes_and_total_budget_are_enforced" time="0.006" /><testcase classname="tests.test_cont28_packages" name="test_actual_checkout_complete_runtime_package_build_and_inspect" time="0.149" /></testsuite></testsuites>

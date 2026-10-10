@@ -6,6 +6,13 @@ import httpx
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true');args=parser.parse_args()
     root=Path(os.getenv('ASHARE_VAR_DIR','var')).resolve()
+    from apps.api.release_runtime import open_runtime,atomic_json
+    release_context=open_runtime(root,role='worker',code_root=Path(__file__).resolve().parents[2])
+    if release_context is not None:
+        identity=release_context.identity()
+        import hashlib
+        identity['worker_module_sha256']=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+        atomic_json(root/'release-worker.json',identity)
     token=os.getenv('ASHARE_WORKER_TOKEN')
     if not token:
         raise SystemExit('缺少 ASHARE_WORKER_TOKEN；请用 scripts/manage.py start 启动，worker 不读取所有者令牌文件')
@@ -13,6 +20,7 @@ def main():
     worker=os.getenv('ASHARE_WORKER_ID') or 'trusted-'+uuid.uuid4().hex
     client=httpx.Client(base_url=endpoint,headers={'Authorization':'Bearer '+token},timeout=20,trust_env=False)
     def post(path,payload,*,timeout=20):
+        if release_context is not None:release_context.check(writing=True)
         resp=client.post(path,json=payload,timeout=timeout,headers={'Idempotency-Key':str(uuid.uuid4())});resp.raise_for_status();return resp.json()
     from apps.api.quant import execute_backtest
     from apps.api.models import execute_model
@@ -25,6 +33,7 @@ def main():
     handlers={'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
     while True:
         try:
+            if release_context is not None:release_context.check(writing=True)
             job=post('/internal/jobs/claim',{'worker_id':worker})['job']
             if not job:
                 if args.once:return

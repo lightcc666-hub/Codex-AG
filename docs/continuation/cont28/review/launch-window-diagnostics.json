@@ -1,0 +1,11 @@
+{
+  "status": "REPRODUCED_PRODUCT_DEFECT",
+  "record": "evidence/round-3/independent-launch-window-repaired.json",
+  "case": "test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent",
+  "launch_started_at": 1791616701.1323621,
+  "psutil_child_create_time": 1791616700.45,
+  "observed_before_test_cleanup": "child still running after recover returned STOPPED and port_closed true",
+  "diagnosis": "Wall-clock launch time and psutil process creation epoch were not comparable with strict less-than; the owned process was skipped. A closed not-yet-bound port did not establish process absence.",
+  "fixture_cleanup": "Independent test killed the child selected by exact installation and candidate environment; follow-up observed zombie.",
+  "recommendation": "Persist unique launch nonce before spawn, pass it in environment, match nonce plus complete installation/generation/release/epoch/mode/cwd identity, then use actual PID/create_time identity for termination. Do not infer process absence from port state alone."
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="2.788" timestamp="2026-10-10T07:16:32.072371+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont28_independent" name="test_candidate_receipt_disk_failure_does_not_leave_untracked_process" time="2.699"><failure message="AssertionError: Candidate escaped cleanup when its process receipt write failed&#10;assert None is not None&#10; +  where None = poll()&#10; +    where poll = &lt;Popen: returncode: None args: ['/workspace/research-build/ashare-research-s...&gt;.poll">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-206/test_candidate_receipt_disk_fa0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f86f57bda00&gt;
+
+    def test_candidate_receipt_disk_failure_does_not_leave_untracked_process(tmp_path,monkeypatch):
+        import psutil
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+        install,_,initial=make_install(tmp_path)
+        real_spawn=process._spawn;real_write=process.atomic_json;spawned=[]
+        def observe(*args,**kwargs):
+            child,record=real_spawn(*args,**kwargs);spawned.append((child,record));return child,record
+        def disk_failure(path,value):
+            if Path(path).parent.name=='candidate-processes':
+                raise OSError('independent injected receipt disk failure')
+            return real_write(path,value)
+        monkeypatch.setattr(process,'_spawn',observe)
+        monkeypatch.setattr(process,'atomic_json',disk_failure)
+        check=c.precheck(install,release_id='fixture-b')
+        try:
+            with pytest.raises(OSError):
+                c.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='receipt-fail',idempotency_key='receipt-fail',expected_generation=1)
+            assert len(spawned)==1
+            child,record=spawned[0]
+&gt;           assert child.poll() is not None, 'Candidate escaped cleanup when its process receipt write failed'
+E           AssertionError: Candidate escaped cleanup when its process receipt write failed
+E           assert None is not None
+E            +  where None = poll()
+E            +    where poll = &lt;Popen: returncode: None args: ['/workspace/research-build/ashare-research-s...&gt;.poll
+
+tests/test_cont28_independent.py:322: AssertionError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="5.416" timestamp="2026-10-10T07:18:15.964041+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont28_independent" name="test_candidate_receipt_disk_failure_does_not_leave_untracked_process" time="2.516" /><testcase classname="tests.test_cont28_independent" name="test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent" time="2.805"><failure message="AssertionError: assert (not True or 'running' == 'zombie'&#10; +  where True = &lt;function pid_exists at 0x7fa0b4136de0&gt;(185687)&#10; +    where &lt;function pid_exists at 0x7fa0b4136de0&gt; = &lt;module 'psutil' from '/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/psutil/__init__.py'&gt;.pid_exists&#10;  &#10;  - zombie&#10;  + running)">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-209/test_candidate_crash_between_s0')
+
+    def test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent(tmp_path):
+        import subprocess,sys,time
+        import psutil
+        from tests.test_cont28_runtime import make_install
+        install,_,initial=make_install(tmp_path)
+        script="""
+    import os,sys
+    from scripts import application_releases as c,release_processes as p
+    spawn=p._spawn
+    def die_after_spawn(*args,**kwargs):
+        spawn(*args,**kwargs)
+        os._exit(75)
+    p._spawn=die_after_spawn
+    check=c.precheck(sys.argv[1],release_id='fixture-b')
+    c.activate(sys.argv[1],release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='unrecorded-child',idempotency_key='unrecorded-child',expected_generation=1)
+    """
+        completed=subprocess.run([sys.executable,'-c',script,str(install)],capture_output=True,text=True,timeout=45)
+        owned=[]
+        try:
+            assert completed.returncode==75,completed.stderr
+            launches=[json.loads(p.read_text()) for p in (install/'candidate-processes').glob('*.json') if json.loads(p.read_text()).get('state')=='LAUNCHING']
+            assert len(launches)==1,'Durable launch intent must precede creation of candidate process'
+            generation=launches[0]['runtime_generation']
+            for process in psutil.process_iter(['pid']):
+                try:
+                    env=process.environ()
+                    if env.get('ASHARE_INSTALLATION_ROOT')==str(install) and env.get('ASHARE_RELEASE_GENERATION')==generation and env.get('ASHARE_RELEASE_MODE')=='CANDIDATE_READ_ONLY':
+                        owned.append((process.pid,process.create_time()))
+                except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+            assert len(owned)==1
+            with pytest.raises(Exception):c.precheck(install,release_id='fixture-b')
+            result=c.recover(install)
+            assert result['activation']['runtime_generation']==initial['activation']['runtime_generation']
+            assert result['activation']['mode']=='RECOVERY_REQUIRED'
+            assert result['candidate_cleanup']
+            for pid,created in owned:
+&gt;               assert not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE
+E               AssertionError: assert (not True or 'running' == 'zombie'
+E                +  where True = &lt;function pid_exists at 0x7fa0b4136de0&gt;(185687)
+E                +    where &lt;function pid_exists at 0x7fa0b4136de0&gt; = &lt;module 'psutil' from '/workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/psutil/__init__.py'&gt;.pid_exists
+E                 
+E                 - zombie
+E                 + running)
+
+tests/test_cont28_independent.py:387: AssertionError</failure></testcase></testsuite></testsuites>

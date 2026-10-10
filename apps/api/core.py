@@ -45,6 +45,8 @@ def connect(path):
 
 @contextmanager
 def database(var_dir, name='business.sqlite'):
+    from .release_runtime import require_transaction
+    require_transaction(var_dir)
     path = Path(var_dir) / name
     key = str(path.resolve())
     active = getattr(_local, 'connections', None)
@@ -61,6 +63,7 @@ def database(var_dir, name='business.sqlite'):
             conn.execute('SAVEPOINT ' + savepoint)
             try:
                 yield conn
+                require_transaction(var_dir)
                 conn.execute('RELEASE SAVEPOINT ' + savepoint)
             except Exception:
                 conn.execute('ROLLBACK TO SAVEPOINT ' + savepoint)
@@ -75,6 +78,7 @@ def database(var_dir, name='business.sqlite'):
         try:
             conn.execute('BEGIN IMMEDIATE')
             yield conn
+            require_transaction(var_dir)
             conn.commit()
             committed = True
         except Exception:

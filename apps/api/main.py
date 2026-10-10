@@ -1,4 +1,8 @@
 from __future__ import annotations
+import os
+from pathlib import Path
+from .release_runtime import open_runtime
+_IMPORT_RUNTIME_CONTEXT=open_runtime(Path(os.getenv('ASHARE_VAR_DIR','var')).absolute(),role='api',code_root=Path(__file__).resolve().parents[2])
 import asyncio, importlib, os, sqlite3
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -16,25 +20,32 @@ from .platform import init_platform
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
+    runtime_path=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).absolute()
+    release_context=(_IMPORT_RUNTIME_CONTEXT if _IMPORT_RUNTIME_CONTEXT is not None and not _IMPORT_RUNTIME_CONTEXT.closed and _IMPORT_RUNTIME_CONTEXT.var==runtime_path.resolve()
+                     else open_runtime(runtime_path,role='api',code_root=Path(__file__).resolve().parents[2]))
     @asynccontextmanager
     async def lifespan(app):
         from .shadow_runtime import start_scheduler,stop_scheduler
-        start_scheduler(app)
+        if release_context is None or release_context.mode=='ACTIVE_RESEARCH':start_scheduler(app)
         try:
             yield
         finally:
             await stop_scheduler(app)
-    app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version='0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
-    app.state.var_dir=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).resolve();app.state.var_dir.mkdir(parents=True,exist_ok=True)
-    init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
-    init_artifacts(app.state.var_dir)
-    app.state.tokens=tokens_for(app.state.var_dir)
+            if release_context is not None:release_context.close()
+    app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version=release_context.application_version if release_context else '0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
+    app.state.var_dir=runtime_path.resolve();app.state.release_context=release_context
+    if release_context is None:
+        app.state.var_dir.mkdir(parents=True,exist_ok=True)
+        init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
+        init_artifacts(app.state.var_dir)
+    app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
     app.state.mutation_lock=asyncio.Lock()
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
     for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
         module=importlib.import_module('apps.api.'+name)
-        for method in ('init_db','init_storage'):
-            if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+        if release_context is None:
+            for method in ('init_db','init_storage'):
+                if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
         app.include_router(module.router,prefix='/api/v1')
         if name=='quant':register_handler('backtest',module.execute_backtest,module.publish_backtest)
         if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
@@ -49,7 +60,10 @@ def create_app(var_dir=None):
         if name=='document_jobs':
             register_handler('document_parse',module.execute_parse,module.publish_parse)
             register_handler('document_translate',module.execute_translation,module.publish_translation)
-    app.state.publication_recovery=recover_publications(app.state.var_dir)
+    app.state.publication_recovery=recover_publications(app.state.var_dir) if release_context is None else {'status':'RELEASE_CONTROLLED_NO_STARTUP_WRITES'}
+    @app.get('/api/v1/release-identity')
+    def release_identity():
+        return release_context.identity() if release_context is not None else {'mode':'LEGACY_RESEARCH','live_enabled':False}
     def secured_openapi():
         if app.openapi_schema is None:
             from fastapi.openapi.utils import get_openapi

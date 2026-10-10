@@ -1,0 +1,2696 @@
+--- a/apps/api/core.py
++++ b/apps/api/core.py
+@@ -45,6 +45,8 @@
+ 
+ @contextmanager
+ def database(var_dir, name='business.sqlite'):
++    from .release_runtime import require_transaction
++    require_transaction(var_dir)
+     path = Path(var_dir) / name
+     key = str(path.resolve())
+     active = getattr(_local, 'connections', None)
+@@ -61,6 +63,7 @@
+             conn.execute('SAVEPOINT ' + savepoint)
+             try:
+                 yield conn
++                require_transaction(var_dir)
+                 conn.execute('RELEASE SAVEPOINT ' + savepoint)
+             except Exception:
+                 conn.execute('ROLLBACK TO SAVEPOINT ' + savepoint)
+@@ -75,6 +78,7 @@
+         try:
+             conn.execute('BEGIN IMMEDIATE')
+             yield conn
++            require_transaction(var_dir)
+             conn.commit()
+             committed = True
+         except Exception:
+--- a/apps/api/main.py
++++ b/apps/api/main.py
+@@ -1,4 +1,8 @@
+ from __future__ import annotations
++import os
++from pathlib import Path
++from .release_runtime import open_runtime
++_IMPORT_RUNTIME_CONTEXT=open_runtime(Path(os.getenv('ASHARE_VAR_DIR','var')).absolute(),role='api',code_root=Path(__file__).resolve().parents[2])
+ import asyncio, importlib, os, sqlite3
+ from pathlib import Path
+ from contextlib import asynccontextmanager
+@@ -16,25 +20,32 @@
+ from .security import SecurityMiddleware,tokens_for
+ 
+ def create_app(var_dir=None):
++    runtime_path=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).absolute()
++    release_context=(_IMPORT_RUNTIME_CONTEXT if _IMPORT_RUNTIME_CONTEXT is not None and not _IMPORT_RUNTIME_CONTEXT.closed and _IMPORT_RUNTIME_CONTEXT.var==runtime_path.resolve()
++                     else open_runtime(runtime_path,role='api',code_root=Path(__file__).resolve().parents[2]))
+     @asynccontextmanager
+     async def lifespan(app):
+         from .shadow_runtime import start_scheduler,stop_scheduler
+-        start_scheduler(app)
++        if release_context is None or release_context.mode=='ACTIVE_RESEARCH':start_scheduler(app)
+         try:
+             yield
+         finally:
+             await stop_scheduler(app)
+-    app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version='0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
+-    app.state.var_dir=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).resolve();app.state.var_dir.mkdir(parents=True,exist_ok=True)
+-    init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
+-    init_artifacts(app.state.var_dir)
+-    app.state.tokens=tokens_for(app.state.var_dir)
++            if release_context is not None:release_context.close()
++    app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version=release_context.application_version if release_context else '0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
++    app.state.var_dir=runtime_path.resolve();app.state.release_context=release_context
++    if release_context is None:
++        app.state.var_dir.mkdir(parents=True,exist_ok=True)
++        init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
++        init_artifacts(app.state.var_dir)
++    app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
+     app.state.mutation_lock=asyncio.Lock()
+     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
+     for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','walkforward_research','research_batches','connectors','document_jobs','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
+         module=importlib.import_module('apps.api.'+name)
+-        for method in ('init_db','init_storage'):
+-            if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
++        if release_context is None:
++            for method in ('init_db','init_storage'):
++                if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+         app.include_router(module.router,prefix='/api/v1')
+         if name=='quant':register_handler('backtest',module.execute_backtest,module.publish_backtest)
+         if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
+@@ -49,7 +60,10 @@
+         if name=='document_jobs':
+             register_handler('document_parse',module.execute_parse,module.publish_parse)
+             register_handler('document_translate',module.execute_translation,module.publish_translation)
+-    app.state.publication_recovery=recover_publications(app.state.var_dir)
++    app.state.publication_recovery=recover_publications(app.state.var_dir) if release_context is None else {'status':'RELEASE_CONTROLLED_NO_STARTUP_WRITES'}
++    @app.get('/api/v1/release-identity')
++    def release_identity():
++        return release_context.identity() if release_context is not None else {'mode':'LEGACY_RESEARCH','live_enabled':False}
+     def secured_openapi():
+         if app.openapi_schema is None:
+             from fastapi.openapi.utils import get_openapi
+--- /dev/null
++++ b/apps/api/release_runtime.py
+@@ -0,0 +1,265 @@
++"""Local managed-release admission. Legacy research directories remain unchanged.
++
++The trusted controller supports offline Linux rehearsals. This is not an OS
++sandbox against the same account deliberately bypassing the application.
++"""
++from __future__ import annotations
++import atexit, hashlib, json, os, sqlite3
++from contextlib import contextmanager
++from pathlib import Path
++
++BINDING = '.application-binding.json'
++_contexts = {}
++
++
++class ReleaseRuntimeError(RuntimeError):
++    def __init__(self, code, message=None):
++        self.code = code
++        super().__init__(message or code)
++
++
++def canonical_sha(value):
++    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
++
++
++def safe_directory(path):
++    original = Path(path).absolute()
++    if any(p.is_symlink() for p in (original, *original.parents)):
++        raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
++    return original.resolve()
++
++
++def read_json(path):
++    path = Path(path)
++    safe_directory(path.parent)
++    if path.is_symlink():
++        raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
++    try:
++        value = json.loads(path.read_text())
++    except (OSError, ValueError):
++        raise ReleaseRuntimeError('RELEASE_STATE_UNAVAILABLE') from None
++    if not isinstance(value, dict):
++        raise ReleaseRuntimeError('RELEASE_STATE_INVALID')
++    return value
++
++
++def atomic_json(path, value):
++    path = Path(path)
++    safe_directory(path.parent)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    if path.is_symlink():
++        raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
++    temporary = path.with_name(path.name + '.pending')
++    if temporary.is_symlink():
++        raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
++    fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
++    os.fchmod(fd,0o600)
++    with os.fdopen(fd,'w', encoding='utf-8') as handle:
++        json.dump(value, handle, ensure_ascii=False, sort_keys=True, indent=2)
++        handle.flush()
++        os.fsync(handle.fileno())
++    os.replace(temporary, path)
++    directory = os.open(path.parent, os.O_RDONLY)
++    try:
++        os.fsync(directory)
++    finally:
++        os.close(directory)
++
++
++def _file_lock(path, shared=False):
++    if os.name != 'posix':
++        raise ReleaseRuntimeError('RELEASE_PLATFORM_UNVERIFIED')
++    import fcntl
++    path = Path(path)
++    safe_directory(path.parent)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    if path.is_symlink():
++        raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
++    handle = path.open('a+b')
++    try:
++        fcntl.flock(handle.fileno(), (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
++    except OSError:
++        handle.close()
++        raise ReleaseRuntimeError('RELEASE_RUNNING_OR_BUSY') from None
++    return handle
++
++
++@contextmanager
++def operation_lock(installation_root):
++    root = safe_directory(installation_root)
++    operation = _file_lock(root / 'operation.lock')
++    try:
++        yield
++    finally:
++        operation.close()
++
++
++@contextmanager
++def controller_locks(installation_root):
++    root = safe_directory(installation_root)
++    with operation_lock(root):
++        writers = _file_lock(root / 'writers.lock')
++        try:
++            yield
++        finally:
++            writers.close()
++
++
++def runtime_config_sha256(var_dir):
++    path = safe_directory(var_dir) / 'business.sqlite'
++    if path.is_symlink() or not path.is_file():
++        raise ReleaseRuntimeError('RELEASE_CONFIGURATION_UNAVAILABLE')
++    try:
++        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as conn:
++            rows = conn.execute('SELECT key,value FROM settings ORDER BY key').fetchall()
++        return canonical_sha(dict(rows))
++    except sqlite3.Error:
++        raise ReleaseRuntimeError('RELEASE_CONFIGURATION_UNAVAILABLE') from None
++
++
++def schema_versions(var_dir, contract):
++    versions = {}
++    for item in contract:
++        name = item['database']
++        if name not in ('business.sqlite', 'research_catalog.sqlite', 'ledger_shadow.sqlite', 'artifact_publication.sqlite'):
++            raise ReleaseRuntimeError('RELEASE_SCHEMA_INVALID')
++        path = safe_directory(var_dir) / name
++        if path.is_symlink() or not path.is_file():
++            raise ReleaseRuntimeError('RELEASE_SCHEMA_UNAVAILABLE')
++        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as conn:
++            version = conn.execute('PRAGMA user_version').fetchone()[0]
++        if version not in item['read_versions'] or version != item['write_version']:
++            raise ReleaseRuntimeError('RELEASE_SCHEMA_INCOMPATIBLE')
++        versions[name] = version
++    return versions
++
++
++def _credentials(root, var):
++    # Kept explicit so admission can run before importing any application module.
++    ROLES=('owner','researcher','viewer','library_worker','research_worker','evaluator')
++    values = read_json(root / 'controller/auth_tokens.json')
++    if set(values) != set(ROLES) or any(not isinstance(v, str) or not v for v in values.values()) or len(set(values.values())) != len(values):
++        raise ReleaseRuntimeError('RELEASE_CREDENTIALS_INVALID')
++    if read_json(var / 'auth_tokens.json') != values:
++        raise ReleaseRuntimeError('RELEASE_CREDENTIALS_MISMATCH')
++    if os.getenv('ASHARE_OWNER_TOKEN'):
++        raise ReleaseRuntimeError('RELEASE_CREDENTIAL_OVERRIDE')
++    worker = os.getenv('ASHARE_WORKER_TOKEN')
++    if worker and worker != values['research_worker']:
++        raise ReleaseRuntimeError('RELEASE_CREDENTIAL_OVERRIDE')
++    return values
++
++
++class RuntimeContext:
++    def __init__(self, root, var, binding, mode, role, code_root, lease, credentials):
++        self.root, self.var, self.binding = root, var, binding
++        self.mode, self.role, self.code_root = mode, role, code_root
++        self.lease, self.credentials = lease, credentials
++        self.closed = False
++        self.launch_id = os.getenv('ASHARE_RELEASE_LAUNCH_ID')
++        self.application_version=(code_root/'VERSION').read_text().strip()
++        self.api_module_sha256=hashlib.sha256((code_root/'apps/api/main.py').read_bytes()).hexdigest()
++
++    def check(self, *, writing=False):
++        if self.closed:
++            raise ReleaseRuntimeError('RELEASE_PROCESS_CLOSED')
++        receipt_path=(self.root/'candidate-processes'/(self.binding['runtime_generation']+'.json')
++                      if self.mode=='CANDIDATE_READ_ONLY' else self.var/'processes.json')
++        receipt=read_json(receipt_path)
++        valid_states=('LAUNCHING','RUNNING') if self.mode=='CANDIDATE_READ_ONLY' else ('STARTING','READY','RECOVERY_REQUIRED')
++        if not self.launch_id or receipt.get('launch_id')!=self.launch_id or receipt.get('state' if self.mode=='CANDIDATE_READ_ONLY' else 'status') not in valid_states:
++            raise ReleaseRuntimeError('RELEASE_LAUNCH_REVOKED')
++        if read_json(self.var / BINDING) != self.binding:
++            raise ReleaseRuntimeError('RELEASE_BINDING_CHANGED')
++        if self.mode == 'CANDIDATE_READ_ONLY':
++            if read_json(self.root / 'candidates' / (self.binding['runtime_generation'] + '.json')) != self.binding:
++                raise ReleaseRuntimeError('RELEASE_CANDIDATE_UNREGISTERED')
++        else:
++            active = read_json(self.root / 'activation.json')
++            for key in ('installation_id', 'runtime_generation', 'release_id', 'manifest_sha256', 'fencing_epoch'):
++                if active.get(key) != self.binding.get(key):
++                    raise ReleaseRuntimeError('RELEASE_STALE_GENERATION')
++            if active.get('mode') != self.mode:
++                raise ReleaseRuntimeError('RELEASE_ADMISSION_CHANGED')
++        if writing and self.mode != 'ACTIVE_RESEARCH':
++            raise ReleaseRuntimeError('RELEASE_RECOVERY_REQUIRED')
++        return self
++
++    def identity(self):
++        self.check()
++        if hashlib.sha256((self.code_root/'apps/api/main.py').read_bytes()).hexdigest()!=self.api_module_sha256:
++            raise ReleaseRuntimeError('RELEASE_LOADED_CODE_CHANGED')
++        return {'application_version':self.application_version,'release_id': self.binding['release_id'], 'runtime_generation': self.binding['runtime_generation'],
++                'manifest_sha256': self.binding['manifest_sha256'], 'fencing_epoch': self.binding['fencing_epoch'],
++                'mode': self.mode, 'role': self.role, 'api_module_sha256': self.api_module_sha256,
++                'schema_versions': schema_versions(self.var, self.binding['schema_contract']),
++                'config_sha256': runtime_config_sha256(self.var), 'live_enabled': False}
++
++    def close(self):
++        if not self.closed:
++            self.closed = True
++            if self.lease:
++                self.lease.close()
++            if _contexts.get(str(self.var)) is self:
++                _contexts.pop(str(self.var), None)
++
++
++def open_runtime(var_dir, *, role, code_root):
++    var = safe_directory(var_dir)
++    marked = (var / BINDING).exists() or (var / BINDING).is_symlink()
++    supplied = any(os.getenv(k) for k in ('ASHARE_INSTALLATION_ROOT', 'ASHARE_RELEASE_GENERATION', 'ASHARE_RELEASE_ID', 'ASHARE_RELEASE_MODE', 'ASHARE_RELEASE_EPOCH'))
++    if not marked and not supplied:
++        return None
++    if not marked or not supplied:
++        raise ReleaseRuntimeError('RELEASE_BOOTSTRAP_REQUIRED')
++    binding = read_json(var / BINDING)
++    root = safe_directory(binding['installation_root'])
++    if str(root) != os.getenv('ASHARE_INSTALLATION_ROOT'):
++        raise ReleaseRuntimeError('RELEASE_INSTALLATION_MISMATCH')
++    for env, key in (('ASHARE_RELEASE_GENERATION', 'runtime_generation'), ('ASHARE_RELEASE_ID', 'release_id'), ('ASHARE_RELEASE_EPOCH', 'fencing_epoch')):
++        if os.getenv(env) != str(binding.get(key)):
++            raise ReleaseRuntimeError('RELEASE_BOOTSTRAP_MISMATCH')
++    if var != root / 'generations' / binding['runtime_generation']:
++        raise ReleaseRuntimeError('RELEASE_GENERATION_PATH_INVALID')
++    mode = os.getenv('ASHARE_RELEASE_MODE')
++    if mode not in ('ACTIVE_RESEARCH', 'RECOVERY_REQUIRED', 'CANDIDATE_READ_ONLY') or (role == 'worker' and mode != 'ACTIVE_RESEARCH'):
++        raise ReleaseRuntimeError('RELEASE_RECOVERY_REQUIRED')
++    from scripts.release_packages import verify_registered_release
++    release = verify_registered_release(root, binding['release_id'])
++    slot = safe_directory(release['slot_path'])
++    if safe_directory(code_root) != slot or release['manifest_sha256'] != binding['manifest_sha256']:
++        raise ReleaseRuntimeError('RELEASE_CODE_IDENTITY_MISMATCH')
++    if release['manifest']['schema_contract'] != binding['schema_contract']:
++        raise ReleaseRuntimeError('RELEASE_SCHEMA_CONTRACT_MISMATCH')
++    schema_versions(var, binding['schema_contract'])
++    # Shared lifetime leases exclude all managed writers from offline switching.
++    lease = None if mode == 'CANDIDATE_READ_ONLY' else _file_lock(root / 'writers.lock', shared=True)
++    try:
++        context = RuntimeContext(root, var, binding, mode, role, slot, lease, _credentials(root, var))
++        context.check()
++        if mode == 'CANDIDATE_READ_ONLY' and runtime_config_sha256(var) != binding['config_sha256']:
++            raise ReleaseRuntimeError('RELEASE_CONFIGURATION_MISMATCH')
++    except BaseException:
++        if lease:
++            lease.close()
++        raise
++    _contexts[str(var)] = context
++    atexit.register(context.close)
++    return context
++
++
++def require_transaction(var_dir):
++    var = Path(var_dir).resolve()
++    if not (var / BINDING).exists():
++        return
++    context = _contexts.get(str(var))
++    if context is None:
++        raise ReleaseRuntimeError('RELEASE_BOOTSTRAP_REQUIRED')
++    context.check(writing=True)
++
++
++def request_allowed(context, path):
++    if context is None:
++        return True
++    context.check()
++    return context.mode == 'ACTIVE_RESEARCH' or path in ('/api/v1/health', '/api/v1/release-identity') or not path.startswith('/api/')
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -69,6 +69,12 @@
+ class SecurityMiddleware(BaseHTTPMiddleware):
+     async def dispatch(self,request:Request,call_next):
+         path=request.url.path
++        from .release_runtime import request_allowed,ReleaseRuntimeError
++        try:
++            if not request_allowed(getattr(request.app.state,'release_context',None),path):
++                return error_response(request,503,{'code':'RELEASE_RECOVERY_REQUIRED','message':'版本处于隔离验证或恢复检查状态，业务读写暂不可用'})
++        except ReleaseRuntimeError:
++            return error_response(request,503,{'code':'RELEASE_ADMISSION_UNAVAILABLE','message':'运行代际已失效或版本状态不可核验，请使用版本控制器检查'})
+         if not path.startswith('/api/v1'):
+             return await call_next(request)
+         request_id=getattr(request.state,'request_id',None) or uid('req');request.state.request_id=request_id
+--- /dev/null
++++ b/scripts/application_releases.py
+@@ -0,0 +1,517 @@
++"""Offline, trusted local application releases. Never starts business workers."""
++from __future__ import annotations
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++import sqlite3
++import time
++import uuid
++from datetime import datetime, timezone
++
++class ReleaseError(ValueError):
++    def __init__(self, code, message):
++        self.code = code
++        super().__init__(message)
++
++
++def _fail(code, message):
++    raise ReleaseError(code, message)
++
++
++def _sha(value):
++    raw = value if isinstance(value, bytes) else json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
++    return hashlib.sha256(raw).hexdigest()
++
++
++def _now():
++    return datetime.now(timezone.utc).isoformat()
++
++
++def _id(value):
++    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,100}', value):
++        _fail('INVALID_ID', 'Identifier must be a bounded single path component')
++    return value
++
++
++def _root(path):
++    path = Path(path).absolute()
++    if any(p.is_symlink() for p in (path, *path.parents)):
++        _fail('UNSAFE_PATH', 'Symlink installation/runtime roots are forbidden')
++    return path.resolve()
++
++
++def _read(path):
++    _root(path)
++    if path.is_symlink():
++        _fail('UNSAFE_PATH', 'Symlink metadata is forbidden')
++    return json.loads(path.read_text(encoding='utf-8'))
++
++
++def _write(path, value):
++    from apps.api.release_runtime import atomic_json
++    path.parent.mkdir(parents=True, exist_ok=True)
++    if path.is_symlink():
++        _fail('UNSAFE_PATH', 'Symlink metadata is forbidden')
++    atomic_json(path, value)
++
++
++def _immutable(path, value):
++    if path.exists():
++        if _read(path) != value:
++            _fail('IMMUTABLE_CONFLICT', 'Existing immutable receipt differs')
++    else:
++        _write(path, value)
++
++
++def _locks(root):
++    from apps.api.release_runtime import controller_locks
++    return controller_locks(root)
++
++
++def _package(root, release_id):
++    from scripts.release_packages import verify_registered_release
++    return verify_registered_release(root, _id(release_id))
++
++
++def _active(root):
++    path = root / 'activation.json'
++    if not path.exists():
++        _fail('NOT_INITIALIZED', 'Installation has no active generation')
++    value = _read(path)
++    _id(value['runtime_generation'])
++    return value
++
++
++def _runtime(root, activation):
++    return _root(root / 'generations' / _id(activation['runtime_generation']))
++
++
++def _schema(runtime):
++    rows = []
++    for path in sorted(runtime.glob('*.sqlite')):
++        if path.is_symlink():
++            _fail('UNSAFE_PATH', 'Database symlink is forbidden')
++        with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as c:
++            rows.append({'database': path.name, 'user_version': c.execute('PRAGMA user_version').fetchone()[0]})
++    return rows
++
++
++def _offline(runtime):
++    """Conservative cooperative-process check; not a hostile OS-user sandbox."""
++    import psutil
++    if (runtime / 'processes.json').exists():
++        _fail('RUNNING_OR_UNCERTAIN_PROCESS', 'Stop managed services and resolve their process record first')
++    for process in psutil.process_iter(['pid', 'name', 'cmdline']):
++        if process.pid == os.getpid():
++            continue
++        try:
++            cmd = process.info.get('cmdline') or []
++            relevant = any(x in ' '.join(cmd) for x in ('uvicorn', 'services.worker.main', 'scripts/manage.py'))
++            if relevant and (process.environ().get('ASHARE_VAR_DIR') == str(runtime) or str(runtime) in cmd):
++                _fail('RUNNING_WRITER', 'A managed application process still references this runtime')
++        except psutil.NoSuchProcess:
++            continue
++        except psutil.AccessDenied:
++            _fail('PROCESS_OWNERSHIP_UNKNOWN', 'Cannot determine application process ownership')
++    business = runtime / 'business.sqlite'
++    if business.exists():
++        with sqlite3.connect(business.as_uri() + '?mode=ro', uri=True) as c:
++            if c.execute("SELECT 1 FROM sqlite_master WHERE name='worker_presence'").fetchone():
++                latest = c.execute('SELECT MAX(last_seen) FROM worker_presence').fetchone()[0]
++                if latest is not None and latest > time.time() - 90:
++                    stopped = runtime / 'release-stop.json'
++                    binding = runtime / '.application-binding.json'
++                    receipt = _read(stopped) if stopped.exists() else {}
++                    identity = _read(binding) if binding.exists() else {}
++                    if not (receipt.get('status') == 'STOPPED' and identity.get('runtime_generation') == receipt.get('runtime_generation')
++                            and identity.get('installation_root') and isinstance(receipt.get('stopped_at'), (float, int)) and receipt['stopped_at'] >= latest):
++                        _fail('RECENT_WORKER', 'A recent worker heartbeat requires a verified stop receipt or quiet period')
++
++
++def _pending(runtime):
++    with sqlite3.connect((runtime / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as c:
++        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
++        checks = [('jobs', "status IN ('RUNNING','CANCEL_REQUESTED')"),
++                  ('training_attempts', "status IN ('RUNNING','OUTCOME_UNKNOWN')"),
++                  ('training_reservations', "status IN ('RUNNING','OUTCOME_UNKNOWN')"),
++                  ('budget_reservations', "actual_cents IS NULL AND status NOT IN ('CANCELLED','RELEASED')")]
++        for table, predicate in checks:
++            if table in tables and c.execute(f'SELECT 1 FROM {table} WHERE {predicate} LIMIT 1').fetchone():
++                _fail('UNRESOLVED_WORK', 'Unresolved work or cost in ' + table)
++
++
++def _config_digest(runtime):
++    from apps.api.release_runtime import runtime_config_sha256
++    return runtime_config_sha256(runtime)
++
++
++def _compatibility(package, runtime, *, target=False):
++    manifest = package['manifest']
++    with sqlite3.connect((runtime / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as c:
++        settings = {r[0] for r in c.execute('SELECT key FROM settings')}
++    config = manifest['config_contract']
++    if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
++        _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
++    actual = {r['database']: r['user_version'] for r in _schema(runtime)}
++    migrations = manifest.get('migrations', [])
++    for migration in migrations:
++        if migration != {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite',
++                         'from_version': 0, 'to_version': 1, 'reversible': True}:
++            _fail('BLOCKED_REQUIRES_DECISION', 'Unknown or irreversible migration is not executable')
++    if len(migrations) > 1:
++        _fail('BLOCKED_REQUIRES_DECISION', 'Duplicate migration declarations are forbidden')
++    for entry in manifest['schema_contract']:
++        current = actual.get(entry['database'])
++        if current is None:
++            _fail('SCHEMA_MISMATCH', 'Required database is missing')
++        if target:
++            valid = current == entry['write_version']
++        else:
++            valid = current in entry['read_versions']
++            if current != entry['write_version']:
++                valid = valid and any(m['database'] == entry['database'] and m['from_version'] == current and m['to_version'] == entry['write_version'] for m in migrations)
++        if not valid:
++            _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
++    return actual
++
++
++def _tokens(root):
++    path = root / 'controller' / 'auth_tokens.json'
++    if not path.exists():
++        _fail('CREDENTIALS_MISSING', 'Authoritative credential sidecar is missing; never regenerate')
++    value = _read(path)
++    roles = {'owner', 'researcher', 'viewer', 'library_worker', 'research_worker', 'evaluator'}
++    if set(value) != roles or any(not isinstance(v, str) or not v for v in value.values()) or len(set(value.values())) != len(roles):
++        _fail('CREDENTIALS_INVALID', 'Credential sidecar is incompatible')
++    return value
++
++
++def _backup(runtime):
++    from apps.api.platform import create_backup, restore_backup
++    manifest = create_backup(runtime)
++    source = runtime / 'backups' / manifest['id']
++    _validate_backup(source)
++    # Real restoration is performed into the final new generation by caller.
++    return {'source': str(source), 'backup_id': manifest['id'], 'manifest_sha256': _sha((source / 'manifest.json').read_bytes()),
++            'files_verified': len(manifest['files'])}
++
++
++def _validate_backup(source):
++    source = _root(source)
++    manifest = _read(source / 'manifest.json')
++    if manifest.get('schema_version') != 1 or manifest.get('status') != 'VERIFIED':
++        _fail('BACKUP_INVALID', 'Backup schema/status is unsupported')
++    seen = set()
++    for row in manifest['files']:
++        path = Path(row['path'])
++        if path.is_absolute() or '..' in path.parts or path.as_posix() != row['path'] or '\\' in row['path'] or path.as_posix() in seen or not path.parts:
++            _fail('BACKUP_INVALID', 'Backup path is unsafe or duplicated')
++        seen.add(path.as_posix())
++        full = _root(source / path)
++        if not full.is_relative_to(source) or not full.is_file() or _sha(full.read_bytes()) != row['sha256']:
++            _fail('BACKUP_INVALID', 'Backup content does not match manifest')
++    if not {'business.sqlite', 'research_catalog.sqlite'} <= seen:
++        _fail('BACKUP_INVALID', 'Required databases are missing')
++    return manifest
++
++
++def _restore(receipt, target):
++    from apps.api.platform import restore_backup
++    source = Path(receipt['source'])
++    _validate_backup(source)
++    if _sha((source / 'manifest.json').read_bytes()) != receipt['manifest_sha256']:
++        _fail('BACKUP_CHANGED', 'Frozen backup manifest changed')
++    if target.exists():
++        _fail('GENERATION_EXISTS', 'Never overwrite a generation')
++    restore_backup(source, target)
++    receipt['isolated_restore'] = 'PASS'
++    receipt['database_integrity'] = 'PASS'
++
++
++def _event(root, operation_id, state, **details):
++    directory = root / 'operations' / operation_id / 'events'
++    directory.mkdir(parents=True, exist_ok=True)
++    sequence = len(list(directory.glob('*.json'))) + 1
++    value = {'sequence': sequence, 'state': state, 'at': _now(), **details}
++    _immutable(directory / f'{sequence:05}.json', value)
++    return value
++
++
++
++def _ensure_no_pending(root, own_operation=None):
++    for receipt in (root / 'candidate-processes').glob('*.json'):
++        if _read(receipt).get('state') != 'STOPPED':
++            _fail('RECOVERY_REQUIRED', 'A candidate process needs explicit recovery')
++    for request in (root / 'operations').glob('*/request.json'):
++        if request.parent.name != own_operation and not (request.parent / 'result.json').exists():
++            _fail('RECOVERY_REQUIRED', 'Another operation has an incomplete durable journal')
++
++
++def _begin(root, operation_id, key, request):
++    _id(operation_id)
++    if not isinstance(key, str) or not key or len(key) > 200:
++        _fail('INVALID_KEY', 'A bounded idempotency key is required')
++    index = root / 'operation_keys' / (_sha(key.encode()) + '.json')
++    identity = {'operation_id': operation_id, 'request_sha256': _sha(request)}
++    if index.exists():
++        if _read(index) != identity:
++            _fail('IDEMPOTENCY_CONFLICT', 'Idempotency key already belongs to another request')
++        result = root / 'operations' / operation_id / 'result.json'
++        if result.exists():
++            return _read(result)
++        _fail('RECOVERY_REQUIRED', 'Previous attempt is incomplete; inspect before retry')
++    path = root / 'operations' / operation_id / 'request.json'
++    if path.exists():
++        _fail('OPERATION_EXISTS', 'Operation ID already exists')
++    _immutable(path, request)
++    _immutable(index, identity)
++    _event(root, operation_id, 'PREPARED')
++    return None
++
++
++def _finish(root, operation_id, result):
++    _immutable(root / 'operations' / operation_id / 'result.json', result)
++    return result
++
++
++def _binding(root, package, activation):
++    from apps.api.release_runtime import runtime_config_sha256
++    return {'format_version': 1, 'fencing_epoch': activation['fencing_epoch'], 'installation_id': activation['installation_id'], 'installation_root': str(root),
++            'runtime_generation': activation['runtime_generation'], 'release_id': package['release_id'],
++            'manifest_sha256': package['manifest_sha256'], 'schema_contract': package['manifest']['schema_contract'],
++            'config_sha256': runtime_config_sha256(_runtime(root, activation))}
++
++
++def _candidate(root, package, activation, runtime):
++    binding = _binding(root, package, activation)
++    _immutable(runtime / '.application-binding.json', binding)
++    _immutable(root / 'candidates' / (activation['runtime_generation'] + '.json'), binding)
++    _write(runtime / 'auth_tokens.json', _tokens(root))
++    (runtime / 'auth_tokens.json').chmod(0o600)
++    from scripts.release_processes import probe_candidate
++    return probe_candidate(root, binding)
++
++
++def _migration(package, runtime, activation):
++    for migration in package['manifest'].get('migrations', []):
++        with sqlite3.connect(runtime / 'business.sqlite') as c:
++            c.execute('BEGIN IMMEDIATE')
++            current = c.execute('PRAGMA user_version').fetchone()[0]
++            if current == 1:
++                continue
++            if current != 0:
++                _fail('SCHEMA_MISMATCH', 'Migration source version changed')
++            c.execute('CREATE TABLE application_release_history(activation_id TEXT PRIMARY KEY,release_id TEXT NOT NULL,manifest_sha256 TEXT NOT NULL,runtime_generation TEXT NOT NULL,config_sha256 TEXT NOT NULL,created_at TEXT NOT NULL)')
++            c.execute('INSERT INTO application_release_history VALUES(?,?,?,?,?,?)',
++                      (activation['activation_id'], package['release_id'], package['manifest_sha256'], activation['runtime_generation'], _config_digest(runtime), _now()))
++            c.execute('PRAGMA user_version=1')
++
++
++def _next(root, package, old, operation_id, mode):
++    generation = old['generation'] + 1 if old else 1
++    return {'format_version': 1, 'installation_id': old['installation_id'] if old else 'install_' + uuid.uuid4().hex,
++            'activation_id': operation_id, 'generation': generation, 'release_id': package['release_id'],
++            'manifest_sha256': package['manifest_sha256'], 'runtime_generation': 'generation_' + uuid.uuid4().hex,
++            'fencing_epoch': old['fencing_epoch'] + 1 if old else 1, 'mode': mode}
++
++
++def _publish(root, operation_id, activation, **details):
++    _event(root, operation_id, 'POINTER_PREPARED', activation=activation, **details)
++    _immutable(root / 'activations' / (activation['activation_id'] + '.json'), {'activation': activation, **details})
++    _write(root / 'activation.json', activation)
++    _event(root, operation_id, 'POINTER_COMMITTED', activation=activation)
++    return _finish(root, operation_id, {'operation_id': operation_id, 'state': activation['mode'], 'activation': activation, **details})
++
++
++def initialize_installation(install_root, *, approved_release_id, source_runtime, operation_id, idempotency_key):
++    root = _root(install_root); root.mkdir(parents=True, exist_ok=True)
++    source = _root(source_runtime)
++    request = {'kind': 'INITIALIZE', 'release_id': approved_release_id, 'source_runtime': str(source)}
++    with _locks(root):
++        prior = _begin(root, operation_id, idempotency_key, request)
++        if prior is not None: return prior
++        _ensure_no_pending(root, operation_id)
++        if (root / 'activation.json').exists(): _fail('ALREADY_INITIALIZED', 'Installation already active')
++        _offline(source); _pending(source)
++        package = _package(root, approved_release_id); _compatibility(package, source)
++        if not (source / 'auth_tokens.json').exists(): _fail('CREDENTIALS_MISSING', 'Existing runtime credentials required')
++        _immutable(root / 'controller' / 'auth_tokens.json', _read(source / 'auth_tokens.json'))
++        (root / 'controller' / 'auth_tokens.json').chmod(0o600); _tokens(root)
++        activation = _next(root, package, None, operation_id, 'ACTIVE_RESEARCH')
++        backup = _backup(source); target = _runtime(root, activation)
++        _restore(backup, target); _event(root, operation_id, 'BACKUP_VERIFIED', backup=backup)
++        _migration(package, target, activation); _compatibility(package, target, target=True)
++        health = _candidate(root, package, activation, target)
++        return _publish(root, operation_id, activation, backup=backup, candidate_health=health, previous_activation=None)
++
++
++def _precheck(root, release_id, own_operation=None):
++    _ensure_no_pending(root, own_operation)
++    old = _active(root)
++    if old['mode'] != 'ACTIVE_RESEARCH': _fail('RECOVERY_REQUIRED', 'Current installation is not admitted')
++    runtime = _runtime(root, old); _offline(runtime); _pending(runtime); _tokens(root)
++    package = _package(root, release_id); _compatibility(package, runtime)
++    return {'activation': old, 'release_id': release_id, 'manifest_sha256': package['manifest_sha256'],
++            'environment_fingerprint': package['environment_fingerprint'], 'schema': _schema(runtime), 'config_sha256': _config_digest(runtime)}
++
++
++def precheck(install_root, *, release_id):
++    root = _root(install_root)
++    with _locks(root):
++        snapshot = _precheck(root, release_id)
++        identifier = 'precheck_' + uuid.uuid4().hex
++        receipt = {'precheck_id': identifier, 'created_at': _now(), 'snapshot': snapshot, 'snapshot_sha256': _sha(snapshot)}
++        _immutable(root / 'prechecks' / (identifier + '.json'), receipt)
++        return receipt
++
++
++def activate(install_root, *, release_id, precheck_id, operation_id, idempotency_key, expected_generation):
++    root = _root(install_root)
++    request = {'kind': 'ACTIVATE', 'release_id': release_id, 'precheck_id': precheck_id, 'expected_generation': expected_generation}
++    with _locks(root):
++        prior = _begin(root, operation_id, idempotency_key, request)
++        if prior is not None: return prior
++        check = _read(root / 'prechecks' / (_id(precheck_id) + '.json'))
++        current = _precheck(root, release_id, operation_id)
++        if current['activation']['generation'] != expected_generation or current != check['snapshot']:
++            _fail('STALE_PRECHECK', 'Precheck package/environment/schema/generation changed')
++        old = current['activation']; package = _package(root, release_id)
++        backup = _backup(_runtime(root, old)); activation = _next(root, package, old, operation_id, 'ACTIVE_RESEARCH')
++        target = _runtime(root, activation); _restore(backup, target)
++        _event(root, operation_id, 'BACKUP_VERIFIED', backup=backup)
++        _migration(package, target, activation); _compatibility(package, target, target=True)
++        _event(root, operation_id, 'MIGRATED')
++        health = _candidate(root, package, activation, target)
++        _event(root, operation_id, 'CANDIDATE_HEALTHY', evidence=health)
++        return _publish(root, operation_id, activation, backup=backup, candidate_health=health, previous_activation=old)
++
++
++def plan_rollback(install_root, *, target_activation_id):
++    root = _root(install_root)
++    with _locks(root):
++        _ensure_no_pending(root)
++        current = _active(root); _offline(_runtime(root, current)); _tokens(root)
++        # Restore the snapshot taken immediately before the selected upgrade.
++        record = _read(root / 'activations' / (_id(target_activation_id) + '.json'))
++        target = record.get('previous_activation')
++        if not target: _fail('NO_ROLLBACK_TARGET', 'Initial enrollment has no prior activation')
++        package = _package(root, target['release_id'])
++        backup = record['backup']; _validate_backup(Path(backup['source']))
++        snapshot = {'current_activation': current, 'rollback_of': target_activation_id, 'target_activation': target,
++                    'target_manifest_sha256': package['manifest_sha256'], 'backup': backup,
++                    'branch_inventory': _inventory(_runtime(root, current)), 'mode': 'RECOVERY_REQUIRED',
++                    'later_writes': 'RETAINED_BRANCH_NOT_AUTOMATICALLY_MERGED', 'reconciliation': 'UNKNOWN_UNTIL_EXPLICIT_REVIEW'}
++        plan = {'plan_id': 'rollback_' + uuid.uuid4().hex, 'created_at': _now(), 'snapshot': snapshot, 'plan_sha256': _sha(snapshot)}
++        _immutable(root / 'rollback_plans' / (plan['plan_id'] + '.json'), plan)
++        return plan
++
++
++def _inventory(runtime):
++    rows=[]
++    for path in sorted(runtime.rglob('*')):
++        if path.is_symlink(): _fail('UNSAFE_PATH', 'Generation contains symlink')
++        if path.is_file() and 'backups' not in path.relative_to(runtime).parts and path.name != 'auth_tokens.json':
++            rows.append({'path': path.relative_to(runtime).as_posix(), 'sha256': _sha(path.read_bytes())})
++    return {'files': rows, 'sha256': _sha(rows)}
++
++
++def rollback(install_root, *, plan_id, plan_sha256, operation_id, idempotency_key, expected_generation):
++    root = _root(install_root)
++    request = {'kind': 'ROLLBACK', 'plan_id': plan_id, 'plan_sha256': plan_sha256, 'expected_generation': expected_generation}
++    with _locks(root):
++        prior = _begin(root, operation_id, idempotency_key, request)
++        if prior is not None: return prior
++        _ensure_no_pending(root, operation_id)
++        plan = _read(root / 'rollback_plans' / (_id(plan_id) + '.json')); snapshot = plan['snapshot']; current = _active(root)
++        _offline(_runtime(root, current)); _tokens(root)
++        if plan_sha256 != _sha(snapshot) or plan['plan_sha256'] != plan_sha256 or current != snapshot['current_activation'] or current['generation'] != expected_generation or _inventory(_runtime(root, current)) != snapshot['branch_inventory']:
++            _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
++        package = _package(root, snapshot['target_activation']['release_id'])
++        if package['manifest_sha256'] != snapshot['target_manifest_sha256']: _fail('STALE_PLAN', 'Target package changed')
++        retained_backup = _backup(_runtime(root, current))
++        # Prove the later branch backup recoverable too, retaining its restored copy.
++        branch = root / 'retained_branches' / operation_id
++        _restore(retained_backup, branch)
++        activation = _next(root, package, current, operation_id, 'RECOVERY_REQUIRED')
++        backup = dict(snapshot['backup']); target = _runtime(root, activation); _restore(backup, target)
++        _compatibility(package, target, target=True)
++        health = _candidate(root, package, activation, target)
++        return _publish(root, operation_id, activation, backup=backup, previous_activation=current, candidate_health=health,
++                        retained_branch={'runtime_generation': current['runtime_generation'], 'verified_backup': retained_backup,
++                                         'restored_copy': str(branch), 'inventory': snapshot['branch_inventory']},
++                        recovery_gate={'status': 'RECOVERY_REQUIRED', 'research_writes_allowed': False, 'paid_work_allowed': False,
++                                       'trading_allowed': False, 'generic_resume_allowed': False})
++
++
++def status(install_root):
++    root = _root(install_root)
++    return {'activation': _active(root), 'operations': list_operations(root)}
++
++
++def list_operations(install_root):
++    root = _root(install_root); result=[]
++    for directory in sorted((root / 'operations').glob('*')):
++        if not directory.is_dir(): continue
++        result.append({'operation_id': directory.name, 'request': _read(directory / 'request.json'),
++                       'events': [_read(p) for p in sorted((directory / 'events').glob('*.json'))],
++                       'result': _read(directory / 'result.json') if (directory / 'result.json').exists() else None})
++    return result
++
++
++def recover(install_root):
++    """Explicit orphan cleanup and journal closure; never an admission unlock."""
++    from scripts.release_processes import cleanup_candidates
++    root = _root(install_root)
++    with _locks(root):
++        cleanup = cleanup_candidates(root)
++        path = root / 'activation.json'
++        current = _active(root) if path.exists() else None
++        if current is not None:
++            _offline(_runtime(root, current))
++        incomplete = [r['operation_id'] for r in list_operations(root) if r['result'] is None]
++        if incomplete and current is not None:
++            current = {**current, 'mode': 'RECOVERY_REQUIRED'}
++            _write(path, current)
++        for operation_id in incomplete:
++            _event(root, operation_id, 'RECOVERY_REQUIRED', active_generation=current['runtime_generation'] if current else None)
++            _finish(root, operation_id, {'operation_id': operation_id, 'state': 'RECOVERY_REQUIRED',
++                    'active_generation': current['runtime_generation'] if current else None,
++                    'automatic_resume': False, 'reason': 'Explicit recovery closed an incomplete attempt; inspect retained facts'})
++        return {'state': 'RECOVERY_REQUIRED' if current is None else current['mode'], 'activation': current,
++                'incomplete_operations': incomplete, 'candidate_cleanup': cleanup, 'automatic_resume': False}
++
++
++def _record_failure(function):
++    from functools import wraps
++    @wraps(function)
++    def wrapped(install_root, *args, **kwargs):
++        try:
++            return function(install_root, *args, **kwargs)
++        except Exception as exc:
++            # Preserve original failure, never disclose exception text (paths may contain secrets).
++            root = _root(install_root); operation_id = kwargs.get('operation_id')
++            if getattr(exc, 'code', None) not in ('IDEMPOTENCY_CONFLICT', 'OPERATION_EXISTS', 'RECOVERY_REQUIRED') and isinstance(operation_id, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,100}', operation_id):
++                directory = root / 'operations' / operation_id
++                if (directory / 'request.json').exists() and not (directory / 'result.json').exists():
++                    try:
++                        with _locks(root):
++                            code = getattr(exc, 'code', type(exc).__name__)
++                            _event(root, operation_id, 'FAILED', code=code)
++                            # A pointer commit may have happened; do not describe it as an intact-old failure.
++                            active_path = root / 'activation.json'
++                            committed = active_path.exists() and _read(active_path).get('activation_id') == operation_id
++                            if committed:
++                                active = _read(active_path)
++                                _write(active_path, {**active, 'mode': 'RECOVERY_REQUIRED'})
++                            _finish(root, operation_id, {'operation_id': operation_id, 'state': 'RECOVERY_REQUIRED' if committed else 'FAILED_OLD_INTACT', 'error_code': code})
++                    except Exception:
++                        pass  # Incomplete durable request remains visibly recoverable, never auto-retried.
++            raise
++    return wrapped
++
++
++initialize_installation = _record_failure(initialize_installation)
++activate = _record_failure(activate)
++rollback = _record_failure(rollback)
+--- /dev/null
++++ b/scripts/release-manager.py
+@@ -0,0 +1,48 @@
++"""Local stop-first research release manager; never approves arbitrary builds."""
++from __future__ import annotations
++import argparse,json,sys
++from pathlib import Path
++ROOT=Path(__file__).resolve().parents[1]
++sys.path.insert(0,str(ROOT))
++from scripts import application_releases as releases,release_packages as packages
++from scripts.release_processes import start_active,stop_active
++from scripts.release_audit import audit_generations
++
++
++def main():
++    parser=argparse.ArgumentParser(description='本地隔离研究版：可信版本登记、停机升级、备份回滚和审计。生产部署不在本命令授权范围内。')
++    parser.add_argument('--installation',type=Path,required=True)
++    sub=parser.add_subparsers(dest='action',required=True)
++    inspect=sub.add_parser('inspect-package');inspect.add_argument('--archive',type=Path,required=True)
++    register=sub.add_parser('register');register.add_argument('--archive',type=Path,required=True);register.add_argument('--release-id',required=True)
++    initialize=sub.add_parser('initialize');initialize.add_argument('--release-id',required=True);initialize.add_argument('--source-runtime',type=Path,required=True)
++    precheck=sub.add_parser('precheck');precheck.add_argument('--release-id',required=True)
++    activate=sub.add_parser('activate');activate.add_argument('--release-id',required=True);activate.add_argument('--precheck-id',required=True)
++    plan=sub.add_parser('plan-rollback');plan.add_argument('--target-activation-id',required=True)
++    rollback=sub.add_parser('rollback');rollback.add_argument('--plan-id',required=True);rollback.add_argument('--plan-sha256',required=True)
++    for command in (initialize,activate,rollback):
++        command.add_argument('--operation-id',required=True);command.add_argument('--idempotency-key',required=True)
++    for command in (activate,rollback):command.add_argument('--expected-generation',required=True,type=int)
++    for name in ('status','audit','recover','start','stop'):sub.add_parser(name)
++    args=parser.parse_args();root=args.installation
++    try:
++        if args.action=='inspect-package':result=packages.inspect_package(args.archive)
++        elif args.action=='register':result=packages.register_package(root,args.archive,args.release_id)
++        elif args.action=='initialize':result=releases.initialize_installation(root,approved_release_id=args.release_id,source_runtime=args.source_runtime,operation_id=args.operation_id,idempotency_key=args.idempotency_key)
++        elif args.action=='precheck':result=releases.precheck(root,release_id=args.release_id)
++        elif args.action=='activate':result=releases.activate(root,release_id=args.release_id,precheck_id=args.precheck_id,operation_id=args.operation_id,idempotency_key=args.idempotency_key,expected_generation=args.expected_generation)
++        elif args.action=='plan-rollback':result=releases.plan_rollback(root,target_activation_id=args.target_activation_id)
++        elif args.action=='rollback':result=releases.rollback(root,plan_id=args.plan_id,plan_sha256=args.plan_sha256,operation_id=args.operation_id,idempotency_key=args.idempotency_key,expected_generation=args.expected_generation)
++        elif args.action=='status':result=releases.status(root)
++        elif args.action=='audit':result=audit_generations(root)
++        elif args.action=='recover':result=releases.recover(root)
++        elif args.action=='start':result=start_active(root)
++        else:result=stop_active(root)
++        print(json.dumps(result,ensure_ascii=False,indent=2));return 0
++    except Exception as exc:
++        # Exception detail can contain filesystem/provider/user data; keep the code only.
++        print(json.dumps({'status':'BLOCKED','code':getattr(exc,'code',type(exc).__name__),
++                          'message':'操作未完成；请检查版本状态、预检或恢复记录。不会自动安装依赖、解除恢复门禁或执行未知迁移。'},ensure_ascii=False));return 1
++
++
++if __name__=='__main__':raise SystemExit(main())
+--- /dev/null
++++ b/scripts/release_audit.py
+@@ -0,0 +1,49 @@
++"""Read-only task/cost audit across retained release generations, without secrets."""
++from __future__ import annotations
++import hashlib,json,sqlite3
++from datetime import datetime,timezone
++from pathlib import Path
++from apps.api.release_runtime import operation_lock,read_json,safe_directory,runtime_config_sha256
++
++FIELDS={
++    'jobs':('id','kind','status','created_at','updated_at','attempt','fence','worker','lease_until','cancel_requested'),
++    'job_events':('seq','job_id','at','event'),
++    'budgets':('category','limit_cents','spent_cents','reserved_cents'),
++    'budget_reservations':('id','category','estimate_cents','actual_cents','status','created_at'),
++    'training_reservations':('job_id','status'),
++    'training_attempts':('job_id','attempt','status'),
++    'runtime_controls':('id','stopped','updated_at'),
++    'audit_events':('id','at','actor','action','resource'),
++}
++
++
++def audit_generations(install_root):
++    root=safe_directory(install_root)
++    with operation_lock(root):
++        active=read_json(root/'activation.json');generations=[]
++        for var in sorted((root/'generations').iterdir()):
++            safe_directory(var)
++            if not var.is_dir() or not (var/'business.sqlite').is_file():continue
++            tables={};path=var/'business.sqlite'
++            safe_directory(path)
++            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as conn:
++                conn.row_factory=sqlite3.Row;conn.execute('BEGIN')
++                existing={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
++                for name,fields in FIELDS.items():
++                    if name not in existing:
++                        tables[name]={'status':'MISSING','rows':None};continue
++                    columns={r[1] for r in conn.execute('PRAGMA table_info('+name+')')}
++                    selected=[field for field in fields if field in columns]
++                    count=conn.execute('SELECT COUNT(*) FROM '+name).fetchone()[0]
++                    if count>10000:
++                        tables[name]={'status':'TOO_LARGE_USE_RETAINED_DATABASE','rows':None,'count':count};continue
++                    rows=[dict(row) for row in conn.execute('SELECT '+','.join(selected)+' FROM '+name+' ORDER BY '+selected[0])]
++                    tables[name]={'status':'CAPTURED','rows':rows,'count':count}
++                conn.rollback()
++            generations.append({'runtime_generation':var.name,'active':var.name==active['runtime_generation'],
++                                'configuration_sha256':runtime_config_sha256(var),'facts':tables,
++                                'sensitive_payloads_exported':False})
++        return {'observed_at':datetime.now(timezone.utc).isoformat(),'activation':active,'generations':generations,
++                'currency':'CNY','money_unit':'INTEGER_CENTS','unknown_actual_cost':'NULL_NOT_ZERO',
++                'consistency':'single-read-transaction-per-business-database; active runtime can change between generations',
++                'retained_branches_automatically_merged':False,'live_enabled':False}
+--- /dev/null
++++ b/scripts/release_packages.py
+@@ -0,0 +1,369 @@
++"""Closed-schema application ZIPs. Integrity inspection never confers execution approval.
++
++No package code is imported, dependencies installed, or migrations executed here.
++Only the controller-owned pre-existing catalog authorizes registration.
++"""
++from __future__ import annotations
++import hashlib
++import importlib.metadata
++import io
++import json
++import os
++from pathlib import Path, PurePosixPath
++import platform
++import re
++import shutil
++import stat
++import tempfile
++import unicodedata
++import zipfile
++from html.parser import HTMLParser
++
++FORMAT_VERSION = 1
++CONTROLLER_VERSION = '1'
++MAX_FILES = 10000
++MAX_FILE_BYTES = 16 * 1024 * 1024
++MAX_TOTAL_BYTES = 128 * 1024 * 1024
++MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
++MAX_RATIO = 200
++DATABASES = {'business.sqlite', 'research_catalog.sqlite', 'ledger_shadow.sqlite', 'artifact_publication.sqlite'}
++LOCK_PATHS = ('requirements.lock', 'apps/web/pnpm-lock.yaml')
++MANIFEST_NAME = 'release-manifest.json'
++ROOT_FILES = {'apps/__init__.py','VERSION','RELEASE.json','requirements.txt','requirements.lock','README.md','AGENTS.md','PRD.md','Plan.md','.env.example'}
++TREE_ROOTS = ('apps/api','apps/web/src','apps/web/dist','services','packages','scripts','config')
++WEB_FILES = {'apps/web/package.json','apps/web/pnpm-lock.yaml','apps/web/index.html','apps/web/tsconfig.json','apps/web/tsconfig.app.json','apps/web/tsconfig.node.json','apps/web/vite.config.ts'}
++REQUIRED = {'VERSION','RELEASE.json','requirements.txt','requirements.lock','apps/api/main.py','services/worker/main.py','scripts/manage.py','apps/web/dist/index.html','apps/web/package.json','apps/web/pnpm-lock.yaml','config/research_sources.yaml','config/research_queries.yaml'}
++MANIFEST_KEYS = {'format_version','release_id','application_version','source_identity_sha256','file_manifest','dependency_locks','environment_contract','frontend_entry','schema_contract','config_contract','migrations','compatible_controller_versions'}
++
++
++class PackageError(ValueError):
++    def __init__(self, code, message):
++        self.code = code
++        super().__init__(f'{code}: {message}')
++
++
++def fail(code, message):
++    raise PackageError(code, message)
++
++
++def digest(raw):
++    return hashlib.sha256(raw).hexdigest()
++
++
++def canonical(value):
++    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
++
++
++def _json(raw):
++    def pairs(entries):
++        result = {}
++        for key, value in entries:
++            if key in result: fail('DUPLICATE_JSON_KEY', '重复 JSON 字段')
++            result[key] = value
++        return result
++    try: return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: fail('INVALID_JSON', '非有限数值'))
++    except (ValueError, UnicodeError) as exc:
++        if isinstance(exc, PackageError): raise
++        fail('INVALID_JSON', 'JSON 不可解析')
++
++
++def _keys(value, keys):
++    if not isinstance(value, dict) or set(value) != set(keys): fail('MANIFEST_SCHEMA', '字段缺失或存在未知字段')
++
++
++def _sha(value):
++    if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value): fail('MANIFEST_SCHEMA', '摘要格式错误')
++
++
++def _id(value):
++    if not isinstance(value, str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9._-]{0,79}', value) or value.endswith('.'): fail('INVALID_RELEASE_ID', '版本标识不可用')
++    return value
++
++
++def _path(name):
++    if not isinstance(name,str) or not name or len(name)>240 or '\\' in name or '\x00' in name or name != unicodedata.normalize('NFC',name): fail('UNSAFE_PATH','非规范路径')
++    parts=name.split('/')
++    for part in parts:
++        if part in {'','.','..'} or part[-1:] in {' ','.'} or ':' in part or any(ord(c)<32 for c in part) or re.match(r'(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?:\.|$)',part): fail('UNSAFE_PATH','跨平台不安全路径')
++    if str(PurePosixPath(name)) != name or PurePosixPath(name).is_absolute(): fail('UNSAFE_PATH','绝对或非规范路径')
++    return name
++
++
++def _allowed(name):
++    if any(part.startswith('.') for part in name.split('/')) and name != '.env.example': return False
++    if any(part.lower() in {'auth_tokens.json','credentials.json','secrets.json'} for part in name.split('/')) or name.lower().endswith(('.pem','.key','.sqlite','.sqlite3','.db','.parquet')): return False
++    return name in ROOT_FILES or name in WEB_FILES or any(name.startswith(prefix+'/') for prefix in TREE_ROOTS)
++
++
++def _no_symlinks(path):
++    path=Path(path).absolute()
++    for p in (path,*path.parents):
++        if p.is_symlink(): fail('SYMLINK_PATH','路径包含符号链接')
++    return path
++
++
++def _locked(raw):
++    try: lines=raw.decode('utf-8').splitlines()
++    except UnicodeError: fail('LOCK_INVALID','依赖锁不是 UTF-8')
++    dependencies={}
++    for line in lines:
++        if not line.strip() or line.lstrip().startswith('#'): continue
++        match=re.fullmatch(r'([A-Za-z0-9][A-Za-z0-9._-]*)==([A-Za-z0-9][A-Za-z0-9.!+_-]*)',line.strip())
++        if not match: fail('LOCK_INVALID','仅接受精确锁定依赖版本')
++        key=re.sub(r'[-_.]+','-',match[1]).lower()
++        if key in dependencies: fail('LOCK_INVALID','重复依赖')
++        dependencies[key]=match[2]
++    if not dependencies: fail('LOCK_INVALID','空依赖锁')
++    return dict(sorted(dependencies.items()))
++
++
++def environment_contract(lock_bytes):
++    locked=_locked(lock_bytes)
++    for name, version in locked.items():
++        try: actual=importlib.metadata.version(name)
++        except importlib.metadata.PackageNotFoundError: fail('ENVIRONMENT_MISMATCH','缺少锁定依赖 '+name)
++        if actual != version: fail('ENVIRONMENT_MISMATCH','锁定依赖版本不匹配 '+name)
++    value={'python':platform.python_version(),'platform':platform.system(),'machine':platform.machine(),'locked_dependencies':locked}
++    return {**value,'dependency_fingerprint':digest(canonical(value))}
++
++
++def _manifest(value):
++    _keys(value,MANIFEST_KEYS)
++    if value['format_version'] != 1 or isinstance(value['format_version'],bool): fail('MANIFEST_SCHEMA','未知清单版本')
++    _id(value['release_id']);_id(value['application_version']);_sha(value['source_identity_sha256'])
++    files=value['file_manifest']
++    if not isinstance(files,list) or not 1<=len(files)<=MAX_FILES: fail('PACKAGE_LIMIT','文件数量超限')
++    names=set();folded=set();total=0
++    for row in files:
++        _keys(row,{'path','size','sha256'});name=_path(row['path']);_sha(row['sha256'])
++        if not _allowed(name) or name==MANIFEST_NAME: fail('UNKNOWN_PACKAGE_PATH','清单含非应用路径')
++        if name in names or name.casefold() in folded: fail('PATH_COLLISION','重复或大小写冲突')
++        if type(row['size']) is not int or not 0<=row['size']<=MAX_FILE_BYTES: fail('PACKAGE_LIMIT','文件大小超限')
++        names.add(name);folded.add(name.casefold());total+=row['size']
++    if total>MAX_TOTAL_BYTES or not REQUIRED<=names: fail('INCOMPLETE_PACKAGE','缺少完整应用必需文件或总大小超限')
++    if files != sorted(files,key=lambda r:r['path']): fail('MANIFEST_SCHEMA','清单须按路径排序')
++    if value['source_identity_sha256'] != digest(canonical(files)): fail('SOURCE_DIGEST_MISMATCH','源文件清单摘要不符')
++    locks=value['dependency_locks']
++    if not isinstance(locks,list) or len(locks)!=len(LOCK_PATHS): fail('LOCK_INVALID','依赖锁缺失')
++    expected={r['path']:r['sha256'] for r in files}
++    for lock in locks:
++        _keys(lock,{'path','sha256'})
++        if not isinstance(lock['path'],str) or lock['path'] not in LOCK_PATHS or lock['sha256']!=expected[lock['path']]: fail('LOCK_INVALID','依赖锁摘要不符')
++    if {r['path'] for r in locks}!=set(LOCK_PATHS): fail('LOCK_INVALID','重复依赖锁')
++    env=value['environment_contract'];_keys(env,{'python','platform','machine','locked_dependencies','dependency_fingerprint'})
++    if any(not isinstance(env[k],str) or not env[k] for k in ('python','platform','machine')) or not isinstance(env['locked_dependencies'],dict): fail('MANIFEST_SCHEMA','环境字段错误')
++    _sha(env['dependency_fingerprint'])
++    if env['dependency_fingerprint']!=digest(canonical({k:v for k,v in env.items() if k!='dependency_fingerprint'})): fail('ENVIRONMENT_MISMATCH','环境摘要错误')
++    if value['frontend_entry']!='apps/web/dist/index.html': fail('MANIFEST_SCHEMA','前端入口错误')
++    schemas=value['schema_contract']
++    if not isinstance(schemas,list) or len(schemas)!=len(DATABASES): fail('MANIFEST_SCHEMA','数据库契约不完整')
++    seen=set()
++    for row in schemas:
++        _keys(row,{'database','version_basis','read_versions','write_version'})
++        if not isinstance(row['database'],str) or row['database'] not in DATABASES or row['database'] in seen or row['version_basis']!='SQLITE_PRAGMA_USER_VERSION': fail('MANIFEST_SCHEMA','数据库版本口径错误')
++        reads=row['read_versions']
++        if not isinstance(reads,list) or not reads or any(type(v)is not int or v<0 for v in reads) or len(set(reads))!=len(reads) or type(row['write_version'])is not int or row['write_version'] not in reads: fail('MANIFEST_SCHEMA','数据库读写版本错误')
++        seen.add(row['database'])
++    config=value['config_contract'];_keys(config,{'format_version','required_keys','forbidden_keys'})
++    if type(config['format_version'])is not int or config['format_version']!=1: fail('MANIFEST_SCHEMA','配置版本错误')
++    for key in ('required_keys','forbidden_keys'):
++        if not isinstance(config[key],list) or any(not isinstance(k,str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_]{0,99}',k) for k in config[key]) or len(set(config[key]))!=len(config[key]): fail('MANIFEST_SCHEMA','配置键错误')
++    if set(config['required_keys'])&set(config['forbidden_keys']): fail('MANIFEST_SCHEMA','配置要求冲突')
++    if not isinstance(value['migrations'],list): fail('MANIFEST_SCHEMA','迁移清单错误')
++    migration_ids=set()
++    for row in value['migrations']:
++        _keys(row,{'registered_id','database','from_version','to_version','reversible'});_id(row['registered_id'])
++        if row['registered_id'] in migration_ids or not isinstance(row['database'],str) or row['database'] not in DATABASES or type(row['reversible'])is not bool or any(type(row[k])is not int or row[k]<0 for k in ('from_version','to_version')) or row['from_version']==row['to_version']: fail('MANIFEST_SCHEMA','迁移声明错误')
++        migration_ids.add(row['registered_id'])
++    if value['compatible_controller_versions'] != [CONTROLLER_VERSION]: fail('CONTROLLER_INCOMPATIBLE','控制器兼容范围不支持')
++    return value
++
++
++class _Frontend(HTMLParser):
++    def __init__(self): super().__init__();self.refs=[]
++    def handle_starttag(self,tag,attrs):
++        data=dict(attrs)
++        if tag=='script' and data.get('src'): self.refs.append(data['src'])
++        if tag=='link' and data.get('rel')=='stylesheet' and data.get('href'): self.refs.append(data['href'])
++
++
++def _content(manifest,files):
++    try: version=files['VERSION'].decode().strip();release=_json(files['RELEASE.json']);frontend=files[manifest['frontend_entry']].decode('utf-8')
++    except UnicodeError: fail('INVALID_TEXT','版本或前端入口不可读')
++    if not isinstance(release,dict) or version!=manifest['application_version'] or release.get('version')!=version: fail('VERSION_MISMATCH','VERSION、RELEASE 与清单版本不一致')
++    if _locked(files['requirements.lock'])!=manifest['environment_contract']['locked_dependencies']: fail('LOCK_INVALID','环境依赖与锁不一致')
++    parser=_Frontend();parser.feed(frontend)
++    if not parser.refs or not any(ref.endswith('.js') for ref in parser.refs): fail('INCOMPLETE_FRONTEND','没有已构建前端脚本')
++    for ref in parser.refs:
++        if ref.startswith('//') or '://' in ref or '?' in ref or '#' in ref: fail('INCOMPLETE_FRONTEND','不支持外部前端依赖')
++        name='apps/web/dist/'+ref.lstrip('/')
++        _path(name)
++        if name not in files: fail('INCOMPLETE_FRONTEND','缺少入口引用资源')
++
++
++def _archive_bytes(path):
++    path=_no_symlinks(path)
++    if not path.is_file() or path.stat().st_size>MAX_ARCHIVE_BYTES: fail('PACKAGE_LIMIT','包不存在或过大')
++    with path.open('rb') as stream: raw=stream.read(MAX_ARCHIVE_BYTES+1)
++    if len(raw)>MAX_ARCHIVE_BYTES: fail('PACKAGE_LIMIT','包大小超限')
++    return raw
++
++
++def _inspect(raw):
++    try:
++        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
++            if archive.comment: fail('UNSAFE_ZIP_ENTRY','不支持额外 ZIP 注释')
++            infos=archive.infolist()
++            if not 1<len(infos)<=MAX_FILES+1: fail('PACKAGE_LIMIT','文件数量超限')
++            names=set();folded=set();total=0
++            for entry in infos:
++                name=_path(entry.filename);mode=entry.external_attr>>16
++                if entry.extra or entry.comment: fail('UNSAFE_ZIP_ENTRY','不支持未知 ZIP 扩展或注释')
++                if name in names or name.casefold() in folded: fail('PATH_COLLISION','重复或大小写冲突')
++                if entry.is_dir() or stat.S_IFMT(mode) not in {0,stat.S_IFREG} or entry.flag_bits&1: fail('UNSAFE_ZIP_ENTRY','目录、链接、特殊文件或加密条目不支持')
++                if entry.compress_type not in {zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED}: fail('UNSAFE_ZIP_ENTRY','压缩方法不支持')
++                if entry.file_size>MAX_FILE_BYTES or entry.file_size/max(entry.compress_size,1)>MAX_RATIO: fail('PACKAGE_LIMIT','大小或压缩比超限')
++                total+=entry.file_size;names.add(name);folded.add(name.casefold())
++            if total>MAX_TOTAL_BYTES or MANIFEST_NAME not in names: fail('INCOMPLETE_PACKAGE','清单缺失或大小超限')
++            manifest_raw=archive.read(MANIFEST_NAME);manifest=_manifest(_json(manifest_raw));expected={r['path']:r for r in manifest['file_manifest']}
++            if names!=set(expected)|{MANIFEST_NAME}: fail('FILE_SET_MISMATCH','额外或缺失文件')
++            files={}
++            for name,row in expected.items():
++                data=archive.read(name)
++                if len(data)!=row['size'] or digest(data)!=row['sha256']: fail('FILE_DIGEST_MISMATCH','文件长度或摘要不符')
++                files[name]=data
++            _content(manifest,files)
++            return {'archive_sha256':digest(raw),'manifest_sha256':digest(manifest_raw),'source_identity_sha256':manifest['source_identity_sha256'],'manifest':manifest,'trusted':False},files,manifest_raw
++    except (zipfile.BadZipFile,RuntimeError,EOFError) as exc: fail('INVALID_ZIP','ZIP 损坏或不可读')
++
++
++def inspect_package(archive_path):
++    return _inspect(_archive_bytes(archive_path))[0]
++
++
++def build_package(source_root,archive_path,*,release_id,application_version,schema_contract,config_contract,migrations=None):
++    source=_no_symlinks(source_root);target=_no_symlinks(archive_path)
++    if target.exists(): fail('OUTPUT_EXISTS','不覆盖已有包')
++    files={}
++    total=0
++    def load(path,name):
++        nonlocal total
++        size=path.stat().st_size
++        if not path.is_file() or path.stat().st_nlink != 1 or size>MAX_FILE_BYTES or total+size>MAX_TOTAL_BYTES or len(files)>=MAX_FILES: fail('PACKAGE_LIMIT','构建文件不是独立普通文件或超过预算')
++        with path.open('rb') as stream: data=stream.read(MAX_FILE_BYTES+1)
++        if len(data)!=size: fail('SOURCE_CHANGED','构建读取期间源文件变化')
++        total+=len(data);files[name]=data
++    for name in sorted(ROOT_FILES|WEB_FILES):
++        path=source/name
++        _no_symlinks(path)
++        if path.exists():
++            if not path.is_file(): fail('UNSAFE_PATH','文件路径不是普通文件')
++            load(path,name)
++    for prefix in TREE_ROOTS:
++        tree=source/prefix
++        if not tree.exists(): continue
++        _no_symlinks(tree)
++        for directory,subdirs,filenames in os.walk(tree,followlinks=False):
++            for child in subdirs+filenames:
++                if (Path(directory)/child).is_symlink(): fail('SYMLINK_PATH','构建输入含符号链接')
++            subdirs[:]=[d for d in subdirs if d not in {'__pycache__','node_modules','.git','.pytest_cache'}]
++            for filename in filenames:
++                if filename.endswith(('.pyc','.pyo','.tsbuildinfo')): continue
++                path=Path(directory)/filename;name=path.relative_to(source).as_posix();_path(name)
++                if not path.is_file() or path.stat().st_size>MAX_FILE_BYTES: fail('PACKAGE_LIMIT','输入文件过大或非普通文件')
++                load(path,name)
++    if not REQUIRED<=set(files): fail('INCOMPLETE_PACKAGE','构建目录缺少完整应用文件')
++    rows=[{'path':name,'size':len(data),'sha256':digest(data)} for name,data in sorted(files.items())]
++    manifest={'format_version':1,'release_id':release_id,'application_version':application_version,'source_identity_sha256':digest(canonical(rows)),
++        'file_manifest':rows,'dependency_locks':[{'path':name,'sha256':digest(files[name])} for name in LOCK_PATHS],
++        'environment_contract':environment_contract(files['requirements.lock']),'frontend_entry':'apps/web/dist/index.html',
++        'schema_contract':schema_contract,'config_contract':config_contract,'migrations':migrations or [],'compatible_controller_versions':[CONTROLLER_VERSION]}
++    _manifest(manifest);_content(manifest,files)
++    buffer=io.BytesIO()
++    with zipfile.ZipFile(buffer,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
++        for name,data in sorted({**files,MANIFEST_NAME:canonical(manifest)}.items()):
++            info=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0));info.create_system=3;info.external_attr=(stat.S_IFREG|0o644)<<16;info.compress_type=zipfile.ZIP_DEFLATED
++            archive.writestr(info,data)
++    raw=buffer.getvalue();result,_,_=_inspect(raw)
++    target.parent.mkdir(parents=True,exist_ok=True)
++    with target.open('xb') as stream: stream.write(raw);stream.flush();os.fsync(stream.fileno())
++    return result
++
++
++def _approval(root,release_id,inspection):
++    path=_no_symlinks(root/'controller'/'approved-builds.json')
++    if not path.is_file(): fail('BUILD_NOT_APPROVED','缺少控制器批准目录')
++    if path.stat().st_size>1024*1024: fail('CATALOG_INVALID','批准目录过大')
++    catalog=_json(path.read_bytes());_keys(catalog,{'format_version','entries'})
++    if catalog['format_version']!=1 or not isinstance(catalog['entries'],dict): fail('CATALOG_INVALID','批准目录格式错误')
++    row=catalog['entries'].get(release_id)
++    if row is None: fail('BUILD_NOT_APPROVED','版本不在既存批准目录')
++    _keys(row,{'approved','application_version','archive_sha256','manifest_sha256','source_identity_sha256','approval_provenance_ref'})
++    if row['approved'] is not True or not isinstance(row['approval_provenance_ref'],str) or not row['approval_provenance_ref'].strip(): fail('BUILD_NOT_APPROVED','缺少内部批准证据')
++    for key in ('archive_sha256','manifest_sha256','source_identity_sha256'):
++        _sha(row[key])
++        if row[key]!=inspection[key]: fail('APPROVAL_DIGEST_MISMATCH','包不匹配批准构建')
++    if inspection['manifest']['release_id']!=release_id or row['application_version']!=inspection['manifest']['application_version']: fail('APPROVAL_DIGEST_MISMATCH','批准版本不匹配')
++    return row
++
++
++def _verify_slot(slot,inspection,files,manifest_raw):
++    _no_symlinks(slot)
++    actual={}
++    expected_dirs={str(parent) for name in files for parent in PurePosixPath(name).parents if str(parent)!='.'}
++    for directory,dirs,names in os.walk(slot,followlinks=False):
++        for name in dirs:
++            if (Path(directory)/name).relative_to(slot).as_posix() not in expected_dirs: fail('SLOT_MODIFIED','版本槽出现额外目录')
++        for name in dirs+names:
++            path=Path(directory)/name
++            if path.is_symlink(): fail('SLOT_MODIFIED','版本槽包含符号链接')
++        for name in names:
++            path=Path(directory)/name
++            if not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size>MAX_FILE_BYTES: fail('SLOT_MODIFIED','版本槽文件异常')
++            actual[path.relative_to(slot).as_posix()]=path.read_bytes()
++    if actual!={**files,MANIFEST_NAME:manifest_raw}: fail('SLOT_MODIFIED','版本槽与批准包不一致')
++
++
++def verify_registered_release(install_root,release_id):
++    root=_no_symlinks(install_root);_id(release_id)
++    inspection,files,manifest_raw=_inspect(_archive_bytes(root/'packages'/f'{release_id}.zip'))
++    _approval(root,release_id,inspection)
++    slot=root/'releases'/release_id
++    if not slot.is_dir(): fail('RELEASE_NOT_REGISTERED','版本槽不存在')
++    _verify_slot(slot,inspection,files,manifest_raw)
++    env=environment_contract(files['requirements.lock'])
++    if env!=inspection['manifest']['environment_contract']: fail('ENVIRONMENT_MISMATCH','当前解释器环境与批准包不一致')
++    return {**inspection,'trusted':True,'release_id':release_id,'slot_path':str(slot),'environment_fingerprint':env['dependency_fingerprint']}
++
++
++def register_package(install_root,archive_path,release_id):
++    root=_no_symlinks(install_root);_id(release_id)
++    inspection,files,manifest_raw=_inspect(_archive_bytes(archive_path));_approval(root,release_id,inspection)
++    if environment_contract(files['requirements.lock'])!=inspection['manifest']['environment_contract']: fail('ENVIRONMENT_MISMATCH','预置环境不匹配，禁止自动安装依赖')
++    releases=_no_symlinks(root/'releases');packages=_no_symlinks(root/'packages');releases.mkdir(parents=True,exist_ok=True);packages.mkdir(parents=True,exist_ok=True)
++    lock=_no_symlinks(root/'controller'/'package-registration.lock')
++    try: fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
++    except FileExistsError: fail('REGISTRATION_BUSY','另一个登记或未恢复登记锁存在')
++    stage=None
++    try:
++        os.close(fd)
++        slot=releases/release_id
++        if slot.exists(): return verify_registered_release(root,release_id)
++        stage=Path(tempfile.mkdtemp(prefix='.staging-',dir=releases))
++        for name,data in {**files,MANIFEST_NAME:manifest_raw}.items():
++            path=stage/name;path.parent.mkdir(parents=True,exist_ok=True)
++            with path.open('xb') as stream: stream.write(data);stream.flush();os.fsync(stream.fileno())
++        _verify_slot(stage,inspection,files,manifest_raw)
++        raw=_archive_bytes(archive_path)
++        if digest(raw)!=inspection['archive_sha256']: fail('PACKAGE_CHANGED','校验后原包已变化')
++        saved=_no_symlinks(packages/f'{release_id}.zip')
++        if saved.exists():
++            if digest(_archive_bytes(saved))!=inspection['archive_sha256']: fail('PACKAGE_CHANGED','已保存包不匹配')
++        else:
++            with saved.open('xb') as stream: stream.write(raw);stream.flush();os.fsync(stream.fileno())
++        _approval(root,release_id,inspection)
++        os.rename(stage,slot);stage=None
++        return verify_registered_release(root,release_id)
++    finally:
++        if stage is not None: shutil.rmtree(stage)
++        lock.unlink(missing_ok=True)
+--- /dev/null
++++ b/scripts/release_processes.py
+@@ -0,0 +1,269 @@
++"""Trusted local release process supervision; no package-selected commands."""
++from __future__ import annotations
++import hashlib, json, os, socket, sqlite3, subprocess, sys, time, uuid
++from pathlib import Path
++import httpx
++import psutil
++from apps.api.release_runtime import (BINDING, ReleaseRuntimeError, atomic_json,
++                                     operation_lock, read_json, safe_directory, _file_lock)
++from scripts.release_packages import verify_registered_release
++
++
++def _env(root, binding, mode, port):
++    env = {k: os.environ[k] for k in ('PATH', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'LANG') if k in os.environ}
++    env.update(PYTHONDONTWRITEBYTECODE='1', PYTHONUNBUFFERED='1', OPENBLAS_NUM_THREADS='1',
++               ASHARE_INSTALLATION_ROOT=str(root), ASHARE_RELEASE_GENERATION=binding['runtime_generation'],
++               ASHARE_RELEASE_ID=binding['release_id'], ASHARE_RELEASE_EPOCH=str(binding['fencing_epoch']),
++               ASHARE_RELEASE_MODE=mode, ASHARE_VAR_DIR=str(root/'generations'/binding['runtime_generation']),
++               ASHARE_API_URL=f'http://127.0.0.1:{port}', ASHARE_PORT=str(port))
++    return env
++
++
++def _port():
++    with socket.socket() as sock:
++        sock.bind(('127.0.0.1', 0))
++        return sock.getsockname()[1]
++
++
++def _spawn(slot, env, log, module):
++    log.parent.mkdir(parents=True, exist_ok=True)
++    command = [sys.executable, '-B', '-m', module]
++    if module == 'uvicorn':
++        command += ['apps.api.main:app', '--host', '127.0.0.1', '--port', env['ASHARE_PORT']]
++    with log.open('ab') as output:
++        child = subprocess.Popen(command, cwd=slot, env=env, stdout=output, stderr=output)
++    try:
++        return child, {'pid': child.pid, 'created': psutil.Process(child.pid).create_time()}
++    except BaseException:
++        child.terminate(); child.wait(timeout=5)
++        raise
++
++
++def _stop(record):
++    try:
++        process = psutil.Process(record['pid'])
++        if process.create_time() != record['created']:
++            raise ReleaseRuntimeError('RELEASE_PROCESS_IDENTITY_CHANGED')
++        if process.status() == psutil.STATUS_ZOMBIE:
++            return
++        process.terminate()
++        deadline=time.monotonic()+10
++        while process.is_running() and process.status()!=psutil.STATUS_ZOMBIE:
++            if time.monotonic()>=deadline:
++                process.kill()
++                deadline=time.monotonic()+5
++                while process.is_running() and process.status()!=psutil.STATUS_ZOMBIE:
++                    if time.monotonic()>=deadline:raise ReleaseRuntimeError('RELEASE_PROCESS_CLEANUP_REQUIRED')
++                    time.sleep(.05)
++                break
++            time.sleep(.05)
++    except psutil.NoSuchProcess:
++        pass
++
++
++def _health(child, port, token, binding, package):
++    with httpx.Client(base_url=f'http://127.0.0.1:{port}', headers={'Authorization': 'Bearer '+token}, trust_env=False, timeout=2) as client:
++        for _ in range(150):
++            if child.poll() is not None:
++                raise ReleaseRuntimeError('RELEASE_CANDIDATE_EXITED')
++            try:
++                response = client.get('/api/v1/release-identity')
++                if response.status_code == 200:
++                    break
++            except httpx.HTTPError:
++                pass
++            time.sleep(.1)
++        else:
++            raise ReleaseRuntimeError('RELEASE_HEALTH_TIMEOUT')
++        identity = response.json()
++        for key in ('release_id', 'runtime_generation', 'manifest_sha256', 'fencing_epoch'):
++            if identity.get(key) != binding[key]:
++                raise ReleaseRuntimeError('RELEASE_HEALTH_IDENTITY_MISMATCH')
++        files = {r['path']:r for r in package['manifest']['file_manifest']}
++        if identity['api_module_sha256'] != files['apps/api/main.py']['sha256']:
++            raise ReleaseRuntimeError('RELEASE_LOADED_CODE_MISMATCH')
++        assets = {}
++        for name, row in files.items():
++            if not name.startswith('apps/web/dist/'):
++                continue
++            rel = name.removeprefix('apps/web/dist/')
++            url = '/' if rel == 'index.html' else '/'+rel
++            result = client.get(url)
++            digest = hashlib.sha256(result.content).hexdigest()
++            if result.status_code != 200 or digest != row['sha256']:
++                raise ReleaseRuntimeError('RELEASE_FRONTEND_MISMATCH')
++            assets[rel] = digest
++        return {**identity, 'frontend_sha256': assets, 'status':'PASS', 'probe':'ACTUAL_LOCAL_HTTP'}
++
++
++def probe_candidate(install_root, binding):
++    root = safe_directory(install_root)
++    package = verify_registered_release(root, binding['release_id'])
++    if package['manifest_sha256'] != binding['manifest_sha256']:
++        raise ReleaseRuntimeError('RELEASE_PACKAGE_CHANGED')
++    if read_json(root/'candidates'/(binding['runtime_generation']+'.json')) != binding:
++        raise ReleaseRuntimeError('RELEASE_CANDIDATE_UNREGISTERED')
++    var = root/'generations'/binding['runtime_generation']
++    before = {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in var.glob('*.sqlite')}
++    port = _port()
++    env = _env(root,binding,'CANDIDATE_READ_ONLY',port)
++    receipt = root/'candidate-processes'/(binding['runtime_generation']+'.json')
++    intent={'port':port,'runtime_generation':binding['runtime_generation'],'state':'LAUNCHING','launch_id':uuid.uuid4().hex}
++    atomic_json(receipt,intent)
++    env['ASHARE_RELEASE_LAUNCH_ID']=intent['launch_id']
++    child=None;record={}
++    try:
++        child, record = _spawn(Path(package['slot_path']),env,root/'candidate-logs'/(binding['runtime_generation']+'.log'),'uvicorn')
++        atomic_json(receipt, {**intent,**record,'state':'RUNNING'})
++        token=read_json(root/'controller/auth_tokens.json')['owner']
++        health=_health(child,port,token,binding,package)
++        if health['mode']!='CANDIDATE_READ_ONLY' or health['config_sha256']!=binding['config_sha256']:
++            raise ReleaseRuntimeError('RELEASE_CANDIDATE_STATE_MISMATCH')
++        with httpx.Client(base_url=f'http://127.0.0.1:{port}',headers={'Authorization':'Bearer '+token},trust_env=False) as client:
++            for method,path in [('GET','/api/v1/jobs'),('POST','/api/v1/runtime/resume'),('POST','/api/v1/internal/jobs/claim')]:
++                result=client.request(method,path,json={} if method=='POST' else None,headers={'Idempotency-Key':'candidate-block-probe'})
++                if result.status_code!=503:
++                    raise ReleaseRuntimeError('RELEASE_CANDIDATE_WRITE_GATE_FAILED')
++        if {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in var.glob('*.sqlite')}!=before:
++            raise ReleaseRuntimeError('RELEASE_CANDIDATE_MUTATED_DATABASE')
++        return {**health,'candidate_database_bytes_unchanged':True,'worker_started':False,'business_routes_blocked':True}
++    finally:
++        if child is not None:
++            _stop(record)
++            child.wait(timeout=5)
++        with socket.socket() as sock:
++            closed=sock.connect_ex(('127.0.0.1',port))!=0
++        atomic_json(receipt,{**record,'port':port,'runtime_generation':binding['runtime_generation'],'state':'STOPPED','port_closed':closed})
++        if not closed:
++            raise ReleaseRuntimeError('RELEASE_CANDIDATE_CLEANUP_REQUIRED')
++
++
++def start_active(install_root):
++    root=safe_directory(install_root)
++    with operation_lock(root):
++        for request in (root/'operations').glob('*/request.json'):
++            if not (request.parent/'result.json').exists():
++                raise ReleaseRuntimeError('RELEASE_OPERATION_RECOVERY_REQUIRED')
++        if any(read_json(p).get('state')!='STOPPED' for p in (root/'candidate-processes').glob('*.json')):
++            raise ReleaseRuntimeError('RELEASE_CANDIDATE_CLEANUP_REQUIRED')
++        active=read_json(root/'activation.json')
++        var=root/'generations'/active['runtime_generation']
++        binding=read_json(var/BINDING)
++        if any(binding.get(k)!=active.get(k) for k in ('installation_id','release_id','manifest_sha256','runtime_generation','fencing_epoch')):
++            raise ReleaseRuntimeError('RELEASE_BINDING_CHANGED')
++        package=verify_registered_release(root,active['release_id'])
++        pidfile=var/'processes.json'
++        if pidfile.exists():raise ReleaseRuntimeError('RELEASE_ALREADY_RUNNING')
++        if active['mode'] not in ('ACTIVE_RESEARCH','RECOVERY_REQUIRED'):
++            raise ReleaseRuntimeError('RELEASE_ADMISSION_UNAVAILABLE')
++        port=_port();env=_env(root,binding,active['mode'],port)
++        state={'port':port,'status':'STARTING','runtime_generation':active['runtime_generation'],'worker_id':None,'launch_id':uuid.uuid4().hex}
++        records=[]
++        atomic_json(pidfile,state)
++        env['ASHARE_RELEASE_LAUNCH_ID']=state['launch_id']
++        try:
++            api,record=_spawn(Path(package['slot_path']),env,var/'logs/release-api.log','uvicorn')
++            records.append(record);state['api']=record;atomic_json(pidfile,state)
++            tokens=read_json(root/'controller/auth_tokens.json')
++            health=_health(api,port,tokens['owner'],binding,package)
++            if active['mode']=='ACTIVE_RESEARCH':
++                worker_id='release-'+uuid.uuid4().hex
++                env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'],ASHARE_WORKER_ID=worker_id)
++                started=time.time();worker,record=_spawn(Path(package['slot_path']),env,var/'logs/release-worker.log','services.worker.main')
++                records.append(record);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
++                ready=False
++                for _ in range(150):
++                    if worker.poll() is not None:break
++                    with sqlite3.connect((var/'business.sqlite').as_uri()+'?mode=ro',uri=True) as conn:
++                        ready=bool(conn.execute('SELECT 1 FROM worker_presence WHERE id=? AND last_seen>=?',(worker_id,started)).fetchone())
++                    if ready:break
++                    time.sleep(.1)
++                if not ready:raise ReleaseRuntimeError('RELEASE_WORKER_NOT_READY')
++                worker_identity=read_json(var/'release-worker.json')
++                files={r['path']:r for r in package['manifest']['file_manifest']}
++                if worker_identity['worker_module_sha256']!=files['services/worker/main.py']['sha256'] or worker_identity['runtime_generation']!=binding['runtime_generation'] or worker_identity['fencing_epoch']!=binding['fencing_epoch']:
++                    raise ReleaseRuntimeError('RELEASE_WORKER_IDENTITY_MISMATCH')
++                health['worker']=worker_identity
++            state['status']='READY' if active['mode']=='ACTIVE_RESEARCH' else 'RECOVERY_REQUIRED'
++            atomic_json(pidfile,state)
++            return {'status':state['status'],'port':port,'health':health,'live_enabled':False}
++        except BaseException:
++            for record in reversed(records):_stop(record)
++            atomic_json(root/'activation.json',{**active,'mode':'RECOVERY_REQUIRED','startup_failure':True})
++            atomic_json(var/'release-stop.json',{'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'startup_failed':True})
++            pidfile.unlink(missing_ok=True)
++            raise
++
++
++def stop_active(install_root):
++    root=safe_directory(install_root)
++    with operation_lock(root):
++        active=read_json(root/'activation.json');var=root/'generations'/active['runtime_generation'];pidfile=var/'processes.json'
++        if not pidfile.exists():return {'status':'NO_PROCESS_RECORD'}
++        state=read_json(pidfile)
++        binding=read_json(var/BINDING)
++        # A controller may have died after spawn but before persisting its PID.
++        for record in _owned_processes(root,binding,state['launch_id'],candidate_only=False):_stop(record)
++        for name in ('worker','api'):
++            if name in state:_stop(state[name])
++        # Process exit notification can precede final inherited descriptor teardown.
++        # Do not certify stopped while any writer lease is still held.
++        deadline=time.monotonic()+5
++        while True:
++            try:
++                writers=_file_lock(root/'writers.lock');writers.close();break
++            except ReleaseRuntimeError as exc:
++                if exc.code!='RELEASE_RUNNING_OR_BUSY' or time.monotonic()>=deadline:raise
++                time.sleep(.05)
++        receipt={'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'processes':{k:state[k] for k in ('api','worker') if k in state}}
++        atomic_json(var/'release-stop.json',receipt);pidfile.unlink()
++        return receipt
++
++
++def _owned_processes(root,binding,launch_id,candidate_only=True):
++    records=[]
++    for process in psutil.process_iter(['pid','create_time','name']):
++        try:
++            if process.pid==os.getpid() or process.status()==psutil.STATUS_ZOMBIE:continue
++            if 'python' not in (process.name() or '').lower():continue
++            env=process.environ()
++            if env.get('ASHARE_RELEASE_LAUNCH_ID')!=launch_id:continue
++            if env.get('ASHARE_INSTALLATION_ROOT')!=str(root) or env.get('ASHARE_RELEASE_GENERATION')!=binding['runtime_generation']:continue
++            expected_modes=('CANDIDATE_READ_ONLY',) if candidate_only else ('ACTIVE_RESEARCH','RECOVERY_REQUIRED')
++            if env.get('ASHARE_RELEASE_MODE') not in expected_modes or env.get('ASHARE_RELEASE_ID')!=binding['release_id'] or env.get('ASHARE_RELEASE_EPOCH')!=str(binding['fencing_epoch']) or Path(process.cwd()).resolve()!=root/'releases'/binding['release_id']:
++                raise ReleaseRuntimeError('RELEASE_PROCESS_IDENTITY_CHANGED')
++            records.append({'pid':process.pid,'created':process.create_time()})
++        except (psutil.NoSuchProcess,psutil.ZombieProcess):pass
++        except psutil.AccessDenied:
++            # Do not kill unproved processes; preserve the intent for a later retry.
++            raise ReleaseRuntimeError('RELEASE_PROCESS_SCAN_DENIED')
++    return records
++
++
++def cleanup_candidates(install_root):
++    """Controller must hold its exclusive locks. Stop only proved owned candidates."""
++    root=safe_directory(install_root);results=[]
++    for path in sorted((root/'candidate-processes').glob('*.json')):
++        record=read_json(path)
++        if record.get('state')=='STOPPED':continue
++        generation=record['runtime_generation']
++        binding=read_json(root/'candidates'/(generation+'.json'))
++        if record.get('state')=='LAUNCHING':
++            for owned in _owned_processes(root,binding,record['launch_id']):_stop(owned)
++        try:
++            if 'pid' not in record:raise psutil.NoSuchProcess(-1)
++            process=psutil.Process(record['pid'])
++            if process.create_time()!=record['created']:
++                raise ReleaseRuntimeError('RELEASE_CANDIDATE_IDENTITY_CHANGED')
++            if process.status()!=psutil.STATUS_ZOMBIE:
++                env=process.environ()
++                if env.get('ASHARE_RELEASE_MODE')!='CANDIDATE_READ_ONLY' or env.get('ASHARE_RELEASE_GENERATION')!=generation or Path(process.cwd()).resolve()!=root/'releases'/binding['release_id']:
++                    raise ReleaseRuntimeError('RELEASE_CANDIDATE_IDENTITY_CHANGED')
++                _stop(record)
++        except psutil.NoSuchProcess:
++            pass
++        with socket.socket() as sock:closed=sock.connect_ex(('127.0.0.1',record['port']))!=0
++        if not closed:raise ReleaseRuntimeError('RELEASE_CANDIDATE_CLEANUP_REQUIRED')
++        result={**record,'state':'STOPPED','port_closed':True,'recovered':True}
++        atomic_json(path,result);results.append(result)
++    return results
+--- a/services/worker/main.py
++++ b/services/worker/main.py
+@@ -6,6 +6,13 @@
+ def main():
+     parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true');args=parser.parse_args()
+     root=Path(os.getenv('ASHARE_VAR_DIR','var')).resolve()
++    from apps.api.release_runtime import open_runtime,atomic_json
++    release_context=open_runtime(root,role='worker',code_root=Path(__file__).resolve().parents[2])
++    if release_context is not None:
++        identity=release_context.identity()
++        import hashlib
++        identity['worker_module_sha256']=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
++        atomic_json(root/'release-worker.json',identity)
+     token=os.getenv('ASHARE_WORKER_TOKEN')
+     if not token:
+         raise SystemExit('缺少 ASHARE_WORKER_TOKEN；请用 scripts/manage.py start 启动，worker 不读取所有者令牌文件')
+@@ -13,6 +20,7 @@
+     worker=os.getenv('ASHARE_WORKER_ID') or 'trusted-'+uuid.uuid4().hex
+     client=httpx.Client(base_url=endpoint,headers={'Authorization':'Bearer '+token},timeout=20,trust_env=False)
+     def post(path,payload,*,timeout=20):
++        if release_context is not None:release_context.check(writing=True)
+         resp=client.post(path,json=payload,timeout=timeout,headers={'Idempotency-Key':str(uuid.uuid4())});resp.raise_for_status();return resp.json()
+     from apps.api.quant import execute_backtest
+     from apps.api.models import execute_model
+@@ -25,6 +33,7 @@
+     handlers={'backtest':execute_backtest,'model_train':execute_model,'research_batch':execute_batch,'literature_search':execute_search,'document_parse':execute_parse,'document_translate':execute_translation,'portfolio_simulation':execute_portfolio,'portfolio_comparison':execute_comparison,'walkforward_development':execute_development,'walkforward_final':execute_final}
+     while True:
+         try:
++            if release_context is not None:release_context.check(writing=True)
+             job=post('/internal/jobs/claim',{'worker_id':worker})['job']
+             if not job:
+                 if args.once:return
+--- /dev/null
++++ b/tests/test_cont28_independent.py
+@@ -0,0 +1,428 @@
++"""Independent CONT28 integrity goldens; controller fixture probe is explicitly stubbed.
++
++These controller-only cases are not HTTP/process identity acceptance.
++"""
++import json
++import sqlite3
++from pathlib import Path
++
++import pytest
++from scripts import application_releases as c
++from tests.test_cont28_releases import fixture, upgrade
++
++
++def test_post_pointer_failure_never_claims_old_intact(tmp_path, monkeypatch):
++    install, _, initial = fixture(tmp_path, monkeypatch)
++    original = c._event
++    def fail_after_pointer(root, operation_id, state, **details):
++        if state == 'POINTER_COMMITTED':
++            raise OSError('injected journal disk failure')
++        return original(root, operation_id, state, **details)
++    monkeypatch.setattr(c, '_event', fail_after_pointer)
++    with pytest.raises(OSError):
++        upgrade(install)
++    current = c.status(install)['activation']
++    assert current['runtime_generation'] != initial['activation']['runtime_generation']
++    assert current['mode'] == 'RECOVERY_REQUIRED'
++    result = json.loads((install/'operations/upgrade/result.json').read_text())
++    assert result['state'] == 'RECOVERY_REQUIRED'
++    assert c.recover(install)['activation']['mode'] == 'RECOVERY_REQUIRED'
++
++
++def test_hard_interrupt_after_pointer_requires_recovery(tmp_path, monkeypatch):
++    install, _, initial = fixture(tmp_path, monkeypatch)
++    original = c._event
++    def crash(root, operation_id, state, **details):
++        if state == 'POINTER_COMMITTED':
++            raise KeyboardInterrupt('simulated abrupt control-flow termination')
++        return original(root, operation_id, state, **details)
++    monkeypatch.setattr(c, '_event', crash)
++    with pytest.raises(KeyboardInterrupt):
++        upgrade(install)
++    assert not (install/'operations/upgrade/result.json').exists()
++    recovered = c.recover(install)
++    assert recovered['activation']['mode'] == 'RECOVERY_REQUIRED'
++    assert 'upgrade' in recovered['incomplete_operations']
++    assert recovered['automatic_resume'] is False
++    assert c.recover(install)['activation'] == recovered['activation']
++
++
++def test_later_cost_task_stop_facts_retained_exact_without_reset_claim(tmp_path, monkeypatch):
++    install, _, _ = fixture(tmp_path, monkeypatch)
++    upgraded = upgrade(install)
++    newer = c._runtime(install, upgraded['activation'])
++    # Independent golden uses explicit amounts/unknowns, not inferred zero costs.
++    rows = [('done','SUCCEEDED',37,0),('uncertain','OUTCOME_UNKNOWN',None,125),('queued','QUEUED',None,240)]
++    with sqlite3.connect(newer/'business.sqlite') as db:
++        db.execute('CREATE TABLE independent_task_cost(id TEXT PRIMARY KEY,status TEXT,actual_cents INTEGER,reserved_cents INTEGER)')
++        db.executemany('INSERT INTO independent_task_cost VALUES(?,?,?,?)', rows)
++        db.execute("INSERT INTO settings VALUES('independent_stop','true')")
++    original_bytes = (newer/'business.sqlite').read_bytes()
++    plan = c.plan_rollback(install,target_activation_id='upgrade')
++    rb = c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback-independent',idempotency_key='rollback-independent',expected_generation=2)
++    branch = Path(rb['retained_branch']['restored_copy'])
++    with sqlite3.connect(branch/'business.sqlite') as db:
++        assert db.execute('SELECT * FROM independent_task_cost ORDER BY rowid').fetchall() == rows
++        assert db.execute("SELECT value FROM settings WHERE key='independent_stop'").fetchone() == ('true',)
++    assert (newer/'business.sqlite').read_bytes() == original_bytes
++    assert rb['state'] == 'RECOVERY_REQUIRED'
++    assert rb['recovery_gate']['paid_work_allowed'] is False
++    assert rb['recovery_gate']['generic_resume_allowed'] is False
++    assert c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback-independent',idempotency_key='rollback-independent',expected_generation=2) == rb
++
++
++def test_migration_transaction_failure_does_not_change_active_schema(tmp_path, monkeypatch):
++    install, _, initial = fixture(tmp_path, monkeypatch)
++    runtime = c._runtime(install, initial['activation'])
++    before = (runtime/'business.sqlite').read_bytes()
++    original = c._migration
++    def fail(package, target, activation):
++        original(package,target,activation)
++        with sqlite3.connect(target/'business.sqlite') as db:
++            assert db.execute('PRAGMA user_version').fetchone()[0] == 1
++        raise OSError('injected after committed candidate migration')
++    monkeypatch.setattr(c,'_migration',fail)
++    with pytest.raises(OSError): upgrade(install)
++    assert c.status(install)['activation'] == initial['activation']
++    assert (runtime/'business.sqlite').read_bytes() == before
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute('PRAGMA user_version').fetchone()[0] == 0
++        assert db.execute("SELECT 1 FROM sqlite_master WHERE name='application_release_history'").fetchone() is None
++
++
++def test_changed_key_cannot_replace_existing_successful_operation(tmp_path, monkeypatch):
++    install, _, _ = fixture(tmp_path,monkeypatch)
++    result = upgrade(install)
++    evidence = (install/'operations/upgrade/result.json').read_bytes()
++    with pytest.raises(c.ReleaseError) as exc:
++        c.activate(install,release_id='a',precheck_id='untrusted',operation_id='upgrade',idempotency_key='different-key',expected_generation=2)
++    assert exc.value.code == 'OPERATION_EXISTS'
++    assert (install/'operations/upgrade/result.json').read_bytes() == evidence
++    assert c.status(install)['activation'] == result['activation']
++
++
++def test_recovery_with_missing_credentials_cannot_become_active(tmp_path, monkeypatch):
++    install, _, _ = fixture(tmp_path,monkeypatch)
++    upgrade(install)
++    plan=c.plan_rollback(install,target_activation_id='upgrade')
++    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rb',idempotency_key='rb',expected_generation=2)
++    credential=install/'controller/auth_tokens.json';credential.unlink()
++    assert c.recover(install)['activation']['mode']=='RECOVERY_REQUIRED'
++    assert not credential.exists()
++    with pytest.raises(c.ReleaseError): c.precheck(install,release_id='b')
++    assert c.status(install)['activation']==result['activation']
++
++
++def test_digest_integrity_never_substitutes_for_preexisting_approval(tmp_path):
++    from scripts import release_packages as p
++    from tests.test_cont28_packages import build
++    _, archive, inspection = build(tmp_path)
++    assert p.inspect_package(archive)['archive_sha256'] == inspection['archive_sha256']
++    install = tmp_path/'unapproved'
++    with pytest.raises(p.PackageError):
++        p.register_package(install,archive,'release-a')
++    assert not (install/'releases/release-a').exists()
++    assert not (install/'controller/approved-builds.json').exists()
++
++
++def test_trust_withdrawal_prevents_precheck_without_modifying_active(tmp_path,monkeypatch):
++    install, _, initial = fixture(tmp_path,monkeypatch)
++    approvals=install/'controller/approved-builds.json'
++    payload=json.loads(approvals.read_text());payload['entries']['b']['approved']=False
++    approvals.write_text(json.dumps(payload))
++    from scripts.release_packages import PackageError
++    with pytest.raises(PackageError): c.precheck(install,release_id='b')
++    assert c.status(install)['activation']==initial['activation']
++    assert not (install/'prechecks').exists()
++
++
++def test_actual_process_switch_retains_real_budget_facts_and_blocks_recovery_writes(tmp_path):
++    """Real HTTP/API/worker and real budget producers; no candidate probe stub."""
++    import httpx
++    from scripts import release_processes as process
++    from tests.test_cont28_runtime import make_install
++    install, source, initial = make_install(tmp_path)
++    token=json.loads((install/'controller/auth_tokens.json').read_text())['owner']
++    def client(started):
++        return httpx.Client(base_url=f"http://127.0.0.1:{started['port']}",headers={'Authorization':'Bearer '+token},trust_env=False,timeout=10)
++    started_a=process.start_active(install)
++    try:
++        assert started_a['health']['worker']['runtime_generation']==initial['activation']['runtime_generation']
++        with pytest.raises(Exception): c.precheck(install,release_id='fixture-b')
++    finally:
++        process.stop_active(install)
++    check=c.precheck(install,release_id='fixture-b')
++    changed=c.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='independent-upgrade',idempotency_key='independent-upgrade',expected_generation=1)
++    started_b=process.start_active(install)
++    try:
++        assert started_b['health']['api_module_sha256']!=started_a['health']['api_module_sha256']
++        assert started_b['health']['worker']['worker_module_sha256']!=started_a['health']['worker']['worker_module_sha256']
++        assert started_b['health']['frontend_sha256']!=started_a['health']['frontend_sha256']
++        with client(started_b) as http:
++            response=http.put('/api/v1/budgets',json={'category':'translation','limit':'10.00'},headers={'Idempotency-Key':'ind-budget'})
++            assert response.status_code==200,response.text
++            identifiers=[]
++            for key,value in [('known','1.00'),('unknown','1.25')]:
++                response=http.post('/api/v1/budget-reservations',json={'category':'translation','estimate':value},headers={'Idempotency-Key':'ind-'+key})
++                assert response.status_code==201,response.text
++                identifiers.append(response.json()['id'])
++            response=http.post('/api/v1/budget-reservations/'+identifiers[0]+'/settle',json={'actual':'0.37'},headers={'Idempotency-Key':'ind-settle'})
++            assert response.status_code==200,response.text
++            assert response.json()['actual']=='0.37'
++            response=http.post('/api/v1/budget-reservations/'+identifiers[1]+'/settle',json={'actual':None},headers={'Idempotency-Key':'ind-unknown-settle'})
++            assert response.status_code==200 and response.json()['actual'] is None
++            response=http.post('/api/v1/runtime-controls/stop',json={'reason':'Independent synthetic stop after unknown cost'},headers={'Idempotency-Key':'ind-stop'})
++            assert response.status_code==200,response.text
++        with pytest.raises(Exception):c.plan_rollback(install,target_activation_id='independent-upgrade')
++    finally:
++        process.stop_active(install)
++    newer=c._runtime(install,changed['activation'])
++    # Explicit synthetic tasks in the real schema; no external work is claimed.
++    with sqlite3.connect(newer/'business.sqlite') as db:
++        for jid,status in [('ind-done','SUCCEEDED'),('ind-failed','FAILED'),('ind-queued','QUEUED')]:
++            db.execute('INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)',(jid,'document_translate','{}',status,'2026-10-10T00:00:00Z','2026-10-10T00:00:00Z'))
++            db.execute('INSERT INTO job_events(job_id,at,event,detail) VALUES(?,?,?,?)',(jid,'2026-10-10T00:00:00Z',status,json.dumps({'private_fixture':token})))
++        db.execute("UPDATE jobs SET payload=?,error=? WHERE id='ind-failed'",(json.dumps({'private_fixture':token}),token))
++    plan=c.plan_rollback(install,target_activation_id='independent-upgrade')
++    rb=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='independent-rb',idempotency_key='independent-rb',expected_generation=2)
++    with sqlite3.connect(Path(rb['retained_branch']['restored_copy'])/'business.sqlite') as db:
++        assert db.execute('SELECT spent_cents,reserved_cents FROM budgets WHERE category=?',('translation',)).fetchone()==(37,125)
++        assert db.execute('SELECT stopped FROM runtime_controls').fetchone()==(1,)
++        assert db.execute("SELECT id,status FROM jobs WHERE id LIKE 'ind-%' ORDER BY id").fetchall()==[('ind-done','SUCCEEDED'),('ind-failed','FAILED'),('ind-queued','QUEUED')]
++        assert db.execute("SELECT count(*) FROM job_events WHERE job_id LIKE 'ind-%'").fetchone()==(3,)
++        assert db.execute('SELECT actual_cents,status FROM budget_reservations WHERE id=?',(identifiers[0],)).fetchone()==(37,'SETTLED')
++        assert db.execute('SELECT actual_cents,status FROM budget_reservations WHERE id=?',(identifiers[1],)).fetchone()==(None,'RESERVED')
++    # Actual CLI output must preserve numeric/null audit facts while excluding payload secrets.
++    import subprocess,sys
++    command=[sys.executable,str(Path(__file__).resolve().parents[1]/'scripts/release-manager.py'),'--installation',str(install),'audit']
++    cli=subprocess.run(command,capture_output=True,text=True,timeout=20)
++    assert cli.returncode==0,cli.stderr
++    assert all(secret not in cli.stdout+cli.stderr for secret in json.loads((install/'controller/auth_tokens.json').read_text()).values())
++    audit=json.loads(cli.stdout)
++    later=next(g for g in audit['generations'] if g['runtime_generation']==changed['activation']['runtime_generation'])
++    assert later['active'] is False
++    budgets=later['facts']['budgets']['rows']
++    assert next(r for r in budgets if r['category']=='translation')['spent_cents']==37
++    assert next(r for r in budgets if r['category']=='translation')['reserved_cents']==125
++    reservations=later['facts']['budget_reservations']['rows']
++    assert next(r for r in reservations if r['id']==identifiers[1])['actual_cents'] is None
++    assert audit['unknown_actual_cost']=='NULL_NOT_ZERO'
++    assert {r['status'] for r in later['facts']['jobs']['rows'] if r['id'].startswith('ind-')}=={'SUCCEEDED','FAILED','QUEUED'}
++    restored=c._runtime(install,rb['activation'])
++    before={p.name:p.read_bytes() for p in restored.glob('*.sqlite')}
++    recovery=process.start_active(install)
++    try:
++        assert recovery['status']=='RECOVERY_REQUIRED'
++        assert 'worker' not in recovery['health']
++        with client(recovery) as http:
++            for method,path in [('GET','/api/v1/jobs'),('GET','/api/v1/budgets'),('POST','/api/v1/runtime/resume'),('POST','/api/v1/internal/jobs/claim'),('POST','/api/v1/budget-reservations')]:
++                response=http.request(method,path,json={} if method=='POST' else None,headers={'Idempotency-Key':'ind-recovery-'+path.rsplit('/',1)[-1]})
++                assert response.status_code==503,(path,response.status_code,response.text)
++    finally:
++        process.stop_active(install)
++    assert {p.name:p.read_bytes() for p in restored.glob('*.sqlite')}==before
++    assert json.loads((install/'controller/auth_tokens.json').read_text())['owner']==token
++
++
++def test_actual_child_exit_after_pointer_is_restricted_by_explicit_recovery(tmp_path,monkeypatch):
++    import subprocess,sys
++    install,_,initial=fixture(tmp_path,monkeypatch)
++    script="""
++import os,sys
++from scripts import application_releases as c
++root=sys.argv[1]
++c._candidate=lambda *args: {'scope':'EXPLICIT_CONTROLLER_STUB_NOT_HTTP'}
++original=c._event
++def terminate(root,operation_id,state,**details):
++    if state=='POINTER_COMMITTED':os._exit(73)
++    return original(root,operation_id,state,**details)
++c._event=terminate
++check=c.precheck(root,release_id='b')
++c.activate(root,release_id='b',precheck_id=check['precheck_id'],operation_id='crash-child',idempotency_key='crash-child',expected_generation=1)
++"""
++    completed=subprocess.run([sys.executable,'-c',script,str(install)],capture_output=True,text=True,timeout=30)
++    assert completed.returncode==73,completed.stderr
++    assert not (install/'operations/crash-child/result.json').exists()
++    from scripts.release_processes import start_active
++    with pytest.raises(Exception,match='RELEASE_OPERATION_RECOVERY_REQUIRED'):
++        start_active(install)
++    recovered=c.recover(install)
++    assert recovered['activation']['mode']=='RECOVERY_REQUIRED'
++    assert recovered['activation']['generation']==2
++    assert recovered['activation']['runtime_generation']!=initial['activation']['runtime_generation']
++    receipt=json.loads((install/'operations/crash-child/result.json').read_text())
++    assert receipt['state']=='RECOVERY_REQUIRED' and receipt['automatic_resume'] is False
++    assert c.recover(install)['incomplete_operations']==[]
++
++
++def test_actual_orphan_candidate_is_identified_stopped_and_journal_closed(tmp_path):
++    import subprocess,sys,socket
++    import psutil
++    from tests.test_cont28_runtime import make_install
++    from scripts import release_processes as process
++    install,_,initial=make_install(tmp_path)
++    script="""
++import os,sys
++from scripts import application_releases as c,release_processes as p
++original=p._health
++def die_after_real_health(*args,**kwargs):
++    original(*args,**kwargs)
++    os._exit(74)
++p._health=die_after_real_health
++root=sys.argv[1]
++check=c.precheck(root,release_id='fixture-b')
++c.activate(root,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='orphan-upgrade',idempotency_key='orphan-upgrade',expected_generation=1)
++"""
++    completed=subprocess.run([sys.executable,'-c',script,str(install)],capture_output=True,text=True,timeout=45)
++    orphan=None
++    try:
++        assert completed.returncode==74,completed.stderr
++        running=[json.loads(p.read_text()) for p in (install/'candidate-processes').glob('*.json') if json.loads(p.read_text())['state']=='RUNNING']
++        assert len(running)==1
++        orphan=running[0]
++        child=psutil.Process(orphan['pid'])
++        assert child.create_time()==orphan['created']
++        assert child.environ()['ASHARE_RELEASE_MODE']=='CANDIDATE_READ_ONLY'
++        with socket.socket() as sock:assert sock.connect_ex(('127.0.0.1',orphan['port']))==0
++        with pytest.raises(Exception):c.precheck(install,release_id='fixture-b')
++        with pytest.raises(Exception,match='RELEASE_OPERATION_RECOVERY_REQUIRED'):
++            process.start_active(install)
++        recovered=c.recover(install)
++        assert recovered['activation']['runtime_generation']==initial['activation']['runtime_generation']
++        assert recovered['activation']['mode']=='RECOVERY_REQUIRED'
++        assert recovered['incomplete_operations']==['orphan-upgrade']
++        assert len(recovered['candidate_cleanup'])==1
++        assert recovered['candidate_cleanup'][0]['port_closed'] is True
++        with socket.socket() as sock:assert sock.connect_ex(('127.0.0.1',orphan['port']))!=0
++        assert not psutil.pid_exists(orphan['pid']) or psutil.Process(orphan['pid']).status()==psutil.STATUS_ZOMBIE
++        assert json.loads((install/'operations/orphan-upgrade/result.json').read_text())['state']=='RECOVERY_REQUIRED'
++        restricted=process.start_active(install)
++        try:
++            assert restricted['status']=='RECOVERY_REQUIRED'
++            assert 'worker' not in restricted['health']
++        finally:process.stop_active(install)
++        again=c.recover(install)
++        assert again['candidate_cleanup']==[] and again['incomplete_operations']==[]
++        assert again['activation']==recovered['activation']
++    finally:
++        # Cleanup only the child identity proved by the persisted candidate receipt.
++        if orphan is not None:
++            try:
++                proc=psutil.Process(orphan['pid'])
++                if proc.create_time()==orphan['created'] and proc.status()!=psutil.STATUS_ZOMBIE:
++                    proc.kill()
++                    try:proc.wait(timeout=5)
++                    except psutil.TimeoutExpired:pass
++            except psutil.NoSuchProcess:pass
++
++
++def test_candidate_receipt_disk_failure_does_not_leave_untracked_process(tmp_path,monkeypatch):
++    import psutil
++    from tests.test_cont28_runtime import make_install
++    from scripts import release_processes as process
++    install,_,initial=make_install(tmp_path)
++    real_spawn=process._spawn;real_write=process.atomic_json;spawned=[]
++    def observe(*args,**kwargs):
++        child,record=real_spawn(*args,**kwargs);spawned.append((child,record));return child,record
++    def disk_failure(path,value):
++        if Path(path).parent.name=='candidate-processes' and value.get('state') in {'RUNNING','STOPPED'}:
++            raise OSError('independent injected receipt disk failure')
++        return real_write(path,value)
++    monkeypatch.setattr(process,'_spawn',observe)
++    monkeypatch.setattr(process,'atomic_json',disk_failure)
++    check=c.precheck(install,release_id='fixture-b')
++    try:
++        with pytest.raises(OSError):
++            c.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='receipt-fail',idempotency_key='receipt-fail',expected_generation=1)
++        assert len(spawned)==1
++        child,record=spawned[0]
++        assert child.poll() is not None, 'Candidate escaped cleanup when its process receipt write failed'
++        assert c.status(install)['activation']==initial['activation']
++    finally:
++        for child,record in spawned:
++            if child.poll() is None:
++                try:
++                    proc=psutil.Process(record['pid'])
++                    if proc.create_time()==record['created']:proc.kill()
++                except psutil.NoSuchProcess:pass
++                child.wait(timeout=5)
++
++
++def test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent(tmp_path):
++    import subprocess,sys,time
++    import psutil
++    from tests.test_cont28_runtime import make_install
++    install,_,initial=make_install(tmp_path)
++    script="""
++import os,sys
++from scripts import application_releases as c,release_processes as p
++spawn=p._spawn
++def die_after_spawn(*args,**kwargs):
++    spawn(*args,**kwargs)
++    os._exit(75)
++p._spawn=die_after_spawn
++check=c.precheck(sys.argv[1],release_id='fixture-b')
++c.activate(sys.argv[1],release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='unrecorded-child',idempotency_key='unrecorded-child',expected_generation=1)
++"""
++    completed=subprocess.run([sys.executable,'-c',script,str(install)],capture_output=True,text=True,timeout=45)
++    owned=[]
++    try:
++        assert completed.returncode==75,completed.stderr
++        launches=[json.loads(p.read_text()) for p in (install/'candidate-processes').glob('*.json') if json.loads(p.read_text()).get('state')=='LAUNCHING']
++        assert len(launches)==1,'Durable launch intent must precede creation of candidate process'
++        generation=launches[0]['runtime_generation']
++        for process in psutil.process_iter(['pid']):
++            try:
++                env=process.environ()
++                if env.get('ASHARE_INSTALLATION_ROOT')==str(install) and env.get('ASHARE_RELEASE_GENERATION')==generation and env.get('ASHARE_RELEASE_MODE')=='CANDIDATE_READ_ONLY':
++                    owned.append((process.pid,process.create_time()))
++            except (psutil.NoSuchProcess,psutil.AccessDenied):pass
++        assert len(owned)==1
++        with pytest.raises(Exception):c.precheck(install,release_id='fixture-b')
++        result=c.recover(install)
++        assert result['activation']['runtime_generation']==initial['activation']['runtime_generation']
++        assert result['activation']['mode']=='RECOVERY_REQUIRED'
++        assert result['candidate_cleanup']
++        for pid,created in owned:
++            assert not psutil.pid_exists(pid) or psutil.Process(pid).status()==psutil.STATUS_ZOMBIE
++        assert c.recover(install)['candidate_cleanup']==[]
++    finally:
++        # Include discovery on early assertion failure so an implementation defect cannot leak this fixture child.
++        for process in psutil.process_iter(['pid']):
++            try:
++                env=process.environ()
++                if env.get('ASHARE_INSTALLATION_ROOT')==str(install) and env.get('ASHARE_RELEASE_MODE')=='CANDIDATE_READ_ONLY':
++                    process.kill()
++            except (psutil.NoSuchProcess,psutil.AccessDenied):pass
++
++
++def test_actual_active_startup_failure_cleans_api_and_keeps_recovery_gate(tmp_path,monkeypatch):
++    import psutil,socket
++    from tests.test_cont28_runtime import make_install
++    from scripts import release_processes as process
++    install,_,initial=make_install(tmp_path)
++    real_health=process._health;seen=[]
++    def fail_after_health(child,port,*args):
++        result=real_health(child,port,*args)
++        seen.append((child,port))
++        raise OSError('independent failure after actual API health')
++    monkeypatch.setattr(process,'_health',fail_after_health)
++    with pytest.raises(OSError):process.start_active(install)
++    assert len(seen)==1
++    child,port=seen[0]
++    assert child.poll() is not None
++    with socket.socket() as sock:assert sock.connect_ex(('127.0.0.1',port))!=0
++    state=c.status(install)['activation']
++    assert state['runtime_generation']==initial['activation']['runtime_generation']
++    assert state['mode']=='RECOVERY_REQUIRED' and state['startup_failure'] is True
++    runtime=c._runtime(install,state)
++    assert not (runtime/'processes.json').exists()
++    assert json.loads((runtime/'release-stop.json').read_text())['startup_failed'] is True
++    with sqlite3.connect(runtime/'business.sqlite') as db:
++        assert db.execute('SELECT count(*) FROM worker_presence').fetchone()==(0,)
++    monkeypatch.setattr(process,'_health',real_health)
++    restricted=process.start_active(install)
++    try:
++        assert restricted['status']=='RECOVERY_REQUIRED'
++        assert 'worker' not in restricted['health']
++    finally:process.stop_active(install)
+--- /dev/null
++++ b/tests/test_cont28_packages.py
+@@ -0,0 +1,203 @@
++"""Package bytes are fixtures; package Python is deliberately never executed."""
++import importlib.metadata
++import io
++import json
++from pathlib import Path
++import stat
++import zipfile
++import pytest
++from scripts import release_packages as p
++
++
++def schema():
++    return [{'database':d,'version_basis':'SQLITE_PRAGMA_USER_VERSION','read_versions':[0],'write_version':0} for d in sorted(p.DATABASES)]
++
++
++def fixture_tree(root):
++    for name in p.REQUIRED:
++        file=root/name;file.parent.mkdir(parents=True,exist_ok=True);file.write_text('# synthetic complete-shape fixture\n')
++    (root/'VERSION').write_text('1.0.0\n');(root/'RELEASE.json').write_text('{"version":"1.0.0"}')
++    (root/'requirements.lock').write_text('pytest=='+importlib.metadata.version('pytest')+'\n')
++    (root/'apps/web/dist/index.html').write_text('<script src="/assets/app.js"></script>')
++    (root/'apps/web/dist/assets').mkdir();(root/'apps/web/dist/assets/app.js').write_text('console.log("synthetic fixture");')
++    (root/'apps/api/main.py').write_text('raise RuntimeError("PACKAGE CODE MUST NEVER EXECUTE")')
++    return root
++
++
++def build(tmp_path,**kw):
++    root=fixture_tree(tmp_path/'source');archive=tmp_path/'package.zip'
++    result=p.build_package(root,archive,release_id='release-a',application_version='1.0.0',schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},**kw)
++    return root,archive,result
++
++
++def approve(root,result):
++    # Trusted test-controller action; production package module intentionally has no approval API.
++    target=root/'controller';target.mkdir(parents=True,exist_ok=True)
++    entry={k:result[k] for k in ('archive_sha256','manifest_sha256','source_identity_sha256')}
++    entry.update(approved=True,application_version='1.0.0',approval_provenance_ref='synthetic-independent-test-controller-review')
++    (target/'approved-builds.json').write_text(json.dumps({'format_version':1,'entries':{'release-a':entry}}))
++
++
++def rewrite(archive,mutate):
++    with zipfile.ZipFile(archive) as z: entries=[(i,z.read(i)) for i in z.infolist()]
++    entries=mutate(entries)
++    with zipfile.ZipFile(archive,'w') as z:
++        for info,data in entries:z.writestr(info,data)
++
++
++def change_manifest(archive,change):
++    def modify(entries):
++        output=[]
++        for info,data in entries:
++            if info.filename==p.MANIFEST_NAME:
++                value=json.loads(data);change(value);data=p.canonical(value)
++            output.append((info,data))
++        return output
++    rewrite(archive,modify)
++
++
++def test_approved_exact_package_register_and_verify_without_execution(tmp_path):
++    source,archive,result=build(tmp_path);install=tmp_path/'install';approve(install,result)
++    assert p.inspect_package(archive)['trusted'] is False
++    verified=p.register_package(install,archive,'release-a')
++    assert verified['trusted'] is True
++    assert verified['environment_fingerprint']==result['manifest']['environment_contract']['dependency_fingerprint']
++    assert p.verify_registered_release(install,'release-a')==verified
++    assert p.register_package(install,archive,'release-a')==verified
++    assert (Path(verified['slot_path'])/'apps/api/main.py').read_bytes()==(source/'apps/api/main.py').read_bytes()
++
++
++def test_no_catalog_no_self_approval(tmp_path):
++    _,archive,result=build(tmp_path)
++    with pytest.raises(p.PackageError,match='BUILD_NOT_APPROVED'):p.register_package(tmp_path/'install',archive,'release-a')
++    assert not (tmp_path/'install/releases').exists()
++    assert 'approve' not in dir(p)
++
++
++def test_approval_requires_all_three_digests_and_provenance(tmp_path):
++    _,archive,result=build(tmp_path);root=tmp_path/'install';approve(root,result);catalog=root/'controller/approved-builds.json'
++    original=json.loads(catalog.read_text())
++    for key in ('archive_sha256','manifest_sha256','source_identity_sha256','approval_provenance_ref'):
++        value=json.loads(json.dumps(original));value['entries']['release-a'][key]='0'*64 if key!='approval_provenance_ref' else ''
++        catalog.write_text(json.dumps(value))
++        with pytest.raises(p.PackageError):p.register_package(root,archive,'release-a')
++        assert not (root/'releases/release-a').exists()
++
++
++@pytest.mark.parametrize('name',['../escape','/absolute','a\\b','a/../b','AUX.txt','a:stream','a./b','a//b','a/','a\x00b'])
++def test_unsafe_archive_names_rejected(tmp_path,name):
++    _,archive,_=build(tmp_path)
++    if '\x00' in name:
++        with pytest.raises(p.PackageError):p._path(name)
++        return
++    rewrite(archive,lambda rows:rows+[(zipfile.ZipInfo(name),b'x')])
++    with pytest.raises(p.PackageError):p.inspect_package(archive)
++    assert not (tmp_path/'escape').exists()
++
++
++@pytest.mark.parametrize('kind',['duplicate','case','symlink','fifo','extra','missing','digest','unknown_manifest','schema_unknown','config_unknown','version','frontend','lock','duplicate_json'])
++def test_invalid_zip_or_manifest_is_rejected(tmp_path,kind):
++    _,archive,_=build(tmp_path)
++    if kind=='duplicate':rewrite(archive,lambda rows:rows+[rows[0]])
++    elif kind=='case':rewrite(archive,lambda rows:rows+[(zipfile.ZipInfo('version'),b'1.0.0')])
++    elif kind in {'symlink','fifo'}:
++        info=zipfile.ZipInfo('scripts/evil');info.create_system=3;info.external_attr=((stat.S_IFLNK if kind=='symlink' else stat.S_IFIFO)|0o777)<<16
++        rewrite(archive,lambda rows:rows+[(info,b'/tmp/target')])
++    elif kind=='extra':rewrite(archive,lambda rows:rows+[(zipfile.ZipInfo('scripts/extra.py'),b'pass')])
++    elif kind=='missing':rewrite(archive,lambda rows:[r for r in rows if r[0].filename!='VERSION'])
++    elif kind=='digest':rewrite(archive,lambda rows:[(i,b'bad' if i.filename=='VERSION' else d) for i,d in rows])
++    elif kind=='unknown_manifest':change_manifest(archive,lambda m:m.update(unknown=True))
++    elif kind=='schema_unknown':change_manifest(archive,lambda m:m['schema_contract'][0].update(untrusted=True))
++    elif kind=='config_unknown':change_manifest(archive,lambda m:m['config_contract'].update(script='execute'))
++    elif kind=='version':change_manifest(archive,lambda m:m.update(application_version='2.0.0'))
++    elif kind=='frontend':change_manifest(archive,lambda m:m.update(frontend_entry='https://example.com/app.js'))
++    elif kind=='lock':change_manifest(archive,lambda m:m['dependency_locks'][0].update(sha256='0'*64))
++    elif kind=='duplicate_json':rewrite(archive,lambda rows:[(i,b'{"format_version":1,"format_version":1}' if i.filename==p.MANIFEST_NAME else d) for i,d in rows])
++    with pytest.raises(p.PackageError):p.inspect_package(archive)
++
++
++def test_limits_checked_before_extract(tmp_path,monkeypatch):
++    _,archive,_=build(tmp_path)
++    monkeypatch.setattr(p,'MAX_FILES',1)
++    with pytest.raises(p.PackageError,match='PACKAGE_LIMIT'):p.inspect_package(archive)
++    monkeypatch.setattr(p,'MAX_FILES',10000);monkeypatch.setattr(p,'MAX_FILE_BYTES',10)
++    with pytest.raises(p.PackageError,match='PACKAGE_LIMIT'):p.inspect_package(archive)
++
++
++def test_zip_bomb_ratio_rejected(tmp_path):
++    _,archive,_=build(tmp_path)
++    info=zipfile.ZipInfo('scripts/huge.txt');info.compress_type=zipfile.ZIP_DEFLATED
++    rewrite(archive,lambda rows:rows+[(info,b'0'*1000000)])
++    with pytest.raises(p.PackageError,match='PACKAGE_LIMIT'):p.inspect_package(archive)
++
++
++def test_slot_tampering_extras_and_links_rejected(tmp_path):
++    _,archive,result=build(tmp_path);root=tmp_path/'install';approve(root,result);slot=Path(p.register_package(root,archive,'release-a')['slot_path'])
++    extra=slot/'scripts/extra.py';extra.write_text('pass')
++    with pytest.raises(p.PackageError,match='SLOT_MODIFIED'):p.verify_registered_release(root,'release-a')
++    extra.unlink();file=slot/'VERSION';original=file.read_bytes();file.write_text('tampered')
++    with pytest.raises(p.PackageError,match='SLOT_MODIFIED'):p.verify_registered_release(root,'release-a')
++    file.write_bytes(original);extra.symlink_to(file)
++    with pytest.raises(p.PackageError,match='SLOT_MODIFIED'):p.verify_registered_release(root,'release-a')
++
++
++def test_environment_mismatch_refuses_without_install(tmp_path,monkeypatch):
++    _,archive,result=build(tmp_path);root=tmp_path/'install';approve(root,result)
++    monkeypatch.setattr(p.platform,'python_version',lambda:'0.0.0')
++    with pytest.raises(p.PackageError,match='ENVIRONMENT_MISMATCH'):p.register_package(root,archive,'release-a')
++    assert not (root/'releases/release-a').exists()
++
++
++def test_build_deterministic_and_refuses_source_symlink_version_drift(tmp_path):
++    source,archive,result=build(tmp_path)
++    second=p.build_package(source,tmp_path/'second.zip',release_id='release-a',application_version='1.0.0',schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
++    assert second==result
++    (source/'VERSION').write_text('2.0.0')
++    with pytest.raises(p.PackageError,match='VERSION_MISMATCH'):p.build_package(source,tmp_path/'bad.zip',release_id='release-a',application_version='1.0.0',schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
++    (source/'scripts/link.py').symlink_to(source/'VERSION')
++    with pytest.raises(p.PackageError,match='SYMLINK_PATH'):p.build_package(source,tmp_path/'bad.zip',release_id='release-a',application_version='1.0.0',schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
++
++
++def test_unknown_irreversible_migration_declaration_never_executes(tmp_path):
++    migration={'registered_id':'unknown-migration','database':'business.sqlite','from_version':0,'to_version':1,'reversible':False}
++    _,archive,result=build(tmp_path,migrations=[migration]);assert p.inspect_package(archive)['manifest']['migrations']==[migration]
++    root=tmp_path/'install';approve(root,result);p.register_package(root,archive,'release-a')
++    assert not (root/'business.sqlite').exists()
++
++
++def test_extra_zip_metadata_and_empty_slot_directory_rejected(tmp_path):
++    _,archive,result=build(tmp_path);root=tmp_path/'install';approve(root,result);slot=Path(p.register_package(root,archive,'release-a')['slot_path'])
++    (slot/'unlisted-empty').mkdir()
++    with pytest.raises(p.PackageError,match='SLOT_MODIFIED'):p.verify_registered_release(root,'release-a')
++    with zipfile.ZipFile(archive,'a') as z:z.comment=b'unregistered archive metadata'
++    with pytest.raises(p.PackageError,match='UNSAFE_ZIP_ENTRY'):p.inspect_package(archive)
++
++
++def test_builder_secret_path_and_hardlink_rejected(tmp_path):
++    source,_,_=build(tmp_path)
++    kwargs=dict(release_id='release-a',application_version='1.0.0',schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
++    (source/'config/auth_tokens.json').write_text('{"fixture":"not-a-real-token"}')
++    with pytest.raises(p.PackageError,match='UNKNOWN_PACKAGE_PATH'):p.build_package(source,tmp_path/'secret.zip',**kwargs)
++    (source/'config/auth_tokens.json').unlink()
++    import os
++    os.link(source/'VERSION',source/'scripts/hardlink')
++    with pytest.raises(p.PackageError,match='PACKAGE_LIMIT'):p.build_package(source,tmp_path/'link.zip',**kwargs)
++
++
++def test_declared_sizes_and_total_budget_are_enforced(tmp_path,monkeypatch):
++    _,archive,_=build(tmp_path)
++    change_manifest(archive,lambda m:m['file_manifest'][0].update(size=16*1024*1024+1))
++    with pytest.raises(p.PackageError,match='PACKAGE_LIMIT'):p.inspect_package(archive)
++    monkeypatch.setattr(p,'MAX_TOTAL_BYTES',16)
++    with pytest.raises(p.PackageError):p.inspect_package(archive)
++
++
++def test_actual_checkout_complete_runtime_package_build_and_inspect(tmp_path):
++    root=Path(__file__).resolve().parents[1]
++    version=(root/'VERSION').read_text().strip()
++    result=p.build_package(root,tmp_path/'checkout.zip',release_id='synthetic-checkout-build',application_version=version,schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
++    inspected=p.inspect_package(tmp_path/'checkout.zip');assert inspected==result
++    names={r['path'] for r in result['manifest']['file_manifest']}
++    assert 'apps/api/main.py' in names and 'services/worker/main.py' in names
++    assert any(n.startswith('apps/web/dist/assets/') for n in names)
++    assert not any(n.startswith(('var/','.venv/','node_modules/','docs/')) for n in names)
+--- /dev/null
++++ b/tests/test_cont28_releases.py
+@@ -0,0 +1,217 @@
++"""Controller goldens: real SQLite/backup/packages; candidate HTTP separately integrated by root.
++
++The explicitly labelled probe stub never constitutes candidate runtime validation.
++"""
++import json
++from pathlib import Path
++import sqlite3
++import pytest
++from scripts import application_releases as c, release_packages as p
++from tests.test_cont28_packages import fixture_tree, schema
++
++
++def fixture(tmp_path, monkeypatch):
++    source = tmp_path / 'runtime'; source.mkdir()
++    for db in sorted(p.DATABASES):
++        with sqlite3.connect(source/db) as conn:
++            conn.execute('CREATE TABLE preserved(value TEXT)')
++            conn.execute("INSERT INTO preserved VALUES('original')")
++            if db == 'business.sqlite':
++                conn.execute('CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT)')
++                conn.execute("INSERT INTO settings VALUES('live_enabled','false')")
++    tokens={role:'synthetic-'+role for role in ('owner','researcher','viewer','library_worker','research_worker','evaluator')}
++    (source/'auth_tokens.json').write_text(json.dumps(tokens))
++    install=tmp_path/'install'; (install/'controller').mkdir(parents=True)
++    tree=fixture_tree(tmp_path/'source')
++    entries={}
++    for release in ('a','b'):
++        contract=schema(); migrations=[]
++        if release=='b':
++            for item in contract:
++                if item['database']=='business.sqlite':item.update(read_versions=[0,1],write_version=1)
++            migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
++        archive=tmp_path/(release+'.zip')
++        result=p.build_package(tree,archive,release_id=release,application_version='1.0.0',schema_contract=contract,config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
++        entries[release]={**{k:result[k] for k in ('archive_sha256','manifest_sha256','source_identity_sha256')},'approved':True,'application_version':'1.0.0','approval_provenance_ref':'synthetic-controller-golden'}
++        (install/'controller/approved-builds.json').write_text(json.dumps({'format_version':1,'entries':entries}))
++        p.register_package(install,archive,release)
++    monkeypatch.setattr(c,'_candidate',lambda *args:{'scope':'CONTROLLER_UNIT_PROBE_STUB_NOT_HTTP_VALIDATION'})
++    initial=c.initialize_installation(install,approved_release_id='a',source_runtime=source,operation_id='init',idempotency_key='init')
++    return install,source,initial
++
++
++def upgrade(install):
++    check=c.precheck(install,release_id='b')
++    return c.activate(install,release_id='b',precheck_id=check['precheck_id'],operation_id='upgrade',idempotency_key='upgrade',expected_generation=1)
++
++
++def test_real_migration_postwrite_backup_rollback_preserves_branch_and_original(tmp_path,monkeypatch):
++    install,source,initial=fixture(tmp_path,monkeypatch)
++    before=(source/'business.sqlite').read_bytes(); credentials=(source/'auth_tokens.json').read_bytes()
++    result=upgrade(install); runtime=c._runtime(install,result['activation'])
++    with sqlite3.connect(runtime/'business.sqlite') as conn:
++        assert conn.execute('PRAGMA user_version').fetchone()[0]==1
++        row=conn.execute('SELECT release_id,runtime_generation FROM application_release_history').fetchone()
++        assert row==('b',result['activation']['runtime_generation'])
++        conn.execute("INSERT INTO preserved VALUES('later-write')")
++    plan=c.plan_rollback(install,target_activation_id='upgrade')
++    restored=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
++    target=c._runtime(install,restored['activation'])
++    assert restored['state']=='RECOVERY_REQUIRED'
++    assert restored['recovery_gate']['research_writes_allowed'] is False
++    with sqlite3.connect(target/'business.sqlite') as conn:
++        assert conn.execute('PRAGMA user_version').fetchone()[0]==0
++        assert conn.execute('SELECT value FROM preserved').fetchall()==[('original',)]
++    with sqlite3.connect(Path(restored['retained_branch']['restored_copy'])/'business.sqlite') as conn:
++        assert conn.execute('SELECT value FROM preserved').fetchall()==[('original',),('later-write',)]
++    assert (source/'business.sqlite').read_bytes()==before
++    assert (source/'auth_tokens.json').read_bytes()==credentials
++    assert c._tokens(install)==json.loads(credentials)
++
++
++def test_failed_after_actual_migration_keeps_old_pointer_and_records_failure(tmp_path,monkeypatch):
++    install,source,initial=fixture(tmp_path,monkeypatch)
++    def fail(*args):raise RuntimeError('probe failed after migration')
++    monkeypatch.setattr(c,'_candidate',fail)
++    with pytest.raises(RuntimeError):upgrade(install)
++    assert c.status(install)['activation']==initial['activation']
++    assert c.list_operations(install)[-1]['result']['state']=='FAILED_OLD_INTACT'
++    assert any(sqlite3.connect(path).execute('PRAGMA user_version').fetchone()[0]==1 for path in install.glob('generations/*/business.sqlite'))
++
++
++def test_configuration_drift_invalidates_precheck_and_samekey_different_request(tmp_path,monkeypatch):
++    install,_,initial=fixture(tmp_path,monkeypatch); check=c.precheck(install,release_id='b')
++    with sqlite3.connect(c._runtime(install,initial['activation'])/'business.sqlite') as conn:conn.execute("INSERT INTO settings VALUES('changed','yes')")
++    args=dict(release_id='b',precheck_id=check['precheck_id'],operation_id='change',idempotency_key='change',expected_generation=1)
++    with pytest.raises(c.ReleaseError,match='Precheck'):c.activate(install,**args)
++    assert c.activate(install,**args)['state']=='FAILED_OLD_INTACT'
++    with pytest.raises(c.ReleaseError) as exc:c.activate(install,**{**args,'release_id':'a'})
++    assert exc.value.code=='IDEMPOTENCY_CONFLICT'
++
++
++def test_rollback_confirmation_rejects_later_branch_changes(tmp_path,monkeypatch):
++    install,_,_=fixture(tmp_path,monkeypatch); result=upgrade(install)
++    plan=c.plan_rollback(install,target_activation_id='upgrade')
++    with sqlite3.connect(c._runtime(install,result['activation'])/'business.sqlite') as conn:conn.execute("INSERT INTO preserved VALUES('after-plan')")
++    with pytest.raises(c.ReleaseError) as exc:c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rb',idempotency_key='rb',expected_generation=2)
++    assert exc.value.code=='STALE_PLAN'
++    assert c.status(install)['activation']==result['activation']
++
++
++def test_missing_credentials_blocks_without_regeneration(tmp_path,monkeypatch):
++    install,_,_=fixture(tmp_path,monkeypatch)
++    path=install/'controller/auth_tokens.json'; path.unlink()
++    with pytest.raises(c.ReleaseError) as exc:c.precheck(install,release_id='b')
++    assert exc.value.code=='CREDENTIALS_MISSING' and not path.exists()
++
++
++def test_writer_lock_blocks_controller_from_other_process(tmp_path,monkeypatch):
++    import subprocess,sys
++    install,_,_=fixture(tmp_path,monkeypatch)
++    script="from apps.api.release_runtime import _file_lock; import sys; h=_file_lock(__import__('pathlib').Path(sys.argv[1])/'writers.lock',shared=True); print('locked',flush=True); sys.stdin.read()"
++    proc=subprocess.Popen([sys.executable,'-c',script,str(install)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
++    try:
++        assert proc.stdout.readline().strip()=='locked'
++        with pytest.raises(Exception,match='RELEASE_RUNNING_OR_BUSY'):c.precheck(install,release_id='b')
++    finally:
++        proc.communicate('',timeout=10)
++
++
++def test_unknown_and_irreversible_migration_rejected_before_candidate_writes(tmp_path,monkeypatch):
++    install,_,initial=fixture(tmp_path,monkeypatch)
++    package=p.verify_registered_release(install,'b')
++    for patch in ({'registered_id':'arbitrary-module'}, {'reversible':False}):
++        changed=json.loads(json.dumps(package))
++        changed['manifest']['migrations'][0].update(patch)
++        with pytest.raises(c.ReleaseError) as exc:c._compatibility(changed,c._runtime(install,initial['activation']))
++        assert exc.value.code=='BLOCKED_REQUIRES_DECISION'
++    assert c.status(install)['activation']==initial['activation']
++
++
++def test_corrupt_snapshot_cannot_rollback_and_pointer_is_retained(tmp_path,monkeypatch):
++    install,_,_=fixture(tmp_path,monkeypatch); result=upgrade(install)
++    plan=c.plan_rollback(install,target_activation_id='upgrade')
++    source=Path(plan['snapshot']['backup']['source'])
++    (source/'business.sqlite').write_bytes(b'broken')
++    with pytest.raises(c.ReleaseError) as exc:c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='corrupt',idempotency_key='corrupt',expected_generation=2)
++    assert exc.value.code=='BACKUP_INVALID'
++    assert c.status(install)['activation']==result['activation']
++
++
++def test_epoch_binding_and_config_digest_are_actual_runtime_values(tmp_path,monkeypatch):
++    install,_,initial=fixture(tmp_path,monkeypatch)
++    activation=initial['activation']; package=p.verify_registered_release(install,'a')
++    binding=c._binding(install,package,activation)
++    from apps.api.release_runtime import runtime_config_sha256
++    assert binding['fencing_epoch']==activation['fencing_epoch']
++    assert binding['config_sha256']==runtime_config_sha256(c._runtime(install,activation))
++    assert binding['config_sha256']!=c._sha(package['manifest']['config_contract'])
++
++
++def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
++    """Real copied application variants; no provider, broker, or worker execution."""
++    import shutil
++    from apps.api.main import create_app
++    source=tmp_path/'actual-runtime'; create_app(source)
++    install=tmp_path/'actual-install'; (install/'controller').mkdir(parents=True)
++    checkout=Path(__file__).resolve().parents[1]
++    version=(checkout/'VERSION').read_text().strip()
++    entries={}
++    for name in ('actual-a','actual-b'):
++        contract=schema(); migrations=[]
++        package_version=version
++        tree=checkout
++        if name=='actual-b':
++            tree=tmp_path/'actual-b-source'
++            shutil.copytree(install/'releases/actual-a',tree)
++            package_version='0.28.0-synthetic'
++            (tree/'VERSION').write_text(package_version+'\n')
++            release_meta=json.loads((tree/'RELEASE.json').read_text()); release_meta['version']=package_version
++            (tree/'RELEASE.json').write_text(json.dumps(release_meta))
++            # Explicit synthetic code/content variants exercise actual bytes, not a version string alone.
++            for rel in ('apps/api/main.py','services/worker/main.py'):
++                with (tree/rel).open('a') as stream:stream.write('\n# CONT28 synthetic release B identity fixture\n')
++            with (tree/'apps/web/dist/index.html').open('a') as stream:stream.write('\n<!-- CONT28 synthetic release B identity fixture -->\n')
++            for entry in contract:
++                if entry['database']=='business.sqlite':entry.update(read_versions=[0,1],write_version=1)
++            migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
++        archive=tmp_path/(name+'.zip')
++        result=p.build_package(tree,archive,release_id=name,application_version=package_version,schema_contract=contract,config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
++        entries[name]={**{k:result[k] for k in ('archive_sha256','manifest_sha256','source_identity_sha256')},'approved':True,'application_version':package_version,'approval_provenance_ref':'local-synthetic-application-rehearsal-not-production'}
++        (install/'controller/approved-builds.json').write_text(json.dumps({'format_version':1,'entries':entries}))
++        p.register_package(install,archive,name)
++    initial=c.initialize_installation(install,approved_release_id='actual-a',source_runtime=source,operation_id='actual-init',idempotency_key='actual-init')
++    assert initial['candidate_health']['probe']=='ACTUAL_LOCAL_HTTP'
++    check=c.precheck(install,release_id='actual-b')
++    changed=c.activate(install,release_id='actual-b',precheck_id=check['precheck_id'],operation_id='actual-upgrade',idempotency_key='actual-upgrade',expected_generation=1)
++    health=changed['candidate_health']
++    assert health['api_module_sha256']!=initial['candidate_health']['api_module_sha256']
++    assert health['frontend_sha256']['index.html']!=initial['candidate_health']['frontend_sha256']['index.html']
++    assert health['candidate_database_bytes_unchanged'] and health['worker_started'] is False
++    plan=c.plan_rollback(install,target_activation_id='actual-upgrade')
++    restored=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='actual-rollback',idempotency_key='actual-rollback',expected_generation=2)
++    assert restored['activation']['mode']=='RECOVERY_REQUIRED'
++    assert restored['candidate_health']['api_module_sha256']==initial['candidate_health']['api_module_sha256']
++
++
++def test_recover_initialization_interruption_without_pointer_closes_journal(tmp_path,monkeypatch):
++    install,_,_=fixture(tmp_path,monkeypatch)
++    # Model an interrupted first initialization with durable request, no active pointer.
++    (install/'activation.json').unlink()
++    c._begin(install,'interrupted-init','interrupted-init',{'kind':'INITIALIZE'})
++    result=c.recover(install)
++    assert result['activation'] is None and result['state']=='RECOVERY_REQUIRED'
++    assert result['automatic_resume'] is False
++    receipt=json.loads((install/'operations/interrupted-init/result.json').read_text())
++    assert receipt['state']=='RECOVERY_REQUIRED'
++    assert c.recover(install)['incomplete_operations']==[]
++
++
++def test_new_precheck_blocked_by_other_incomplete_operation(tmp_path,monkeypatch):
++    install,_,_=fixture(tmp_path,monkeypatch)
++    c._begin(install,'interrupted','interrupted',{'kind':'ACTIVATE'})
++    with pytest.raises(c.ReleaseError) as exc:c.precheck(install,release_id='b')
++    assert exc.value.code=='RECOVERY_REQUIRED'
++    recovered=c.recover(install)
++    assert recovered['activation']['mode']=='RECOVERY_REQUIRED'
++    with pytest.raises(c.ReleaseError):c.precheck(install,release_id='b')
+--- /dev/null
++++ b/tests/test_cont28_runtime.py
+@@ -0,0 +1,163 @@
++"""Actual complete local release fixtures; synthetic versions, no external services."""
++import hashlib
++import json
++from pathlib import Path
++import shutil
++import sqlite3
++import httpx
++import pytest
++from apps.api.main import create_app
++from scripts import application_releases as controller, release_packages as packages
++from scripts.release_processes import start_active, stop_active
++
++
++def make_install(tmp_path):
++    """Mechanical full-source preparation reusable by independent assertions."""
++    root=Path(__file__).resolve().parents[1]
++    source=tmp_path/'source-runtime';create_app(source)
++    install=tmp_path/'installation';(install/'controller').mkdir(parents=True)
++    tree=tmp_path/'release-source-a';tree.mkdir()
++    for directory in packages.TREE_ROOTS:
++        if (root/directory).exists():
++            shutil.copytree(root/directory,tree/directory,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
++    for name in packages.ROOT_FILES|packages.WEB_FILES:
++        if (root/name).is_file():
++            target=tree/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(root/name,target)
++    entries={}
++    for release_id in ('fixture-a','fixture-b'):
++        if release_id=='fixture-b':
++            previous=tree;tree=tmp_path/'release-source-b';shutil.copytree(previous,tree)
++            for name in ('apps/api/main.py','services/worker/main.py'):
++                with (tree/name).open('a') as handle:handle.write('\n# Synthetic CONT28 B release identity, local engineering rehearsal only.\n')
++            with (tree/'apps/web/dist/index.html').open('a') as handle:handle.write('\n<!-- Synthetic CONT28 B release identity. -->\n')
++        version='0.28.0-test-'+release_id[-1]
++        (tree/'VERSION').write_text(version+'\n')
++        (tree/'RELEASE.json').write_text(json.dumps({'version':version,'scope':'SYNTHETIC_LOCAL_COMPLETE_APPLICATION_RELEASE_REHEARSAL','production_deployment':False}))
++        schema=[{'database':db,'version_basis':'SQLITE_PRAGMA_USER_VERSION','read_versions':[0],'write_version':0} for db in sorted(packages.DATABASES)]
++        migrations=[]
++        if release_id=='fixture-b':
++            next(row for row in schema if row['database']=='business.sqlite').update(read_versions=[0,1],write_version=1)
++            migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
++        archive=tmp_path/(release_id+'.zip')
++        result=packages.build_package(tree,archive,release_id=release_id,application_version=version,schema_contract=schema,
++                                      config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
++        entries[release_id]={**{key:result[key] for key in ('archive_sha256','manifest_sha256','source_identity_sha256')},
++                             'approved':True,'application_version':version,'approval_provenance_ref':'CONT28-authorized-isolated-engineering-fixture-not-production'}
++        (install/'controller/approved-builds.json').write_text(json.dumps({'format_version':1,'entries':entries}))
++        packages.register_package(install,archive,release_id)
++    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
++    return install,source,initial
++
++
++def test_actual_two_application_versions_workers_offline_guard_and_rollback(tmp_path):
++    install,source,initial=make_install(tmp_path)
++    credentials=json.loads((install/'controller/auth_tokens.json').read_text())
++    before=(source/'business.sqlite').read_bytes()
++    first=start_active(install)
++    try:
++        assert first['health']['application_version']=='0.28.0-test-a'
++        assert first['health']['worker']['release_id']=='fixture-a'
++        with pytest.raises(Exception,match='RELEASE_RUNNING_OR_BUSY'):
++            controller.precheck(install,release_id='fixture-b')
++    finally:stop_active(install)
++    check=controller.precheck(install,release_id='fixture-b')
++    changed=controller.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='upgrade',idempotency_key='upgrade',expected_generation=1)
++    second=start_active(install)
++    try:
++        assert second['health']['application_version']=='0.28.0-test-b'
++        assert second['health']['worker']['worker_module_sha256']!=first['health']['worker']['worker_module_sha256']
++        assert second['health']['api_module_sha256']!=first['health']['api_module_sha256']
++        assert second['health']['frontend_sha256']['index.html']!=first['health']['frontend_sha256']['index.html']
++        assert second['health']['schema_versions']['business.sqlite']==1
++        with httpx.Client(base_url=f"http://127.0.0.1:{second['port']}",headers={'Authorization':'Bearer '+credentials['owner']},trust_env=False) as client:
++            assert client.post('/api/v1/runtime-controls/stop',json={'reason':'synthetic later stop retained across rollback'},headers={'Idempotency-Key':'later-stop'}).status_code==200
++    finally:stop_active(install)
++    branch=install/'generations'/changed['activation']['runtime_generation']
++    plan=controller.plan_rollback(install,target_activation_id='upgrade')
++    result=controller.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
++    assert result['activation']['mode']=='RECOVERY_REQUIRED'
++    restricted=start_active(install)
++    try:
++        assert 'worker' not in restricted['health']
++        assert restricted['health']['application_version']=='0.28.0-test-a'
++        assert restricted['health']['schema_versions']['business.sqlite']==0
++        with httpx.Client(base_url=f"http://127.0.0.1:{restricted['port']}",headers={'Authorization':'Bearer '+credentials['owner']},trust_env=False) as client:
++            for path in ('/api/v1/runtime-controls/resume','/api/v1/internal/jobs/claim','/api/v1/runtime/resume'):
++                assert client.post(path,json={'reason':'cannot bypass release recovery'},headers={'Idempotency-Key':'blocked-'+path}).status_code==503
++    finally:stop_active(install)
++    with sqlite3.connect(branch/'business.sqlite') as conn:
++        assert conn.execute('SELECT stopped FROM runtime_controls').fetchone()[0]==1
++        assert conn.execute("SELECT count(*) FROM audit_events WHERE action='POST'").fetchone()[0]>0
++    assert (source/'business.sqlite').read_bytes()==before
++    assert json.loads((install/'controller/auth_tokens.json').read_text())==credentials
++
++
++def test_candidate_and_transaction_gates_are_before_business_initialization(tmp_path,monkeypatch):
++    install,source,initial=make_install(tmp_path)
++    runtime=install/'generations'/initial['activation']['runtime_generation']
++    before=hashlib.sha256((runtime/'business.sqlite').read_bytes()).hexdigest()
++    from apps.api.core import database
++    with pytest.raises(Exception,match='RELEASE_BOOTSTRAP_REQUIRED'):
++        with database(runtime) as conn:conn.execute("DELETE FROM settings")
++    with pytest.raises(Exception,match='RELEASE_BOOTSTRAP_REQUIRED'):create_app(runtime)
++    assert hashlib.sha256((runtime/'business.sqlite').read_bytes()).hexdigest()==before
++
++
++def test_real_research_task_report_and_assets_survive_upgrade(tmp_path):
++    import time
++    install,source,initial=make_install(tmp_path)
++    token=json.loads((install/'controller/auth_tokens.json').read_text())['owner']
++    def client(state):return httpx.Client(base_url=f"http://127.0.0.1:{state['port']}",headers={'Authorization':'Bearer '+token},trust_env=False,timeout=30)
++    first=start_active(install)
++    try:
++        with client(first) as c:
++            response=c.post('/api/v1/datasets/demo',json={},headers={'Idempotency-Key':'retention-data'});assert response.status_code==201,response.text
++            dataset=response.json()['id']
++            response=c.post('/api/v1/experiments',json={'name':'CONT28 synthetic artifact retention','dataset_id':dataset,'strategy':'equal_weight','initial_cash':'10000.00','holding_days':1},headers={'Idempotency-Key':'retention-experiment'});assert response.status_code==201,response.text
++            experiment=response.json()['id']
++            response=c.post(f'/api/v1/experiments/{experiment}/runs',headers={'Idempotency-Key':'retention-run'});assert response.status_code==202,response.text
++            job=response.json()['job_id'];deadline=time.monotonic()+60
++            while time.monotonic()<deadline:
++                state=c.get('/api/v1/jobs/'+job).json()
++                if state['status'] in ('SUCCEEDED','FAILED','CANCELLED'):break
++                time.sleep(.1)
++            assert state['status']=='SUCCEEDED',state
++            response=c.get(f'/api/v1/experiments/{experiment}/report');assert response.status_code==200,response.text
++            report=response.json()
++    finally:stop_active(install)
++    original=install/'generations'/initial['activation']['runtime_generation']
++    assets={str(p.relative_to(original)):hashlib.sha256(p.read_bytes()).hexdigest() for p in original.rglob('*.parquet')}
++    assert assets
++    check=controller.precheck(install,release_id='fixture-b')
++    upgraded=controller.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='research-upgrade',idempotency_key='research-upgrade',expected_generation=1)
++    target=install/'generations'/upgraded['activation']['runtime_generation']
++    assert all(hashlib.sha256((target/name).read_bytes()).hexdigest()==sha for name,sha in assets.items())
++    second=start_active(install)
++    try:
++        with client(second) as c:
++            response=c.get(f'/api/v1/experiments/{experiment}/report');assert response.status_code==200,response.text
++            assert response.json()==report
++            assert c.get('/api/v1/jobs/'+job).json()['status']=='SUCCEEDED'
++            response=c.post(f'/api/v1/experiments/{experiment}/runs',headers={'Idempotency-Key':'retention-rerun'});assert response.status_code==202,response.text
++            rerun=response.json()['job_id'];deadline=time.monotonic()+60
++            while time.monotonic()<deadline:
++                state=c.get('/api/v1/jobs/'+rerun).json()
++                if state['status'] in ('SUCCEEDED','FAILED','CANCELLED'):break
++                time.sleep(.1)
++            assert state['status']=='SUCCEEDED',state
++    finally:stop_active(install)
++    plan=controller.plan_rollback(install,target_activation_id='research-upgrade')
++    result=controller.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='research-rollback',idempotency_key='research-rollback',expected_generation=2)
++    restored=install/'generations'/result['activation']['runtime_generation']
++    assert all(hashlib.sha256((restored/name).read_bytes()).hexdigest()==sha for name,sha in assets.items())
++    from scripts.release_audit import audit_generations
++    audit=audit_generations(install)
++    by_id={row['runtime_generation']:row for row in audit['generations']}
++    assert any(row['id']==job and row['status']=='SUCCEEDED' for row in by_id[restored.name]['facts']['jobs']['rows'])
++    assert any(row['id']==rerun and row['status']=='SUCCEEDED' for row in by_id[target.name]['facts']['jobs']['rows'])
++    assert not any(row['id']==rerun for row in by_id[restored.name]['facts']['jobs']['rows'])
++    import subprocess,sys
++    cli=subprocess.run([sys.executable,'scripts/release-manager.py','--installation',str(install),'audit'],capture_output=True,text=True,timeout=20)
++    assert cli.returncode==0,cli.stdout
++    assert json.loads(cli.stdout)['unknown_actual_cost']=='NULL_NOT_ZERO'
++    assert token not in cli.stdout+cli.stderr
