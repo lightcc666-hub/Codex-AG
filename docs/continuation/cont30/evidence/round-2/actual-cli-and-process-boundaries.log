@@ -1,0 +1,40 @@
+.....F...                                                                [100%]
+=================================== FAILURES ===================================
+_________ test_complete_nonterminal_job_cannot_be_discarded_to_resume __________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-251/test_complete_nonterminal_job_0')
+
+    def test_complete_nonterminal_job_cannot_be_discarded_to_resume(tmp_path):
+        def queued(var):
+            with sqlite3.connect(var/'business.sqlite') as db:
+                db.execute("INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES('pending-research','backtest','{}','QUEUED','2026-10-01','2026-10-01')")
+>       install, _, later = rolled_install(tmp_path, queued)
+
+tests/test_cont30_recovery.py:102: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:18: in rolled_install
+    rolled = c.rollback(install, plan_id=plan['plan_id'], plan_sha256=plan['plan_sha256'], operation_id='rollback', idempotency_key='rollback', expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont30/evidence/round-2/actual-cli-and-process-boundaries.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont30_recovery.py::test_complete_nonterminal_job_cannot_be_discarded_to_resume
+1 failed, 8 passed, 1 warning in 57.71s

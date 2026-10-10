@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="13" time="63.169" timestamp="2026-10-10T09:18:38.927991+00:00" hostname="b6ecd8afab89"><testcase classname="tests.test_cont30_independent" name="test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent" time="6.945" /><testcase classname="tests.test_cont30_independent" name="test_existing_global_stop_is_preserved_not_a_recovery_dead_end" time="6.919" /><testcase classname="tests.test_cont30_independent" name="test_approval_rechecks_actual_facts_and_private_credential_binding[active_fact]" time="5.672" /><testcase classname="tests.test_cont30_independent" name="test_approval_rechecks_actual_facts_and_private_credential_binding[retained_asset]" time="5.708" /><testcase classname="tests.test_cont30_independent" name="test_approval_rechecks_actual_facts_and_private_credential_binding[credentials]" time="5.654" /><testcase classname="tests.test_cont30_independent" name="test_unknown_125_cent_cost_cannot_be_approved_as_zero" time="5.621" /><testcase classname="tests.test_cont30_independent" name="test_preview_digest_does_not_expose_controller_credentials" time="5.708" /><testcase classname="tests.test_cont30_independent" name="test_candidate_failure_preserves_restricted_pointer_and_original_facts" time="5.643" /><testcase classname="tests.test_cont30_independent" name="test_package_schema_compatibility_cannot_be_approved_away" time="5.642" /><testcase classname="tests.test_cont30_independent" name="test_recovery_budget_authority_change_requires_separate_decision[raise_limit]" time="5.743" /><testcase classname="tests.test_cont30_independent" name="test_recovery_budget_authority_change_requires_separate_decision[new_category]" time="3.801"><failure message="scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan">tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-255/test_recovery_budget_authority1')
+change = 'new_category'
+
+    @pytest.mark.parametrize('change',['raise_limit','new_category'])
+    def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
+        def changed(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
+                else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
+&gt;       install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
+
+tests/test_cont30_independent.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:34: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+&gt;       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError</failure></testcase><testcase classname="tests.test_cont30_independent" name="test_recovery_financial_replay_checks_lot_cost_not_only_cash_quantity" time="0.025" /><testcase classname="tests.test_cont30_independent" name="test_stopped_training_unknown_total_fee_is_not_settled_by_recovery" time="0.018" /></testsuite></testsuites>

@@ -1,0 +1,43 @@
+..........F..                                                            [100%]
+=================================== FAILURES ===================================
+_ test_recovery_budget_authority_change_requires_separate_decision[new_category] _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-255/test_recovery_budget_authority1')
+change = 'new_category'
+
+    @pytest.mark.parametrize('change',['raise_limit','new_category'])
+    def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
+        def changed(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
+                else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
+>       install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
+
+tests/test_cont30_independent.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:34: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont30/review/evidence/round-3/independent-final-source.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont30_independent.py::test_recovery_budget_authority_change_requires_separate_decision[new_category]
+1 failed, 12 passed, 1 warning in 63.17s (0:01:03)

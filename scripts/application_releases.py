@@ -424,6 +424,11 @@ def _inventory(runtime):
     rows=[]
     for path in sorted(runtime.rglob('*')):
         if path.is_symlink(): _fail('UNSAFE_PATH', 'Generation contains symlink')
+        # SQLite's shared-memory WAL index is reconstructible coordination
+        # state: read-only connections may change it without changing data.
+        # Bind the main database AND WAL bytes as before; never exclude WAL.
+        if path.name.endswith('.sqlite-shm') and path.with_name(path.name[:-4]).is_file():
+            continue
         if path.is_file() and 'backups' not in path.relative_to(runtime).parts and path.name != 'auth_tokens.json':
             rows.append({'path': path.relative_to(runtime).as_posix(), 'sha256': _sha(path.read_bytes())})
     return {'files': rows, 'sha256': _sha(rows)}

@@ -1,0 +1,44 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____ test_actual_recovery_restores_report_and_serves_readable_api_with_stop ____
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-244/test_actual_recovery_restores_0')
+
+    def test_actual_recovery_restores_report_and_serves_readable_api_with_stop(tmp_path):
+        import httpx
+        from scripts.release_processes import start_active, stop_active
+        def report(var):
+            (var/'experiments').mkdir(exist_ok=True)
+            (var/'experiments/retained-report.json').write_text('{"scope":"SYNTHETIC","result":"INCONCLUSIVE"}')
+        install, rolled, later = rolled_install(tmp_path, report)
+        preview = recovery.preview_recovery(install, release_id='fixture-b')
+        assert preview['status'] == 'READY_FOR_EXPLICIT_APPROVAL', preview
+        assert preview['planned_effects']['business_stopped'] is True
+>       result = recovery.approve_recovery(install, **args(preview))
+
+tests/test_cont30_recovery.py:38: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/release_recovery.py:202: in approve_recovery
+    c._fail('RECOVERY_STALE_PREVIEW', 'Recovery facts, safety state or approval changed; preview again')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'RECOVERY_STALE_PREVIEW'
+message = 'Recovery facts, safety state or approval changed; preview again'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Recovery facts, safety state or approval changed; preview again
+
+scripts/application_releases.py:20: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont30/evidence/round-1/minimal-recovery.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont30_recovery.py::test_actual_recovery_restores_report_and_serves_readable_api_with_stop
+1 failed, 1 warning in 5.76s

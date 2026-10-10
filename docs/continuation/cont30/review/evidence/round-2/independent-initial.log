@@ -1,0 +1,155 @@
+FF...F.F..F.                                                             [100%]
+=================================== FAILURES ===================================
+_ test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-248/test_recovery_exact_37_cent_fa0')
+
+    def test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent(tmp_path):
+>       install,rolled,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
+
+tests/test_cont30_independent.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:23: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+________ test_existing_global_stop_is_preserved_not_a_recovery_dead_end ________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-248/test_existing_global_stop_is_p0')
+
+    def test_existing_global_stop_is_preserved_not_a_recovery_dead_end(tmp_path):
+        def stop(runtime):
+            with sqlite3.connect(runtime/'business.sqlite') as db:
+                db.execute("UPDATE runtime_controls SET stopped=1,reason='original protective stop' WHERE id=1")
+>       install,_,_=installation_after_rollback(tmp_path,stop)
+
+tests/test_cont30_independent.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:23: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+____________ test_unknown_125_cent_cost_cannot_be_approved_as_zero _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-248/test_unknown_125_cent_cost_can0')
+
+    def test_unknown_125_cent_cost_cannot_be_approved_as_zero(tmp_path):
+        def unknown(runtime):
+            with sqlite3.connect(runtime/'business.sqlite') as db:
+                db.execute("UPDATE budgets SET reserved_cents=125 WHERE category='independent'")
+                db.execute("INSERT INTO budget_reservations VALUES('independent-pending','independent',125,NULL,'RESERVED','2026-10-01T00:00:00+00:00')")
+>       install,_,original=installation_after_rollback(tmp_path,unknown,add_budget_limit)
+
+tests/test_cont30_independent.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:23: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+____ test_candidate_failure_preserves_restricted_pointer_and_original_facts ____
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-248/test_candidate_failure_preserv0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f71e295e210>
+
+    def test_candidate_failure_preserves_restricted_pointer_and_original_facts(tmp_path,monkeypatch):
+>       install,_,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
+
+tests/test_cont30_independent.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:23: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+_ test_recovery_budget_authority_change_requires_separate_decision[new_category] _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-248/test_recovery_budget_authority1')
+change = 'new_category'
+
+    @pytest.mark.parametrize('change',['raise_limit','new_category'])
+    def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
+        def changed(runtime):
+            with sqlite3.connect(runtime/'business.sqlite') as db:
+                if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
+                else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
+>       install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
+
+tests/test_cont30_independent.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:23: in installation_after_rollback
+    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
+scripts/application_releases.py:503: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:442: in rollback
+    _fail('STALE_PLAN', 'Rollback confirmation does not match current branch and recovery plan')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'STALE_PLAN'
+message = 'Rollback confirmation does not match current branch and recovery plan'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Rollback confirmation does not match current branch and recovery plan
+
+scripts/application_releases.py:20: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/research-build/ashare-research-system/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/research-build/ashare-research-system/docs/continuation/cont30/review/evidence/round-2/independent-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont30_independent.py::test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent
+FAILED tests/test_cont30_independent.py::test_existing_global_stop_is_preserved_not_a_recovery_dead_end
+FAILED tests/test_cont30_independent.py::test_unknown_125_cent_cost_cannot_be_approved_as_zero
+FAILED tests/test_cont30_independent.py::test_candidate_failure_preserves_restricted_pointer_and_original_facts
+FAILED tests/test_cont30_independent.py::test_recovery_budget_authority_change_requires_separate_decision[new_category]
+5 failed, 7 passed, 1 warning in 52.36s

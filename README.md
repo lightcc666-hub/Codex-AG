@@ -1,4 +1,4 @@
-> 当前仓库版本：**v0.29.0-rc.1 / CONT29 研究版候选**。用户已恢复开发；本轮验证状态见当前版本说明。以下保留原安装说明，历史测试数量以[当前版本说明](docs/releases/v0.29.0-rc.1.md)为准。
+> 当前仓库版本：**v0.30.0-rc.1 / CONT30 研究版候选**。用户已恢复开发；本轮验证状态见当前版本说明。以下保留原安装说明，历史测试数量以[当前版本说明](docs/releases/v0.30.0-rc.1.md)为准。
 
 # 衡川 · A股量化研究工作台
 
@@ -9,6 +9,8 @@
 ## 安装与启动
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。
+
+当前 `release-manager.py` 受管升级、回滚与恢复控制器明确拒绝 Windows，仍需安全锁、文件/进程适配和真机验收。下列 PowerShell 脚本是原 checkout 研究入口，不代表新发布控制器已支持 Windows；详见 [Windows 首发差距](docs/continuation/cont30/WINDOWS-GAPS.md)。
 
 Windows PowerShell：
 

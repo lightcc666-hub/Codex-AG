@@ -1,0 +1,1565 @@
+--- a/scripts/application_releases.py
++++ b/scripts/application_releases.py
+@@ -424,6 +424,11 @@
+     rows=[]
+     for path in sorted(runtime.rglob('*')):
+         if path.is_symlink(): _fail('UNSAFE_PATH', 'Generation contains symlink')
++        # SQLite's shared-memory WAL index is reconstructible coordination
++        # state: read-only connections may change it without changing data.
++        # Bind the main database AND WAL bytes as before; never exclude WAL.
++        if path.name.endswith('.sqlite-shm') and path.with_name(path.name[:-4]).is_file():
++            continue
+         if path.is_file() and 'backups' not in path.relative_to(runtime).parts and path.name != 'auth_tokens.json':
+             rows.append({'path': path.relative_to(runtime).as_posix(), 'sha256': _sha(path.read_bytes())})
+     return {'files': rows, 'sha256': _sha(rows)}
+--- a/scripts/release-manager.py
++++ b/scripts/release-manager.py
+@@ -1,12 +1,62 @@
+ """Local stop-first research release manager; never approves arbitrary builds."""
+ from __future__ import annotations
+-import argparse,json,sys
++import argparse,json,re,sys
+ from pathlib import Path
+ ROOT=Path(__file__).resolve().parents[1]
+ sys.path.insert(0,str(ROOT))
+ from scripts import application_releases as releases,release_packages as packages
+ from scripts.release_processes import start_active,stop_active
+ from scripts.release_audit import audit_generations
++
++
++RECOVERY_CONFIRMATION = 'RESTORE_RETAINED_BRANCH_AND_KEEP_STOPPED'
++
++
++def _nonempty(value):
++    if not value.strip(): raise argparse.ArgumentTypeError('必须填写非空的声明身份或审查理由。')
++    return value
++
++
++def _error_guidance(code):
++    if code.startswith('RECOVERY_'):
++        if code=='RECOVERY_BLOCKED':
++            return '恢复审查存在阻断项。使用 show-recovery 查看每项 code、scope 和计数；全部未决任务、费用与账务事项必须核验，不得用理由覆盖。'
++        if code in ('RECOVERY_NOT_ROLLBACK','RECOVERY_INVALID_SNAPSHOT','RECOVERY_REVIEW_LIMIT','RECOVERY_COMPATIBILITY'):
++            return '缺少合格回滚回执、证据完整性、审查容量或版本兼容条件。保留现状并核对安全预览；不能更换任意分支、忽略超限或在恢复中迁移。'
++        if any(term in code for term in ('STALE','GENERATION','CHANGED')):
++            return '恢复预览或代际已变化。重新运行 recovery-preview，核对新摘要和全部差异；旧批准不能沿用。'
++        if any(term in code for term in ('BRANCH','DIVERG','DIFFERENCE','FACTS','ASSET','INTEGRITY','SCHEMA')):
++            return '分支、账务或资产核对未通过。保留受限模式与两个分支，按审查证据定位差异；不会自动合并、丢弃事实或执行迁移。'
++        if any(term in code for term in ('PENDING','TASK','COST','TRAIN','ORDER','LEDGER','ACCOUNT','UNSETTLED','IDEMPOTENCY')):
++            return '仍有未决任务、费用、订单或账务事项。全部阻断项须通过相应业务核验解决；操作者理由不能覆盖，不能一键解锁。'
++        if any(term in code for term in ('CONFIRM','ACTOR','REASON','APPROVAL')):
++            return '批准材料不完整或确认不匹配。先审查固定预览，再提供声明身份、理由、代际和指定确认短语；不允许跳过核验。'
++        if any(term in code for term in ('FAILED','REQUIRED','INCOMPLETE','BUSY','ACTIVE','LOCK')):
++            return '恢复操作未完成或现场尚未停稳。先核对 status 与操作记录；必要时 stop 后执行 recover 收口。未知结果不得换幂等键重做，也不会自动恢复业务。'
++        return '恢复被阻断。核对安全预览与操作记录，保留受限状态；不执行任意合并、迁移或自动解锁。'
++    return '操作未完成；请检查版本状态、预检或恢复记录。不会自动安装依赖、解除恢复门禁或执行未知迁移。'
++
++
++def _public_recovery(value, action):
++    """Do not forward private controller snapshots/credential identities to CLI."""
++    if not isinstance(value,dict): raise ValueError('Invalid recovery response')
++    if action!='approve-recovery':
++        fields=('preview_id','preview_sha256','created_at','status','expected_generation','release_id','source_branch','checks','differences','blockers','planned_effects','operator_identity_scope')
++        return {key:value[key] for key in fields if key in value}
++    result={key:value[key] for key in ('operation_id','state') if key in value}
++    activation=value.get('activation',{})
++    result['activation']={key:activation[key] for key in ('activation_id','generation','release_id','runtime_generation','operation_id','mode') if key in activation}
++    recovery=value.get('recovery',{})
++    result['recovery']={key:recovery[key] for key in ('preview_id','source_digest','retained_sources','automatic_start','automatic_business_resume','automatic_merge','live_enabled','operator_identity_scope') if key in recovery}
++    stop=recovery.get('stop_audit',{})
++    if isinstance(stop,dict):result['recovery']['stop_audit']={key:stop[key] for key in ('before_stopped','after_stopped','runtime_version','audit_action','original_reason_preserved_in_audit') if key in stop}
++    branch=recovery.get('selected_branch')
++    if isinstance(branch,str):result['recovery']['selected_branch']=branch
++    elif isinstance(branch,dict):result['recovery']['selected_branch']={key:branch[key] for key in ('rollback_operation_id','runtime_generation','selection') if key in branch}
++    health=value.get('candidate_health',{})
++    if isinstance(health,dict):result['candidate_health']={key:health[key] for key in ('status','mode') if key in health}
++    result['next_action']='先核对 status。批准不自动启动服务；后续 start 后仍为业务停止，须另按既有 resume 前置条件与审计流程处理。不得直接改停止状态或自动重试未知结果。'
++    return result
+ 
+ 
+ def main():
+@@ -20,13 +70,23 @@
+     activate=sub.add_parser('activate');activate.add_argument('--release-id',required=True);activate.add_argument('--precheck-id',required=True)
+     plan=sub.add_parser('plan-rollback');plan.add_argument('--target-activation-id',required=True)
+     rollback=sub.add_parser('rollback');rollback.add_argument('--plan-id',required=True);rollback.add_argument('--plan-sha256',required=True)
+-    for command in (initialize,activate,rollback):
++    recovery_preview=sub.add_parser('recovery-preview',help='生成回滚后保留分支的固定审查预览，不解除受限模式');recovery_preview.add_argument('--release-id',required=True)
++    show_recovery=sub.add_parser('show-recovery',help='只读已保存的安全恢复预览');show_recovery.add_argument('--preview-id',required=True)
++    approve=sub.add_parser('approve-recovery',help='批准已核验恢复计划，完成后仍保持业务停止');approve.add_argument('--preview-id',required=True);approve.add_argument('--preview-sha256',required=True)
++    approve.add_argument('--actor',type=_nonempty,required=True,help='本机声明身份，不等于已认证自然人');approve.add_argument('--reason',type=_nonempty,required=True)
++    approve.add_argument('--confirmation',required=True,choices=[RECOVERY_CONFIRMATION])
++    for command in (initialize,activate,rollback,approve):
+         command.add_argument('--operation-id',required=True);command.add_argument('--idempotency-key',required=True)
+-    for command in (activate,rollback):command.add_argument('--expected-generation',required=True,type=int)
++    for command in (activate,rollback,approve):command.add_argument('--expected-generation',required=True,type=int)
+     for name in ('status','audit','recover','start','stop'):sub.add_parser(name)
+     args=parser.parse_args();root=args.installation
+     try:
+-        if args.action=='inspect-package':result=packages.inspect_package(args.archive)
++        if args.action in ('recovery-preview','show-recovery','approve-recovery'):
++            from scripts import release_recovery as recovery
++            if args.action=='recovery-preview': result=recovery.preview_recovery(root,release_id=args.release_id)
++            elif args.action=='show-recovery': result=recovery.read_preview(root,preview_id=args.preview_id)
++            else: result=recovery.approve_recovery(root,preview_id=args.preview_id,preview_sha256=args.preview_sha256,expected_generation=args.expected_generation,operation_id=args.operation_id,idempotency_key=args.idempotency_key,actor=args.actor,reason=args.reason,confirmation=args.confirmation)
++        elif args.action=='inspect-package':result=packages.inspect_package(args.archive)
+         elif args.action=='register':result=packages.register_package(root,args.archive,args.release_id)
+         elif args.action=='initialize':result=releases.initialize_installation(root,approved_release_id=args.release_id,source_runtime=args.source_runtime,operation_id=args.operation_id,idempotency_key=args.idempotency_key)
+         elif args.action=='precheck':result=releases.precheck(root,release_id=args.release_id)
+@@ -38,11 +98,13 @@
+         elif args.action=='recover':result=releases.recover(root)
+         elif args.action=='start':result=start_active(root)
+         else:result=stop_active(root)
++        if args.action in ('recovery-preview','show-recovery','approve-recovery'): result=_public_recovery(result,args.action)
+         print(json.dumps(result,ensure_ascii=False,indent=2));return 0
+     except Exception as exc:
+         # Exception detail can contain filesystem/provider/user data; keep the code only.
+-        print(json.dumps({'status':'BLOCKED','code':getattr(exc,'code',type(exc).__name__),
+-                          'message':'操作未完成；请检查版本状态、预检或恢复记录。不会自动安装依赖、解除恢复门禁或执行未知迁移。'},ensure_ascii=False));return 1
++        code=getattr(exc,'code',type(exc).__name__)
++        if not isinstance(code,str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,99}',code): code='UNSAFE_ERROR_DETAIL_OMITTED'
++        print(json.dumps({'status':'BLOCKED','code':code,'message':_error_guidance(code)},ensure_ascii=False));return 1
+ 
+ 
+ if __name__=='__main__':raise SystemExit(main())
+--- /dev/null
++++ b/scripts/release_recovery.py
+@@ -0,0 +1,238 @@
++"""Receipt-bound offline research recovery; never merges branches or starts work."""
++from __future__ import annotations
++import os
++import sqlite3
++import uuid
++from pathlib import Path
++from scripts import application_releases as c
++
++CONFIRMATION = 'RESTORE_RETAINED_BRANCH_AND_KEEP_STOPPED'
++# No recovery approval implicitly grants a changed configuration or policy.
++SAFETY_TABLES = ('settings', 'budget_policy_versions', 'budget_policy_effective',
++                 'model_config_versions', 'research_config_versions', 'shadow_strategies',
++                 'promotion_decisions', 'research_adoptions')
++
++
++def _inside(root, value, parent):
++    path = c._root(value)
++    if not path.is_relative_to(root / parent):
++        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Recovery source is outside its installation boundary')
++    return path
++
++
++def _backup_source(root, receipt):
++    path = _inside(root, receipt['source'], 'generations')
++    c._validate_backup(path)
++    if c._sha((path / 'manifest.json').read_bytes()) != receipt['manifest_sha256']:
++        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Frozen backup manifest changed')
++    return path
++
++
++def _diff(left, right):
++    changed = []
++    for name in sorted(set(left['databases']) | set(right['databases'])):
++        a, b = left['databases'].get(name), right['databases'].get(name)
++        if a == b:
++            continue
++        tables = []
++        for table in sorted(set((a or {}).get('tables', {})) | set((b or {}).get('tables', {}))):
++            old, new = (a or {}).get('tables', {}).get(table), (b or {}).get('tables', {}).get(table)
++            if old != new:
++                tables.append({'table': table, 'before': old, 'retained': new})
++        changed.append({'database': name, 'schema_changed': (a or {}).get('schema_sha256') != (b or {}).get('schema_sha256'), 'tables': tables})
++    a, b = left['assets'], right['assets']
++    return {'databases': changed, 'assets': {'added': sorted(set(b)-set(a)), 'missing': sorted(set(a)-set(b)),
++            'changed': sorted(n for n in set(a)&set(b) if a[n] != b[n])}, 'sensitive_rows_exported': False}
++
++
++def _safety_changes(baseline, branch, views):
++    changed = []
++    a = views['baseline']['databases']['business.sqlite']['tables']
++    b = views['retained']['databases']['business.sqlite']['tables']
++    for name in SAFETY_TABLES:
++        if a.get(name) != b.get(name):
++            changed.append(name)
++    def limits(path):
++        with sqlite3.connect((path / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as conn:
++            return conn.execute('SELECT category,limit_cents FROM budgets ORDER BY category').fetchall()
++    if limits(baseline) != limits(branch):
++        changed.append('budgets.limit_cents')
++    return changed
++
++
++def _safety_summary(runtime):
++    with sqlite3.connect((runtime / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as conn:
++        budgets = [{'category': row[0], 'limit_cents': str(row[1]), 'spent_cents': str(row[2]), 'reserved_cents': str(row[3])}
++                   for row in conn.execute('SELECT category,limit_cents,spent_cents,reserved_cents FROM budgets ORDER BY category')]
++        stop = conn.execute('SELECT stopped FROM runtime_controls WHERE id=1').fetchone()
++        return {'budgets': budgets, 'business_stopped': None if stop is None else bool(stop[0]), 'money_unit': 'INTEGER_CENTS',
++                'raw_configuration_or_authorization_payload_exported': False}
++
++
++def _collect(root, release_id, own_operation=None):
++    from scripts.release_recovery_facts import facts, blockers
++    c._ensure_no_pending(root, own_operation)
++    current = c._active(root)
++    if current['mode'] != 'RECOVERY_REQUIRED':
++        c._fail('RECOVERY_NOT_ROLLBACK', 'A restricted completed rollback is required')
++    operation = c._id(current['activation_id'])
++    record = c._read(root / 'activations' / (operation + '.json'))
++    request = c._read(root / 'operations' / operation / 'request.json')
++    result = c._read(root / 'operations' / operation / 'result.json')
++    if request.get('kind') != 'ROLLBACK' or not record.get('retained_branch') or result.get('state') != 'RECOVERY_REQUIRED':
++        c._fail('RECOVERY_NOT_ROLLBACK', 'No completed receipt-bound rollback branch')
++    for key in ('installation_id', 'generation', 'runtime_generation', 'release_id', 'manifest_sha256', 'fencing_epoch'):
++        if record['activation'].get(key) != current.get(key):
++            c._fail('RECOVERY_INVALID_SNAPSHOT', 'Activation does not match rollback receipt')
++    runtime = c._runtime(root, current)
++    retained = record['retained_branch']
++    original = c._runtime(root, {'runtime_generation': retained['runtime_generation']})
++    branch = _inside(root, retained['restored_copy'], 'retained_branches')
++    if branch != root / 'retained_branches' / operation or retained['runtime_generation'] != record['previous_activation']['runtime_generation']:
++        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Retained branch identity mismatch')
++    c._offline(runtime)
++    c._offline(original)
++    baseline = _backup_source(root, record['backup'])
++    branch_backup = _backup_source(root, retained['verified_backup'])
++    # Authoritative current credentials remain private and are never copied from history.
++    credential_binding = c._sha(c._tokens(root))
++    package = c._package(root, c._id(release_id))
++    build_approval_binding = c._sha(c._read(root / 'controller' / 'approved-builds.json')['entries'][release_id])
++    views = {name: facts(path) for name, path in [('active', runtime), ('baseline', baseline), ('retained', branch), ('retained_backup', branch_backup), ('original_retained', original)]}
++    # Read-only SQLite can materialize WAL/SHM sidecars. Their existence is not
++    # a business change; the coherent logical snapshots include committed WAL.
++    # Freeze authoritative facts, not the incidental list of excluded files.
++    for view in views.values():
++        view.pop('excluded', None)
++    issues = []
++    if views['active']['digest'] != views['baseline']['digest']:
++        issues.append({'code': 'RECOVERY_ACTIVE_DIVERGED', 'scope': 'active', 'message': '回滚后分支出现未解释业务变化；保留全部事实，禁止自动合并。'})
++    if not (views['retained']['digest'] == views['retained_backup']['digest'] == views['original_retained']['digest']):
++        issues.append({'code': 'RECOVERY_BRANCH_CHANGED', 'scope': 'retained', 'message': '保留分支、原分支或备份不一致；须调查差异，不能覆盖。'})
++    try:
++        schemas = c._compatibility(package, branch, target=True)
++    except Exception as exc:
++        schemas = None
++        issues.append({'code': 'RECOVERY_COMPATIBILITY', 'scope': 'package', 'message': '目标可信包不能原样读写所选分支；恢复流程不会执行迁移。', 'cause_code': getattr(exc, 'code', type(exc).__name__)})
++    issues.extend(blockers(branch))
++    safety_changes = _safety_changes(baseline, branch, views)
++    if safety_changes:
++        issues.append({'code': 'RECOVERY_POLICY_CHANGED', 'scope': 'configuration_and_authority', 'tables': safety_changes,
++                       'message': '所选分支的配置、预算限额或运行授权与回滚基线不同；当前恢复不能批准这些变更，保持受限等待单独裁决。'})
++    snapshot = {'activation': current, 'rollback_operation_id': operation, 'rollback_record_sha256': c._sha(record),
++                'source_branch': {'runtime_generation': retained['runtime_generation'], 'path': str(branch), 'backup': retained['verified_backup']},
++                'baseline_backup': record['backup'], 'facts': views, 'release_id': release_id,
++                'manifest_sha256': package['manifest_sha256'], 'environment_fingerprint': package['environment_fingerprint'],
++                'config_sha256': c._config_digest(branch), 'schema': schemas, 'credential_binding': credential_binding,
++                'build_approval_binding': build_approval_binding,
++                'blockers': issues, 'safety_policy_changes': safety_changes,
++                'safety_summary': {'baseline': _safety_summary(baseline), 'retained': _safety_summary(branch),
++                                   'policy_tables_requiring_separate_decision': safety_changes},
++                'planned_effects': {'business_stopped': True, 'automatic_start': False, 'automatic_merge': False,
++                    'migration_executed': False, 'live_enabled': False, 'records_deleted': 0,
++                    'declared_mutations': ['runtime_controls STOP', 'runtime object version increment', 'append recovery audit event']}}
++    return snapshot, package
++
++
++def _public(plan):
++    snapshot = plan['snapshot']
++    return {'preview_id': plan['preview_id'], 'preview_sha256': plan['preview_sha256'], 'created_at': plan['created_at'],
++            'status': 'BLOCKED' if snapshot['blockers'] else 'READY_FOR_EXPLICIT_APPROVAL',
++            'expected_generation': snapshot['activation']['generation'], 'release_id': snapshot['release_id'],
++            'source_branch': {'rollback_operation_id': snapshot['rollback_operation_id'],
++                              'runtime_generation': snapshot['source_branch']['runtime_generation'], 'selection': 'RECEIPT_BOUND_RETAINED_BRANCH'},
++            'checks': {'active_matches_baseline': snapshot['facts']['active']['digest'] == snapshot['facts']['baseline']['digest'],
++                       'retained_matches_backup': snapshot['facts']['retained']['digest'] == snapshot['facts']['retained_backup']['digest'],
++                       'schema': snapshot['schema'], 'business_fact_digests': {k: v['digest'] for k, v in snapshot['facts'].items()},
++                       'excluded_nonbusiness': ['worker_presence rows only; schema retained',
++                           'explicit controller sidecars/logs/backups; no business asset exclusion',
++                           'SQLite WAL/SHM filenames; committed WAL included in logical facts']},
++            'differences': {**_diff(snapshot['facts']['baseline'], snapshot['facts']['retained']), 'safety_summary': snapshot['safety_summary']},
++            'blockers': snapshot['blockers'], 'planned_effects': snapshot['planned_effects'],
++            'operator_identity_scope': 'declared local operator; trusted local OS/controller boundary, not authenticated natural-person identity'}
++
++
++def preview_recovery(install_root, *, release_id):
++    root = c._root(install_root)
++    with c._locks(root):
++        snapshot, _ = _collect(root, release_id)
++        plan = {'preview_id': 'recovery_' + uuid.uuid4().hex, 'created_at': c._now(), 'snapshot': snapshot, 'preview_sha256': c._sha(snapshot)}
++        c._immutable(root / 'recovery_previews' / (plan['preview_id'] + '.json'), plan)
++        return _public(plan)
++
++
++def read_preview(install_root, *, preview_id):
++    root = c._root(install_root)
++    with c._locks(root):
++        plan = c._read(root / 'recovery_previews' / (c._id(preview_id) + '.json'))
++        if plan['preview_sha256'] != c._sha(plan['snapshot']):
++            c._fail('RECOVERY_INVALID_SNAPSHOT', 'Stored preview integrity failed')
++        return _public(plan)
++
++
++def _stop_copy(runtime, *, operation_id, actor, reason, preview_id):
++    from apps.api.versioning import current_version, advance_version
++    with sqlite3.connect(runtime / 'business.sqlite') as conn:
++        conn.row_factory = sqlite3.Row
++        conn.execute('BEGIN IMMEDIATE')
++        before = dict(conn.execute('SELECT * FROM runtime_controls WHERE id=1').fetchone())
++        after = {'stopped': 1, 'reason': '回滚分支恢复后保持业务停止；请按恢复检查结果另行批准业务运行。', 'updated_at': c._now()}
++        conn.execute('UPDATE runtime_controls SET stopped=1,reason=?,updated_at=? WHERE id=1', (after['reason'], after['updated_at']))
++        version = advance_version(conn, 'runtime', current_version(conn, 'runtime'))
++        detail = {'operation_id': operation_id, 'preview_id': preview_id, 'before': before, 'after': after,
++                  'operator_reason': reason, 'local_uid': os.getuid(), 'identity_scope': 'LOCAL_OPERATOR_DECLARATION', 'runtime_version': version}
++        import json
++        conn.execute('INSERT INTO audit_events(id,at,actor,action,resource,detail) VALUES(?,?,?,?,?,?)',
++                     ('recovery_' + uuid.uuid4().hex, c._now(), actor, 'RELEASE_RECOVERY_KEEP_STOPPED', operation_id, json.dumps(detail, ensure_ascii=False)))
++    return {'before_stopped': bool(before['stopped']), 'after_stopped': True, 'runtime_version': version,
++            'audit_action': 'RELEASE_RECOVERY_KEEP_STOPPED', 'original_reason_preserved_in_audit': True}
++
++
++def approve_recovery(install_root, *, preview_id, preview_sha256, expected_generation, operation_id, idempotency_key, actor, reason, confirmation):
++    from scripts.release_recovery_facts import facts, blockers
++    root = c._root(install_root)
++    if confirmation != CONFIRMATION:
++        c._fail('RECOVERY_CONFIRMATION_REQUIRED', 'Explicit retained-branch STOP confirmation is required')
++    if (not isinstance(actor, str) or not 1 <= len(actor.strip()) <= 120 or not isinstance(reason, str)
++            or not 2 <= len(reason.strip()) <= 500 or type(expected_generation) is not int or expected_generation < 1):
++        c._fail('RECOVERY_INVALID_APPROVAL', 'Bounded operator, reason and generation are required')
++    request = {'kind': 'APPROVE_RECOVERY', 'preview_id': preview_id, 'preview_sha256': preview_sha256,
++               'expected_generation': expected_generation, 'actor': actor, 'reason': reason, 'confirmation': confirmation,
++               'local_uid': os.getuid()}
++    with c._locks(root):
++        prior = c._begin(root, operation_id, idempotency_key, request)
++        if prior is not None:
++            return prior
++        plan = c._read(root / 'recovery_previews' / (c._id(preview_id) + '.json'))
++        if plan['preview_sha256'] != preview_sha256 or c._sha(plan['snapshot']) != preview_sha256:
++            c._fail('RECOVERY_STALE_PREVIEW', 'Approval does not match the frozen preview')
++        snapshot, package = _collect(root, plan['snapshot']['release_id'], operation_id)
++        if c._sha(snapshot) != preview_sha256 or snapshot['activation']['generation'] != expected_generation:
++            c._fail('RECOVERY_STALE_PREVIEW', 'Recovery facts, safety state or approval changed; preview again')
++        if snapshot['blockers']:
++            c._fail('RECOVERY_BLOCKED', 'Unresolved facts cannot be approved away')
++        current = snapshot['activation']
++        # Preserve both sources. A fresh verified backup proves the selected whole branch is recoverable.
++        backup = c._backup(Path(snapshot['source_branch']['path']))
++        activation = c._next(root, package, current, operation_id, 'ACTIVE_RESEARCH')
++        target = c._runtime(root, activation)
++        c._restore(backup, target)
++        if facts(target)['digest'] != snapshot['facts']['retained']['digest']:
++            c._fail('RECOVERY_BRANCH_CHANGED', 'Restored facts do not match selected branch')
++        if blockers(target):
++            c._fail('RECOVERY_BLOCKED', 'Restored branch reconciliation did not pass')
++        c._event(root, operation_id, 'RECOVERY_FACTS_VERIFIED', source_digest=snapshot['facts']['retained']['digest'], backup=backup)
++        stop_audit = _stop_copy(target, operation_id=operation_id, actor=actor, reason=reason, preview_id=preview_id)
++        c._compatibility(package, target, target=True)
++        health = c._candidate(root, package, activation, target)
++        c._event(root, operation_id, 'RECOVERY_CANDIDATE_HEALTHY', evidence=health, stop_audit=stop_audit)
++        return c._publish(root, operation_id, activation, previous_activation=current, backup=backup, candidate_health=health,
++                          recovery={'preview_id': preview_id, 'preview_sha256': preview_sha256,
++                                    'selected_branch': snapshot['source_branch']['runtime_generation'],
++                                    'source_digest': snapshot['facts']['retained']['digest'], 'stop_audit': stop_audit,
++                                    'retained_sources': True, 'automatic_start': False, 'automatic_business_resume': False,
++                                    'automatic_merge': False, 'live_enabled': False, 'actor': actor, 'reason': reason,
++                                    'operator_identity_scope': 'LOCAL_OPERATOR_DECLARATION', 'local_uid': os.getuid()})
++
++
++approve_recovery = c._record_failure(approve_recovery)
+--- /dev/null
++++ b/scripts/release_recovery_facts.py
+@@ -0,0 +1,421 @@
++"""Read-only bounded recovery evidence. Caller must hold installation writer exclusion.
++
++Per-database BEGIN snapshots include committed WAL; cross-database simultaneity
++requires the controller's offline EX locks. No repair or API calls occur here.
++"""
++from __future__ import annotations
++from contextlib import contextmanager, ExitStack
++from decimal import Decimal, ROUND_HALF_UP
++import hashlib
++import json
++import os
++from pathlib import Path
++import sqlite3
++import stat
++from scripts.application_releases import ReleaseError
++
++MAX_TABLE_ROWS=100000
++MAX_TOTAL_ROWS=300000
++MAX_FILES=20000
++MAX_FILE_BYTES=128*1024*1024
++MAX_TOTAL_BYTES=512*1024*1024
++ASSET_ROOTS=('datasets','raw_inputs','research_library','artifacts','experiments','models','artifact_staging','artifact_objects','artifact_manifests','artifact_quarantine','artifact_migration_snapshots')
++CONTROL_FILES={'auth_tokens.json','.application-binding.json','processes.json','release-stop.json','release-worker.json','lifecycle.lock','manifest.json'}
++CONTROL_DIRS={'logs','backups'}
++REQUIRED={
++ 'business.sqlite':{'jobs','job_events','api_idempotency','runtime_controls','budgets','budget_reservations','training_attempts','training_reservations','training_process_bindings','training_reconciliations','shadow_accounts','shadow_daily_runs','shadow_events'},
++ 'research_catalog.sqlite':{'research_item','research_version'},
++ 'ledger_shadow.sqlite':{'accounts','orders','fills','lots','lot_reservations','ledger_events','reconciliations'},
++ 'artifact_publication.sqlite':{'artifact_schema','artifact_publications','artifact_events'},
++}
++OPTIONAL={'artifact_migrations.sqlite':{'migrations'}}
++
++
++def _fail(code,message):raise ReleaseError(code,message)
++def _canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
++def _sha(value):return hashlib.sha256(value if isinstance(value,bytes) else _canonical(value)).hexdigest()
++def _quote(value):return '"'+value.replace('"','""')+'"'
++
++
++def _root(path):
++    path=Path(path).absolute()
++    if any(p.is_symlink() for p in (path,*path.parents)):_fail('RECOVERY_UNSAFE_PATH','Symlink path is forbidden')
++    if not path.is_dir():_fail('RECOVERY_INPUT_MISSING','Runtime directory is missing')
++    return path.resolve()
++
++
++class Budget:
++    def __init__(self):self.rows=0;self.files=0;self.bytes=0
++    def file(self,path):
++        info=path.lstat()
++        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1:_fail('RECOVERY_UNSAFE_PATH','Nonregular or multiply-linked file is forbidden')
++        self.files+=1;self.bytes+=info.st_size
++        if self.files>MAX_FILES or info.st_size>MAX_FILE_BYTES or self.bytes>MAX_TOTAL_BYTES:_fail('RECOVERY_REVIEW_LIMIT','Recovery input exceeds fixed file budget')
++        return info
++    def row(self,count):
++        self.rows+=1
++        if count>MAX_TABLE_ROWS or self.rows>MAX_TOTAL_ROWS:_fail('RECOVERY_REVIEW_LIMIT','Recovery input exceeds fixed row budget')
++
++
++def _walk(directory,budget,*,excluded=False):
++    # Stream traversal so even an excluded tree cannot allocate an unbounded list.
++    stack=[directory];entries=0
++    while stack:
++        current=stack.pop()
++        with os.scandir(current) as iterator:
++            for entry in iterator:
++                entries+=1
++                if entries>MAX_FILES:_fail('RECOVERY_REVIEW_LIMIT','Recovery tree exceeds fixed entry budget')
++                path=Path(entry.path)
++                if entry.is_symlink():_fail('RECOVERY_UNSAFE_PATH','Symlink in runtime tree')
++                if entry.is_dir(follow_symlinks=False):stack.append(path);continue
++                budget.file(path)
++                yield path
++
++
++def _layout(root,budget):
++    dbs=[];assets={};excluded=[]
++    for path in sorted(root.iterdir()):
++        if path.is_symlink():_fail('RECOVERY_UNSAFE_PATH','Symlink runtime entry')
++        name=path.name
++        if path.is_file() and name.endswith('.sqlite'):
++            budget.file(path);dbs.append(path)
++        elif name in ASSET_ROOTS and path.is_dir():
++            for file in _walk(path,budget):
++                before=file.stat();hasher=hashlib.sha256();read_bytes=0
++                with file.open('rb') as stream:
++                    for chunk in iter(lambda:stream.read(1024*1024),b''):
++                        read_bytes+=len(chunk)
++                        if read_bytes>MAX_FILE_BYTES:_fail('RECOVERY_REVIEW_LIMIT','Asset grew beyond fixed file budget')
++                        hasher.update(chunk)
++                after=file.stat()
++                if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns):_fail('RECOVERY_SOURCE_CHANGED','Asset changed while reading')
++                assets[file.relative_to(root).as_posix()]=hasher.hexdigest()
++        elif name in CONTROL_FILES and path.is_file():
++            budget.file(path);excluded.append(name)
++        elif name in CONTROL_DIRS and path.is_dir():
++            excluded.append(name+'/')
++            for _ in _walk(path,budget,excluded=True):pass
++        elif path.is_file() and name.endswith(('-wal','-shm')) and (root/name.rsplit('-',1)[0]).is_file() and name.rsplit('-',1)[0].endswith('.sqlite'):
++            budget.file(path);excluded.append(name+' (logical SQLite snapshot includes committed WAL)')
++        else:_fail('RECOVERY_UNKNOWN_ROOT_ENTRY','Unclassified runtime root entry: '+name)
++    return dbs,assets,excluded
++
++
++def _cell(value):
++    if value is None:return ['NULL']
++    if isinstance(value,bytes):return ['BLOB',hashlib.sha256(value).hexdigest(),len(value)]
++    if isinstance(value,int):return ['INTEGER',str(value)]
++    if isinstance(value,float):return ['REAL',value.hex()]
++    return ['TEXT',value]
++
++
++@contextmanager
++def _snapshot(runtime):
++    root=_root(runtime);budget=Budget();paths,assets,excluded=_layout(root,budget)
++    with ExitStack() as stack:
++        dbs={};versions={};summaries={};rows={}
++        for path in paths:
++            c=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=1)
++            stack.callback(c.close);c.row_factory=sqlite3.Row
++            c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
++            versions[path.name]=c.execute('PRAGMA data_version').fetchone()[0]
++            if [r[0] for r in c.execute('PRAGMA integrity_check')]!=['ok']:_fail('RECOVERY_DATABASE_INTEGRITY','SQLite integrity check failed: '+path.name)
++            if c.execute('PRAGMA foreign_key_check').fetchone():_fail('RECOVERY_FOREIGN_KEY','SQLite foreign key check failed: '+path.name)
++            dbs[path.name]=c
++            schema=[list(r) for r in c.execute('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name,tbl_name')]
++            schema_version=c.execute('PRAGMA user_version').fetchone()[0]
++            application_id=c.execute('PRAGMA application_id').fetchone()[0]
++            tables={};rows[path.name]={}
++            for row in schema:
++                kind,name,_,_=row
++                if kind!='table':continue
++                columns=[list(r) for r in c.execute('PRAGMA table_xinfo('+_quote(name)+')')]
++                hashes=[];values=[];count=0
++                if path.name=='business.sqlite' and name=='worker_presence':
++                    excluded.append('business.sqlite:worker_presence:rows')
++                else:
++                    for item in c.execute('SELECT * FROM '+_quote(name)):
++                        count+=1;budget.row(count)
++                        hashes.append(_sha([_cell(v) for v in item]));values.append(dict(item))
++                tables[name]={'count':count,'sha256':_sha(sorted(hashes))}
++                rows[path.name][name]=values
++                row.append(columns)
++            summaries[path.name]={'schema_sha256':_sha({'objects':schema,'user_version':schema_version,'application_id':application_id}), 'tables':tables}
++        try:
++            yield root,dbs,rows,{'databases':summaries,'assets':assets,'excluded':sorted(excluded)}
++            for name,c in dbs.items():
++                c.rollback()
++                if c.execute('PRAGMA data_version').fetchone()[0]!=versions[name]:_fail('RECOVERY_SOURCE_CHANGED','Database changed while reading: '+name)
++        except sqlite3.Error:
++            _fail('RECOVERY_DATABASE_UNREADABLE','Recovery database could not be read')
++
++
++def facts(runtime):
++    try:
++        with _snapshot(runtime) as (_,_,_,result):
++            result['digest']=_sha({'databases':result['databases'],'assets':result['assets']})
++            return result
++    except sqlite3.Error:_fail('RECOVERY_DATABASE_UNREADABLE','Recovery database could not be read')
++
++
++def _add(output,code,scope,count=1,message=None):
++    if count:output.append({'code':code,'scope':scope,'count':count,'message':message or code})
++
++
++def _required(rows,output,connections):
++    for db,required in REQUIRED.items():
++        if db not in rows:_add(output,'RECOVERY_REQUIRED_DATABASE_MISSING',db);continue
++        for table in sorted(required-set(rows[db])):_add(output,'RECOVERY_REQUIRED_TABLE_MISSING',db+':'+table)
++    for db,tables in rows.items():
++        if db not in REQUIRED and db not in OPTIONAL:_add(output,'RECOVERY_UNKNOWN_DATABASE',db)
++        if db in OPTIONAL:
++            if set(tables)-OPTIONAL[db]-{'sqlite_sequence'}:_add(output,'RECOVERY_UNKNOWN_DATABASE_SCHEMA',db)
++            for table in OPTIONAL[db]-set(tables):_add(output,'RECOVERY_REQUIRED_TABLE_MISSING',db+':'+table)
++    columns={
++      'business.sqlite':{
++        'jobs':{'id','kind','status','attempt','fence','payload'},'api_idempotency':{'scope','status','request_hash'},
++        'runtime_controls':{'id','stopped','reason','updated_at'},'budgets':{'category','limit_cents','spent_cents','reserved_cents'},
++        'budget_reservations':{'id','category','estimate_cents','actual_cents','status'},
++        'training_attempts':{'job_id','attempt','status'},'training_reservations':{'job_id','status','snapshot','sha256'},
++        'training_process_bindings':{'job_id','attempt','fence','payload','sha256'},'training_reconciliations':{'job_id','payload','sha256'},
++        'shadow_accounts':{'id','paused','enabled'},'shadow_daily_runs':{'id','status'},'shadow_events':{'seq','account_id','at','kind','data','previous_sha','sha'}},
++      'ledger_shadow.sqlite':{
++        'accounts':{'id','environment','initial_cash','cash','frozen_cash','restricted'},
++        'orders':{'id','account_id','symbol','side','quantity','filled_quantity','filled_notional','commission','stamp_tax','reserved_cash','status'},
++        'fills':{'id','account_id','order_id','execution_id','quantity','price','commission','stamp_tax'},
++        'lots':{'id','account_id','symbol','quantity','cost','fill_id'},'lot_reservations':{'order_id','lot_id','quantity'},
++        'ledger_events':{'sequence','id','account_id','event_type','order_id','symbol','trade_date','quantity_delta','cash_delta','frozen_cash_delta','frozen_quantity_delta','details','previous_hash','event_hash','created_at'},
++        'reconciliations':{'id','account_id','status','differences','created_at'}},
++      'artifact_publication.sqlite':{'artifact_publications':{'id','owner_kind','owner_id','task_id','state','manifest','manifest_sha256'}}}
++    for db,tables in columns.items():
++        if db not in connections:continue
++        for table,required in tables.items():
++            if table not in rows[db]:continue
++            found={r[1] for r in connections[db].execute('PRAGMA table_info('+_quote(table)+')')}
++            if not required<=found:_add(output,'RECOVERY_REQUIRED_COLUMNS_MISSING',db+':'+table)
++    return bool(output)
++
++
++def _ledger(rows):
++    """Reconstruct cash, stock and freezes from actual immutable event bodies."""
++    output=[];summaries=[]
++    if 'ledger_shadow.sqlite' not in rows:return [{'code':'LEDGER_MISSING','scope':'ledger_shadow.sqlite','count':1,'message':'Ledger database unavailable'}],[]
++    tables=rows['ledger_shadow.sqlite']
++    if not REQUIRED['ledger_shadow.sqlite']<=set(tables):return [{'code':'LEDGER_SCHEMA_MISSING','scope':'ledger_shadow.sqlite','count':1,'message':'Required ledger tables unavailable'}],[]
++    accounts={r['id']:r for r in tables['accounts']};orders={r['id']:r for r in tables['orders']};fills={r['id']:r for r in tables['fills']};lots={r['id']:r for r in tables['lots']}
++    for collection in ('orders','fills','lots','ledger_events','reconciliations'):
++        _add(output,'LEDGER_ORPHAN_ACCOUNT',collection,sum(r['account_id'] not in accounts for r in tables[collection]))
++    for account_id,account in accounts.items():
++        scope='ledger_shadow.sqlite:account:'+account_id;issues=[];cash=0;frozen=0;quantity={};frozen_quantity={};previous='';event_fill_ids=[]
++        events=sorted((r for r in tables['ledger_events'] if r['account_id']==account_id),key=lambda r:r['sequence'])
++        allowed={'ACCOUNT_OPENED','ORDER_ACCEPTED','FILL','CANCEL_CONFIRMED','RECONCILIATION'}
++        if not events or events[0]['event_type']!='ACCOUNT_OPENED':issues.append('OPEN_EVENT_MISSING')
++        replay_lots={};replay_reserved={}
++        account_lots=[r for r in lots.values() if r['account_id']==account_id]
++        for row in events:
++            body={k:v for k,v in row.items() if k not in ('sequence','event_hash')}
++            try:body['details']=json.loads(body['details'])
++            except (ValueError,TypeError):issues.append('EVENT_JSON_INVALID');break
++            if row['previous_hash']!=previous or _sha(body)!=row['event_hash']:issues.append('EVENT_HASH_CHAIN_MISMATCH')
++            previous=row['event_hash']
++            if row['event_type'] not in allowed:issues.append('UNKNOWN_EVENT_TYPE')
++            if row['event_type']=='ACCOUNT_OPENED' and (row['cash_delta']!=account['initial_cash'] or row!=events[0]):issues.append('OPEN_EVENT_MISMATCH')
++            cash+=row['cash_delta'];frozen+=row['frozen_cash_delta']
++            symbol=row['symbol']
++            if symbol:
++                quantity[symbol]=quantity.get(symbol,0)+row['quantity_delta']
++                frozen_quantity[symbol]=frozen_quantity.get(symbol,0)+row['frozen_quantity_delta']
++            if cash<0 or frozen<0 or frozen>cash or any(v<0 for v in quantity.values()) or any(v<0 for v in frozen_quantity.values()):issues.append('NEGATIVE_REPLAY_BALANCE')
++            order=orders.get(row['order_id'])
++            if row['event_type']=='ORDER_ACCEPTED' and order and order['side']=='SELL':
++                remaining=order['quantity'];reserved={}
++                for lot_id in sorted(replay_lots,key=lambda key:(lots[key]['buy_date'],lots[key]['created_at'],key)):
++                    lot=lots[lot_id]
++                    if lot['symbol']!=order['symbol'] or lot['buy_date']>=order['trade_date']:continue
++                    available=replay_lots[lot_id]['quantity']-sum(r.get(lot_id,0) for r in replay_reserved.values())
++                    take=min(remaining,available)
++                    if take>0:reserved[lot_id]=take;remaining-=take
++                    if not remaining:break
++                if remaining:issues.append('SELL_RESERVATION_REPLAY_MISMATCH')
++                replay_reserved[order['id']]=reserved
++            if row['event_type']=='CANCEL_CONFIRMED':replay_reserved.pop(row['order_id'],None)
++            if row['event_type']=='FILL':
++                fill_id=body['details'].get('fill_id');event_fill_ids.append(fill_id);fill=fills.get(fill_id);order=orders.get(row['order_id'])
++                if not fill or not order:issues.append('FILL_REFERENCE_MISSING');continue
++                side=order['side'];expected_cash=(1 if side=='SELL' else -1)*fill['price']*fill['quantity']-fill['commission']-fill['stamp_tax']
++                if fill['order_id']!=row['order_id'] or fill['account_id']!=account_id or row['cash_delta']!=expected_cash or row['quantity_delta']!=(1 if side=='BUY' else -1)*fill['quantity'] or row['symbol']!=order['symbol']:issues.append('FILL_EVENT_MISMATCH')
++                if side=='BUY':
++                    matching=[lot for lot in account_lots if lot['fill_id']==fill_id]
++                    if len(matching)!=1:issues.append('BUY_LOT_COVERAGE_MISMATCH')
++                    else:
++                        lot=matching[0]
++                        if lot['id'] in replay_lots or lot['symbol']!=order['symbol'] or lot['buy_date']!=fill['trade_date']:issues.append('BUY_LOT_PROVENANCE_MISMATCH')
++                        replay_lots[lot['id']]={'quantity':fill['quantity'],'cost':fill['quantity']*fill['price']+fill['commission']}
++                    if fill['realized_pnl']!=0:issues.append('REALIZED_PNL_REPLAY_MISMATCH')
++                elif side=='SELL':
++                    remaining=fill['quantity'];consumed=0;reserved=replay_reserved.get(order['id'],{})
++                    for lot_id in sorted(reserved,key=lambda key:(lots[key]['buy_date'],lots[key]['created_at'],key)):
++                        state=replay_lots[lot_id];take=min(remaining,reserved[lot_id])
++                        if take<=0:continue
++                        if take>state['quantity'] or state['quantity']<=0:issues.append('SELL_LOT_REPLAY_MISMATCH');break
++                        cost=state['cost'] if take==state['quantity'] else int((Decimal(state['cost'])*take/state['quantity']).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
++                        state['quantity']-=take;state['cost']-=cost;reserved[lot_id]-=take;remaining-=take;consumed+=cost
++                        if not remaining:break
++                    if remaining:issues.append('SELL_LOT_REPLAY_MISMATCH')
++                    if fill['realized_pnl']!=fill['quantity']*fill['price']-fill['commission']-fill['stamp_tax']-consumed:issues.append('REALIZED_PNL_REPLAY_MISMATCH')
++        for lot in account_lots:
++            if replay_lots.get(lot['id'])!={'quantity':lot['quantity'],'cost':lot['cost']}:issues.append('LOT_COST_REPLAY_MISMATCH')
++        expected_reservations={(order_id,lot_id):qty for order_id,reserved in replay_reserved.items() for lot_id,qty in reserved.items() if qty}
++        actual_reservations={(r['order_id'],r['lot_id']):r['quantity'] for r in tables['lot_reservations'] if r['order_id'] in orders and orders[r['order_id']]['account_id']==account_id}
++        if expected_reservations!=actual_reservations:issues.append('LOT_RESERVATION_REPLAY_MISMATCH')
++        actual_positions={};actual_frozen={}
++        account_lots=[r for r in lots.values() if r['account_id']==account_id]
++        for lot in account_lots:
++            actual_positions[lot['symbol']]=actual_positions.get(lot['symbol'],0)+lot['quantity']
++            if lot['quantity']<0 or lot['cost']<0 or lot['fill_id'] not in fills:issues.append('LOT_INVALID')
++        for reservation in tables['lot_reservations']:
++            lot=lots.get(reservation['lot_id']);order=orders.get(reservation['order_id'])
++            if not lot or not order:issues.append('RESERVATION_ORPHAN');continue
++            if lot['account_id']==account_id:
++                if order['account_id']!=account_id or reservation['quantity']<=0 or reservation['quantity']>lot['quantity']:issues.append('RESERVATION_INVALID')
++                actual_frozen[lot['symbol']]=actual_frozen.get(lot['symbol'],0)+reservation['quantity']
++        nonzero=lambda value:{k:v for k,v in value.items() if v}
++        if cash!=account['cash'] or frozen!=account['frozen_cash']:issues.append('CASH_REPLAY_MISMATCH')
++        if nonzero(quantity)!=nonzero(actual_positions) or nonzero(frozen_quantity)!=nonzero(actual_frozen):issues.append('QUANTITY_REPLAY_MISMATCH')
++        ownorders=[o for o in orders.values() if o['account_id']==account_id]
++        if sum(o['reserved_cash'] for o in ownorders)!=account['frozen_cash']:issues.append('ORDER_FROZEN_CASH_MISMATCH')
++        ownfills=[f for f in fills.values() if f['account_id']==account_id]
++        if len({f['execution_id'] for f in ownfills})!=len(ownfills):issues.append('DUPLICATE_EXECUTION_ID')
++        if any(f['quantity']<=0 or f['price']<=0 or f['commission']<0 or f['stamp_tax']<0 for f in ownfills):issues.append('FILL_VALUES_INVALID')
++        if sorted(event_fill_ids)!=sorted(f['id'] for f in ownfills):issues.append('FILL_EVENT_COVERAGE_MISMATCH')
++        from apps.api.ledger import fee,stamp
++        for order in ownorders:
++            if order['status']=='FILLED' and order['filled_quantity']!=order['quantity']:issues.append('ORDER_TERMINAL_QUANTITY_MISMATCH')
++            if order['commission']!=fee(order['filled_notional']) or order['stamp_tax']!=(stamp(order['filled_notional']) if order['side']=='SELL' else 0):issues.append('ORDER_FEE_MISMATCH')
++            subset=[f for f in ownfills if f['order_id']==order['id']]
++            if order['side'] not in ('BUY','SELL') or order['quantity']<=0 or order['filled_quantity']<0 or order['filled_quantity']>order['quantity']:issues.append('ORDER_INVALID')
++            for column,expected in [('filled_quantity',sum(f['quantity'] for f in subset)),('filled_notional',sum(f['quantity']*f['price'] for f in subset)),('commission',sum(f['commission'] for f in subset)),('stamp_tax',sum(f['stamp_tax'] for f in subset))]:
++                if order[column]!=expected:issues.append('ORDER_FILL_TOTAL_MISMATCH')
++        issues=sorted(set(issues))
++        for issue in issues:_add(output,issue,scope)
++        summaries.append({'account_id':account_id,'status':'MISMATCH' if issues else 'EXACT','event_count':len(events),'fill_count':len(ownfills),'event_head_sha256':previous,'replay_sha256':_sha({'cash':cash,'frozen_cash':frozen,'quantities':quantity,'frozen_quantities':frozen_quantity}),'issues':issues})
++    return output,summaries
++
++
++def reconcile_ledger(runtime):
++    try:
++        with _snapshot(runtime) as (_,_,rows,_):
++            issues,summaries=_ledger(rows)
++            return {'status':'MISMATCH' if issues else 'EXACT','accounts':summaries,'blockers':issues}
++    except (sqlite3.Error,KeyError,TypeError,ValueError) as exc:
++        if isinstance(exc,ReleaseError):raise
++        _fail('RECOVERY_LEDGER_UNREADABLE','Ledger schema/data is invalid')
++
++
++def blockers(runtime):
++    output=[]
++    try:
++        with _snapshot(runtime) as (root,connections,rows,_):
++            _required(rows,output,connections)
++            if any(x['code'].startswith('RECOVERY_REQUIRED_') for x in output):return output
++            business=rows['business.sqlite'];ledger=rows['ledger_shadow.sqlite']
++            def counts(table,code,predicate,db='business.sqlite'):
++                _add(output,code,db+':'+table,sum(bool(predicate(r)) for r in rows[db][table]))
++            counts('jobs','RECOVERY_JOBS_NONTERMINAL',lambda r:r['status'] not in ('SUCCEEDED','FAILED','CANCELLED'))
++            counts('api_idempotency','RECOVERY_REQUEST_OUTCOME_UNKNOWN',lambda r:r['status']==0 or not isinstance(r['status'],int) or not 100<=r['status']<=599)
++            controls=business['runtime_controls']
++            if len(controls)!=1 or controls[0]['id']!=1 or controls[0]['stopped'] not in (0,1):
++                _add(output,'RECOVERY_GLOBAL_STOP_STATE_INVALID','runtime_controls')
++            reservations=business['budget_reservations'];budgets={r['category']:r for r in business['budgets']}
++            counts('budget_reservations','RECOVERY_COST_INVALID',lambda r:not isinstance(r['estimate_cents'],int) or r['estimate_cents']<=0 or (r['actual_cents'] is not None and (not isinstance(r['actual_cents'],int) or r['actual_cents']<0 or r['actual_cents']>r['estimate_cents'])))
++            counts('budget_reservations','RECOVERY_COST_UNKNOWN',lambda r:r['status']!='SETTLED' or r['actual_cents'] is None)
++            for category,budget in budgets.items():
++                rs=[r for r in reservations if r['category']==category]
++                spent=sum(r['actual_cents'] for r in rs if r['status']=='SETTLED' and isinstance(r['actual_cents'],int))
++                reserved=sum(r['estimate_cents'] for r in rs if r['status']!='SETTLED')
++                if min(budget['spent_cents'],budget['reserved_cents'],budget['limit_cents'])<0 or budget['spent_cents']!=spent or budget['reserved_cents']!=reserved or spent+reserved>budget['limit_cents']:_add(output,'RECOVERY_BUDGET_TOTAL_MISMATCH','budget:'+category)
++            _add(output,'RECOVERY_BUDGET_CATEGORY_MISSING','budget_reservations',sum(r['category'] not in budgets for r in reservations))
++            counts('training_attempts','RECOVERY_TRAINING_EXECUTION_UNKNOWN',lambda r:r['status'] not in ('FINISHED','STOP_CONFIRMED'))
++            counts('training_reservations','RECOVERY_TRAINING_RESERVATION_PENDING',lambda r:r['status'] not in ('SUCCEEDED','FAILED','CANCELLED','STOP_CONFIRMED'))
++            attempts={(r['job_id'],r['attempt']):r for r in business['training_attempts']}
++            jobs={r['id']:r for r in business['jobs']};training={r['job_id']:r for r in business['training_reservations']}
++            for key,attempt in attempts.items():
++                if key[0] not in jobs or key[0] not in training:_add(output,'RECOVERY_TRAINING_ORPHAN',key[0])
++            for job in jobs.values():
++                if job['kind']=='model_train' and job['id'] not in training:_add(output,'RECOVERY_TRAINING_BUDGET_MISSING',job['id'])
++            reconciliations={r['job_id']:r for r in business['training_reconciliations']}
++            bindings={(r['job_id'],r['attempt']):r for r in business['training_process_bindings']}
++            for job_id,reservation in training.items():
++                snapshot=json.loads(reservation['snapshot'])
++                if _sha(snapshot)!=reservation['sha256']:_add(output,'RECOVERY_TRAINING_SNAPSHOT_INVALID',job_id)
++                if not isinstance(snapshot,dict) or not isinstance(snapshot.get('cost_basis'),dict) or snapshot['cost_basis'].get('total_cost_status')!='KNOWN':
++                    _add(output,'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN',job_id)
++                if reservation['status']=='STOP_CONFIRMED':
++                    receipt=reconciliations.get(job_id);job=jobs.get(job_id)
++                    proof=json.loads(receipt['payload']) if receipt else None
++                    binding=bindings.get((job_id,job['attempt'])) if job else None
++                    binding_payload=json.loads(binding['payload']) if binding else None
++                    valid=(isinstance(proof,dict) and isinstance(binding_payload,dict) and receipt and binding and job
++                           and _sha(proof)==receipt['sha256'] and _sha(binding_payload)==binding['sha256']
++                           and proof.get('job_id')==job_id and proof.get('binding_sha256')==binding['sha256']
++                           and isinstance(proof.get('request'),dict)
++                           and proof['request'].get('expected_attempt')==job['attempt']
++                           and proof['request'].get('expected_fence')==job['fence']
++                           and binding['fence']==job['fence']
++                           and binding_payload.get('job_id')==job_id
++                           and binding_payload.get('attempt')==job['attempt']
++                           and binding_payload.get('fence')==job['fence']
++                           and binding_payload.get('status')=='CAPTURED_MANAGED_PROCESS'
++                           and isinstance(binding_payload.get('domain'),dict) and bool(binding_payload['domain'])
++                           and isinstance(binding_payload.get('process'),dict)
++                           and type(binding_payload['process'].get('pid')) is int
++                           and binding_payload['process']['pid']>0
++                           and type(binding_payload['process'].get('created')) in (int,float)
++                           and proof.get('released')=='CONCURRENCY_ONLY' and type(proof.get('attempts_refunded')) is int
++                           and proof['attempts_refunded']==0 and isinstance(proof.get('probe'),dict)
++                           and proof['probe'].get('stopped_confirmed') is True
++                           and proof['probe'].get('status') in ('DEAD','ZOMBIE','PID_REUSED')
++                           and attempts.get((job_id,job['attempt']),{}).get('status')=='STOP_CONFIRMED')
++                    if not valid:_add(output,'RECOVERY_TRAINING_STOP_PROOF_MISSING',job_id)
++                    if not isinstance(proof,dict) or proof.get('total_cost_status')!='KNOWN':
++                        _add(output,'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN',job_id)
++            counts('orders','RECOVERY_ORDER_NOT_CLOSED',lambda r:r['status'] not in ('FILLED','CANCELLED'),db='ledger_shadow.sqlite')
++            counts('orders','RECOVERY_ORDER_FROZEN',lambda r:r['reserved_cash']!=0,db='ledger_shadow.sqlite')
++            counts('accounts','RECOVERY_ACCOUNT_RESTRICTED',lambda r:r['restricted']!=0 or r['environment']!='shadow' or r['frozen_cash']!=0,db='ledger_shadow.sqlite')
++            _add(output,'RECOVERY_LOT_RESERVATIONS','ledger_shadow.sqlite:lot_reservations',len(ledger['lot_reservations']))
++            last={}
++            for row in ledger['reconciliations']:
++                if row['account_id'] not in last or (row['created_at'],row['id'])>(last[row['account_id']]['created_at'],last[row['account_id']]['id']):last[row['account_id']]=row
++            for account_id,row in last.items():
++                if row['status']!='MATCH' or json.loads(row['differences']):_add(output,'RECOVERY_RECONCILIATION_MISMATCH','account:'+account_id)
++            issues,_=_ledger(rows);output.extend(issues)
++            counts('shadow_accounts','RECOVERY_SHADOW_PAUSED_OR_ENABLED',lambda r:r['paused']!=0 or r['enabled']!=0)
++            counts('shadow_daily_runs','RECOVERY_SHADOW_RUN_UNRESOLVED',lambda r:r['status'] not in ('COMPLETED','RECONCILED_MISSING'))
++            shadow_heads={}
++            for row in sorted(business['shadow_events'],key=lambda r:r['seq']):
++                body={k:row[k] for k in ('account_id','at','kind','previous_sha')};body['data']=json.loads(row['data'])
++                if row['previous_sha']!=shadow_heads.get(row['account_id'],'') or _sha(body)!=row['sha']:_add(output,'RECOVERY_SHADOW_HASH_MISMATCH','shadow_account:'+row['account_id'])
++                shadow_heads[row['account_id']]=row['sha']
++            for publication in rows['artifact_publication.sqlite']['artifact_publications']:
++                if publication['state']!='PUBLISHED':_add(output,'RECOVERY_ARTIFACT_UNRESOLVED','publication:'+publication['id']);continue
++                from apps.api import artifact_publication as ap
++                try:
++                    manifest=ap._manifest(root,publication)  # Read-only actual bytes/manifest hash validation.
++                    target=ap.DOMAIN_TARGETS.get(publication['owner_kind'])
++                    if not target:raise ValueError('Unknown owner')
++                    db,table,column=target;key=ap.TARGET_KEYS.get(publication['owner_kind'],'id')
++                    owner=connections[db].execute('SELECT * FROM '+_quote(table)+' WHERE '+_quote(key)+'=?',(publication['owner_id'],)).fetchone()
++                    value=json.loads(owner[column]) if owner else None
++                    if not isinstance(value,dict) or ap.owner_reference(value).get('publication_id')!=publication['id']:raise ValueError('Owner reference mismatch')
++                    if publication['owner_kind']=='job_result' and owner['status'] not in ('SUCCEEDED','FAILED'):raise ValueError('Nonterminal owner')
++                    if publication['owner_kind']=='api_response' and owner['status']==0:raise ValueError('Unknown outcome')
++                except Exception:_add(output,'RECOVERY_ARTIFACT_OWNER_OR_HASH_INVALID','publication:'+publication['id'])
++            if 'artifact_migrations.sqlite' in rows:
++                for row in rows['artifact_migrations.sqlite'].get('migrations',[]):
++                    if row['status'] not in ('APPLIED','ROLLED_BACK'):_add(output,'RECOVERY_ARTIFACT_MIGRATION_UNRESOLVED','migration:'+row['id'])
++        return output
++    except ReleaseError as exc:
++        return output+[{'code':exc.code,'scope':'runtime','count':1,'message':str(exc)}]
++    except (sqlite3.Error,KeyError,TypeError,ValueError):
++        return output+[{'code':'RECOVERY_SCHEMA_OR_DATA_INVALID','scope':'runtime','count':1,'message':'Required recovery facts could not be safely interpreted'}]
+--- /dev/null
++++ b/tests/test_cont30_cli.py
+@@ -0,0 +1,92 @@
++"""CLI contract tests with explicit stubbed recovery functions; no runtime/process claims."""
++import importlib.util
++import json
++from pathlib import Path
++import sys
++import types
++import pytest
++
++
++@pytest.fixture
++def cli(monkeypatch):
++    path=Path(__file__).resolve().parents[1]/'scripts/release-manager.py'
++    spec=importlib.util.spec_from_file_location('cont30_cli_under_test',path)
++    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
++    import scripts
++    backend=types.ModuleType('scripts.release_recovery')
++    monkeypatch.setitem(sys.modules,'scripts.release_recovery',backend)
++    monkeypatch.setattr(scripts,'release_recovery',backend,raising=False)
++    return module,backend
++
++
++def invoke(cli,monkeypatch,capsys,*args):
++    module,_=cli
++    monkeypatch.setattr(sys,'argv',['release-manager.py','--installation','/tmp/explicit-cli-stub-only',*args])
++    code=module.main();return code,json.loads(capsys.readouterr().out)
++
++
++def approval_args():
++    return ['approve-recovery','--preview-id','review-1','--preview-sha256','a'*64,'--expected-generation','7',
++        '--operation-id','recovery-1','--idempotency-key','unchanged-request-key','--actor','测试声明操作者','--reason','审查保留分支且保持业务停止',
++        '--confirmation','RESTORE_RETAINED_BRANCH_AND_KEEP_STOPPED']
++
++
++def test_preview_and_show_call_read_only_contract_and_drop_private_snapshot(cli,monkeypatch,capsys):
++    _,backend=cli;calls=[]
++    safe={'preview_id':'review-1','preview_sha256':'a'*64,'status':'BLOCKED','expected_generation':7,'release_id':'version-b',
++        'source_branch':{'rollback_operation_id':'rollback-1','runtime_generation':'branch-b','selection':'RECEIPT_BOUND_RETAINED_BRANCH'},
++        'blockers':[{'code':'RECOVERY_PENDING_TASKS','scope':'jobs','count':1,'message':'仍有排队任务'}],
++        'planned_effects':{'business_stopped':True,'automatic_start':False,'automatic_merge':False,'live_enabled':False,'records_deleted':0}}
++    backend.preview_recovery=lambda root,**kw:(calls.append(('preview',root,kw)) or {**safe,'snapshot':{'auth_tokens':'SECRET'},'credential_identity':'PRIVATE'})
++    backend.read_preview=lambda root,**kw:(calls.append(('show',root,kw)) or {**safe,'snapshot':'PRIVATE'})
++    code,result=invoke(cli,monkeypatch,capsys,'recovery-preview','--release-id','version-b');assert code==0 and result==safe
++    code,result=invoke(cli,monkeypatch,capsys,'show-recovery','--preview-id','review-1');assert code==0 and result==safe
++    assert calls[0][2]=={'release_id':'version-b'} and calls[1][2]=={'preview_id':'review-1'}
++    assert 'SECRET' not in json.dumps(result) and 'snapshot' not in result
++
++
++def test_approve_forwards_exact_binding_and_does_not_start_or_resume(cli,monkeypatch,capsys):
++    module,backend=cli;calls=[]
++    monkeypatch.setattr(module,'start_active',lambda *_:pytest.fail('CLI must not start during approval'))
++    backend.approve_recovery=lambda root,**kw:(calls.append((root,kw)) or {'operation_id':'recovery-1','state':'ACTIVE',
++        'activation':{'generation':8,'mode':'ACTIVE_RESEARCH','runtime_generation':'new-generation','credential_identity':'SECRET'},
++        'recovery':{'preview_id':'review-1','stop_audit':{'before_stopped':False,'after_stopped':True,'original_reason':'SECRET'},'selected_branch':{'runtime_generation':'branch-b','snapshot':'SECRET'},'snapshot':'SECRET'},
++        'candidate_health':{'status':'PASS','token':'SECRET'},'snapshot':'SECRET'})
++    code,result=invoke(cli,monkeypatch,capsys,*approval_args());assert code==0
++    assert calls[0][1]==dict(preview_id='review-1',preview_sha256='a'*64,expected_generation=7,operation_id='recovery-1',idempotency_key='unchanged-request-key',actor='测试声明操作者',reason='审查保留分支且保持业务停止',confirmation='RESTORE_RETAINED_BRANCH_AND_KEEP_STOPPED')
++    assert result['recovery']['stop_audit']=={'before_stopped':False,'after_stopped':True}
++    assert result['activation']['generation']==8 and '仍为业务停止' in result['next_action']
++    assert 'SECRET' not in json.dumps(result) and 'credential_identity' not in json.dumps(result)
++
++
++@pytest.mark.parametrize('missing',['--preview-id','--preview-sha256','--expected-generation','--operation-id','--idempotency-key','--actor','--reason','--confirmation'])
++def test_approval_missing_binding_never_calls_backend(cli,monkeypatch,capsys,missing):
++    _,backend=cli;backend.approve_recovery=lambda *a,**kw:pytest.fail('unbound approval')
++    args=approval_args();index=args.index(missing);del args[index:index+2]
++    monkeypatch.setattr(sys,'argv',['release-manager.py','--installation','/tmp/cli-test',*args])
++    with pytest.raises(SystemExit) as e:cli[0].main()
++    assert e.value.code==2;capsys.readouterr()
++
++
++@pytest.mark.parametrize('flag,value',[('--confirmation','UNLOCK_EVERYTHING'),('--actor',' '),('--reason',''),('--expected-generation','not-an-integer')])
++def test_invalid_explicit_approval_rejected_by_parser(cli,monkeypatch,capsys,flag,value):
++    args=approval_args();args[args.index(flag)+1]=value
++    monkeypatch.setattr(sys,'argv',['release-manager.py','--installation','/tmp/cli-test',*args])
++    with pytest.raises(SystemExit) as e:cli[0].main()
++    assert e.value.code==2;capsys.readouterr()
++
++
++@pytest.mark.parametrize('error_code,expected',[('RECOVERY_STALE_PREVIEW','旧批准不能沿用'),('RECOVERY_BLOCKED','全部未决任务'),('RECOVERY_PENDING_COSTS','未决任务、费用'),('RECOVERY_ACTIVE_DIVERGED','分支、账务或资产'),('RECOVERY_BRANCH_CHANGED','旧批准不能沿用'),('RECOVERY_FAILED','recover'),('RECOVERY_CONFIRMATION_REQUIRED','指定确认短语'),('RECOVERY_COMPATIBILITY','恢复中迁移')])
++def test_safe_actionable_error_guidance_never_prints_exception_payload(cli,monkeypatch,capsys,error_code,expected):
++    _,backend=cli
++    def failure(*a,**kw):
++        exc=ValueError('SECRET_TOKEN_AND_PRIVATE_PAYLOAD');exc.code=error_code;raise exc
++    backend.approve_recovery=failure
++    code,result=invoke(cli,monkeypatch,capsys,*approval_args())
++    assert code==1 and result['status']=='BLOCKED' and result['code']==error_code
++    assert expected in result['message'] and 'SECRET' not in json.dumps(result)
++
++
++def test_existing_status_behavior_preserved(cli,monkeypatch,capsys):
++    module,_=cli;monkeypatch.setattr(module.releases,'status',lambda root:{'activation':{'mode':'RECOVERY_REQUIRED','generation':7}})
++    code,result=invoke(cli,monkeypatch,capsys,'status');assert code==0 and result=={'activation':{'mode':'RECOVERY_REQUIRED','generation':7}}
+--- /dev/null
++++ b/tests/test_cont30_facts.py
+@@ -0,0 +1,217 @@
++"""Pure-data recovery evidence: no TestClient, service processes or providers."""
++import json
++import sqlite3
++import shutil
++from pathlib import Path
++import pytest
++from scripts import release_recovery_facts as rf
++from scripts.application_releases import ReleaseError
++
++
++def runtime(tmp_path):
++    from apps.api.core import init_core
++    from apps.api.jobs import init_jobs
++    from apps.api.budgets import init_db as budgets
++    from apps.api.training_recovery import init_db as training
++    from apps.api.shadow_runtime import init_db as shadow
++    from apps.api.artifact_publication import init_artifacts
++    from apps.api import ledger
++    root=tmp_path/'runtime';root.mkdir()
++    init_core(root);init_jobs(root);budgets(root);training(root);shadow(root);init_artifacts(root)
++    with sqlite3.connect(root/'research_catalog.sqlite') as c:
++        c.execute('CREATE TABLE research_item(id TEXT PRIMARY KEY)');c.execute('CREATE TABLE research_version(id TEXT PRIMARY KEY)')
++    with sqlite3.connect(root/'ledger_shadow.sqlite') as c:ledger.schema(c)
++    return root
++
++
++def write(root,sql,args=(),db='business.sqlite'):
++    with sqlite3.connect(root/db) as c:c.execute(sql,args)
++
++
++def codes(root):return {r['code'] for r in rf.blockers(root)}
++
++
++def test_facts_ignore_only_heartbeat_rows_not_schema_or_sequence(tmp_path):
++    root=runtime(tmp_path);before=rf.facts(root)
++    write(root,'INSERT INTO worker_presence VALUES(?,?)',('worker',123))
++    assert rf.facts(root)['digest']==before['digest']
++    write(root,'INSERT INTO audit_events VALUES(?,?,?,?,?,?)',('a','now','owner','action','x','secret-row-value'))
++    after=rf.facts(root)
++    assert after['digest']!=before['digest'] and 'secret-row-value' not in json.dumps(after)
++    write(root,'ALTER TABLE worker_presence ADD COLUMN evidence TEXT')
++    assert rf.facts(root)['databases']['business.sqlite']['schema_sha256']!=after['databases']['business.sqlite']['schema_sha256']
++
++
++def test_sqlite_sequence_is_business_fact_even_when_table_empty(tmp_path):
++    root=runtime(tmp_path)
++    write(root,'CREATE TABLE sequence_golden(id INTEGER PRIMARY KEY AUTOINCREMENT,value TEXT)')
++    before=rf.facts(root)
++    write(root,"INSERT INTO sequence_golden(value) VALUES('one')")
++    write(root,'DELETE FROM sequence_golden')
++    after=rf.facts(root)
++    assert before['databases']['business.sqlite']['tables']['sequence_golden']==after['databases']['business.sqlite']['tables']['sequence_golden']
++    assert before['digest']!=after['digest']
++
++
++def test_log_sidecar_exclusions_do_not_change_digest_but_asset_does(tmp_path):
++    root=runtime(tmp_path);before=rf.facts(root)
++    (root/'auth_tokens.json').write_text('{"secret":"not-exported"}')
++    (root/'logs').mkdir();(root/'logs/runtime.log').write_text('secret runtime log')
++    assert rf.facts(root)['digest']==before['digest']
++    assert 'auth_tokens.json' in rf.facts(root)['excluded']
++    (root/'raw_inputs').mkdir();(root/'raw_inputs/data.csv').write_text('data')
++    assert rf.facts(root)['digest']!=before['digest']
++
++
++def test_unknown_root_pending_and_symlink_in_excluded_backup_refused(tmp_path):
++    root=runtime(tmp_path);(root/'unknown.pending').write_text('x')
++    with pytest.raises(ReleaseError,match='Unclassified'):rf.facts(root)
++    (root/'unknown.pending').unlink();(root/'backups').mkdir();(root/'backups/escape').symlink_to(tmp_path)
++    with pytest.raises(ReleaseError,match='Symlink'):rf.facts(root)
++
++
++def test_committed_wal_is_hashed_logically(tmp_path):
++    root=runtime(tmp_path);before=rf.facts(root)
++    c=sqlite3.connect(root/'business.sqlite');c.execute('PRAGMA journal_mode=WAL')
++    try:
++        c.execute("INSERT INTO audit_events VALUES('wal','now','owner','action','x','committed')");c.commit()
++        assert (root/'business.sqlite-wal').exists()
++        assert rf.facts(root)['digest']!=before['digest']
++        assert rf.facts(root)['databases']['business.sqlite']['tables']['audit_events']['count']==1
++    finally:c.close()
++
++
++def test_integrity_and_foreign_key_fail_closed(tmp_path):
++    root=runtime(tmp_path)
++    write(root,"INSERT INTO job_events(job_id,at,event,detail) VALUES('missing','now','x','{}')")
++    with pytest.raises(ReleaseError) as exc:rf.facts(root)
++    assert exc.value.code=='RECOVERY_FOREIGN_KEY'
++    assert 'RECOVERY_FOREIGN_KEY' in codes(root)
++
++
++def test_row_and_file_limits_have_explicit_code(tmp_path,monkeypatch):
++    root=runtime(tmp_path);monkeypatch.setattr(rf,'MAX_TABLE_ROWS',0)
++    with pytest.raises(ReleaseError) as exc:rf.facts(root)
++    assert exc.value.code=='RECOVERY_REVIEW_LIMIT'
++    monkeypatch.setattr(rf,'MAX_TABLE_ROWS',100000);monkeypatch.setattr(rf,'MAX_FILE_BYTES',1)
++    with pytest.raises(ReleaseError) as exc:rf.facts(root)
++    assert exc.value.code=='RECOVERY_REVIEW_LIMIT'
++
++
++def test_unknown_database_hashed_and_blocks_recovery(tmp_path):
++    root=runtime(tmp_path);write(root,'CREATE TABLE external_execution(id TEXT)',db='unrecognized.sqlite')
++    assert 'unrecognized.sqlite' in rf.facts(root)['databases']
++    assert 'RECOVERY_UNKNOWN_DATABASE' in codes(root)
++
++
++def test_all_nonterminal_jobs_and_unknown_request_block(tmp_path):
++    root=runtime(tmp_path)
++    for i,state in enumerate(('QUEUED','RUNNING','BUDGET_BLOCKED','CANCEL_REQUESTED','ALIEN')):
++        write(root,'INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES(?,?,?,?,?,?)',(str(i),'document_translate','{}',state,'now','now'))
++    write(root,"INSERT INTO api_idempotency VALUES('key','hash',0,'{}','now')")
++    result=rf.blockers(root)
++    assert next(r for r in result if r['code']=='RECOVERY_JOBS_NONTERMINAL')['count']==5
++    assert 'RECOVERY_REQUEST_OUTCOME_UNKNOWN' in {r['code'] for r in result}
++
++
++def test_unknown_cost_and_budget_imbalance_not_zero(tmp_path):
++    root=runtime(tmp_path)
++    write(root,"INSERT INTO budgets VALUES('translation',1000,37,125)")
++    write(root,"INSERT INTO budget_reservations VALUES('r','translation',125,NULL,'RESERVED','now')")
++    assert {'RECOVERY_COST_UNKNOWN','RECOVERY_BUDGET_TOTAL_MISMATCH'}<=codes(root)
++
++
++def test_clean_account_replays_and_cash_tampering_blocks(tmp_path):
++    from apps.api import ledger
++    root=runtime(tmp_path)
++    with sqlite3.connect(root/'ledger_shadow.sqlite') as c:
++        c.row_factory=sqlite3.Row
++        c.execute("INSERT INTO accounts(id,name,environment,initial_cash,cash,created_at) VALUES('a','synthetic','shadow',10000,10000,'now')")
++        ledger.event(c,'a','ACCOUNT_OPENED',cash_delta=10000,details={'environment':'shadow'})
++    assert rf.reconcile_ledger(root)['status']=='EXACT'
++    assert codes(root)==set()
++    write(root,"UPDATE accounts SET cash=9999 WHERE id='a'",db='ledger_shadow.sqlite')
++    assert rf.reconcile_ledger(root)['status']=='MISMATCH'
++    assert 'CASH_REPLAY_MISMATCH' in codes(root)
++
++
++def test_hash_chain_and_unknown_event_types_block(tmp_path):
++    from apps.api import ledger
++    root=runtime(tmp_path)
++    with sqlite3.connect(root/'ledger_shadow.sqlite') as c:
++        c.row_factory=sqlite3.Row;c.execute("INSERT INTO accounts(id,name,environment,initial_cash,cash,created_at) VALUES('a','synthetic','shadow',100,100,'now')")
++        ledger.event(c,'a','ACCOUNT_OPENED',cash_delta=100)
++        ledger.event(c,'a','UNKNOWN_EXECUTION')
++    assert 'UNKNOWN_EVENT_TYPE' in codes(root)
++    write(root,'DROP TRIGGER ledger_no_update',db='ledger_shadow.sqlite')
++    write(root,"UPDATE ledger_events SET previous_hash='tampered' WHERE event_type='UNKNOWN_EXECUTION'",db='ledger_shadow.sqlite')
++    assert 'EVENT_HASH_CHAIN_MISMATCH' in codes(root)
++
++
++def test_missing_required_schema_and_unresolved_publication_are_blockers(tmp_path):
++    root=runtime(tmp_path)
++    write(root,"INSERT INTO artifact_publications VALUES('p','unknown','x','t','VERIFIED','now','now',NULL,NULL,NULL)",db='artifact_publication.sqlite')
++    assert 'RECOVERY_ARTIFACT_UNRESOLVED' in codes(root)
++    write(root,'DROP TABLE training_attempts')
++    assert 'RECOVERY_REQUIRED_TABLE_MISSING' in codes(root)
++
++
++def test_preserved_global_stop_is_safe_but_missing_stop_row_is_not(tmp_path):
++    root=runtime(tmp_path);before=rf.facts(root)['digest']
++    write(root,"UPDATE runtime_controls SET stopped=1,reason='retain previous stop'")
++    assert codes(root)==set()
++    assert rf.facts(root)['digest']!=before
++    write(root,'DELETE FROM runtime_controls')
++    assert 'RECOVERY_GLOBAL_STOP_STATE_INVALID' in codes(root)
++
++
++def test_actual_backup_digest_matches_source_without_control_metadata(tmp_path):
++    from apps.api.platform import create_backup
++    root=runtime(tmp_path);(root/'auth_tokens.json').write_text('{}')
++    before=rf.facts(root)['digest'];manifest=create_backup(root)
++    backup=root/'backups'/manifest['id']
++    assert rf.facts(backup)['digest']==before
++    assert rf.facts(root)['digest']==before
++    assert 'manifest.json' in rf.facts(backup)['excluded']
++
++
++@pytest.mark.parametrize('tamper',['cost','realized_pnl'])
++def test_fifo_partial_sale_cost_and_realized_pnl_replay(tmp_path,tamper):
++    from types import SimpleNamespace
++    from apps.api import ledger
++    root=runtime(tmp_path)
++    request=SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(var_dir=root)))
++    account=ledger.create_account(ledger.AccountInput(name='synthetic FIFO golden',initial_cash='10000.00'),request)
++    def trade(side,qty,price,date,execution):
++        order=ledger.create_order(account['id'],ledger.OrderInput(symbol='600000.SH',side=side,quantity=qty,price=price,trade_date=date),request)
++        ledger.fill_order(order['id'],ledger.FillInput(execution_id=execution,quantity=qty,price=price,trade_date=date),request)
++    trade('BUY',300,'10.00','2026-10-08','buy')
++    trade('SELL',100,'11.00','2026-10-09','sell')
++    with sqlite3.connect(root/'ledger_shadow.sqlite') as db:
++        # HALF_UP(300500 *100/300) =100167 basis consumed; remaining200333.
++        assert db.execute('SELECT quantity,cost FROM lots').fetchone()==(200,200333)
++        assert db.execute("SELECT realized_pnl FROM fills WHERE execution_id='sell'").fetchone()==(9278,)
++    assert rf.reconcile_ledger(root)['status']=='EXACT'
++    if tamper=='cost':write(root,'UPDATE lots SET cost=cost-1',db='ledger_shadow.sqlite')
++    else:write(root,"UPDATE fills SET realized_pnl=realized_pnl+1 WHERE execution_id='sell'",db='ledger_shadow.sqlite')
++    assert rf.reconcile_ledger(root)['status']=='MISMATCH'
++
++
++@pytest.mark.parametrize('mutation',['none','fence','truthy','probe','attempt'])
++def test_training_stop_proof_is_bound_and_unknown_total_cost_never_cleared(tmp_path,mutation):
++    root=runtime(tmp_path)
++    write(root,"INSERT INTO jobs(id,kind,payload,status,created_at,updated_at,attempt,fence) VALUES('j','model_train','{}','FAILED','now','now',1,2)")
++    snapshot={'cost_basis':{'kind':'LOCAL_NO_EXTERNAL_CALLS','external_api_cost_cny':'0.00','total_cost_status':'UNKNOWN'}}
++    write(root,'INSERT INTO training_reservations VALUES(?,?,?,?,?)',('j',json.dumps(snapshot),rf._sha(snapshot),'STOP_CONFIRMED',1))
++    write(root,'INSERT INTO training_attempts VALUES(?,?,?,?,?)',('j',1,'STOP_CONFIRMED','now',1))
++    binding={'job_id':'j','attempt':1,'fence':2,'status':'CAPTURED_MANAGED_PROCESS','domain':{'boot_id':'synthetic'},'process':{'pid':123,'created':1.0}}
++    proof={'job_id':'j','request':{'expected_attempt':1,'expected_fence':2},'binding_sha256':rf._sha(binding),'released':'CONCURRENCY_ONLY','attempts_refunded':0,'probe':{'status':'DEAD','stopped_confirmed':True},'total_cost_status':'UNKNOWN'}
++    if mutation=='fence':proof['request']['expected_fence']=1
++    if mutation=='truthy':proof['probe']['stopped_confirmed']='true'
++    if mutation=='probe':proof['probe']['status']='RUNNING'
++    if mutation=='attempt':proof['request']['expected_attempt']=2
++    write(root,'INSERT INTO training_process_bindings VALUES(?,?,?,?,?)',('j',1,2,json.dumps(binding),rf._sha(binding)))
++    write(root,'INSERT INTO training_reconciliations VALUES(?,?,?)',('j',json.dumps(proof),rf._sha(proof)))
++    result=codes(root)
++    assert 'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN' in result
++    assert ('RECOVERY_TRAINING_STOP_PROOF_MISSING' in result)==(mutation!='none')
+--- /dev/null
++++ b/tests/test_cont30_independent.py
+@@ -0,0 +1,255 @@
++"""Independent preregistered recovery integrity and permission goldens.
++
++Mechanical package fixture is shared; assertions and injected contradictions are
++independently selected. Actual candidate processes require a serial test window.
++"""
++import json
++import sqlite3
++from contextlib import contextmanager
++from pathlib import Path
++import pytest
++from scripts import application_releases as c
++from scripts import release_recovery as recovery
++
++
++@contextmanager
++def closed_database(path):
++    connection=sqlite3.connect(path)
++    try:
++        with connection:
++            yield connection
++    finally:
++        connection.close()
++
++
++def installation_after_rollback(tmp_path, before_rollback=None, before_upgrade=None):
++    from tests.test_cont28_runtime import make_install
++    install,_,_=make_install(tmp_path)
++    if before_upgrade:before_upgrade(c._runtime(install,c.status(install)['activation']))
++    check=c.precheck(install,release_id='fixture-b')
++    upgraded=c.activate(install,release_id='fixture-b',precheck_id=check['precheck_id'],operation_id='upgrade',idempotency_key='upgrade',expected_generation=1)
++    original=c._runtime(install,upgraded['activation'])
++    if before_rollback:before_rollback(original)
++    plan=c.plan_rollback(install,target_activation_id='upgrade')
++    result=c.rollback(install,plan_id=plan['plan_id'],plan_sha256=plan['plan_sha256'],operation_id='rollback',idempotency_key='rollback',expected_generation=2)
++    return install,result,original
++
++
++def approve(install,preview,**changes):
++    args=dict(preview_id=preview['preview_id'],preview_sha256=preview['preview_sha256'],expected_generation=preview['expected_generation'],operation_id='independent-recovery',idempotency_key='independent-recovery',actor='local-independent-review',reason='Preserve exact retained research facts while keeping business stopped',confirmation=recovery.CONFIRMATION)
++    args.update(changes)
++    return recovery.approve_recovery(install,**args)
++
++
++def add_budget_limit(runtime):
++    with closed_database(runtime/'business.sqlite') as db:
++        db.execute("INSERT INTO budgets VALUES('independent',1000,0,0)")
++
++
++def add_settled_cost(runtime):
++    with closed_database(runtime/'business.sqlite') as db:
++        db.execute("UPDATE budgets SET spent_cents=37 WHERE category='independent'")
++        db.execute("INSERT INTO budget_reservations VALUES('independent-settled','independent',100,37,'SETTLED','2026-10-01T00:00:00+00:00')")
++
++
++def test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent(tmp_path):
++    install,rolled,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
++    from scripts.release_recovery_facts import facts
++    old_active=c._runtime(install,rolled['activation']);before=facts(old_active)['digest'];later=facts(original)['digest']
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    assert preview['status']=='READY_FOR_EXPLICIT_APPROVAL',preview
++    assert preview['source_branch']['runtime_generation']==original.name
++    result=approve(install,preview);new=c._runtime(install,result['activation'])
++    assert new!=old_active and new!=original
++    assert result['activation']['mode']=='ACTIVE_RESEARCH'
++    assert result['recovery']['automatic_start'] is False
++    with closed_database(new/'business.sqlite') as db:
++        assert db.execute("SELECT spent_cents,reserved_cents FROM budgets WHERE category='independent'").fetchone()==(37,0)
++        assert db.execute("SELECT actual_cents FROM budget_reservations WHERE id='independent-settled'").fetchone()==(37,)
++        assert db.execute('SELECT stopped FROM runtime_controls WHERE id=1').fetchone()==(1,)
++        assert db.execute("SELECT COUNT(*) FROM audit_events WHERE action='RELEASE_RECOVERY_KEEP_STOPPED'").fetchone()==(1,)
++    assert facts(old_active)['digest']==before and facts(original)['digest']==later
++    assert not (new/'processes.json').exists()
++    generations=set((install/'generations').iterdir())
++    assert approve(install,preview)==result
++    assert set((install/'generations').iterdir())==generations
++    with pytest.raises(c.ReleaseError) as error:approve(install,preview,reason='Changed approval reason')
++    assert error.value.code=='IDEMPOTENCY_CONFLICT'
++
++
++def test_existing_global_stop_is_preserved_not_a_recovery_dead_end(tmp_path):
++    def stop(runtime):
++        with closed_database(runtime/'business.sqlite') as db:
++            db.execute("UPDATE runtime_controls SET stopped=1,reason='original protective stop' WHERE id=1")
++    install,_,_=installation_after_rollback(tmp_path,stop)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    assert preview['status']=='READY_FOR_EXPLICIT_APPROVAL',preview
++    result=approve(install,preview)
++    with closed_database(c._runtime(install,result['activation'])/'business.sqlite') as db:
++        assert db.execute('SELECT stopped FROM runtime_controls WHERE id=1').fetchone()==(1,)
++        detail=json.loads(db.execute("SELECT detail FROM audit_events WHERE action='RELEASE_RECOVERY_KEEP_STOPPED'").fetchone()[0])
++        assert detail['before']['reason']=='original protective stop'
++
++
++@pytest.mark.parametrize('mutation',['active_fact','retained_asset','credentials'])
++def test_approval_rechecks_actual_facts_and_private_credential_binding(tmp_path,mutation):
++    install,rolled,original=installation_after_rollback(tmp_path)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    assert preview['status']=='READY_FOR_EXPLICIT_APPROVAL',preview
++    pointer=(install/'activation.json').read_bytes()
++    if mutation=='active_fact':
++        with closed_database(c._runtime(install,rolled['activation'])/'business.sqlite') as db:
++            db.execute("UPDATE runtime_controls SET reason='unreviewed branch change' WHERE id=1")
++    elif mutation=='retained_asset':
++        branch=Path(rolled['retained_branch']['restored_copy']);(branch/'datasets').mkdir(exist_ok=True)
++        (branch/'datasets/unreviewed.txt').write_text('new unreviewed asset')
++    else:
++        path=install/'controller/auth_tokens.json';tokens=json.loads(path.read_text());tokens['owner']='independent-replaced-controller-credential';path.write_text(json.dumps(tokens))
++    with pytest.raises(c.ReleaseError) as error:approve(install,preview)
++    assert error.value.code=='RECOVERY_STALE_PREVIEW'
++    assert (install/'activation.json').read_bytes()==pointer
++
++
++def test_unknown_125_cent_cost_cannot_be_approved_as_zero(tmp_path):
++    def unknown(runtime):
++        with closed_database(runtime/'business.sqlite') as db:
++            db.execute("UPDATE budgets SET reserved_cents=125 WHERE category='independent'")
++            db.execute("INSERT INTO budget_reservations VALUES('independent-pending','independent',125,NULL,'RESERVED','2026-10-01T00:00:00+00:00')")
++    install,_,original=installation_after_rollback(tmp_path,unknown,add_budget_limit)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    assert preview['status']=='BLOCKED'
++    assert any(x['code']=='RECOVERY_COST_UNKNOWN' for x in preview['blockers'])
++    with pytest.raises(c.ReleaseError) as error:approve(install,preview)
++    assert error.value.code=='RECOVERY_BLOCKED'
++    with closed_database(original/'business.sqlite') as db:
++        assert db.execute("SELECT actual_cents FROM budget_reservations WHERE id='independent-pending'").fetchone()==(None,)
++        assert db.execute("SELECT reserved_cents FROM budgets WHERE category='independent'").fetchone()==(125,)
++
++
++def test_preview_digest_does_not_expose_controller_credentials(tmp_path):
++    install,_,_=installation_after_rollback(tmp_path)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    public=json.dumps(preview)
++    tokens=json.loads((install/'controller/auth_tokens.json').read_text())
++    assert 'credential_binding' not in public
++    assert c._sha(tokens) not in public
++    assert all(value not in public for value in tokens.values())
++    assert recovery.read_preview(install,preview_id=preview['preview_id'])==preview
++
++
++def test_candidate_failure_preserves_restricted_pointer_and_original_facts(tmp_path,monkeypatch):
++    install,_,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    pointer=(install/'activation.json').read_bytes()
++    from scripts.release_recovery_facts import facts
++    before=facts(original)['digest']
++    def failed(*args):raise OSError('independent candidate probe failure')
++    monkeypatch.setattr(c,'_candidate',failed)
++    with pytest.raises(OSError):approve(install,preview)
++    assert (install/'activation.json').read_bytes()==pointer
++    assert facts(original)['digest']==before
++    assert c.status(install)['activation']['mode']=='RECOVERY_REQUIRED'
++
++
++def test_package_schema_compatibility_cannot_be_approved_away(tmp_path):
++    install,_,_=installation_after_rollback(tmp_path)
++    preview=recovery.preview_recovery(install,release_id='fixture-a')
++    assert preview['status']=='BLOCKED'
++    assert any(b['code']=='RECOVERY_COMPATIBILITY' for b in preview['blockers'])
++    with pytest.raises(c.ReleaseError) as error:approve(install,preview)
++    assert error.value.code=='RECOVERY_BLOCKED'
++
++
++@pytest.mark.parametrize('change',['raise_limit','new_category'])
++def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
++    def changed(runtime):
++        with closed_database(runtime/'business.sqlite') as db:
++            if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
++            else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
++    install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
++    preview=recovery.preview_recovery(install,release_id='fixture-b')
++    assert preview['status']=='BLOCKED'
++    assert any(b['code']=='RECOVERY_POLICY_CHANGED' for b in preview['blockers'])
++    with pytest.raises(c.ReleaseError) as error:approve(install,preview)
++    assert error.value.code=='RECOVERY_BLOCKED'
++
++
++def test_recovery_financial_replay_checks_lot_cost_not_only_cash_quantity(tmp_path):
++    from types import SimpleNamespace
++    from tests.test_cont30_facts import runtime
++    from apps.api import ledger
++    from scripts import release_recovery_facts as rf
++    root=runtime(tmp_path)
++    request=SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(var_dir=root)))
++    account=ledger.create_account(ledger.AccountInput(name='independent golden',initial_cash='10000.00'),request)
++    order=ledger.create_order(account['id'],ledger.OrderInput(symbol='600000.SH',side='BUY',quantity=100,price='10.00',trade_date='2026-10-08'),request)
++    fill=ledger.FillInput(execution_id='unique-independent',quantity=100,price='10.00',trade_date='2026-10-08')
++    ledger.fill_order(order['id'],fill,request)
++    for _ in range(10):assert ledger.fill_order(order['id'],fill,request)['duplicate'] is True
++    with closed_database(root/'ledger_shadow.sqlite') as db:
++        assert db.execute('SELECT cash FROM accounts').fetchone()==(899500,)
++        assert db.execute('SELECT quantity,cost FROM lots').fetchone()==(100,100500)
++        assert db.execute('SELECT COUNT(*) FROM fills').fetchone()==(1,)
++    assert rf.reconcile_ledger(root)['status']=='EXACT'
++    with closed_database(root/'ledger_shadow.sqlite') as db:
++        db.execute('UPDATE lots SET cost=cost-1')
++    # One-cent basis loss affects future realized P&L despite unchanged balances.
++    assert rf.reconcile_ledger(root)['status']=='MISMATCH'
++
++
++def test_stopped_training_unknown_total_fee_is_not_settled_by_recovery(tmp_path):
++    from tests.test_cont30_facts import runtime
++    from apps.api.core import digest
++    from scripts import release_recovery_facts as rf
++    root=runtime(tmp_path)
++    # Synthetic persisted process-absence proof, not an actual PID inspection.
++    snapshot={'cost_basis':{'kind':'LOCAL_NO_EXTERNAL_CALLS','external_api_cost_cny':'0.00','total_cost_status':'KNOWN'}}
++    binding={'job_id':'independent-training','attempt':3,'fence':7,'status':'CAPTURED_MANAGED_PROCESS','domain':{'boot_id':'synthetic-independent'},'process':{'pid':123,'created':1.0}}
++    receipt={'job_id':'independent-training','request':{'expected_attempt':3,'expected_fence':7},'binding_sha256':digest(binding),'released':'CONCURRENCY_ONLY','attempts_refunded':0,'probe':{'status':'DEAD','stopped_confirmed':True},'total_cost_status':'UNKNOWN'}
++    with closed_database(root/'business.sqlite') as db:
++        db.execute("INSERT INTO jobs(id,kind,payload,status,created_at,updated_at,attempt,fence) VALUES('independent-training','model_train','{}','FAILED','now','now',3,7)")
++        db.execute('INSERT INTO training_reservations VALUES(?,?,?,?,?)',('independent-training',json.dumps(snapshot),digest(snapshot),'STOP_CONFIRMED',None))
++        db.execute('INSERT INTO training_attempts VALUES(?,?,?,?,?)',('independent-training',3,'STOP_CONFIRMED','now',None))
++        db.execute('INSERT INTO training_process_bindings VALUES(?,?,?,?,?)',('independent-training',3,7,json.dumps(binding),digest(binding)))
++        db.execute('INSERT INTO training_reconciliations VALUES(?,?,?)',('independent-training',json.dumps(receipt),digest(receipt)))
++    before=rf.facts(root)['digest']
++    result={item['code'] for item in rf.blockers(root)}
++    assert 'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN' in result
++    assert 'RECOVERY_TRAINING_STOP_PROOF_MISSING' not in result
++    assert rf.facts(root)['digest']==before
++    with closed_database(root/'business.sqlite') as db:
++        assert db.execute('SELECT actual_wall_seconds FROM training_reservations').fetchone()==(None,)
++        assert json.loads(db.execute('SELECT payload FROM training_reconciliations').fetchone()[0])['total_cost_status']=='UNKNOWN'
++
++
++def test_rollback_inventory_ignores_only_corresponding_sqlite_shm_cache(tmp_path):
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    with closed_database(runtime/'business.sqlite') as db:
++        db.execute('CREATE TABLE authoritative(id INTEGER PRIMARY KEY,value TEXT)')
++        db.execute("INSERT INTO authoritative VALUES(1,'original fact')")
++    # A cache sidecar without an active reader is disposable, unlike its database.
++    cache=runtime/'business.sqlite-shm';cache.write_bytes(b'first cache representation')
++    before=c._inventory(runtime)
++    cache.write_bytes(b'another cache representation')
++    assert c._inventory(runtime)==before
++    orphan=runtime/'unbound.sqlite-shm';orphan.write_bytes(b'unclassified data')
++    assert c._inventory(runtime)!=before
++    assert 'unbound.sqlite-shm' in {v['path'] for v in c._inventory(runtime)['files']}
++
++
++def test_rollback_inventory_still_binds_actual_committed_wal_changes(tmp_path):
++    runtime=tmp_path/'runtime';runtime.mkdir()
++    connection=sqlite3.connect(runtime/'business.sqlite')
++    try:
++        assert connection.execute('PRAGMA journal_mode=WAL').fetchone()[0]=='wal'
++        connection.execute('PRAGMA wal_autocheckpoint=0')
++        connection.execute('CREATE TABLE authoritative(id INTEGER PRIMARY KEY,value TEXT)');connection.commit()
++        before=c._inventory(runtime)
++        connection.execute("INSERT INTO authoritative VALUES(1,'committed after preview')");connection.commit()
++        after=c._inventory(runtime)
++        old={r['path']:r['sha256'] for r in before['files']};new={r['path']:r['sha256'] for r in after['files']}
++        assert 'business.sqlite-wal' in old and 'business.sqlite-wal' in new
++        assert old['business.sqlite-wal']!=new['business.sqlite-wal']
++        assert before!=after
++        assert connection.execute('SELECT value FROM authoritative').fetchone()==('committed after preview',)
++    finally:connection.close()
+--- /dev/null
++++ b/tests/test_cont30_process_recovery.py
+@@ -0,0 +1,87 @@
++"""Real CLI and abrupt-process boundaries; isolated synthetic installations only."""
++import json
++import os
++import subprocess
++import sys
++from pathlib import Path
++
++import pytest
++from scripts import application_releases as c
++from scripts import release_recovery as recovery
++from scripts.release_recovery_facts import facts
++from tests.test_cont30_recovery import rolled_install, args
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def cli(install, *arguments):
++    result = subprocess.run([sys.executable, str(ROOT/'scripts/release-manager.py'),
++                             '--installation', str(install), *arguments],
++                            cwd=ROOT, text=True, capture_output=True, timeout=90)
++    assert result.returncode == 0, result.stdout
++    return json.loads(result.stdout)
++
++
++def test_actual_cli_preview_read_approve_idempotent_no_automatic_start(tmp_path):
++    install, _, _ = rolled_install(tmp_path)
++    preview = cli(install, 'recovery-preview', '--release-id', 'fixture-b')
++    assert preview['status'] == 'READY_FOR_EXPLICIT_APPROVAL'
++    assert cli(install, 'show-recovery', '--preview-id', preview['preview_id']) == preview
++    arguments = ['approve-recovery', '--preview-id', preview['preview_id'],
++                 '--preview-sha256', preview['preview_sha256'], '--expected-generation',
++                 str(preview['expected_generation']), '--operation-id', 'cli-approved',
++                 '--idempotency-key', 'cli-approved', '--actor', 'isolated-cli-owner',
++                 '--reason', '审查隔离合成夹具，保留停止状态', '--confirmation', recovery.CONFIRMATION]
++    approved = cli(install, *arguments)
++    assert approved['state'] == 'ACTIVE_RESEARCH'
++    assert approved['recovery']['stop_audit']['after_stopped'] is True
++    assert approved['recovery']['automatic_start'] is False
++    assert cli(install, *arguments) == approved
++    active = c.status(install)['activation']
++    assert not (c._runtime(install, active)/'processes.json').exists()
++    output = json.dumps([preview, approved])
++    assert 'credential_binding' not in output and 'build_approval_binding' not in output
++
++
++@pytest.mark.parametrize('event', ['POINTER_PREPARED', 'POINTER_COMMITTED'])
++def test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery(tmp_path, event):
++    install, rolled, original = rolled_install(tmp_path)
++    retained = Path(rolled['retained_branch']['restored_copy'])
++    before = {str(p): facts(p)['digest'] for p in (original, retained)}
++    preview = recovery.preview_recovery(install, release_id='fixture-b')
++    payload = tmp_path/'approval.json'
++    payload.write_text(json.dumps(args(preview)))
++    script = '''import json,os,sys
++from scripts import application_releases as c, release_recovery as r
++original=c._event
++def event(root,operation_id,state,**details):
++    result=original(root,operation_id,state,**details)
++    if operation_id=='approve-recovery' and state==sys.argv[3]: os._exit(73)
++    return result
++c._event=event
++r.approve_recovery(sys.argv[1],**json.load(open(sys.argv[2])))
++'''
++    child = subprocess.run([sys.executable, '-c', script, str(install), str(payload), event],
++                           cwd=ROOT, env={**os.environ, 'PYTHONPATH': str(ROOT)},
++                           capture_output=True, timeout=90)
++    assert child.returncode == 73, child.stderr.decode()
++    assert not (install/'operations/approve-recovery/result.json').exists()
++    with pytest.raises(c.ReleaseError) as error:
++        recovery.preview_recovery(install, release_id='fixture-b')
++    assert error.value.code == 'RECOVERY_REQUIRED'
++    closed = c.recover(install)
++    assert closed['state'] == 'RECOVERY_REQUIRED'
++    assert closed['automatic_resume'] is False
++    assert closed['incomplete_operations'] == ['approve-recovery']
++    active = c.status(install)['activation']
++    assert active['mode'] == 'RECOVERY_REQUIRED'
++    assert not (c._runtime(install, active)/'processes.json').exists()
++    assert all(facts(Path(path))['digest'] == digest for path, digest in before.items())
++    if event == 'POINTER_PREPARED':
++        assert active == rolled['activation']
++        assert recovery.preview_recovery(install, release_id='fixture-b')['status'] == 'READY_FOR_EXPLICIT_APPROVAL'
++    else:
++        # This bounded workflow cannot silently undo an uncertain committed recovery.
++        with pytest.raises(c.ReleaseError) as error:
++            recovery.preview_recovery(install, release_id='fixture-b')
++        assert error.value.code == 'RECOVERY_NOT_ROLLBACK'
+--- /dev/null
++++ b/tests/test_cont30_recovery.py
+@@ -0,0 +1,111 @@
++"""Author integration: actual isolated recovery and durable failure boundaries."""
++import json
++import sqlite3
++from pathlib import Path
++import pytest
++from scripts import application_releases as c, release_recovery as recovery
++
++
++def rolled_install(tmp_path, change=None):
++    from tests.test_cont28_runtime import make_install
++    install, _, _ = make_install(tmp_path)
++    check = c.precheck(install, release_id='fixture-b')
++    upgraded = c.activate(install, release_id='fixture-b', precheck_id=check['precheck_id'], operation_id='upgrade', idempotency_key='upgrade', expected_generation=1)
++    later = c._runtime(install, upgraded['activation'])
++    if change:
++        change(later)
++    plan = c.plan_rollback(install, target_activation_id='upgrade')
++    rolled = c.rollback(install, plan_id=plan['plan_id'], plan_sha256=plan['plan_sha256'], operation_id='rollback', idempotency_key='rollback', expected_generation=2)
++    return install, rolled, later
++
++
++def args(preview):
++    return dict(preview_id=preview['preview_id'], preview_sha256=preview['preview_sha256'], expected_generation=preview['expected_generation'],
++                operation_id='approve-recovery', idempotency_key='approve-recovery', actor='isolated-owner',
++                reason='Reviewed complete retained branch; research remains stopped', confirmation=recovery.CONFIRMATION)
++
++
++def test_actual_recovery_restores_report_and_serves_readable_api_with_stop(tmp_path):
++    import httpx
++    from scripts.release_processes import start_active, stop_active
++    def report(var):
++        (var/'experiments').mkdir(exist_ok=True)
++        (var/'experiments/retained-report.json').write_text('{"scope":"SYNTHETIC","result":"INCONCLUSIVE"}')
++    install, rolled, later = rolled_install(tmp_path, report)
++    preview = recovery.preview_recovery(install, release_id='fixture-b')
++    assert preview['status'] == 'READY_FOR_EXPLICIT_APPROVAL', preview
++    assert preview['planned_effects']['business_stopped'] is True
++    result = recovery.approve_recovery(install, **args(preview))
++    var = c._runtime(install, result['activation'])
++    assert (var/'experiments/retained-report.json').read_bytes() == (later/'experiments/retained-report.json').read_bytes()
++    assert result['activation']['fencing_epoch'] == rolled['activation']['fencing_epoch'] + 1
++    assert not (var/'processes.json').exists()
++    tokens = json.loads((install/'controller/auth_tokens.json').read_text())
++    running = start_active(install)
++    try:
++        assert 'worker' in running['health']
++        with httpx.Client(base_url=f"http://127.0.0.1:{running['port']}", headers={'Authorization':'Bearer '+tokens['owner']}, trust_env=False) as client:
++            assert client.get('/api/v1/jobs').status_code == 200
++            controls = client.get('/api/v1/runtime-controls').json()
++            assert controls['stopped'] is True and controls['live_enabled'] is False
++            assert client.get('/api/v1/settings').status_code == 200
++        with sqlite3.connect(var/'business.sqlite') as db:
++            assert db.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('QUEUED','RUNNING')").fetchone() == (0,)
++    finally:
++        stop_active(install)
++    assert c.status(install)['activation']['mode'] == 'ACTIVE_RESEARCH'
++
++
++@pytest.mark.parametrize('point', ['copy', 'candidate', 'after_pointer'])
++def test_failed_recovery_retains_restricted_state_and_no_success(tmp_path, monkeypatch, point):
++    install, rolled, later = rolled_install(tmp_path)
++    preview = recovery.preview_recovery(install, release_id='fixture-b')
++    old = c.status(install)['activation']
++    if point == 'copy':
++        monkeypatch.setattr(c, '_restore', lambda *a, **kw: (_ for _ in ()).throw(OSError('injected copy failure')))
++    elif point == 'candidate':
++        monkeypatch.setattr(c, '_candidate', lambda *a, **kw: (_ for _ in ()).throw(OSError('injected candidate failure')))
++    else:
++        event = c._event
++        def fail(root, operation_id, state, **details):
++            if operation_id == 'approve-recovery' and state == 'POINTER_COMMITTED':
++                raise OSError('injected after pointer')
++            return event(root, operation_id, state, **details)
++        monkeypatch.setattr(c, '_event', fail)
++    with pytest.raises(OSError):
++        recovery.approve_recovery(install, **args(preview))
++    active = c.status(install)['activation']
++    assert active['mode'] == 'RECOVERY_REQUIRED'
++    if point != 'after_pointer':
++        assert active == old
++    result = json.loads((install/'operations/approve-recovery/result.json').read_text())
++    assert result['state'] in ('FAILED_OLD_INTACT', 'RECOVERY_REQUIRED')
++    assert later.is_dir() and Path(rolled['retained_branch']['restored_copy']).is_dir()
++
++
++def test_recovery_requires_specific_rollback_and_explicit_confirmation(tmp_path):
++    from tests.test_cont28_runtime import make_install
++    install, _, _ = make_install(tmp_path)
++    with pytest.raises(c.ReleaseError, match='restricted completed rollback'):
++        recovery.preview_recovery(install, release_id='fixture-a')
++    with pytest.raises(c.ReleaseError) as error:
++        recovery.approve_recovery(install, preview_id='missing', preview_sha256='wrong', expected_generation=1,
++                                 operation_id='unauthorized', idempotency_key='unauthorized', actor='x', reason='No approval', confirmation='YES')
++    assert error.value.code == 'RECOVERY_CONFIRMATION_REQUIRED'
++    assert not (install/'operations/unauthorized').exists()
++
++
++def test_complete_nonterminal_job_cannot_be_discarded_to_resume(tmp_path):
++    def queued(var):
++        with sqlite3.connect(var/'business.sqlite') as db:
++            db.execute("INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES('pending-research','backtest','{}','QUEUED','2026-10-01','2026-10-01')")
++        db.close()  # A context manager commits but does not close SQLite.
++    install, _, later = rolled_install(tmp_path, queued)
++    preview = recovery.preview_recovery(install, release_id='fixture-b')
++    assert preview['status'] == 'BLOCKED'
++    assert any(x['code'] == 'RECOVERY_JOBS_NONTERMINAL' for x in preview['blockers'])
++    with pytest.raises(c.ReleaseError) as error:
++        recovery.approve_recovery(install, **args(preview))
++    assert error.value.code == 'RECOVERY_BLOCKED'
++    with sqlite3.connect(later/'business.sqlite') as db:
++        assert db.execute("SELECT status FROM jobs WHERE id='pending-research'").fetchone() == ('QUEUED',)
