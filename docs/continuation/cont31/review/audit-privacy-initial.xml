@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="4" time="0.589" timestamp="2026-10-13T13:54:48.341393+00:00" hostname="7eac13d349e0"><testcase classname="tests.test_cont31_independent" name="test_qa_audit_api_does_not_disclose_private_settlement_binding[owner]" time="0.162"><failure message="assert 'PRIVATE_CON...ST_123456789' not in '{&quot;items&quot;:[{...4df3\\&quot;}&quot;}]}'&#10;  &#10;  'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:&#10;  ?           ^^^&#10;    ding\&quot;: \&quot;PRIVATE_CONTROLLER_DIGEST_123456789\&quot;, \&quot;build_approval_binding\&quot;: \&quot;PRIVATE_APPROVAL_DIGEST_123456789\&quot;, \&quot;source_facts_sha256\&quot;: \&quot;synthetic-source\&quot;}, \&quot;at\&quot;: \&quot;2099-01-01T00:00:00+00:00\&quot;, \&quot;local_uid\&quot;: 0, \&quot;total_cost_status\&quot;: \&quot;KNOWN_DECLARED\&quot;, \&quot;historical_snapshots_modified\&quot;: false}, \&quot;sha256\&quot;: \&quot;2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\&quot;}&quot;}]}&#10;  ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^">app = &lt;fastapi.applications.FastAPI object at 0x7fe9d9588230&gt;
+client = &lt;starlette.testclient.TestClient object at 0x7fe9d948a420&gt;
+role = 'owner'
+
+    @pytest.mark.parametrize('role',['owner','viewer','researcher','evaluator'])
+    def test_qa_audit_api_does_not_disclose_private_settlement_binding(app,client,role):
+        from apps.api import training_cost_settlement as cost
+        frozen=cost.context(*training_rows())
+        value=declaration_kwargs()
+        value['evidence']['energy']='PRIVATE_INDEPENDENT_ACCOUNTING_STATEMENT_123456789'
+        binding={'credential_binding':'PRIVATE_CONTROLLER_DIGEST_123456789',
+                 'build_approval_binding':'PRIVATE_APPROVAL_DIGEST_123456789',
+                 'source_facts_sha256':'synthetic-source'}
+        receipt=cost.build_receipt(frozen,cost.declaration(**value),binding,'2099-01-01T00:00:00+00:00',0)
+        detail=json.dumps(receipt)
+        with closed_database(app.state.var_dir/'business.sqlite') as db:
+            db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                       ('qa-private-cost','2099-01-01T00:00:00+00:00','independent-qa',cost.ACTION,'qa-training',detail))
+        response=client.get('/api/v1/audit',headers={'Authorization':'Bearer '+app.state.tokens[role]})
+        assert response.status_code in (200,403)
+        public=response.text
+&gt;       assert 'PRIVATE_CONTROLLER_DIGEST_123456789' not in public
+E       assert 'PRIVATE_CON...ST_123456789' not in '{"items":[{...4df3\\"}"}]}'
+E         
+E         'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:
+E         ?           ^^^
+E           ding\": \"PRIVATE_CONTROLLER_DIGEST_123456789\", \"build_approval_binding\": \"PRIVATE_APPROVAL_DIGEST_123456789\", \"source_facts_sha256\": \"synthetic-source\"}, \"at\": \"2099-01-01T00:00:00+00:00\", \"local_uid\": 0, \"total_cost_status\": \"KNOWN_DECLARED\", \"historical_snapshots_modified\": false}, \"sha256\": \"2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\"}"}]}
+E         ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_cont31_independent.py:245: AssertionError</failure></testcase><testcase classname="tests.test_cont31_independent" name="test_qa_audit_api_does_not_disclose_private_settlement_binding[viewer]" time="0.123"><failure message="assert 'PRIVATE_CON...ST_123456789' not in '{&quot;items&quot;:[{...4df3\\&quot;}&quot;}]}'&#10;  &#10;  'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:&#10;  ?           ^^^&#10;    ding\&quot;: \&quot;PRIVATE_CONTROLLER_DIGEST_123456789\&quot;, \&quot;build_approval_binding\&quot;: \&quot;PRIVATE_APPROVAL_DIGEST_123456789\&quot;, \&quot;source_facts_sha256\&quot;: \&quot;synthetic-source\&quot;}, \&quot;at\&quot;: \&quot;2099-01-01T00:00:00+00:00\&quot;, \&quot;local_uid\&quot;: 0, \&quot;total_cost_status\&quot;: \&quot;KNOWN_DECLARED\&quot;, \&quot;historical_snapshots_modified\&quot;: false}, \&quot;sha256\&quot;: \&quot;2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\&quot;}&quot;}]}&#10;  ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^">app = &lt;fastapi.applications.FastAPI object at 0x7fe9d93e4da0&gt;
+client = &lt;starlette.testclient.TestClient object at 0x7fe9d833e3c0&gt;
+role = 'viewer'
+
+    @pytest.mark.parametrize('role',['owner','viewer','researcher','evaluator'])
+    def test_qa_audit_api_does_not_disclose_private_settlement_binding(app,client,role):
+        from apps.api import training_cost_settlement as cost
+        frozen=cost.context(*training_rows())
+        value=declaration_kwargs()
+        value['evidence']['energy']='PRIVATE_INDEPENDENT_ACCOUNTING_STATEMENT_123456789'
+        binding={'credential_binding':'PRIVATE_CONTROLLER_DIGEST_123456789',
+                 'build_approval_binding':'PRIVATE_APPROVAL_DIGEST_123456789',
+                 'source_facts_sha256':'synthetic-source'}
+        receipt=cost.build_receipt(frozen,cost.declaration(**value),binding,'2099-01-01T00:00:00+00:00',0)
+        detail=json.dumps(receipt)
+        with closed_database(app.state.var_dir/'business.sqlite') as db:
+            db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                       ('qa-private-cost','2099-01-01T00:00:00+00:00','independent-qa',cost.ACTION,'qa-training',detail))
+        response=client.get('/api/v1/audit',headers={'Authorization':'Bearer '+app.state.tokens[role]})
+        assert response.status_code in (200,403)
+        public=response.text
+&gt;       assert 'PRIVATE_CONTROLLER_DIGEST_123456789' not in public
+E       assert 'PRIVATE_CON...ST_123456789' not in '{"items":[{...4df3\\"}"}]}'
+E         
+E         'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:
+E         ?           ^^^
+E           ding\": \"PRIVATE_CONTROLLER_DIGEST_123456789\", \"build_approval_binding\": \"PRIVATE_APPROVAL_DIGEST_123456789\", \"source_facts_sha256\": \"synthetic-source\"}, \"at\": \"2099-01-01T00:00:00+00:00\", \"local_uid\": 0, \"total_cost_status\": \"KNOWN_DECLARED\", \"historical_snapshots_modified\": false}, \"sha256\": \"2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\"}"}]}
+E         ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_cont31_independent.py:245: AssertionError</failure></testcase><testcase classname="tests.test_cont31_independent" name="test_qa_audit_api_does_not_disclose_private_settlement_binding[researcher]" time="0.115"><failure message="assert 'PRIVATE_CON...ST_123456789' not in '{&quot;items&quot;:[{...4df3\\&quot;}&quot;}]}'&#10;  &#10;  'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:&#10;  ?           ^^^&#10;    ding\&quot;: \&quot;PRIVATE_CONTROLLER_DIGEST_123456789\&quot;, \&quot;build_approval_binding\&quot;: \&quot;PRIVATE_APPROVAL_DIGEST_123456789\&quot;, \&quot;source_facts_sha256\&quot;: \&quot;synthetic-source\&quot;}, \&quot;at\&quot;: \&quot;2099-01-01T00:00:00+00:00\&quot;, \&quot;local_uid\&quot;: 0, \&quot;total_cost_status\&quot;: \&quot;KNOWN_DECLARED\&quot;, \&quot;historical_snapshots_modified\&quot;: false}, \&quot;sha256\&quot;: \&quot;2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\&quot;}&quot;}]}&#10;  ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^">app = &lt;fastapi.applications.FastAPI object at 0x7fe9d833d6a0&gt;
+client = &lt;starlette.testclient.TestClient object at 0x7fe9d82c95b0&gt;
+role = 'researcher'
+
+    @pytest.mark.parametrize('role',['owner','viewer','researcher','evaluator'])
+    def test_qa_audit_api_does_not_disclose_private_settlement_binding(app,client,role):
+        from apps.api import training_cost_settlement as cost
+        frozen=cost.context(*training_rows())
+        value=declaration_kwargs()
+        value['evidence']['energy']='PRIVATE_INDEPENDENT_ACCOUNTING_STATEMENT_123456789'
+        binding={'credential_binding':'PRIVATE_CONTROLLER_DIGEST_123456789',
+                 'build_approval_binding':'PRIVATE_APPROVAL_DIGEST_123456789',
+                 'source_facts_sha256':'synthetic-source'}
+        receipt=cost.build_receipt(frozen,cost.declaration(**value),binding,'2099-01-01T00:00:00+00:00',0)
+        detail=json.dumps(receipt)
+        with closed_database(app.state.var_dir/'business.sqlite') as db:
+            db.execute('INSERT INTO audit_events VALUES(?,?,?,?,?,?)',
+                       ('qa-private-cost','2099-01-01T00:00:00+00:00','independent-qa',cost.ACTION,'qa-training',detail))
+        response=client.get('/api/v1/audit',headers={'Authorization':'Bearer '+app.state.tokens[role]})
+        assert response.status_code in (200,403)
+        public=response.text
+&gt;       assert 'PRIVATE_CONTROLLER_DIGEST_123456789' not in public
+E       assert 'PRIVATE_CON...ST_123456789' not in '{"items":[{...4df3\\"}"}]}'
+E         
+E         'PRIVATE_CONTROLLER_DIGEST_123456789' is contained here:
+E         ?           ^^^
+E           ding\": \"PRIVATE_CONTROLLER_DIGEST_123456789\", \"build_approval_binding\": \"PRIVATE_APPROVAL_DIGEST_123456789\", \"source_facts_sha256\": \"synthetic-source\"}, \"at\": \"2099-01-01T00:00:00+00:00\", \"local_uid\": 0, \"total_cost_status\": \"KNOWN_DECLARED\", \"historical_snapshots_modified\": false}, \"sha256\": \"2e2901925702824979206adf1751637081139e83ceb18918449e1479b98a4df3\"}"}]}
+E         ?           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_cont31_independent.py:245: AssertionError</failure></testcase><testcase classname="tests.test_cont31_independent" name="test_qa_audit_api_does_not_disclose_private_settlement_binding[evaluator]" time="0.113" /></testsuite></testsuites>

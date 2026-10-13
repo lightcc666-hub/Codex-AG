@@ -81,7 +81,13 @@ r.approve_recovery(sys.argv[1],**json.load(open(sys.argv[2])))
         assert active == rolled['activation']
         assert recovery.preview_recovery(install, release_id='fixture-b')['status'] == 'READY_FOR_EXPLICIT_APPROVAL'
     else:
-        # This bounded workflow cannot silently undo an uncertain committed recovery.
-        with pytest.raises(c.ReleaseError) as error:
-            recovery.preview_recovery(install, release_id='fixture-b')
-        assert error.value.code == 'RECOVERY_NOT_ROLLBACK'
+        # CONT31: frozen publication proof permits a fresh explicit approval.
+        old_receipt = (install/'operations/approve-recovery/result.json').read_bytes()
+        preview = recovery.preview_recovery(install, release_id='fixture-b')
+        assert preview['source_branch']['selection'] == 'VERIFIED_INTERRUPTED_PUBLICATION'
+        request = {**args(preview), 'operation_id': 'retry-publication', 'idempotency_key': 'retry-publication'}
+        admitted = recovery.approve_recovery(install, **request)
+        assert admitted['state'] == 'ACTIVE_RESEARCH'
+        assert admitted['recovery']['stop_audit']['after_stopped'] is True
+        assert recovery.approve_recovery(install, **request) == admitted
+        assert (install/'operations/approve-recovery/result.json').read_bytes() == old_receipt

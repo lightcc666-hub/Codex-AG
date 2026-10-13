@@ -313,7 +313,7 @@ def reconcile_ledger(runtime):
         _fail('RECOVERY_LEDGER_UNREADABLE','Ledger schema/data is invalid')
 
 
-def blockers(runtime):
+def blockers(runtime, cost_settlements=None):
     output=[]
     try:
         with _snapshot(runtime) as (root,connections,rows,_):
@@ -344,12 +344,47 @@ def blockers(runtime):
                 if key[0] not in jobs or key[0] not in training:_add(output,'RECOVERY_TRAINING_ORPHAN',key[0])
             for job in jobs.values():
                 if job['kind']=='model_train' and job['id'] not in training:_add(output,'RECOVERY_TRAINING_BUDGET_MISSING',job['id'])
+            from apps.api import training_cost_settlement as training_cost
+            supplied_costs = list(cost_settlements or [])
+            stored_costs = []
+            for audit in business.get('audit_events', []):
+                if audit['action'] == training_cost.ACTION:
+                    stored = json.loads(audit['detail'])
+                    try:
+                        payload = stored['payload']
+                        if (audit['resource'] != payload['context']['job_id'] or audit['actor'] != payload['declaration']['actor']
+                                or audit['at'] != payload['at'] or audit['id'] != 'training_cost_' + stored['sha256']):
+                            raise ValueError('Audit identity mismatch')
+                        stored_costs.append(stored)
+                    except (KeyError, TypeError, ValueError):
+                        _add(output, 'RECOVERY_TRAINING_COST_SETTLEMENT_INVALID', 'audit_events')
+            all_costs = stored_costs + supplied_costs
+            settlements = {}
+            for receipt in all_costs:
+                try:
+                    identifier = receipt['payload']['context']['job_id']
+                    if identifier in settlements:
+                        raise ValueError('Duplicate settlement evidence')
+                    settlements[identifier] = receipt
+                    if receipt in supplied_costs and receipt['payload']['source_binding']['source_facts_sha256'] != facts(runtime)['digest']:
+                        raise ValueError('Settlement source facts changed')
+                except (KeyError, TypeError, ValueError):
+                    _add(output, 'RECOVERY_TRAINING_COST_SETTLEMENT_INVALID', 'training_cost_settlements')
             reconciliations={r['job_id']:r for r in business['training_reconciliations']}
             bindings={(r['job_id'],r['attempt']):r for r in business['training_process_bindings']}
             for job_id,reservation in training.items():
                 snapshot=json.loads(reservation['snapshot'])
                 if _sha(snapshot)!=reservation['sha256']:_add(output,'RECOVERY_TRAINING_SNAPSHOT_INVALID',job_id)
-                if not isinstance(snapshot,dict) or not isinstance(snapshot.get('cost_basis'),dict) or snapshot['cost_basis'].get('total_cost_status')!='KNOWN':
+                declared_known = False
+                if job_id in settlements:
+                    try:
+                        ctx = training_cost.context(jobs[job_id], reservation,
+                            [a for (j, _), a in attempts.items() if j == job_id], reconciliations.get(job_id))
+                        training_cost.validate_receipt(settlements[job_id], ctx)
+                        declared_known = True
+                    except (KeyError, TypeError, ValueError):
+                        _add(output, 'RECOVERY_TRAINING_COST_SETTLEMENT_INVALID', job_id)
+                if not declared_known and (not isinstance(snapshot,dict) or not isinstance(snapshot.get('cost_basis'),dict) or snapshot['cost_basis'].get('total_cost_status')!='KNOWN'):
                     _add(output,'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN',job_id)
                 if reservation['status']=='STOP_CONFIRMED':
                     receipt=reconciliations.get(job_id);job=jobs.get(job_id)
@@ -378,8 +413,10 @@ def blockers(runtime):
                            and proof['probe'].get('status') in ('DEAD','ZOMBIE','PID_REUSED')
                            and attempts.get((job_id,job['attempt']),{}).get('status')=='STOP_CONFIRMED')
                     if not valid:_add(output,'RECOVERY_TRAINING_STOP_PROOF_MISSING',job_id)
-                    if not isinstance(proof,dict) or proof.get('total_cost_status')!='KNOWN':
+                    if not declared_known and (not isinstance(proof,dict) or proof.get('total_cost_status')!='KNOWN'):
                         _add(output,'RECOVERY_TRAINING_TOTAL_COST_UNKNOWN',job_id)
+            for job_id in set(settlements) - set(training):
+                _add(output, 'RECOVERY_TRAINING_COST_SETTLEMENT_ORPHAN', job_id)
             counts('orders','RECOVERY_ORDER_NOT_CLOSED',lambda r:r['status'] not in ('FILLED','CANCELLED'),db='ledger_shadow.sqlite')
             counts('orders','RECOVERY_ORDER_FROZEN',lambda r:r['reserved_cash']!=0,db='ledger_shadow.sqlite')
             counts('accounts','RECOVERY_ACCOUNT_RESTRICTED',lambda r:r['restricted']!=0 or r['environment']!='shadow' or r['frozen_cash']!=0,db='ledger_shadow.sqlite')

@@ -23,3 +23,7 @@ Use root npm dependency files solely within apps/web; own lock until final root 
 ## CONT-02：不可变主数据与日历参考
 
 新增 `POST/GET /api/v1/data/reference-versions` 与 `GET /api/v1/data/reference-versions/{id}`，日线导入增加可选 `reference_version_id`。绑定后快照固定永久证券ID、历史名称/状态及沪深逐日日历版本，检查未知证券、缺日、闭市、状态与可用时间。实际重放还检查参考版本的服务器入库时间。详情、范围、错误与兼容语义见 `docs/continuation/cont02/CONTRACT.md`；OpenAPI模型为实现契约。所有来源仍是导入者声明，provider_verified=false，不代表已接通真实数据商或完成历史规则验收。
+
+## CONT31: historical training cost audit disclosure
+
+`GET /api/v1/audit` retains its existing `{items: [...]}` shape and string-encoded `detail`. For `action=TRAINING_COST_SETTLED`, `detail` is a safe summary: `status=KNOWN_DECLARED`, receipt digest, exact CNY total/components, `evidence_scope=LOCAL_OPERATOR_ACCOUNTING_DECLARATION`, `provider_invoice_verified=false`, `historical_snapshots_modified=false`, and `private_controller_evidence_omitted=true`. Private controller bindings and accounting evidence text are never returned to any API role. Invalid receipts return only a redaction/status marker. Full evidence remains in the local database for controller recovery checks. No new HTTP write endpoint or database migration is introduced; explicit settlement is an offline release-manager operation.

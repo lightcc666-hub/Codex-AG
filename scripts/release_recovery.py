@@ -20,8 +20,11 @@ def _inside(root, value, parent):
     return path
 
 
-def _backup_source(root, receipt):
-    path = _inside(root, receipt['source'], 'generations')
+def _backup_source(root, receipt, *, publication=False):
+    path = c._root(receipt['source'])
+    allowed = ('generations', 'retained_branches') if publication else ('generations',)
+    if not any(path.is_relative_to(root / parent) for parent in allowed):
+        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Recovery backup is outside its installation boundary')
     c._validate_backup(path)
     if c._sha((path / 'manifest.json').read_bytes()) != receipt['manifest_sha256']:
         c._fail('RECOVERY_INVALID_SNAPSHOT', 'Frozen backup manifest changed')
@@ -69,6 +72,92 @@ def _safety_summary(runtime):
                 'raw_configuration_or_authorization_payload_exported': False}
 
 
+def _publication_sources(root, snapshot):
+    """Freeze every prior branch without embedding business rows in the journal."""
+    sources = {str(c._runtime(root, snapshot['activation'])): snapshot['facts']['active']['digest'],
+               snapshot['source_branch']['path']: snapshot['facts']['retained']['digest']}
+    for source in snapshot.get('preserved_publication_sources', []):
+        sources[source['path']] = source['digest']
+    for receipt in (snapshot['baseline_backup'], snapshot['source_branch']['backup']):
+        sources[str(_backup_source(root, receipt, publication=True))] = None
+    original = c._runtime(root, {'runtime_generation': snapshot['source_branch']['runtime_generation']})
+    sources[str(original)] = snapshot['facts']['original_retained']['digest']
+    from scripts.release_recovery_facts import facts
+    return [{'path': path, 'digest': digest or facts(Path(path))['digest']} for path, digest in sorted(sources.items())]
+
+
+def _collect_published(root, release_id, current, record, request, result):
+    """A fresh approval can recover a proven committed copy; never invent success."""
+    from scripts.release_recovery_facts import facts, blockers
+    proof = record.get('recovery', {}).get('publication_proof')
+    if not isinstance(proof, dict) or proof.get('format_version') != 1:
+        c._fail('RECOVERY_PUBLICATION_UNPROVEN', 'Published facts were not frozen before interruption')
+    original = c._read(root / 'recovery_previews' / (c._id(request['preview_id']) + '.json'))
+    if (original['preview_sha256'] != c._sha(original['snapshot'])
+            or original['preview_sha256'] != request.get('preview_sha256')
+            or request.get('confirmation') != CONFIRMATION
+            or request.get('expected_generation') != record['previous_activation']['generation']
+            or original['snapshot']['activation'] != record['previous_activation']
+            or record['recovery'].get('preview_sha256') != request['preview_sha256']
+            or record['recovery'].get('preview_id') != request['preview_id']
+            or any(record['recovery'].get(key) != request.get(key) for key in ('actor', 'reason', 'local_uid'))
+            or record['activation'] != {**current, 'mode': 'ACTIVE_RESEARCH'}
+            or result.get('state') != 'RECOVERY_REQUIRED'):
+        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Interrupted publication approval or activation binding changed')
+    runtime = c._runtime(root, current)
+    c._offline(runtime)
+    package = c._package(root, c._id(release_id))
+    credential_binding = c._sha(c._tokens(root))
+    approval_binding = c._sha(c._read(root / 'controller' / 'approved-builds.json')['entries'][release_id])
+    if (release_id != current['release_id'] or package['manifest_sha256'] != current['manifest_sha256']
+            or package['environment_fingerprint'] != proof['environment_fingerprint']
+            or credential_binding != proof['credential_binding'] or approval_binding != proof['build_approval_binding']
+            or c._config_digest(runtime) != proof['config_sha256']):
+        c._fail('RECOVERY_STALE_PREVIEW', 'Publication package, credentials or configuration changed')
+    binding = c._binding(root, package, current)
+    if (c._read(runtime / '.application-binding.json') != binding
+            or c._read(root / 'candidates' / (current['runtime_generation'] + '.json')) != binding):
+        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Published runtime binding changed')
+    active_facts = facts(runtime)
+    active_facts.pop('excluded', None)
+    if active_facts['digest'] != proof['published_digest']:
+        c._fail('RECOVERY_BRANCH_CHANGED', 'Published branch changed after its frozen validation')
+    expected_sources = _publication_sources(root, original['snapshot'])
+    if proof['sources'] != expected_sources:
+        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Publication source evidence changed')
+    for source in proof['sources']:
+        path = c._root(source['path'])
+        if not path.is_relative_to(root):
+            c._fail('RECOVERY_INVALID_SNAPSHOT', 'Publication source outside installation')
+        c._offline(path)
+        if facts(path)['digest'] != source['digest']:
+            c._fail('RECOVERY_BRANCH_CHANGED', 'Prior branch changed; preserve and investigate')
+    backup = _backup_source(root, record['backup'], publication=True)
+    backup_facts = facts(backup)
+    backup_facts.pop('excluded', None)
+    if backup_facts['digest'] != record['recovery']['source_digest']:
+        c._fail('RECOVERY_INVALID_SNAPSHOT', 'Publication source backup changed')
+    summary = _safety_summary(runtime)
+    if summary['business_stopped'] is not True:
+        c._fail('RECOVERY_BLOCKED', 'Published branch must remain stopped')
+    snapshot = {'activation': current, 'rollback_operation_id': current['activation_id'],
+                'rollback_record_sha256': c._sha(record),
+                'source_branch': {'runtime_generation': current['runtime_generation'], 'path': str(runtime), 'backup': record['backup']},
+                'baseline_backup': record['backup'],
+                'facts': {'active': active_facts, 'baseline': backup_facts, 'retained': active_facts,
+                          'retained_backup': backup_facts, 'original_retained': active_facts},
+                'preserved_publication_sources': proof['sources'],
+                'release_id': release_id, 'manifest_sha256': package['manifest_sha256'],
+                'environment_fingerprint': package['environment_fingerprint'], 'config_sha256': c._config_digest(runtime),
+                'schema': c._compatibility(package, runtime, target=True), 'credential_binding': credential_binding,
+                'build_approval_binding': approval_binding, 'blockers': blockers(runtime), 'safety_policy_changes': [],
+                'safety_summary': {'baseline': _safety_summary(backup), 'retained': summary, 'policy_tables_requiring_separate_decision': []},
+                'publication_recovery': {'interrupted_operation_id': current['activation_id'],
+                    'frozen_published_digest': proof['published_digest'], 'original_receipt_preserved': True},
+                'planned_effects': original['snapshot']['planned_effects']}
+    return snapshot, package
+
+
 def _collect(root, release_id, own_operation=None):
     from scripts.release_recovery_facts import facts, blockers
     c._ensure_no_pending(root, own_operation)
@@ -79,6 +168,8 @@ def _collect(root, release_id, own_operation=None):
     record = c._read(root / 'activations' / (operation + '.json'))
     request = c._read(root / 'operations' / operation / 'request.json')
     result = c._read(root / 'operations' / operation / 'result.json')
+    if request.get('kind') == 'APPROVE_RECOVERY':
+        return _collect_published(root, release_id, current, record, request, result)
     if request.get('kind') != 'ROLLBACK' or not record.get('retained_branch') or result.get('state') != 'RECOVERY_REQUIRED':
         c._fail('RECOVERY_NOT_ROLLBACK', 'No completed receipt-bound rollback branch')
     for key in ('installation_id', 'generation', 'runtime_generation', 'release_id', 'manifest_sha256', 'fencing_epoch'):
@@ -114,7 +205,6 @@ def _collect(root, release_id, own_operation=None):
     except Exception as exc:
         schemas = None
         issues.append({'code': 'RECOVERY_COMPATIBILITY', 'scope': 'package', 'message': '目标可信包不能原样读写所选分支；恢复流程不会执行迁移。', 'cause_code': getattr(exc, 'code', type(exc).__name__)})
-    issues.extend(blockers(branch))
     safety_changes = _safety_changes(baseline, branch, views)
     if safety_changes:
         issues.append({'code': 'RECOVERY_POLICY_CHANGED', 'scope': 'configuration_and_authority', 'tables': safety_changes,
@@ -131,6 +221,17 @@ def _collect(root, release_id, own_operation=None):
                 'planned_effects': {'business_stopped': True, 'automatic_start': False, 'automatic_merge': False,
                     'migration_executed': False, 'live_enabled': False, 'records_deleted': 0,
                     'declared_mutations': ['runtime_controls STOP', 'runtime object version increment', 'append recovery audit event']}}
+    from scripts.release_training_cost import load_settlements
+    settlements = load_settlements(root, snapshot)
+    snapshot['training_cost_settlements'] = settlements
+    issues.extend(blockers(branch, cost_settlements=settlements))
+    if settlements:
+        snapshot['planned_effects']['declared_mutations'].append('append explicit historical training cost declarations')
+        snapshot['planned_effects']['training_cost_declarations'] = [
+            {'job_id': item['payload']['context']['job_id'], 'receipt_sha256': item['sha256'],
+             'total_cost_cny': item['payload']['declaration']['total_cost_cny'],
+             'status': 'KNOWN_DECLARED', 'provider_invoice_verified': False}
+            for item in settlements]
     return snapshot, package
 
 
@@ -140,7 +241,7 @@ def _public(plan):
             'status': 'BLOCKED' if snapshot['blockers'] else 'READY_FOR_EXPLICIT_APPROVAL',
             'expected_generation': snapshot['activation']['generation'], 'release_id': snapshot['release_id'],
             'source_branch': {'rollback_operation_id': snapshot['rollback_operation_id'],
-                              'runtime_generation': snapshot['source_branch']['runtime_generation'], 'selection': 'RECEIPT_BOUND_RETAINED_BRANCH'},
+                              'runtime_generation': snapshot['source_branch']['runtime_generation'], 'selection': 'VERIFIED_INTERRUPTED_PUBLICATION' if 'publication_recovery' in snapshot else 'RECEIPT_BOUND_RETAINED_BRANCH'},
             'checks': {'active_matches_baseline': snapshot['facts']['active']['digest'] == snapshot['facts']['baseline']['digest'],
                        'retained_matches_backup': snapshot['facts']['retained']['digest'] == snapshot['facts']['retained_backup']['digest'],
                        'schema': snapshot['schema'], 'business_fact_digests': {k: v['digest'] for k, v in snapshot['facts'].items()},
@@ -219,6 +320,8 @@ def approve_recovery(install_root, *, preview_id, preview_sha256, expected_gener
         c._restore(backup, target)
         if facts(target)['digest'] != snapshot['facts']['retained']['digest']:
             c._fail('RECOVERY_BRANCH_CHANGED', 'Restored facts do not match selected branch')
+        from scripts.release_training_cost import apply_settlements
+        apply_settlements(target, snapshot.get('training_cost_settlements', []))
         if blockers(target):
             c._fail('RECOVERY_BLOCKED', 'Restored branch reconciliation did not pass')
         c._event(root, operation_id, 'RECOVERY_FACTS_VERIFIED', source_digest=snapshot['facts']['retained']['digest'], backup=backup)
@@ -226,8 +329,14 @@ def approve_recovery(install_root, *, preview_id, preview_sha256, expected_gener
         c._compatibility(package, target, target=True)
         health = c._candidate(root, package, activation, target)
         c._event(root, operation_id, 'RECOVERY_CANDIDATE_HEALTHY', evidence=health, stop_audit=stop_audit)
+        publication_proof = {'format_version': 1, 'published_digest': facts(target)['digest'],
+                             'sources': _publication_sources(root, snapshot),
+                             'environment_fingerprint': package['environment_fingerprint'],
+                             'credential_binding': snapshot['credential_binding'],
+                             'build_approval_binding': snapshot['build_approval_binding'],
+                             'config_sha256': c._config_digest(target)}
         return c._publish(root, operation_id, activation, previous_activation=current, backup=backup, candidate_health=health,
-                          recovery={'preview_id': preview_id, 'preview_sha256': preview_sha256,
+                          recovery={'publication_proof': publication_proof, 'preview_id': preview_id, 'preview_sha256': preview_sha256,
                                     'selected_branch': snapshot['source_branch']['runtime_generation'],
                                     'source_digest': snapshot['facts']['retained']['digest'], 'stop_audit': stop_audit,
                                     'retained_sources': True, 'automatic_start': False, 'automatic_business_resume': False,

@@ -98,7 +98,28 @@ def save_settings(body:Settings,request:Request):
 
 @router.get('/audit')
 def audit_list(request:Request):
-    with db(request) as c:return {'items':[dict(r) for r in c.execute('SELECT * FROM audit_events ORDER BY at DESC,id DESC LIMIT 200')]}
+    with db(request) as c:
+        rows = [dict(r) for r in c.execute('SELECT * FROM audit_events ORDER BY at DESC,id DESC LIMIT 200')]
+    # Controller receipts contain private approval bindings and accounting prose.
+    # Retain the full persisted proof for recovery, but never serve it to API roles.
+    from .training_cost_settlement import ACTION, validate_receipt
+    for row in rows:
+        if row['action'] != ACTION:
+            continue
+        summary = {'private_controller_evidence_omitted': True, 'status': 'INVALID_OR_UNREADABLE'}
+        try:
+            receipt = json.loads(row['detail'])
+            payload = validate_receipt(receipt, receipt['payload']['context'])
+            declaration = payload['declaration']
+            summary.update(status='KNOWN_DECLARED', receipt_sha256=receipt['sha256'],
+                           total_cost_cny=declaration['total_cost_cny'], currency='CNY',
+                           components_cny=declaration['components_cny'],
+                           evidence_scope='LOCAL_OPERATOR_ACCOUNTING_DECLARATION', provider_invoice_verified=False,
+                           historical_snapshots_modified=False)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+        row['detail'] = json.dumps(summary, ensure_ascii=False)
+    return {'items': rows}
 
 def count(var_dir,file,table):
     path=var_dir/file

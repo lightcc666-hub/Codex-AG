@@ -1,0 +1,236 @@
+{
+  "isolation": "mutually exclusive file ownership; shared recovery file handed off sequentially",
+  "tasks": [
+    {
+      "requirements": [
+        "RQ-E059",
+        "RQ-E039",
+        "RQ-E040"
+      ],
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "020227da7c129914fb06e0a4ec1b53f24b809c6af4ffc0f442a371a4749c2162",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont30/CHECKPOINT.md": "0c4b946057882cde233e758807d1ecafb50891765b7d97519991d34f51e28237",
+        "docs/requirements-audit.json": "0e7b69ebcd3677574467ccb072fd8d85f00b720e946060c550c371891f344b6c",
+        "docs/requirements-audit.csv": "12745c9134c83ae45057c8f857d0cb489ae3fda5414fdc120f463f480be41c9d",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "资金/权限不明",
+        "不可解释数据变化",
+        "最终关键验证失败"
+      ],
+      "dependencies": [
+        "v0.30.0-rc.1 baseline"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont31/evidence/round-3/final-backend.json",
+        "docs/continuation/cont31/review/acceptance.md"
+      ],
+      "id": "cost-settlement",
+      "owner": "/root/cost_settlement",
+      "reviewer": "/root/independent_qa",
+      "allowed_paths": [
+        "apps/api/training_cost_settlement.py",
+        "scripts/release_training_cost.py",
+        "scripts/release_recovery_facts.py",
+        "tests/test_cont31_training_cost.py"
+      ],
+      "outputs": [
+        "immutable cost declaration",
+        "branch-bound verification"
+      ],
+      "acceptance": [
+        "UNKNOWN not implicitly zero",
+        "original evidence retained",
+        "explicit sidecar approval",
+        "all attempts terminal",
+        "idempotent and stale rejection"
+      ]
+    },
+    {
+      "requirements": [
+        "RQ-E059",
+        "RQ-E039",
+        "RQ-E040"
+      ],
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "020227da7c129914fb06e0a4ec1b53f24b809c6af4ffc0f442a371a4749c2162",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont30/CHECKPOINT.md": "0c4b946057882cde233e758807d1ecafb50891765b7d97519991d34f51e28237",
+        "docs/requirements-audit.json": "0e7b69ebcd3677574467ccb072fd8d85f00b720e946060c550c371891f344b6c",
+        "docs/requirements-audit.csv": "12745c9134c83ae45057c8f857d0cb489ae3fda5414fdc120f463f480be41c9d",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "资金/权限不明",
+        "不可解释数据变化",
+        "最终关键验证失败"
+      ],
+      "dependencies": [
+        "v0.30.0-rc.1 baseline"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont31/evidence/round-3/final-backend.json",
+        "docs/continuation/cont31/review/acceptance.md"
+      ],
+      "id": "publication-recovery",
+      "owner": "/root/publication_recovery",
+      "reviewer": "/root/independent_qa",
+      "allowed_paths": [
+        "scripts/release_recovery.py",
+        "tests/test_cont31_publication_recovery.py"
+      ],
+      "outputs": [
+        "post-pointer crash reapproval"
+      ],
+      "acceptance": [
+        "original result not rewritten",
+        "new generation",
+        "STOP preserved",
+        "receipt and facts verified"
+      ]
+    },
+    {
+      "requirements": [
+        "RQ-E059",
+        "RQ-E039",
+        "RQ-E040"
+      ],
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "020227da7c129914fb06e0a4ec1b53f24b809c6af4ffc0f442a371a4749c2162",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont30/CHECKPOINT.md": "0c4b946057882cde233e758807d1ecafb50891765b7d97519991d34f51e28237",
+        "docs/requirements-audit.json": "0e7b69ebcd3677574467ccb072fd8d85f00b720e946060c550c371891f344b6c",
+        "docs/requirements-audit.csv": "12745c9134c83ae45057c8f857d0cb489ae3fda5414fdc120f463f480be41c9d",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "资金/权限不明",
+        "不可解释数据变化",
+        "最终关键验证失败"
+      ],
+      "dependencies": [
+        "v0.30.0-rc.1 baseline"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont31/evidence/round-3/final-backend.json",
+        "docs/continuation/cont31/review/acceptance.md"
+      ],
+      "id": "independent-review",
+      "owner": "/root/independent_qa",
+      "reviewer": "/root",
+      "allowed_paths": [
+        "tests/test_cont31_independent.py",
+        "docs/continuation/cont31/review"
+      ],
+      "outputs": [
+        "independent counterexamples",
+        "clause review"
+      ],
+      "acceptance": [
+        "distinct designer",
+        "evidence retained"
+      ]
+    },
+    {
+      "requirements": [
+        "RQ-E059",
+        "RQ-E039",
+        "RQ-E040"
+      ],
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "020227da7c129914fb06e0a4ec1b53f24b809c6af4ffc0f442a371a4749c2162",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont30/CHECKPOINT.md": "0c4b946057882cde233e758807d1ecafb50891765b7d97519991d34f51e28237",
+        "docs/requirements-audit.json": "0e7b69ebcd3677574467ccb072fd8d85f00b720e946060c550c371891f344b6c",
+        "docs/requirements-audit.csv": "12745c9134c83ae45057c8f857d0cb489ae3fda5414fdc120f463f480be41c9d",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "资金/权限不明",
+        "不可解释数据变化",
+        "最终关键验证失败"
+      ],
+      "dependencies": [
+        "v0.30.0-rc.1 baseline"
+      ],
+      "status": "REVIEW",
+      "evidence": [
+        "docs/continuation/cont31/evidence/round-3/final-backend.json",
+        "docs/continuation/cont31/review/acceptance.md",
+        "docs/continuation/cont31/evidence/round-4/browser-lifecycle.json",
+        "docs/continuation/cont31/evidence/round-4/package-inspection.json"
+      ],
+      "id": "integration-release",
+      "owner": "/root",
+      "reviewer": "/root/independent_qa",
+      "allowed_paths": [
+        "scripts/release-manager.py",
+        "tests/test_cont31_cli.py",
+        "docs",
+        "Plan.md",
+        "VERSION",
+        "RELEASE.json",
+        "README_CURRENT.md",
+        "CHANGELOG.md",
+        "apps/api/platform.py",
+        "tests/test_cont31_cost_cli_process.py"
+      ],
+      "outputs": [
+        "integrated CLI",
+        "Chinese runbook",
+        "verified private version branch"
+      ],
+      "acceptance": [
+        "3–5 distinct rounds",
+        "no live or paid service",
+        "readback remote commit"
+      ]
+    }
+  ],
+  "verification_serialization": "Process integration suites execute in one root-owned tool sandbox; independent agents retain test design/review ownership. Cross-sandbox inaccessible /proc environ produces conservative refusal; no product guard removed."
+}
