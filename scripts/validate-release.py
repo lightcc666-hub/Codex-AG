@@ -42,6 +42,7 @@ try:
     if not code:code=subprocess.call(['node','scripts/browser-comparison-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-walkforward-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-walkforward-portfolio-test.cjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/browser-cont42-research-reports.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-metrics-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-stress-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-research-gate-test.cjs'],cwd=ROOT,env=env)

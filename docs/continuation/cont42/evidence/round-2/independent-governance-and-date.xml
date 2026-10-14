@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="5.859" timestamp="2026-10-14T09:50:12.032965+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont42_independent_governance" name="test_report_policy_write_has_no_role_expansion[viewer]" time="0.149" /><testcase classname="tests.test_cont42_independent_governance" name="test_report_policy_write_has_no_role_expansion[research_worker]" time="0.148" /><testcase classname="tests.test_cont42_independent_governance" name="test_report_policy_write_has_no_role_expansion[library_worker]" time="0.152" /><testcase classname="tests.test_cont42_independent_governance" name="test_report_policy_write_has_no_role_expansion[evaluator]" time="0.153" /><testcase classname="tests.test_cont42_independent_governance" name="test_stale_binding_and_preview_cannot_overwrite_history" time="2.121"><failure message="KeyError: 'detail'">client = &lt;starlette.testclient.TestClient object at 0x7f8fce376060&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f8fce317740&gt;
+
+    def test_stale_binding_and_preview_cannot_overwrite_history(client,app):
+        plan,policy,binding,body=prepared(client,app)
+        preview=ok(client,'/research-reports/preview',body)
+        first=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        disabled=ok(client,'/research-report-policies',{**POLICY,'enabled_periods':['DAILY']})
+        stale=post(client,'/walk-forward-plans/'+plan['id']+'/report-policy',{'policy_id':disabled['id'],'expected_head_sha256':None,'reason':'stale writer'})
+&gt;       assert stale.status_code==409 and stale.json()['detail']['code']=='REPORT_POLICY_CHANGED'
+E       KeyError: 'detail'
+
+tests/test_cont42_independent_governance.py:24: KeyError</failure></testcase><testcase classname="tests.test_cont42_independent_governance" name="test_external_sha_and_no_database_fresh_training" time="2.983" /><testcase classname="tests.test_cont42_independent_attribution" name="test_future_entitlement_record_cannot_authorize_past_ex_date" time="0.001" /></testsuite></testsuites>

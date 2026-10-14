@@ -1,0 +1,27 @@
+....F..                                                                  [100%]
+=================================== FAILURES ===================================
+___________ test_stale_binding_and_preview_cannot_overwrite_history ____________
+
+client = <starlette.testclient.TestClient object at 0x7f8fce376060>
+app = <fastapi.applications.FastAPI object at 0x7f8fce317740>
+
+    def test_stale_binding_and_preview_cannot_overwrite_history(client,app):
+        plan,policy,binding,body=prepared(client,app)
+        preview=ok(client,'/research-reports/preview',body)
+        first=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        disabled=ok(client,'/research-report-policies',{**POLICY,'enabled_periods':['DAILY']})
+        stale=post(client,'/walk-forward-plans/'+plan['id']+'/report-policy',{'policy_id':disabled['id'],'expected_head_sha256':None,'reason':'stale writer'})
+>       assert stale.status_code==409 and stale.json()['detail']['code']=='REPORT_POLICY_CHANGED'
+E       KeyError: 'detail'
+
+tests/test_cont42_independent_governance.py:24: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont42/evidence/round-2/independent-governance-and-date.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont42_independent_governance.py::test_stale_binding_and_preview_cannot_overwrite_history
+1 failed, 6 passed, 18 deselected, 1 warning in 5.86s

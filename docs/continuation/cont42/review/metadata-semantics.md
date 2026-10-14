@@ -1,0 +1,9 @@
+# CONT42 根发布元数据语义预审
+
+v0.42.0-rc.1 RELEASE继续作为当前候选指针，不是历史全量日志。父版本d2f32b269c5d6f53b9400e9e4b77de824e91b6a3的原RELEASE保存在planning/RELEASE-v41-before-update.json；原始交付RELEASE保持不变。最终脚本将与固定git父版本读回逐字节核查。
+
+verification_status=SEE_FINAL_ACCEPTANCE_EVIDENCE，不预填PASS。backend_evidence指向本轮最终单次完整记录，不用独立或定向子集拼接。最终源/四根payload冻结后只能依新证据验收。预计计数2496及14前端/25独立不是提前成功声明。
+
+本轮P002/Q19/Q21/Q32仅扩充范围，不能因一个WALKFORWARD DEVELOPMENT报告家族提升整条状态。234状态19/185/26/4应保持，P018 Linux既有裁决和R41整行不得覆写。四条保留prior_assessment_cont41；原CONT34的2170通过/2失败与两项定向重验六文件原摘要仍需严格核查。
+
+最初final harness使用绝对data-input路径被safe_path拒绝，重建与后端尚未启动；只是包外证据编排错误。原harness及prelaunch-path-error保留，改相对路径后续跑跳过已通过构建/前端可接受，前提源/锁/rootpayload字节一致，最终backend仍一次完整执行。

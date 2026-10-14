@@ -98,6 +98,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-comparison-test.cjs',
                 'browser-walkforward-test.cjs',
                 'browser-walkforward-portfolio-test.cjs',
+                'browser-cont42-research-reports.cjs',
                 'browser-metrics-test.cjs',
                 'browser-stress-test.cjs',
                 'browser-research-gate-test.cjs',

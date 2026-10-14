@@ -97,3 +97,13 @@ GET /api/v1/portfolios/targets/{id}/report 的新不可变报告 content.report.
 POST /api/v1/portfolio-comparisons允许metrics=null或严格MetricsSpec（DAILY_SESSION、显式periods_per_year、GEOMETRIC_PERIOD_COUNT、SQRT_PERIODS、minimum_observations）。它随不可变config绑定；旧请求省略保持NOT_REGISTERED。report.comparison.metrics_by_arm按原五臂返回既有研究指标结构及基准/来源摘要，全部Decimal字符串或null+reason/sample_size。benchmark只取完成、精确合格的同池EW；失败/错轴/未知不能被零值代替。统计参与economic_sha256与独立发布重放。
 
 report.reproducibility.checks按臂ledger/unit_nav/spec/stats给MATCH/DIFFERENT/UNKNOWN和双摘要，缺失不判一致；GET bundle新增research_chain有界固定索引，self_contained=false且不导出原始数据，不回写旧报告。数据库schema不变。
+
+## CONT42：开发期研究报告（有界 WALKFORWARD / DEVELOPMENT）
+
+- POST/GET `/research-report-policies`：复用ReportPolicy，固定周期/上海时区/成本后/TWR/应用内范围；基准标识不等于已有权威基准。
+- GET/POST `/walk-forward-plans/{id}/report-policy`：追加政策绑定，POST输入policy_id、expected_head_sha256（首次null）、reason；过期head返回409 REPORT_POLICY_CHANGED。
+- POST `/research-reports/preview`：plan_id、arm(candidate/equal_weight/cash)、period(DAILY/WEEKLY/MONTHLY)、period_date。服务端固定开发报告、预期日历及评价来源，不接收客户端收益。
+- POST `/research-reports`：上述输入加expected_preview_sha256。源或政策变化返回409 REPORT_SOURCE_CHANGED；禁用返回DISABLED且不生成；同内容复用原内容身份。
+- GET `/research-reports`、`/{id}`：不可变历史。GET `/{id}/bundle`：合成DEVELOPMENT训练+报告复现包，16MiB，源资格与原导出守卫保持。
+
+金额字符串为CNY精确分，股数整数；金额归因不等于可加TWR贡献，UNKNOWN保留null和原因。报告时间是固定历史会话标签，不是实际前向发布时间。离线 `scripts/replay-report-bundle.py` 需要独立可信SHA和新输出路径，输出EXACT/DIFFERENT/NOT_RUN/REJECTED及差异分类，whole_experiment_reconstructed=false。没有新增HTTP任意代码/URL执行接口。

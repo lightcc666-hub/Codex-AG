@@ -1,0 +1,21 @@
+# CONT42 独立验收待定
+
+状态PENDING_FINAL_EVIDENCE。不使用已通过子集替代最终单次全集。本轮25独立实例、2作者实例；冻结源码347文件，SHA51d593bf44d28d9ad35a57da3105d3891d358006bc5523d4285d87339a3e00ef。
+
+final-readback.py已准备且仅AST静态检查，尚未执行。预期核验单次2496完整后端、前端14、38浏览器脚本193流程、最终构建/包及隔离新venv重建。收集日志原字节与2496 nodeids单独绑定，最终逐项比对；仅保留旧gzip参数头4字节mtime的严格例外。包文件数以实际manifest为准，所有payload须与当前工作区字节一致。
+
+已经完成的领域验证与失败归因见findings.md。隔离重建已有实际PASS记录，但尚不能据此宣称本轮全部验收：原仓库与导出库访问守卫、全SQLite禁用、新venv、2个实际拟合fold/18预测/3臂及固定报告MATCH须最终与冻结代码一并核查。它只重建合成DEVELOPMENT计算和报告，FINAL、治理历史与研究准入不重建，whole_experiment_reconstructed=false。
+
+当前只允许P002/Q19/Q21/Q32扩充已实现范围；234条状态全不变，19/185/26/4，P018和R41原行必须保留。真实数据与许可、Windows、真实影子内部实现门禁和60日自然观察不由此次工程测试替代。等待root通知最终门禁结束，再执行只读终审。
+
+## 夹具独立身份后重新冻结（最终门禁仍未结束）
+
+上文51d593摘要为第一候选，现保存在planning/attempt1-retained和round-4-attempt1-retained，不作为最终候选。当前347源码SHA0106571b7eb9f5134f2fb0c777e8dc236ec86386cd87813c20f245cf96d174dc。唯一源差异为browser-cont42-research-reports.cjs中自著合成来源、参考版本/文档URI和展示名；手工读旧ZIP与当前脚本diff确认无产品守卫、断言或输入数值修改。首次完整浏览器正确遇到前序已撤回同身份数据DATASET_REVOKED，旧失败保留且旧后端没有启动。新夹具不覆盖或解除旧撤回数据。
+
+final-readback脚本已增加两份源清单集合/差异、旧ZIP逐manifest与旧rootpayload/RELEASE核对、唯一文本替换核验、原失败log摘要/内容、成对浏览器验证及严格四路径空白例外验证。白名单仅原始失败log/XML与两份原下载CRLF CSV，不允许任何产品源码例外。本次只准备并AST解析脚本，尚未执行最终核验。
+
+## 第三候选（唯一最终完整门禁待运行结束）
+
+最新347源SHA `c55ca90e54b1f379ae89b417cc090b106f20076d8b7bc660ee3b3515b762271a`。第二候选实际2495/1失败源、根payload、包及JUnit保存在attempt2-retained；最新源唯一增加旧独立发布清单中的CONT42预期条目，完整断言未改变，4项定向通过不能抵替新全集。
+
+只读确认第二候选原失败log/XML各有3行pytest差异展示尾随空白，保留原字节合理。最终只读脚本限定空白例外精确7路径：两组原失败log/XML加三个候选的原下载CRLF CSV；不会接受任何源码或任意docs例外。当前whitespace-check旧报告尚为4项，须由root最终git检查更新到真实7项后终审，不能将旧检查声称覆盖新阶段。
