@@ -1,0 +1,113 @@
+{
+  "id": "CONT33-E052-QUEUE-CLOCK",
+  "requirements": [
+    "RQ-E052",
+    "RQ-E053",
+    "RQ-E059"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/independent_qa",
+  "inputs": {
+    "git": "734fe0711cd549285bdf240780c7058e85405c85",
+    "documents": [
+      "PRD.md",
+      "Plan.md",
+      "AGENTS.md",
+      "docs/adr/001-framework.md",
+      "agents/roles.yaml",
+      "agents/task_contract.schema.json",
+      "agents/workflow.yaml",
+      "docs/continuation/cont32/NEXT-SLICE.md"
+    ],
+    "missing": [
+      ".agents/skills"
+    ]
+  },
+  "allowed_paths": [
+    "apps",
+    "services",
+    "scripts",
+    "tests",
+    "docs",
+    "agents",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "Plan.md",
+    "RELEASE.json"
+  ],
+  "outputs": [
+    "Linux queue monotonic leases",
+    "persistent anomaly block",
+    "stopped recovery preview and approval",
+    "Chinese diagnostics",
+    "four rounds and independent review"
+  ],
+  "acceptance": [
+    "wall rollback never resurrects lease",
+    "wall forward never recycles a live worker before persistent block",
+    "boot change fails closed",
+    "recovery is explicit fenced and atomic",
+    "attempt STOP budgets unknown costs preserved",
+    "real trading disabled"
+  ],
+  "budget": {
+    "external_spend": 0,
+    "repair_attempts_per_task": 3
+  },
+  "stop_conditions": [
+    "user pause",
+    "new permission required",
+    "critical invariants unresolved after 3 repairs"
+  ],
+  "dependencies": [
+    "CONT32 verified baseline"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "evidence/round-1/clock-core-and-schema.json",
+    "evidence/round-2/clock-business-fixtures-adapted.json",
+    "evidence/round-3/clock-real-process-recovery.json",
+    "evidence/round-3/clock-diagnostic-lifecycle-fixture-fixed.json",
+    "evidence/round-4/final-backend.json",
+    "evidence/round-4/final-frontend.json",
+    "evidence/round-4/final-build.json",
+    "evidence/round-4/final-browser.json",
+    "evidence/round-4/final-package-migration.json",
+    "evidence/round-4/final-package-migration-readme.json"
+  ],
+  "rounds": [
+    "clock schema and minimal lease boundaries",
+    "business failures and independent invariants",
+    "real process interruption and recovery transactions",
+    "final source full regression and user workflow"
+  ],
+  "agents": {
+    "/root/cost_settlement": [
+      "apps/api/queue_clock.py",
+      "tests/test_cont33_queue_clock.py",
+      "scripts/manage.py",
+      "scripts/release_processes.py",
+      "tests/test_cont33_clock_lifecycle.py"
+    ],
+    "/root/publication_recovery": [
+      "scripts/queue_clock_recovery.py",
+      "tests/test_cont33_clock_recovery.py"
+    ],
+    "/root/independent_qa": [
+      "tests/test_cont33_clock_independent.py",
+      "docs/continuation/cont33/review"
+    ],
+    "/root": [
+      "shared integration migrations UI release"
+    ]
+  },
+  "limits": [
+    "Linux engineering validation only",
+    "no Windows verification",
+    "no real market/provider/strategy verification",
+    "real forward days remain 0",
+    "234 requirements remain 17/184/28/5 pending individual acceptance"
+  ],
+  "completion_scope": "Bounded CONT33 engineering milestone only; full PRD remains partial"
+}

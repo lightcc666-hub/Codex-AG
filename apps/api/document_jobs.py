@@ -49,9 +49,8 @@ def _publication_owner(var_dir, record):
     if row:
         ref = owner_reference(json.loads(row[0]))
         if ref.get('publication_id') == record['id'] and job and job[0] == 'SUCCEEDED': return 'COMMITTED'
-    import time
-    if job and job[0] in ('RUNNING', 'CANCEL_REQUESTED') and (job[1] or 0) >= time.time(): return 'ACTIVE'
-    return 'ORPHAN'
+    from .queue_clock import job_owner_state
+    return job_owner_state(var_dir,record['task_id'])
 
 
 register_owner('document_parse', _publication_owner)

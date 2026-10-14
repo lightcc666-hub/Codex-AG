@@ -17,6 +17,7 @@ from .artifact_publication import init_artifacts,recover_publications
 from .core import init_core
 from .jobs import init_jobs, register_handler
 from .platform import init_platform
+from . import queue_clock
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
@@ -26,7 +27,7 @@ def create_app(var_dir=None):
     @asynccontextmanager
     async def lifespan(app):
         from .shadow_runtime import start_scheduler,stop_scheduler
-        if release_context is None or release_context.mode=='ACTIVE_RESEARCH':start_scheduler(app)
+        if (release_context is None or release_context.mode=='ACTIVE_RESEARCH') and queue_clock.startup_check(app.state.var_dir)['status']=='HEALTHY':start_scheduler(app)
         try:
             yield
         finally:
@@ -38,6 +39,8 @@ def create_app(var_dir=None):
         app.state.var_dir.mkdir(parents=True,exist_ok=True)
         init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
         init_artifacts(app.state.var_dir)
+        try:queue_clock.init_db(app.state.var_dir)
+        except queue_clock.ClockFault:pass  # Keep diagnostics; never repair existing clock evidence implicitly.
     app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
     app.state.mutation_lock=asyncio.Lock()
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
@@ -61,7 +64,21 @@ def create_app(var_dir=None):
         if name=='document_jobs':
             register_handler('document_parse',module.execute_parse,module.publish_parse)
             register_handler('document_translate',module.execute_translation,module.publish_translation)
-    app.state.publication_recovery=recover_publications(app.state.var_dir) if release_context is None else {'status':'RELEASE_CONTROLLED_NO_STARTUP_WRITES'}
+    app.state.queue_clock=(queue_clock.startup_check(app.state.var_dir)
+        if release_context is None or release_context.mode=='ACTIVE_RESEARCH' else queue_clock.diagnose(app.state.var_dir))
+    app.state.publication_recovery=(recover_publications(app.state.var_dir)
+        if release_context is None and app.state.queue_clock['status']=='HEALTHY'
+        else {'status':'QUEUE_CLOCK_RECOVERY_REQUIRED' if app.state.queue_clock['status']!='HEALTHY' else 'RELEASE_CONTROLLED_NO_STARTUP_WRITES'})
+    @app.get('/api/v1/queue-clock')
+    def queue_clock_status():
+        return queue_clock.diagnose(app.state.var_dir)
+    @app.exception_handler(queue_clock.ClockFault)
+    async def queue_clock_error(request,exc):
+        # The route's coordinated transaction has unwound before this handler.
+        try:queue_clock.record_fault(app.state.var_dir,exc)
+        except HTTPException as persist_error:
+            return error_response(request,persist_error.status_code,persist_error.detail)
+        return error_response(request,409,{'code':exc.reason,'message':'队列时间证据异常已持久阻断；请停止服务并按时钟恢复流程核对。'})
     @app.get('/api/v1/release-identity')
     def release_identity():
         return release_context.identity() if release_context is not None else {'mode':'LEGACY_RESEARCH','live_enabled':False}

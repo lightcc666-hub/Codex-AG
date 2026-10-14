@@ -52,9 +52,8 @@ def _publication_owner(var_dir, record):
     ref = owner_reference(metadata)
     if metadata.get('status') == 'COMPLETED' and ref.get('publication_id') == record['id'] and job and job[0] == 'SUCCEEDED':
         return 'COMMITTED'
-    import time
-    if job and job[0] in ('RUNNING', 'CANCEL_REQUESTED') and (job[1] or 0) >= time.time(): return 'ACTIVE'
-    return 'ORPHAN'
+    from .queue_clock import job_owner_state
+    return job_owner_state(var_dir,record['task_id'])
 
 
 register_owner('model', _publication_owner)

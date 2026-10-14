@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Synthetic HTTP transport; real bounded parsers. No live provider verification."""
 import json
 from pathlib import Path
@@ -263,7 +264,7 @@ def test_staged_asset_restart_reclaims_without_repeat_network(client,monkeypatch
     acquisition.publish_download(job['payload'],result,client.app.state.var_dir)
     assert client.get('/api/v1/research-versions/'+version['id']+'/assets').json()['items']==[]
     with database(client.app.state.var_dir) as conn:
-        conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        expire_lease(conn,job['id'])
     reclaimed=claim(client)
     assert reclaimed['id']==job['id'] and reclaimed['fence']>job['fence']
     replay=acquisition.execute_download(reclaimed['payload'],client.app.state.var_dir)

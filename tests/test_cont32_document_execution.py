@@ -109,7 +109,11 @@ def test_durable_returned_translation_replays_offline_after_restart_without_char
     with pytest.raises(OSError):
         docs.execute_translation(job['payload'], client.app.state.var_dir, checkpoint=checkpoint, transport=httpx.MockTransport(handler))
     with database(client.app.state.var_dir) as db:
-        db.execute('UPDATE jobs SET attempt=2 WHERE id=?', (job['id'],))
+        db.execute('UPDATE jobs SET attempt=2,fence=fence+1 WHERE id=?', (job['id'],))
+        from apps.api.queue_clock import register_lease
+        fresh=db.execute('SELECT * FROM jobs WHERE id=?',(job['id'],)).fetchone()
+        register_lease(db,fresh)
+        job={**job,'attempt':fresh['attempt'],'fence':fresh['fence']}
     monkeypatch.setenv('ASHARE_TRANSLATION_ENABLED', 'false')
     monkeypatch.delenv('ASHARE_TRANSLATION_KEY_TEST')
     checkpoint.fail_after = None

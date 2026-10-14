@@ -1,4 +1,4 @@
-> 当前仓库候选：**v0.32.0-rc.1 / CONT32 研究版**。文献检查点与受控继续的验证状态见[当前版本说明](docs/releases/v0.32.0-rc.1.md)和[验收记录](docs/continuation/cont32/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
+> 当前仓库候选：**v0.33.0-rc.1 / CONT33 研究版**。Linux队列时钟异常与显式恢复的验证状态见[当前版本说明](docs/releases/v0.33.0-rc.1.md)和[验收记录](docs/continuation/cont33/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
 
 # 衡川 · A股量化研究工作台
 

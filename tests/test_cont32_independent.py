@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Independent E052 fault cases. Synthetic documents/providers only.
 
 MemoryCheckpoints tests executor callback semantics, not disk durability; API
@@ -181,7 +182,7 @@ def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
     elif mutation=='binding':binding='0'*64
     elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
     else:
-        with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        with database(client.app.state.var_dir) as db:expire_lease(db,job['id'])
     result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
     assert result.status_code==409,result.text
     with database(client.app.state.var_dir,docs.CATALOG) as db:
@@ -322,7 +323,7 @@ with TestClient(app) as client:
     with database(client.app.state.var_dir,docs.CATALOG) as db:
         before=[tuple(row) for row in db.execute('SELECT unit_key,payload,sha256 FROM document_checkpoints WHERE job_id=? ORDER BY unit_index',(job['id'],))]
     assert [row[0] for row in before]==['parse:manifest','segment:1']
-    with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+    with database(client.app.state.var_dir) as db:expire_lease(db,job['id'])
     next_job=claim(client)
     assert next_job['id']==job['id'] and next_job['attempt']==2 and next_job['fence']>job['fence']
     def post(path,body):

@@ -124,6 +124,13 @@ def start_services(root, pidfile):
         owner_token = tokens['owner']
         env.pop('ASHARE_OWNER_TOKEN', None)
         env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'], ASHARE_WORKER_ID=worker_id)
+        clock = local_queue_clock(root)
+        state['queue_clock'] = clock
+        if clock['status'] not in ('HEALTHY', 'UNSUPPORTED_LEGACY'):
+            state.update(status='QUEUE_CLOCK_RECOVERY_REQUIRED', worker_id=None)
+            write_process_record(pidfile, state)
+            print(f'诊断API已启动：http://127.0.0.1:{port}；队列时钟需显式恢复，worker未启动')
+            return
         started_at = time.time()
         worker = spawn('worker', [sys.executable, '-m', 'services.worker.main'])
         ready = False
@@ -264,6 +271,15 @@ def inspect_api(port):
         return {'status': 'INVALID_RESPONSE'}
 
 
+def local_queue_clock(root):
+    # Compatibility applies to old code, never to a missing clock schema.
+    if not (ROOT / 'apps/api/queue_clock.py').is_file():
+        return {'status': 'UNSUPPORTED_LEGACY'}
+    from apps.api.queue_clock import diagnose
+    report = diagnose(root)
+    return {key: report.get(key) for key in ('status', 'reason_code', 'clock_epoch')}
+
+
 def diagnose_services(root):
     """Read-only snapshot: process health is not trading/provider readiness."""
     import platform
@@ -282,13 +298,14 @@ def diagnose_services(root):
     processes = {name: inspect_process(state.get(name)) for name in ('api', 'worker')}
     api = inspect_api(state.get('port'))
     worker = inspect_worker(root, state.get('worker_id'))
-    lifecycle_status = state.get('status') if state.get('status') in ('READY', 'STARTING', 'CLEANUP_REQUIRED') else 'UNKNOWN'
-    operational = (record_status == 'PRESENT' and lifecycle_status == 'READY' and all(p['status'] == 'RUNNING' for p in processes.values())
+    lifecycle_status = state.get('status') if state.get('status') in ('READY', 'STARTING', 'CLEANUP_REQUIRED', 'QUEUE_CLOCK_RECOVERY_REQUIRED') else 'UNKNOWN'
+    clock = local_queue_clock(root)
+    operational = (clock['status'] in ('HEALTHY', 'UNSUPPORTED_LEGACY') and record_status == 'PRESENT' and lifecycle_status == 'READY' and all(p['status'] == 'RUNNING' for p in processes.values())
                    and api['status'] == 'HEALTHY' and worker['status'] == 'FRESH')
     return {'python': platform.python_version(), 'platform': platform.platform(),
             'frontend_built': (ROOT / 'apps/web/dist/index.html').is_file(),
             'process_record': record_status, 'lifecycle_status': lifecycle_status, 'processes': processes, 'api_health': api,
-            'worker_heartbeat': worker, 'status': 'LOCAL_SERVICES_HEALTHY' if operational else 'DEGRADED',
+            'worker_heartbeat': worker, 'queue_clock': clock, 'status': 'LOCAL_SERVICES_HEALTHY' if operational else 'DEGRADED',
             'scope': 'local process diagnostics only; provider/data/trading readiness unverified',
             'live_enabled': False}
 

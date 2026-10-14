@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 import json,uuid,time,sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
@@ -59,7 +60,7 @@ def claim(client,name='w1'):
 
 def test_worker_expiry_fencing_and_safe_cancel(client):
     j=insert_job(client);old=claim(client)
-    with database(client.app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=? WHERE id=?',(time.time()-1,j['id']))
+    with database(client.app.state.var_dir) as c:expire_lease(c,j['id'])
     current=claim(client,'w2');assert current['fence']>old['fence']
     path='/internal/jobs/'+j['id']+'/complete'
     assert write(client,'post',path,{'worker_id':'w1','fence':old['fence'],'result':{'bad':True}},role='research_worker').status_code==409

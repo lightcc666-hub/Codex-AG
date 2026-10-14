@@ -138,6 +138,26 @@ def probe_candidate(install_root, binding):
             raise ReleaseRuntimeError('RELEASE_CANDIDATE_CLEANUP_REQUIRED')
 
 
+def _queue_clock(port, token, package):
+    # Capabilities derive from the verified package, not a fallible HTTP response.
+    files = {row['path'] for row in package['manifest']['file_manifest']}
+    if 'apps/api/queue_clock.py' not in files:
+        return {'status': 'UNSUPPORTED_LEGACY'}
+    with httpx.Client(base_url=f'http://127.0.0.1:{port}',
+                      headers={'Authorization': 'Bearer '+token}, trust_env=False,
+                      follow_redirects=False, timeout=2) as client:
+        response = client.get('/api/v1/queue-clock')
+        if response.status_code != 200:
+            raise ReleaseRuntimeError('RELEASE_QUEUE_CLOCK_DIAGNOSTIC_UNAVAILABLE')
+        try:
+            report = response.json()
+        except ValueError:
+            raise ReleaseRuntimeError('RELEASE_QUEUE_CLOCK_DIAGNOSTIC_INVALID') from None
+        if not isinstance(report, dict) or report.get('status') not in ('HEALTHY', 'RECOVERY_REQUIRED'):
+            raise ReleaseRuntimeError('RELEASE_QUEUE_CLOCK_DIAGNOSTIC_INVALID')
+        return {key: report.get(key) for key in ('status', 'reason_code', 'clock_epoch')}
+
+
 def start_active(install_root):
     root=safe_directory(install_root)
     with operation_lock(root):
@@ -166,7 +186,12 @@ def start_active(install_root):
             records.append(record);children.append(api);state['api']=record;atomic_json(pidfile,state)
             tokens=read_json(root/'controller/auth_tokens.json')
             health=_health(api,port,tokens['owner'],binding,package)
-            if active['mode']=='ACTIVE_RESEARCH':
+            clock = (_queue_clock(port, tokens['owner'], package)
+                     if active['mode']=='ACTIVE_RESEARCH' else {'status':'RELEASE_RECOVERY_REQUIRED'})
+            state['queue_clock'] = clock
+            health['queue_clock'] = clock
+            clock_blocked = active['mode']=='ACTIVE_RESEARCH' and clock['status'] == 'RECOVERY_REQUIRED'
+            if active['mode']=='ACTIVE_RESEARCH' and not clock_blocked:
                 worker_id='release-'+uuid.uuid4().hex
                 env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'],ASHARE_WORKER_ID=worker_id)
                 started=time.time();worker,record=_spawn(Path(package['slot_path']),env,var/'logs/release-worker.log','services.worker.main')
@@ -184,7 +209,8 @@ def start_active(install_root):
                 if worker_identity['worker_module_sha256']!=files['services/worker/main.py']['sha256'] or worker_identity['runtime_generation']!=binding['runtime_generation'] or worker_identity['fencing_epoch']!=binding['fencing_epoch']:
                     raise ReleaseRuntimeError('RELEASE_WORKER_IDENTITY_MISMATCH')
                 health['worker']=worker_identity
-            state['status']='READY' if active['mode']=='ACTIVE_RESEARCH' else 'RECOVERY_REQUIRED'
+            state['status']=('QUEUE_CLOCK_RECOVERY_REQUIRED' if clock_blocked else
+                             ('READY' if active['mode']=='ACTIVE_RESEARCH' else 'RECOVERY_REQUIRED'))
             atomic_json(pidfile,state)
             return {'status':state['status'],'port':port,'health':health,'live_enabled':False}
         except BaseException:

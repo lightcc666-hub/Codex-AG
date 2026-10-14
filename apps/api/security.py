@@ -100,6 +100,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)
             # One coordinated write command at a time, including idempotency commit.
             async with request.app.state.mutation_lock:
+                # Persist clock faults before entering the request transaction or replay.
+                if subpath.startswith('/internal/jobs/') or re.fullmatch(r'/jobs/[^/]+/resume-document',subpath):
+                    from .queue_clock import require_healthy
+                    try:require_healthy(request.app.state.var_dir)
+                    except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)
                 with database(request.app.state.var_dir) as c:
                     old=c.execute('SELECT * FROM api_idempotency WHERE scope=?',(scope,)).fetchone()
                 if old:

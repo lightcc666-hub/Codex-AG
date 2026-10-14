@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Independent offline budget conservation and immutable configuration checks."""
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -210,7 +211,7 @@ def test_expired_model_attempt_retains_unknown_resource_and_rejects_retry(client
         client.headers['Authorization']='Bearer '+app.state.tokens['owner']
         cancellation=write(client,'/jobs/'+job['id']+'/cancel',{});assert cancellation.status_code==200 and cancellation.json()['status']=='CANCEL_REQUESTED'
         client.headers['Authorization']='Bearer '+app.state.tokens['research_worker']
-    with database(app.state.var_dir) as conn:conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+    with database(app.state.var_dir) as conn:expire_lease(conn,job['id'])
     again=write(client,'/internal/jobs/claim',{'worker_id':'new-worker'});assert again.status_code==200 and again.json()['job'] is None,again.text
     with database(app.state.var_dir) as conn:
         budget=conn.execute('SELECT status FROM training_reservations WHERE job_id=?',(job['id'],)).fetchone()[0];assert budget=='OUTCOME_UNKNOWN'

@@ -3,6 +3,7 @@
 Scope is software behavior on synthetic fixtures, never market effectiveness.
 """
 from __future__ import annotations
+from tests.queue_clock_fixtures import expire_lease
 
 import copy
 import json
@@ -92,7 +93,7 @@ def test_expired_worker_cannot_publish_after_restart(client):
     job = jobs.enqueue(Request(), 'qa-fenced', {})
     claim = write(client, '/internal/jobs/claim', {'worker_id': 'stale-worker'}, role='research_worker').json()['job']
     with database(client.app.state.var_dir) as c:
-        c.execute('UPDATE jobs SET lease_until=? WHERE id=?', (time.time()-1, job['id']))
+        expire_lease(c,job['id'])
     restarted = create_app(client.app.state.var_dir)
     with TestClient(restarted) as c:
         new = write(c, '/internal/jobs/claim', {'worker_id': 'replacement'}, role='research_worker').json()['job']
@@ -339,7 +340,7 @@ def test_paid_translation_lease_loss_never_automatically_repeats_external_call(c
     assert first['id'] == job['id']
     # The worker may already have sent the chargeable request when it disappears.
     with database(client.app.state.var_dir) as c:
-        c.execute('UPDATE jobs SET lease_until=? WHERE id=?', (time.time()-1, job['id']))
+        expire_lease(c,job['id'])
     next_job = write(client, '/internal/jobs/claim', {'worker_id': 'replacement-worker'}, role='research_worker').json()['job']
     assert next_job is None, 'A chargeable task with unknown outcome must not be automatically resent'
     recovered = client.get('/api/v1/jobs/'+job['id']).json()

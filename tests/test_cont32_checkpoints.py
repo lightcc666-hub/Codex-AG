@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Real API checkpoint transactions over synthetic local documents; no providers."""
 import json
 import sqlite3
@@ -134,7 +135,7 @@ def test_sqlite_full_before_catalog_commit_rolls_back_unit(client, monkeypatch):
 def test_expired_lease_is_rejected_even_if_attempt_and_worker_match(client):
     job = queued(client); manifest(client, job)
     with database(client.app.state.var_dir) as c:
-        c.execute('UPDATE jobs SET lease_until=0 WHERE id=?', (job['id'],))
+        expire_lease(c,job['id'])
     assert read(client, job).status_code == 409
 
 
@@ -174,6 +175,8 @@ def test_new_attempt_reuses_verified_prefix_but_old_attempt_cannot_append(client
     job = queued(client); binding = manifest(client, job)
     with database(client.app.state.var_dir) as c:
         c.execute("UPDATE jobs SET attempt=2,fence=3 WHERE id=?", (job['id'],))
+        from apps.api.queue_clock import register_lease
+        register_lease(c,c.execute("SELECT * FROM jobs WHERE id=?",(job['id'],)).fetchone())
     fresh = {**job, 'attempt': 2, 'fence': 3}
     assert read(client, fresh).json()['entries']['parse:manifest']['segment_count'] == 2
     one = {'segment': docs._segment('First paragraph.', 1, 0)}

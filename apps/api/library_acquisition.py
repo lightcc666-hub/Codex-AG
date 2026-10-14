@@ -29,10 +29,8 @@ def _owner(var_dir, record):
         value = json.loads(row[0])
         if value.get('job_id') == record['task_id'] and owner_reference(value).get('publication_id') == record['id'] and job and job[0] == 'SUCCEEDED':
             return 'COMMITTED'
-    import time
-    if job and job[0] in {'RUNNING','CANCEL_REQUESTED'} and (job[1] or 0) >= time.time():
-        return 'ACTIVE'
-    return 'ORPHAN'
+    from .queue_clock import job_owner_state
+    return job_owner_state(var_dir,record['task_id'])
 
 
 register_owner('document_asset', _owner)

@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 import json,statistics,time,uuid
 from concurrent.futures import ThreadPoolExecutor
 import pytest
@@ -62,7 +63,7 @@ def test_task_retry_budget_stops_after_three(client):
     for n in range(3):
         r=client.post('/api/v1/internal/jobs/claim',json={'worker_id':'crash'},headers={'Authorization':'Bearer '+client.app.state.tokens['research_worker'],'Idempotency-Key':str(uuid.uuid4())})
         assert r.json()['job']['attempt']==n+1
-        with database(client.app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        with database(client.app.state.var_dir) as c:expire_lease(c,job['id'])
     r=client.post('/api/v1/internal/jobs/claim',json={'worker_id':'crash'},headers={'Authorization':'Bearer '+client.app.state.tokens['research_worker'],'Idempotency-Key':str(uuid.uuid4())})
     assert r.json()['job'] is None
     assert client.get('/api/v1/jobs/'+job['id']).json()['status']=='FAILED'

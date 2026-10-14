@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """CONT23 preregistered independent acquisition goldens; transport fixtures are synthetic."""
 import httpx
 import pytest
@@ -230,7 +231,7 @@ def test_independent_stale_worker_cannot_publish_after_reclaim(client,app,mocked
     assert api_post(client,f"/research-versions/{version['id']}/downloads").status_code==202
     old=claim_download(client);result=acquisition.execute_download(old['payload'],app.state.var_dir)
     with database(app.state.var_dir) as conn:
-        conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(old['id'],))
+        expire_lease(conn,old['id'])
     current=claim_download(client)
     assert current['id']==old['id'] and current['fence']>old['fence']
     rejected=finish_download(client,old,result)

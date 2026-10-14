@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Actual offline minute input / fenced worker / immutable publication journeys."""
 from copy import deepcopy
 import json
@@ -70,7 +71,7 @@ def test_cancel_after_claim_blocks_result_publication(client,app):
 def test_stale_worker_fence_rejected(client,app):
     snap,manifest,data=prepared(client);write(client,'/minute-replays/'+manifest['id']+'/runs');job=claim(client)
     result=m.execute_minute(job['payload'],app.state.var_dir)
-    with database(app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+    with database(app.state.var_dir) as c:expire_lease(c,job['id'])
     second=claim(client);assert second['fence']>job['fence']
     response=write(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':'document-test-worker','fence':job['fence'],'result':result},role='research_worker')
     assert response.status_code==409 and client.get('/api/v1/minute-replays/'+manifest['id']+'/report').status_code==409

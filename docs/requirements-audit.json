@@ -9150,8 +9150,8 @@
       "title": "系统恢复先核对后继续",
       "source_line": 1280,
       "status": "partial",
-      "implemented_scope": "启动发布恢复/停止状态、影子重启/跨日核对及完成时钟保护已有；CONT32补API租约围栏的资料页段幂等检查点、原文版本固定、owner同任务继续、已返回翻译复用及未知付费调用阻断",
-      "gap": "真实网关重连对账、Windows安全适配，以及时钟异常/关键索引损坏等全部故障组合尚未齐；CONT32新增检查点切片最终证据另列",
+      "implemented_scope": "启动发布恢复/停止状态、影子重启/跨日核对及完成时钟保护已有；CONT32补API租约围栏的资料页段幂等检查点、原文版本固定、owner同任务继续、已返回翻译复用及未知付费调用阻断；CONT33补Linux BOOTTIME租约、固定累计漂移阻断、API-only诊断启动、离线停机/CAS审批/原子新epoch及围栏回执，保留尝试/STOP/预算与未知费用",
+      "gap": "关键业务索引恢复、Windows、真实网关重连对账、外部授时准确度与完整系统故障组合仍未闭合；当前时钟范围仅Linux本地研究队列",
       "evidence_paths": [
         "apps/api/security.py",
         "apps/api/core.py",
@@ -9183,9 +9183,15 @@
         "tests/test_cont32_independent.py",
         "tests/test_cont32_worker.py",
         "tests/test_cont32_migration.py",
-        "docs/continuation/cont32/CHECKPOINT.md"
+        "docs/continuation/cont32/CHECKPOINT.md",
+        "apps/api/queue_clock.py",
+        "scripts/queue_clock_recovery.py",
+        "tests/test_cont33_clock_independent.py",
+        "tests/test_cont33_clock_recovery.py",
+        "tests/test_cont33_clock_lifecycle.py",
+        "docs/continuation/cont33/CHECKPOINT.md"
       ],
-      "verification": "CONT32独立反例与真实进程退出恢复通过；最终全集、浏览器及交付源码证据见docs/continuation/cont32/CHECKPOINT.md。E052保持partial。",
+      "verification": "CONT33最终冻结后端2086项通过，含32独立项与真实恢复/启动进程链；浏览器及交付包最终状态见docs/continuation/cont33/CHECKPOINT.md。E052整条保持partial。",
       "required_acceptance": "按 PRD.md 第 1280 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont21": {
@@ -9194,7 +9200,7 @@
         "gap": "缺完整schema迁移恢复、发布悬挂扫描、真实网关启动对账和时钟异常恢复",
         "verification": "独立审查源码；测试仅证明其实际覆盖的合成/离线范围；本次Linux后端290通过、真实浏览器11流程通过、独立启动故障7项通过（包含于290，不累计）；CONT-02限定切片：364后端、5前端、15浏览器流程；18独立测试包含于364，不累加。真实供应商/Windows未验收"
       },
-      "separable_engineering_work": "真实网关重连对账、Windows安全适配，以及时钟异常/关键索引损坏等全部故障组合尚未齐；CONT32新增检查点切片最终证据另列",
+      "separable_engineering_work": "关键业务唯一索引的可操作故障恢复、Windows安全适配；下一切片建议见docs/continuation/cont33/NEXT-SLICE.md",
       "external_minimal_input": null,
       "clause_acceptance": "RQ-E052｜系统恢复先核对后继续。 服务启动先加载schema版本、未完成迁移、任务租约、发布清单和停止状态。交易网关重连后先查询账户、委托与成交并对账，再评估可否恢复；重启不能重置额度或取消停止状态。资料任务恢复可以按幂等检查点继续，但新论文版本不能悄悄替换正在翻译的旧版本。时钟异常、磁盘满和关键索引损坏分别产生明确恢复流程。",
       "prior_assessment_cont31": {
@@ -9202,6 +9208,12 @@
         "implemented_scope": "启动发布恢复/停止状态、影子重启/跨日核对及完成时钟保护已有",
         "gap": "资料页段检查点、真实网关重连对账和全部故障组合未齐；影子跨日工程已验",
         "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。"
+      },
+      "prior_assessment_cont32": {
+        "status": "partial",
+        "implemented_scope": "启动发布恢复/停止状态、影子重启/跨日核对及完成时钟保护已有；CONT32补API租约围栏的资料页段幂等检查点、原文版本固定、owner同任务继续、已返回翻译复用及未知付费调用阻断",
+        "gap": "真实网关重连对账、Windows安全适配，以及时钟异常/关键索引损坏等全部故障组合尚未齐；CONT32新增检查点切片最终证据另列",
+        "verification": "CONT32独立反例与真实进程退出恢复通过；最终全集、浏览器及交付源码证据见docs/continuation/cont32/CHECKPOINT.md。E052保持partial。"
       }
     },
     {
@@ -12791,5 +12803,12 @@
     "scripts/replay-training-bundle.py": "a42daa6808bf7c62e4dc48ee3dbf73e8f6ab3811496b29dbae6c704d01b0bd8b",
     "scripts/validate-release.py": "1ac71cc542867f8769a2c0a33a104d06cd46d2b7588d8e1f35e37ccc06183732",
     "scripts/verify.py": "b0f11b79a657a195b1b76af3e3f1d2aa43814e0720e8cbc346d37bd3b3a0ae6f"
+  },
+  "continuation_cont33": {
+    "scope": "Linux队列时钟异常持久阻断及离线显式恢复",
+    "whole_prd_complete": false,
+    "newly_completed": [],
+    "matrix_unchanged": "17 implemented / 184 partial / 28 not_implemented / 5 blocked",
+    "evidence": "docs/continuation/cont33/CHECKPOINT.md"
   }
 }

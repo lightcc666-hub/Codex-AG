@@ -93,6 +93,9 @@ def test_healthy_exact_local_services(tmp_path, monkeypatch):
     identity = {'pid': process.pid, 'created': process.create_time()}
     (tmp_path / 'processes.json').write_text(json.dumps({'status': 'READY', 'api': identity, 'worker': identity, 'port': 8000, 'worker_id': 'exact-worker'}))
     heartbeat_db(tmp_path, manage.time.time())
+    from apps.api.jobs import init_jobs
+    from apps.api.queue_clock import init_db as init_clock
+    init_jobs(tmp_path); init_clock(tmp_path)
     monkeypatch.setattr(manage, 'inspect_api', lambda port: {'status': 'HEALTHY'})
     assert manage.diagnose_services(tmp_path)['status'] == 'LOCAL_SERVICES_HEALTHY'
 

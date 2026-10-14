@@ -155,8 +155,11 @@ def _compatibility(package, runtime, *, target=False):
     if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
         _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
     actual = {r['database']: r['user_version'] for r in _schema(runtime)}
-    if actual.get('business.sqlite') == 2:
+    if actual.get('business.sqlite') in (2, 3):
         from apps.api.minute_schema import validate_schema
+        with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
+    if actual.get('business.sqlite') == 3:
+        from apps.api.queue_clock import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
     if actual.get('research_catalog.sqlite') == 1:
         from apps.api.document_checkpoints import validate_schema
@@ -164,6 +167,7 @@ def _compatibility(package, runtime, *, target=False):
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
+            *[{'registered_id': 'linux-queue-clock-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 3, 'reversible': True} for v in (0, 1, 2)],
             {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
             {'registered_id': 'offline-document-checkpoints-v1', 'database': 'research_catalog.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
             *[{'registered_id': 'offline-minute-metadata-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)]]:
@@ -308,6 +312,10 @@ def _migration(package, runtime, activation):
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
+                if migration['registered_id'] == 'linux-queue-clock-v1':
+                    from apps.api.minute_schema import validate_schema as validate_minute
+                    from apps.api.queue_clock import validate_schema
+                    validate_minute(c); validate_schema(c)
                 if migration['registered_id'] == 'offline-minute-metadata-v1':
                     from apps.api.minute_schema import validate_schema
                     validate_schema(c)
@@ -317,6 +325,12 @@ def _migration(package, runtime, activation):
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'linux-queue-clock-v1':
+                from apps.api.minute_schema import apply_schema as apply_minute
+                from apps.api.queue_clock import apply_schema, initialize_state
+                apply_minute(c); apply_schema(c); initialize_state(c)
+                c.execute('PRAGMA user_version=3')
+                continue
             if migration['registered_id'] == 'offline-document-checkpoints-v1':
                 from apps.api.document_checkpoints import apply_schema
                 apply_schema(c)

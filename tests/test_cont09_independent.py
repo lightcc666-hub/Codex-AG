@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Independent prediction lineage and conservative resource recovery probes."""
 import json
 import uuid
@@ -64,7 +65,7 @@ def test_owner_statement_cannot_release_live_managed_attempt_but_verified_exit_c
         client.headers['Authorization']='Bearer '+app.state.tokens['research_worker']
         claim=post(client,'/internal/jobs/claim',{'worker_id':identity['worker_id']});assert claim.status_code==200,claim.text
         job=claim.json()['job']
-        with database(app.state.var_dir) as conn:conn.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        with database(app.state.var_dir) as conn:expire_lease(conn,job['id'])
         assert post(client,'/internal/jobs/claim',{'worker_id':'independent-new-worker'}).status_code==200
         client.headers['Authorization']='Bearer '+app.state.tokens['owner']
         body={'expected_attempt':job['attempt'],'expected_fence':job['fence'],'reason':'Owner statement is not process-stop evidence'}

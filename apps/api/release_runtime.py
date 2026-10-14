@@ -166,7 +166,7 @@ class RuntimeContext:
         receipt_path=(self.root/'candidate-processes'/(self.binding['runtime_generation']+'.json')
                       if self.mode=='CANDIDATE_READ_ONLY' else self.var/'processes.json')
         receipt=read_json(receipt_path)
-        valid_states=('LAUNCHING','RUNNING') if self.mode=='CANDIDATE_READ_ONLY' else ('STARTING','READY','RECOVERY_REQUIRED')
+        valid_states=('LAUNCHING','RUNNING') if self.mode=='CANDIDATE_READ_ONLY' else ('STARTING','READY','RECOVERY_REQUIRED','QUEUE_CLOCK_RECOVERY_REQUIRED')
         if not self.launch_id or receipt.get('launch_id')!=self.launch_id or receipt.get('state' if self.mode=='CANDIDATE_READ_ONLY' else 'status') not in valid_states:
             raise ReleaseRuntimeError('RELEASE_LAUNCH_REVOKED')
         if read_json(self.var / BINDING) != self.binding:

@@ -1,3 +1,4 @@
+from tests.queue_clock_fixtures import expire_lease
 """Actual API plans, fenced jobs, stress outputs and retained search failures."""
 import copy
 import json
@@ -58,7 +59,7 @@ def test_failed_abandoned_and_interrupted_jobs_retained(client,app,termination):
             response=post(client,'/internal/jobs/'+job['id']+'/complete',{'worker_id':job['worker'],'fence':job['fence'],'error':'deliberate synthetic failure'},app,'research_worker')
             assert response.status_code==200,response.text
         else:
-            with database(app.state.var_dir) as c:c.execute('UPDATE jobs SET lease_until=0,attempt=3 WHERE id=?',(job['id'],))
+            with database(app.state.var_dir) as c:expire_lease(c,job['id'],attempt=3)
             response=post(client,'/internal/jobs/claim',{'worker_id':'recovery'},app,'research_worker');assert response.status_code==200,response.text
         expected='FAILED'
     ledger=client.get('/api/v1/walk-forward-plans/'+plan['id']).json()['governance']

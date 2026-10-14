@@ -1,0 +1,44 @@
+......F                                                                  [100%]
+=================================== FAILURES ===================================
+___________ test_real_managed_blocked_keeps_activation_and_api_only ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-19/test_real_managed_blocked_keep0')
+
+    def test_real_managed_blocked_keeps_activation_and_api_only(tmp_path):
+        from tests.test_cont28_runtime import make_install
+        install, _, initial = make_install(tmp_path)
+        active = json.loads((install/'activation.json').read_text())
+        root = install/'generations'/active['runtime_generation']
+>       clock.record_fault(root, clock.ClockFault('QUEUE_CLOCK_WALL_JUMP'))
+
+tests/test_cont33_clock_lifecycle.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/queue_clock.py:282: in record_fault
+    with core.database(var_dir) as conn: state = _persist_fault(conn, fault)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+apps/api/core.py:49: in database
+    require_transaction(var_dir)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var_dir = PosixPath('/tmp/pytest-of-agent/pytest-19/test_real_managed_blocked_keep0/installation/generations/generation_daceca5e56414e2989b61c3e5eb3d5d1')
+
+    def require_transaction(var_dir):
+        var = Path(var_dir).resolve()
+        if not (var / BINDING).exists():
+            return
+        context = _contexts.get(str(var))
+        if context is None:
+>           raise ReleaseRuntimeError('RELEASE_BOOTSTRAP_REQUIRED')
+E           apps.api.release_runtime.ReleaseRuntimeError: RELEASE_BOOTSTRAP_REQUIRED
+
+apps/api/release_runtime.py:257: ReleaseRuntimeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont33_clock_lifecycle.py::test_real_managed_blocked_keeps_activation_and_api_only
+1 failed, 6 passed, 1 warning in 4.38s

@@ -1,0 +1,69 @@
+...............................................................F........ [ 28%]
+..............................F......................................... [ 56%]
+........................................................................ [ 84%]
+.......................................                                  [100%]
+=================================== FAILURES ===================================
+____ test_new_attempt_reuses_verified_prefix_but_old_attempt_cannot_append _____
+
+client = <starlette.testclient.TestClient object at 0x7f10581ee3c0>
+
+    def test_new_attempt_reuses_verified_prefix_but_old_attempt_cannot_append(client):
+        job = queued(client); binding = manifest(client, job)
+        with database(client.app.state.var_dir) as c:
+            c.execute("UPDATE jobs SET attempt=2,fence=3 WHERE id=?", (job['id'],))
+        fresh = {**job, 'attempt': 2, 'fence': 3}
+>       assert read(client, fresh).json()['entries']['parse:manifest']['segment_count'] == 2
+E       KeyError: 'entries'
+
+tests/test_cont32_checkpoints.py:179: KeyError
+_ test_durable_returned_translation_replays_offline_after_restart_without_charge _
+
+client = <starlette.testclient.TestClient object at 0x7f1058167170>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f105a258d70>
+
+    def test_durable_returned_translation_replays_offline_after_restart_without_charge(client, provider, monkeypatch):
+        job = translation_job(client)
+        checkpoint = Checkpoints(fail_after='translation:result')
+        calls = []
+        def handler(request):
+            assert 'translation:started' in checkpoint.entries
+            calls.append(request)
+            return httpx.Response(200, json=provider_payload())
+        with pytest.raises(OSError):
+            docs.execute_translation(job['payload'], client.app.state.var_dir, checkpoint=checkpoint, transport=httpx.MockTransport(handler))
+        with database(client.app.state.var_dir) as db:
+            db.execute('UPDATE jobs SET attempt=2 WHERE id=?', (job['id'],))
+        monkeypatch.setenv('ASHARE_TRANSLATION_ENABLED', 'false')
+        monkeypatch.delenv('ASHARE_TRANSLATION_KEY_TEST')
+        checkpoint.fail_after = None
+        result = docs.execute_translation(job['payload'], client.app.state.var_dir, checkpoint=checkpoint)
+        assert result == checkpoint.entries['translation:result']
+        assert len(calls) == 1 and result['actual_cost'] is None
+>       complete(client, job, result)
+
+tests/test_cont32_document_execution.py:119: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f1058167170>
+job = {'attempt': 1, 'cancel_requested': False, 'created_at': '2026-10-14T01:12:30.100376+00:00', 'error': None, ...}
+result = {'actual_cost': None, 'budget_reservation_id': 'reserve_b6afe7eac10f4544963963274a7cb230', 'cost_status': 'PENDING_PROVIDER_BILLING', 'finished_at': '2026-10-14T01:12:30.122457+00:00', ...}
+
+    def complete(client, job, result):
+        response = write(client, '/internal/jobs/' + job['id'] + '/complete', {'worker_id': 'document-test-worker', 'fence': job['fence'], 'result': result}, role='research_worker')
+>       assert response.status_code == 200, response.text
+E       AssertionError: {"error":{"code":"QUEUE_CLOCK_LEASE_PROOF_INTEGRITY","message":"依赖暂不可用，结果尚未确认","request_id":"req_5adcedfb748d407daaac2232279e3387","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2,"task_id":"job_2ea5cef1d56a4a38978e3594233d318e"},"request_id":"req_5adcedfb748d407daaac2232279e3387"}
+E       assert 503 == 200
+E        +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_document_jobs.py:49: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont32_checkpoints.py::test_new_attempt_reuses_verified_prefix_but_old_attempt_cannot_append
+FAILED tests/test_cont32_document_execution.py::test_durable_returned_translation_replays_offline_after_restart_without_charge
+2 failed, 253 passed, 1 warning in 83.57s (0:01:23)

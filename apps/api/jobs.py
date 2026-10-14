@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from .core import database, db, now, uid
+from . import queue_clock
 
 router=APIRouter()
 handlers={}
@@ -114,6 +115,7 @@ class DocumentResume(BaseModel):
 def resume_document(job_id:str,body:DocumentResume,request:Request):
     from .document_checkpoints import validate_resume
     with db(request) as c:
+        queue_clock.check(c)
         row=c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone()
         if not row:raise HTTPException(404,'任务不存在')
         if row['attempt']!=body.expected_attempt or row['fence']!=body.expected_fence:
@@ -132,9 +134,10 @@ class Claim(BaseModel):
 @router.post('/internal/jobs/claim')
 def claim(body:Claim,request:Request):
     with db(request) as c:
+        queue_clock.check(c)
         stamp=time.time()
         c.execute('INSERT INTO worker_presence VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen',(body.worker_id,stamp))
-        stale=c.execute("SELECT * FROM jobs WHERE status IN ('RUNNING','CANCEL_REQUESTED') AND lease_until<?",(stamp,)).fetchall()
+        stale=queue_clock.expired_jobs(c)
         for row in stale:
             state='CANCELLED' if row['cancel_requested'] else ('FAILED' if row['kind'] in ('document_translate','model_train') or row['attempt']>=MAX_ATTEMPTS else 'QUEUED')
             if row['kind']=='model_train':
@@ -168,6 +171,7 @@ def claim(body:Claim,request:Request):
         if not row:return {'job':None}
         c.execute("UPDATE jobs SET status='RUNNING',worker=?,lease_until=?,attempt=attempt+1,fence=fence+1,updated_at=? WHERE id=?",(body.worker_id,stamp+LEASE_SECONDS,now(),row['id']))
         fresh=c.execute('SELECT * FROM jobs WHERE id=?',(row['id'],)).fetchone()
+        queue_clock.register_lease(c,fresh,seconds=LEASE_SECONDS)
         if row['kind']=='model_train':
             from .training_recovery import capture_process
             capture_process(c,request.app.state.var_dir,fresh,body.worker_id)
@@ -186,14 +190,16 @@ class Completion(Lease):
 def validate_lease(c,jid,body):
     row=c.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone()
     if not row:raise HTTPException(404,'任务不存在')
-    if row['status'] not in ('RUNNING','CANCEL_REQUESTED') or row['worker']!=body.worker_id or row['fence']!=body.fence or (row['lease_until'] or 0)<time.time():
+    if row['status'] not in ('RUNNING','CANCEL_REQUESTED') or row['worker']!=body.worker_id or row['fence']!=body.fence:
         raise HTTPException(409,{'code':'STALE_LEASE','message':'租约过期或围栏令牌失效，禁止发布结果'})
+    queue_clock.validate_lease(c,row)
     return row
 
 @router.post('/internal/jobs/{job_id}/heartbeat')
 def heartbeat(job_id:str,body:Lease,request:Request):
     with db(request) as c:
         row=validate_lease(c,job_id,body)
+        queue_clock.renew_lease(c,row,seconds=LEASE_SECONDS)
         c.execute('UPDATE jobs SET lease_until=?,updated_at=? WHERE id=?',(time.time()+LEASE_SECONDS,now(),job_id))
         c.execute('INSERT INTO worker_presence VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_seen=excluded.last_seen',(body.worker_id,time.time()))
         return {'cancel_requested':bool(row['cancel_requested'])}
@@ -230,6 +236,10 @@ def complete(job_id:str,body:Completion,request:Request):
         if row['kind']=='model_train':
             from .budgets import finish_training
             finish_training(c,job_id,state,row['attempt'],body.actual_wall_seconds)
+        # API accepted a valid worker lease above and holds the write transaction
+        # throughout publication. No concurrent claim can replace its fence. Check
+        # clock health again without extending or resurrecting the worker lease.
+        queue_clock.check(c)
         c.execute('UPDATE jobs SET status=?,result=?,error=?,lease_until=NULL,updated_at=? WHERE id=?',(state,json.dumps(result,ensure_ascii=False) if result is not None else None,error,now(),job_id))
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
