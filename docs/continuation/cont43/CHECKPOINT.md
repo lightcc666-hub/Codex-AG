@@ -1,6 +1,6 @@
 # CONT43 冻结工程验收
 
-状态：ENGINEERING_ACCEPTED_PENDING_PRIVATE_SYNC。版本0.43.0-rc.1，父提交7099a6716c082ecdd8dff451ad3d8c03013fa1fe。
+状态：ENGINEERING_ACCEPTED_AND_PRIVATE_ENGINEERING_SYNC_VERIFIED。版本0.43.0-rc.1，父提交7099a6716c082ecdd8dff451ad3d8c03013fa1fe。
 
 已在原工作区完成报告口径、月度观察治理、FIFO持仓周期及退出解释的有限组合旅程，见CONTRACT.md和RUNBOOK.md。正式成本后不被诊断口径替代；真实来源资格未知保持UNKNOWN，金额归因不等于因果效果，月评审不授予晋级。
 
@@ -12,4 +12,4 @@
 
 234条全部保留，19 implemented /185 partial /26 not_implemented /4 blocked；本轮只更新7条的子范围和剩余缺口，不改变状态。完整S1/PRD仍PARTIAL。后续有限内部包为跨入口报告/预测分组协议、其它家族及FINAL与完整治理统一复现、首次用户/目标平台旅程；真实影子adapter与有效观察独立开发验收。数据许可不是其它内部工程停工理由。Windows、真实接口、策略有效性、至少60有效交易日前向分别未验；真实观察0天、实盘关闭。
 
-私有提交和逐文件读回另见REMOTE-READBACK.md；未写该记录前不能认为已同步。
+工程提交及双分支逐文件读回已经完成，见REMOTE-READBACK.md；本说明另作证据提交并最终读回。
