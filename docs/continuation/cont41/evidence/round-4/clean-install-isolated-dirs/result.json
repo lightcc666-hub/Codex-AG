@@ -1,0 +1,130 @@
+{
+  "status": "PASS",
+  "source_sha256": "8ef079ff48bb9befaf56195892267bf15985ed2446590ffca424d513a227f707",
+  "files_verified": 337,
+  "directory": "/workspace/cont41-clean-install-_u3u0bcq/checkout",
+  "commands": [
+    {
+      "label": "install",
+      "command": [
+        "bash",
+        "scripts/install.sh"
+      ],
+      "cwd": "/workspace/cont41-clean-install-_u3u0bcq/checkout",
+      "exit_code": 0,
+      "elapsed_seconds": 23.374810803998116,
+      "observed_tree_rss_max_bytes": 615391232,
+      "sample_count": 350,
+      "sample_interval_seconds": 0.05,
+      "log_sha256": "9ac9c4ec9efe3302b50820cc9eac890ce8a60a266b14a5fa880aff132ff49454",
+      "os_resource_log_sha256": "b785e6a4146c0cf951120ba424ce2aedd0ff8f863c7d8e65d9aa00f257e2b156"
+    },
+    {
+      "label": "imports",
+      "command": [
+        "/workspace/cont41-clean-install-_u3u0bcq/checkout/.venv/bin/python",
+        "-c",
+        "import sys,fastapi,numpy,pyarrow,pydantic,sqlite3; from apps.api import portfolio_evaluation,research_metrics,comparison_evaluation; assert sys.prefix != sys.base_prefix; print({'executable':sys.executable,'prefix':sys.prefix,'imports':'PASS'})"
+      ],
+      "cwd": "/workspace/cont41-clean-install-_u3u0bcq/checkout",
+      "exit_code": 0,
+      "elapsed_seconds": 0.3523091739989468,
+      "observed_tree_rss_max_bytes": 107388928,
+      "sample_count": 5,
+      "sample_interval_seconds": 0.05,
+      "log_sha256": "1aa59be31a31226296728f3ca71bcab3f715fef259f10b0aa066fb35df6a14a9",
+      "os_resource_log_sha256": "e01b7634e0c0ecc557eb43b3338d416f7c5f7ac3be19a801fb84146a034f6bb2"
+    },
+    {
+      "label": "micro-save",
+      "command": [
+        "/workspace/cont41-clean-install-_u3u0bcq/checkout/.venv/bin/python",
+        "-c",
+        "import json,hashlib,sys\nfrom pathlib import Path\nfrom decimal import Decimal as D\nfrom apps.api.research_metrics import evaluate_research_metrics\ne={\"status\":\"EXACT\",\"strict_drawdown_eligible\":True,\"unit_nav_points\":[{\"date\":d,\"daily_return\":r} for d,r in zip((\"2024-01-05\",\"2024-01-08\",\"2024-01-09\"),(\".1\",\"-.1\",\"0\"))]}\ns={\"frequency\":\"DAILY_SESSION\",\"periods_per_year\":3,\"annualization_method\":\"GEOMETRIC_PERIOD_COUNT\",\"volatility_scaling\":\"SQRT_PERIODS\",\"minimum_observations\":3}\nr=evaluate_research_metrics(e,s,e[\"unit_nav_points\"])\nassert D(r[\"metrics\"][\"annualized_return\"][\"value\"])==D(\"-.01\")\nassert D(r[\"metrics\"][\"sample_volatility\"][\"value\"])==D(\".1\")\nassert r[\"metrics\"][\"information_ratio\"][\"reason\"]==\"ZERO_DENOMINATOR\"\np=Path(\"micro-result.json\")\np.write_text(json.dumps(r,sort_keys=True))\nPath(\"micro-result.sha256\").write_text(hashlib.sha256(p.read_bytes()).hexdigest())\nprint(\"synthetic three-session calculation and persisted result\",p.resolve())\n"
+      ],
+      "cwd": "/workspace/cont41-clean-install-_u3u0bcq/checkout",
+      "exit_code": 0,
+      "elapsed_seconds": 0.12965343999894685,
+      "observed_tree_rss_max_bytes": 29134848,
+      "sample_count": 2,
+      "sample_interval_seconds": 0.05,
+      "log_sha256": "302c99dea9325f7eeeb29765bbcf7b73140ae4b2a3de43fcb2f3c3615a668d4e",
+      "os_resource_log_sha256": "7f97c935d01fc733e580dce8e2e0bfffaf91377bd52ff57f2e9aab4ec6936d50"
+    },
+    {
+      "label": "separate-readback",
+      "command": [
+        "/workspace/cont41-clean-install-_u3u0bcq/checkout/.venv/bin/python",
+        "-c",
+        "import json,hashlib; from pathlib import Path; from decimal import Decimal as D; p=Path('micro-result.json'); assert hashlib.sha256(p.read_bytes()).hexdigest()==Path('micro-result.sha256').read_text(); r=json.loads(p.read_text()); assert D(r['metrics']['annualized_return']['value'])==D('-.01'); assert D(r['metrics']['sample_volatility']['value'])==D('.1'); print('SEPARATE_PROCESS_READBACK_PASS')"
+      ],
+      "cwd": "/workspace/cont41-clean-install-_u3u0bcq/checkout",
+      "exit_code": 0,
+      "elapsed_seconds": 0.06500401199809858,
+      "observed_tree_rss_max_bytes": 8503296,
+      "sample_count": 1,
+      "sample_interval_seconds": 0.05,
+      "log_sha256": "2d8093032a460809a38531fdc7e7e3c5a1d70997f070e52f1b2cf8a470f28154",
+      "os_resource_log_sha256": "748fe5579dfaa047e08fd961a4d1cae8dd4081bb16443ba65de0591f035a18db"
+    }
+  ],
+  "saved_result_sha256": "a5d4b924c30980e19473299502877fdcc94b0ab76c0c0aa3510e80798314aea4",
+  "disk_after": {
+    "total": 33770192896,
+    "used": 2908389376,
+    "free": 29127041024
+  },
+  "cgroup_memory_peak_after": "12254912512",
+  "hardware": {
+    "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+    "architecture": "x86_64",
+    "python": "3.12.14",
+    "cpu_count": 5,
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "host_memory_bytes": 18882699264,
+    "host_memory_available_bytes": 16245436416,
+    "disk_before": {
+      "total": 33770192896,
+      "used": 2252574720,
+      "free": 29782855680
+    },
+    "cgroup_memory_max": "17179869184",
+    "cgroup_cpu_max": "400000 100000",
+    "cgroup_memory_peak_before": "12254912512",
+    "scope": "Explicit Linux substitute environment on same host; no Windows or broker SDK qualification",
+    "cache_environment": {
+      "COREPACK_HOME": "/workspace/cont41-clean-install-_u3u0bcq/corepack_home",
+      "XDG_CACHE_HOME": "/workspace/cont41-clean-install-_u3u0bcq/xdg_cache_home",
+      "XDG_DATA_HOME": "/workspace/cont41-clean-install-_u3u0bcq/xdg_data_home",
+      "XDG_CONFIG_HOME": "/workspace/cont41-clean-install-_u3u0bcq/xdg_config_home",
+      "XDG_STATE_HOME": "/workspace/cont41-clean-install-_u3u0bcq/xdg_state_home",
+      "PNPM_HOME": "/workspace/cont41-clean-install-_u3u0bcq/pnpm_home",
+      "npm_config_cache": "/workspace/cont41-clean-install-_u3u0bcq/npm_config_cache",
+      "npm_config_store_dir": "/workspace/cont41-clean-install-_u3u0bcq/npm_config_store_dir"
+    },
+    "dependency_origin": "Unmodified repository requirements.lock and frozen pnpm lock; existing pip/corepack/pnpm download caches permitted, no reused venv/node_modules. Install logs disclose cache hits and registry.",
+    "resource_limits": "Linux wait4 ru_maxrss is OS-accounted max child RSS in KiB, not simultaneous tree sum. Tree RSS sampled every 50ms is observed lower bound and may double-count shared pages. Shared cgroup peaks are context only.",
+    "runtime_versions": {
+      "node": {
+        "command": [
+          "node",
+          "--version"
+        ],
+        "exit_code": 0,
+        "stdout": "v24.19.0",
+        "stderr": ""
+      },
+      "pnpm": {
+        "command": [
+          "corepack",
+          "pnpm",
+          "--version"
+        ],
+        "exit_code": 0,
+        "stdout": "12.11.2",
+        "stderr": "Downloading the pnpm 12.11.2 binary for linux-x64..."
+      }
+    }
+  },
+  "boundary": "Synthetic dependency/install/import/compute/persistence smoke only; not full S1, Windows, real market data, strategy efficacy or self-sufficient training reproduction."
+}

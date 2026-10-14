@@ -1,0 +1,28 @@
+......F.........                                                         [100%]
+=================================== FAILURES ===================================
+__ test_unusable_equal_weight_preserves_own_stats_only[failed_with_residual] ___
+
+failure = 'failed_with_residual'
+
+    @pytest.mark.parametrize('failure', ['failed_with_residual', 'missing', 'approximate'])
+    def test_unusable_equal_weight_preserves_own_stats_only(failure):
+        arms = pair()
+        if failure == 'failed_with_residual': arms[1]['status'] = 'FAILED'
+        if failure == 'missing': arms.pop()
+        if failure == 'approximate': arms[1]['metrics']['evaluation']['status'] = 'APPROXIMATE'
+        item = registered_metrics(arms, SPEC)['candidate_none']
+        assert D(item['metrics']['annualized_return']['value']) == D('-.01')
+>       assert item['metrics']['information_ratio']['value'] is None
+E       AssertionError: assert '0.0' is None
+
+tests/test_cont41_independent.py:65: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont41/evidence/round-2/independent-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont41_independent.py::test_unusable_equal_weight_preserves_own_stats_only[failed_with_residual]
+1 failed, 15 passed, 1 warning in 2.09s

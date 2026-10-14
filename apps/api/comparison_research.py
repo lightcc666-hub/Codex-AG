@@ -11,6 +11,7 @@ from .portfolio_engine import aware,cents,TZ
 from .models import verify_model_report_identity
 from .comparison_engine import ExitPolicy,compare_targets
 from .comparison_evaluation import BenchmarkVersion,BootstrapSpec,evaluate_comparison,VERSION
+from .research_metrics import MetricsSpec,VERSION as METRICS_VERSION
 router=APIRouter()
 
 def review_overlay(var,result,inputs):
@@ -19,7 +20,7 @@ def review_overlay(var,result,inputs):
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py')
+    names=('comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','research_metrics.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment_identity():
     root=Path(__file__).resolve().parents[2]
@@ -50,6 +51,7 @@ class ComparisonInput(BaseModel):
     historical_claim:str=Field(pattern='^POST_HOC_TRANSFER$')
     exit_policies:list[ExitPolicy]=Field(min_length=2,max_length=2)
     uncertainty:BootstrapSpec
+    metrics:MetricsSpec|None=None
     benchmark_version_id:str|None=None
     max_seconds:int=Field(default=30,ge=5,le=120,strict=True)
     @field_validator('method_known_at')
@@ -90,7 +92,7 @@ def create_comparison(body:ComparisonInput,request:Request):
     var=request.app.state.var_dir;require_running(var)
     if body.method_known_at>aware(now()):fail('COMPARISON_METHOD_TIME','方法可知时点不能晚于当前登记时点',422)
     target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=_resolve(var,body)
-    common={'market':'CN_A_SYNTHETIC','frequency':'1d','feature_definition':model['config'].get('factors'),'label_definition':model.get('label'),'evaluator_version':VERSION,'dataset_id':target['inputs']['dataset_id'],'training_dataset_id':target['inputs']['training_dataset_id'],
+    common={'metrics_spec':body.metrics.model_dump(mode='json') if body.metrics else None,'metrics_version':METRICS_VERSION,'market':'CN_A_SYNTHETIC','frequency':'1d','feature_definition':model['config'].get('factors'),'label_definition':model.get('label'),'evaluator_version':VERSION,'dataset_id':target['inputs']['dataset_id'],'training_dataset_id':target['inputs']['training_dataset_id'],
             'prediction_batch_id':batch['batch_id'],'decision_time':batch['decision_time'],'start_date':aware(batch['decision_time']).astimezone(TZ).date().isoformat(),'end_date':body.end_date.isoformat(),
             'universe':sorted(target['target']['policy']['allowed_symbols']),
             'declared_universe':sorted(target['target']['policy']['allowed_symbols']),
@@ -171,6 +173,41 @@ def run(identifier:str,request:Request):return _queue(identifier,request,'PRIMAR
 @router.post('/portfolio-comparisons/{identifier}/reproduce',status_code=202)
 def reproduce(identifier:str,request:Request):return _queue(identifier,request,'REPRODUCE')
 
+def reproduction_checks(current,prior):
+    def facts(value):
+        if value is None:return {}
+        stats=value.get('comparison',{}).get('metrics_by_arm',{})
+        result={}
+        for arm in value.get('arms',[]):
+            item=stats.get(arm['arm_id'],{});source=item.get('source',{})
+            ledger=(arm.get('report') or {}).get('ledger')
+            result[arm['arm_id']]={'ledger':digest(ledger) if ledger is not None else None,
+                'unit_nav':source.get('unit_nav_points_sha256'),'spec':source.get('metrics_spec_sha256'),
+                'stats':digest(item) if item else None}
+        return result
+    left,right=facts(current),facts(prior)
+    return {arm:{key:{'status':'UNKNOWN' if a is None or right.get(arm,{}).get(key) is None else 'MATCH' if a==right[arm][key] else 'DIFFERENT',
+                         'current_sha256':a,'prior_sha256':right.get(arm,{}).get(key)} for key,a in values.items()}
+            for arm,values in left.items()}
+
+
+def research_chain(manifest,report):
+    content=manifest['content'];bindings=content['target_bindings'];hashes=content['input_hashes']
+    mapping=(('training_dataset_id','training_dataset_content'),('dataset_id','dataset_content'),
+             ('reference_id','reference'),('prediction_batch_id','prediction'),('action_version_id','actions'),('flow_version_id','flows'))
+    items=[{'kind':key,'id':bindings.get(key),'sha256':hashes.get(hashkey),
+            'status':'FIXED_REFERENCE' if bindings.get(key) and hashes.get(hashkey) else 'UNKNOWN',
+            'reason':None if bindings.get(key) and hashes.get(hashkey) else 'IDENTITY_OR_DIGEST_NOT_EMBEDDED'} for key,hashkey in mapping]
+    for kind,identifier,sha in [('model',content['model_diagnostics'].get('model_id'),None),
+            ('target',content['config']['target_id'],hashes.get('target')),
+            ('comparison',manifest['id'],manifest['content_sha256']),('report',report['id'],report['content_sha256'])]:
+        items.append({'kind':kind,'id':identifier,'sha256':sha,'status':'FIXED_REFERENCE' if sha else 'UNKNOWN',
+                      'reason':None if sha else 'FOLLOW_PREDICTION_LINEAGE_FOR_MODEL_AND_TRAINING_EVIDENCE'})
+    return {'items':items,'self_contained':False,'raw_data_exported':False,
+            'scope':'BOUNDED_FROZEN_REFERENCE_INDEX_NOT_CLEAN_ENVIRONMENT_RECONSTRUCTION',
+            'method_timing':content['method_timing'],'pit_claim':'FOLLOW_FIXED_PREDICTION_LINEAGE_NOT_PROVIDER_FACT_CERTIFICATION'}
+
+
 def execute_comparison(payload,var):
     from .library_lineage import require_comparison_source_eligible
     require_comparison_source_eligible(var,payload['comparison_id'])
@@ -181,14 +218,14 @@ def execute_comparison(payload,var):
     if not attempt or any(attempt[k]!=payload[k] for k in ('run_kind','prior_report_id')) or attempt['created_at']!=payload['requested_at']:fail('COMPARISON_ATTEMPT_IDENTITY','任务与尝试登记不一致')
     target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=resolved
     arms=compare_targets(target['target'],batch,rows,reference,rules,config.end_date.isoformat(),[p.model_dump(mode='json') for p in config.exit_policies],action_version=actions,flow_version=flows,deadline=started+config.max_seconds)
-    arms,evaluation=evaluate_comparison(arms,rows,flows,config.uncertainty,benchmark['content'] if benchmark else None)
+    arms,evaluation=evaluate_comparison(arms,rows,flows,config.uncertainty,benchmark['content'] if benchmark else None,metrics_spec=config.metrics)
     if time.monotonic()>started+config.max_seconds:fail('COMPARISON_TIME_BUDGET','比较超过预登记计算时间，禁止发表半个完整报告')
     economic=digest({'arms':arms,'comparison':evaluation})
-    reproduction={'status':'NOT_REQUESTED','fully_reproducible':False,'code_commit':None,'scope':'SAME_LOCKED_EXECUTOR_EXACT_CENTS_AND_SHARES','missing':'CLEAN_ENVIRONMENT_EVIDENCE_BUNDLE_REPLAY_NOT_YET_VERIFIED'}
+    reproduction={'status':'NOT_REQUESTED','fully_reproducible':False,'code_commit':None,'scope':'SAME_LOCKED_EXECUTOR_EXACT_CENTS_AND_SHARES','missing':'CLEAN_ENVIRONMENT_EVIDENCE_BUNDLE_REPLAY_NOT_YET_VERIFIED','checks':reproduction_checks({'arms':arms,'comparison':evaluation},None)}
     if payload['prior_report_id']:
         prior=read_object(var,payload['prior_report_id'],'comparison_report')['content']
         if prior['comparison_id']!=obj['id']:fail('COMPARISON_REPRODUCTION_PARENT','复现父报告必须属于同一固定清单')
-        reproduction.update(status='EXACT_SAME_ENVIRONMENT' if economic==prior['economic_sha256'] else 'SUBSTANTIVE_LOGIC_DIFFERENCE',prior_report_id=payload['prior_report_id'],prior_economic_sha256=prior['economic_sha256'],current_economic_sha256=economic,ledger_tolerance_cents=0,share_tolerance=0)
+        reproduction.update(status='EXACT_SAME_ENVIRONMENT' if economic==prior['economic_sha256'] else 'SUBSTANTIVE_LOGIC_DIFFERENCE',prior_report_id=payload['prior_report_id'],prior_economic_sha256=prior['economic_sha256'],current_economic_sha256=economic,ledger_tolerance_cents=0,share_tolerance=0,checks=reproduction_checks({'arms':arms,'comparison':evaluation},prior))
     return {'comparison_id':obj['id'],'run_id':attempt['job_id'],'manifest_hash':obj['content_sha256'],'data_hash':content['input_hashes']['dataset_content'],
             'evaluator_version':VERSION,'generated_at':payload['requested_at'],'status':'COMPLETED' if all(a['status']=='COMPLETED' for a in arms) else 'COMPLETED_WITH_FAILED_ARMS',
             'arms':arms,'comparison':evaluation,'economic_sha256':economic,'reproducibility':reproduction,
@@ -226,5 +263,6 @@ def bundle(identifier:str,request:Request):
     var=request.app.state.var_dir;manifest=read_object(var,identifier,'comparison');attempts,scope=_history(var,identifier)
     return {'manifest':review_overlay(var,manifest,manifest['content']['target_bindings']),'report':_translation_report_overlay(var,identifier,review_overlay(var,_report(var,identifier),manifest['content']['target_bindings'])),'attempts':attempts,'scope_attempts':scope,
             'environment':manifest['content']['environment'],'source_hashes':manifest['content']['code_identity'],'input_hashes':manifest['content']['input_hashes'],
+            'research_chain':research_chain(manifest,_report(var,identifier)),
             'raw_data_exported':False,'license_scope':'fixed synthetic provenance and authorized reconstruction identifiers only',
             'reproduction_status':'SAME_ENVIRONMENT_DIAGNOSTIC_NOT_CLEAN_INSTALL_CERTIFICATION'}

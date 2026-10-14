@@ -1,0 +1,7 @@
+# CONT41 发布元数据语义核对
+
+根RELEASE.json描述当前候选，不是原始交付历史账本。当前README首行/VERSION指向v0.41，parent固定为v0.40最终6ce63569c1c6ab3b491298ebfcc5a8139d8e7807，checks引用本候选冻结后单次全量。verification_status保持SEE_FINAL_ACCEPTANCE_EVIDENCE，不预写测试成功。
+
+planning/RELEASE-v40-before-update.json保留上一根文件原字节；docs/releases/original-delivered-RELEASE.json不改。根元数据中的历史功能scope继续保留，增加S1旅程与Linux替代安装范围；P018唯一状态提升有原PRD允许替代环境及真实小试证据，不能当成Windows验收。真实数据/前向0日/实盘false未放宽。
+
+原CONT34 2170通过2失败全集与metadata两项定向证据按planning/retained-historical-evidence.json保存摘要，未合并为当前结果。最终metadata/source均冻结后才执行本次全量，最终独审逐字节验证payload、父历史与当前README契约。

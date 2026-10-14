@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from .core import digest
 from .portfolio_engine import aware,dec,cents,money
 from .portfolio_evaluation import evaluate_portfolio
+from .research_metrics import evaluate_research_metrics
 
 VERSION='same-condition-ledger-evaluation-v1'
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid')
@@ -151,7 +152,29 @@ def evaluate_benchmark(benchmark,report):
             'daily_returns':[{'date':points[i]['date'],'return':str(values[i]/values[i-1]-1)} for i in range(1,len(values))],
             'distribution_added_again':False,'cost_comparability':'INDEX_REFERENCE_NOT_COST_MATCHED_TRADABLE_CONTROL','provider_verified':False}
 
-def evaluate_comparison(arms,rows,flow_version,uncertainty,benchmark=None):
+def registered_metrics(arms,spec):
+    base=next((a for a in arms if a['arm_id']=='universe_equal_weight_none'),None)
+    baseline=base.get('metrics',{}).get('evaluation') if base and base.get('status')=='COMPLETED' else None
+    points=baseline.get('unit_nav_points') if baseline and baseline.get('status')=='EXACT' and baseline.get('strict_drawdown_eligible') else None
+    output={}
+    for arm in arms:
+        evaluation=arm.get('metrics',{}).get('evaluation') if arm['status']=='COMPLETED' else None
+        stats=evaluate_research_metrics(evaluation or {},spec,points)
+        if evaluation is None:
+            for value in stats['metrics'].values():value.update(value=None,status='UNAVAILABLE',reason='ARM_FAILED',sample_size=0)
+        stats.update(benchmark_kind='TRADABLE_SAME_UNIVERSE_EQUAL_WEIGHT_AFTER_COST',
+                     benchmark_arm_id='universe_equal_weight_none',
+                     benchmark_status=baseline.get('status') if baseline else 'UNAVAILABLE',
+                     market_index_information_ratio=None,market_index_reason='NO_COST_MATCHED_MARKET_INDEX_STATISTICS',
+                     source={'evaluation_sha256':digest(evaluation) if evaluation else None,
+                             'unit_nav_points_sha256':digest(evaluation['unit_nav_points']) if evaluation and evaluation.get('unit_nav_points') is not None else None,
+                             'benchmark_points_sha256':digest(points) if points is not None else None,
+                             'metrics_spec_sha256':digest(stats['config']) if stats['config'] is not None else None})
+        output[arm['arm_id']]=stats
+    return output
+
+
+def evaluate_comparison(arms,rows,flow_version,uncertainty,benchmark=None,*,metrics_spec=None):
     with localcontext() as ctx:
         ctx.prec=40
         output=[]
@@ -176,8 +199,8 @@ def evaluate_comparison(arms,rows,flow_version,uncertainty,benchmark=None):
             ap=am['evaluation']['unit_nav_points'];bp=bm['evaluation']['unit_nav_points']
             interval=paired_interval([float(p['daily_return']) for p in ap],[float(p['daily_return']) for p in bp],uncertainty) if [p['date'] for p in ap]==[p['date'] for p in bp] else {'status':'UNAVAILABLE','reason':'SESSION_AXES_DIFFER'}
             intervals.append({'arm_id':arm['arm_id'],**interval})
-        return output,{'primary_metric':'TOTAL_RETURN_DIFFERENCE_VS_TRADABLE_EQUAL_WEIGHT','rows':comparison,'benchmark':benchmark_result,
+        return output,{'metrics_by_arm':registered_metrics(output,metrics_spec),'primary_metric':'TOTAL_RETURN_DIFFERENCE_VS_TRADABLE_EQUAL_WEIGHT','rows':comparison,'benchmark':benchmark_result,
                        'uncertainty':intervals,'decision':'INCONCLUSIVE','selection_performed':False,
                        'multiple_testing_status':'EXPLORATORY_FIXED_ARMS_NO_SIGNIFICANCE_CLAIM',
                        'definitions':{'total_return_difference_vs_equal_weight':'R_arm - R_equal_weight','wealth_ratio_excess_vs_equal_weight':'(1+R_arm)/(1+R_equal_weight)-1','cash_control':'same initial flat cash and external flows, zero interest, no hidden liquidation'},
-                       'warnings':['SYNTHETIC_SOFTWARE_ACCEPTANCE_NOT_STRATEGY_VALIDATION','ALREADY_EXPOSED_HISTORICAL_WINDOW_NOT_BLIND_TEST','NO_ANNUALIZATION_OR_CAPACITY_CERTIFICATION']}
+                       'warnings':['SYNTHETIC_SOFTWARE_ACCEPTANCE_NOT_STRATEGY_VALIDATION','ALREADY_EXPOSED_HISTORICAL_WINDOW_NOT_BLIND_TEST','REGISTERED_ANNUALIZATION_DESCRIPTIVE_NOT_CAPACITY_CERTIFICATION']}

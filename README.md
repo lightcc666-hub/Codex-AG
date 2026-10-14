@@ -1,4 +1,4 @@
-# A股量化研究与交易系统 · v0.40.0-rc.1（当前候选见 [CONT40 检查点](docs/continuation/cont40/CHECKPOINT.md)）
+# A股量化研究与交易系统 · v0.41.0-rc.1（当前候选见 [CONT41 检查点](docs/continuation/cont41/CHECKPOINT.md)）
 
 # 衡川 · A股量化研究工作台
 
@@ -85,3 +85,12 @@ OpenAPI：`http://127.0.0.1:8000/api/docs`；所有业务路径均为`/api/v1`�
 数据中心新增“证券主数据与交易日历版本”：可导入清楚标记的合成夹具或自行授权的JSON，查看永久证券ID、历史名称/状态、沪深逐日日历与来源声明。导入日线时选择参考版本，后端拒绝未知证券、闭市日期、缺失交易日及状态/时点不一致，报告固定对应版本。旧导入路径仍明确为未绑定、未核验。该功能不代表已有真实供应商数据或完整历史交易规则；来源与历史可用时间仍需外部证据。
 
 本地 `status/diagnose` 现在检查真实进程、API和worker心跳；证据可用 `scripts/check_evidence.py`核对当前源码/依赖锁/日志。该历史检查点见 `docs/continuation/cont02/CHECKPOINT.md`；该历史发布阶段的验证与剩余需求见 `docs/continuation/cont17/CHECKPOINT.md`；当前候选请从本文首行版本说明进入。原始RELEASE元数据保存在docs/releases/original-delivered-RELEASE.json；历史docs/evidence保留为最初输入构建的记录，不能代替本次证据。
+
+
+## S1 日线研究旅程（CONT41）
+
+在已验收的Linux环境通过 `bash scripts/install.sh`、`bash scripts/start.sh` 启动。数据中心选择明确合成或合法授权快照，在因子/模型研究创建固定预测，再进入“预测组合研究”发布并选择账户、政策、费用、公司行为和模拟资金流版本，计算目标。
+
+点击“以当前目标预填比较草稿”，填写假设、结束日期、方法实际已知时点、两类退出及重采样协议；如登记描述性统计，显式填写每年会话数与最低样本，不默认252。登记后再明确运行，查看五臂成本后报告、日周月观测收益、未知原因和固定来源，下载证据索引；“复现固定比较”创建新尝试，刷新只恢复所选研究。来源撤回后禁止新运行，旧报告保留。
+
+短窗口、缺失基准、非精确估值及零跟踪误差保持UNKNOWN；历史迁移仍是POST_HOC，不冒充盲测。证据索引不是含原始授权数据的自足恢复包；完整ReportPolicy、目标Windows、真实行情覆盖/效果与前向观察仍分别验收。阶段合同、最终验证和影子启动缺口见 [CONT41](docs/continuation/cont41/CHECKPOINT.md) 与 [影子准备清单](docs/continuation/cont41/SHADOW-READINESS.md)。

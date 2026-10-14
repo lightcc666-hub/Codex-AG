@@ -90,3 +90,10 @@ GET `/jobs?summary=true`只投影id、kind、status、created_at、updated_at、
 ## CONT40 单组合报告交易指标
 
 GET /api/v1/portfolios/targets/{id}/report 的新不可变报告 content.report.transaction_metrics 由发布者重放计算，结构、分母及UNKNOWN语义见 docs/continuation/cont40/CONTRACT.md。新运行绑定扩展引擎身份；旧目标遇代码变化需显式创建新目标，历史GET不回填。无新写接口、权限或schema迁移。
+
+
+## CONT41 固定比较统计与研究索引（兼容扩展）
+
+POST /api/v1/portfolio-comparisons允许metrics=null或严格MetricsSpec（DAILY_SESSION、显式periods_per_year、GEOMETRIC_PERIOD_COUNT、SQRT_PERIODS、minimum_observations）。它随不可变config绑定；旧请求省略保持NOT_REGISTERED。report.comparison.metrics_by_arm按原五臂返回既有研究指标结构及基准/来源摘要，全部Decimal字符串或null+reason/sample_size。benchmark只取完成、精确合格的同池EW；失败/错轴/未知不能被零值代替。统计参与economic_sha256与独立发布重放。
+
+report.reproducibility.checks按臂ledger/unit_nav/spec/stats给MATCH/DIFFERENT/UNKNOWN和双摘要，缺失不判一致；GET bundle新增research_chain有界固定索引，self_contained=false且不导出原始数据，不回写旧报告。数据库schema不变。
