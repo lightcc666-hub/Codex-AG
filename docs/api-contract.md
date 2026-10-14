@@ -68,3 +68,11 @@ batch failure-review增加attribution_reviews；任一DISPUTED使eligible=false�
 完成请求可附严格 `document_diagnostic`，仅有效租约的document_parse/translate、非空白error及空result；只接收固定stage/unit/code/binding与UNKNOWN/WORKER_OBSERVATION，额外正文/headers拒绝。诊断与终态同business事务追加job_events，取消仍保留观察且状态CANCELLED。GET `/jobs/{id}/document-diagnostics`只读验证后的历史；无历史不等于无故障，坏记录409、不可读503。分类FULL/QUOTA/READ_ONLY/LOCKED/PERMISSION/UNAVAILABLE与HTTP状态严格配对，transport含糊不自动重试；不保证失败时目标单元未提交。原resume和STOP/UNKNOWN/历史不变。
 
 GET `/jobs?summary=true`只投影id、kind、status、created_at、updated_at、attempt、fence、worker、lease_until、cancel_requested、error，返回projection=summary；不读取或展开payload/result。默认旧完整列表、单job详情和权限不变。界面列表轮询摘要，展开详情才读取完整内容，关闭卸载；摘要不是完整结果或恢复许可。
+
+## CONT38：日线规则实验比较与成对重评
+
+`GET /experiments/compare?ids=...` 保留2–10项，返回每项工程状态、READY/NOT_AVAILABLE/INVALID、有效指标或null、清单摘要和历史数据资格；`comparison_fields`按控制字段输出KNOWN/UNKNOWN值及MATCH/DIFFERENT/UNKNOWN结论，方法差异单列。实际结果日期轴未知时不能判可比；不排名、不晋级，不遮蔽失败。
+
+`GET /experiments/reevaluation-preview?baseline_id=...&candidate_id=...` 返回两个有效新配置、逐字段变更、policy_version、两原清单摘要及preview_hash。预览摘要绑定当前代码/依赖/环境和原数据清单/资格。`POST /experiments/reevaluations` 接收baseline_id/candidate_id/baseline_manifest_hash/candidate_manifest_hash/preview_hash，重算CAS后同事务创建两个DRAFT（201），新manifest.reevaluation_lineage保存来源。基线控制数据、资金、描述性切分、费用、参与率与年化因子，各自方法/退出参数保留。原记录不变，没有自动job；用户分别经原`/{id}/runs`明确启动。再次比较方可核对实际结果，统一参数不代表策略改善。
+
+新路由沿用原experiments权限与幂等语义；当前business5/catalog2无迁移。旧缺字段保留UNKNOWN；失效数据、坏hash、同一身份或过期预览拒绝，无半对新实验。技术实现和本版验证证据见CONT38。

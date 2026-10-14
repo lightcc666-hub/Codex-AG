@@ -122,7 +122,7 @@ def _source_identity():
     if not lock_complete:
         lock = root / 'requirements.txt'
     modules = {name: hashlib.sha256((root / 'apps/api' / name).read_bytes()).hexdigest()
-               for name in ('quant.py', 'data.py', 'core.py', 'research_config.py') if (root / 'apps/api' / name).exists()}
+               for name in ('quant.py', 'data.py', 'core.py', 'research_config.py', 'experiment_comparison.py') if (root / 'apps/api' / name).exists()}
     environment = {'python': sys.version, 'packages': {name: version(name) for name in ('fastapi', 'pydantic', 'pyarrow')}}
     return {'code_commit': commit, 'code_sha256': digest(modules), 'code_modules': modules,
             'dependency_lock_sha256': hashlib.sha256(lock.read_bytes()).hexdigest() if lock.exists() else None,
@@ -138,6 +138,10 @@ def list_experiments(request: Request):
 
 @router.post('/experiments', status_code=201)
 def create_experiment(body: ExperimentInput, request: Request):
+    return _create_experiment(body, request)
+
+
+def _create_experiment(body: ExperimentInput, request: Request, *, lineage=None):
     from .data import get_dataset_manifest
     dataset = get_dataset_manifest(request.app.state.var_dir, body.dataset_id)
     from .research_config import get_version, PARAMETERS
@@ -172,6 +176,8 @@ def create_experiment(body: ExperimentInput, request: Request):
         'budget': {'max_rows': 200000, 'max_dates': 5000, 'external_cost': '0.00'}, **identity,
         'fully_reproducible': bool(identity['code_commit'] and identity['dependency_lock_sha256'] and identity['dependency_lock_complete']),
     }
+    if lineage is not None:
+        manifest['reevaluation_lineage'] = lineage
     item_id = uid('exp')
     with db(request) as c:
         c.execute('INSERT INTO experiments VALUES(?,?,?,?,?,?,?,?,?,?,?)', (item_id, body.name, body.dataset_id, body.strategy, 'DRAFT', json.dumps(config), json.dumps(manifest, ensure_ascii=False), digest(manifest), None, created, None))
@@ -183,14 +189,25 @@ def compare_experiments(request: Request, ids: str = Query(min_length=1, max_len
     chosen = list(dict.fromkeys(ids.split(',')))
     if not 2 <= len(chosen) <= 10:
         fail('COMPARISON_SIZE', '选择 2 至 10 个实验')
+    from .experiment_comparison import compare
     with db(request) as c:
-        experiments = [_decode(_find(c, x), True) for x in chosen]
-    keys = ['dataset_id', 'initial_cash', 'commission_rate', 'minimum_commission', 'stamp_tax', 'slippage_bps', 'max_participation', 'annualization_days']
-    differences = [k for k in keys if len({str(e['config'][k]) for e in experiments}) > 1]
-    hashes = {e['manifest']['evaluator_version'] for e in experiments}
-    if len(hashes) > 1:
-        differences.append('evaluator_version')
-    return {'items': [{'id': e['id'], 'name': e['name'], 'status': e['status'], 'metrics': e['result']['metrics'] if e['result'] else None} for e in experiments], 'comparable': not differences, 'differences': differences, 'conclusion': 'INCONCLUSIVE', 'message': '同条件仅便于研究比较，不构成策略晋级' if not differences else '条件不同，不能直接归因于策略改进'}
+        return compare(c,request.app.state.var_dir,chosen)
+
+
+from .experiment_comparison import ReevaluationInput
+
+
+@router.get('/experiments/reevaluation-preview')
+def reevaluation_preview(request: Request, baseline_id: str = Query(min_length=1,max_length=100), candidate_id: str = Query(min_length=1,max_length=100)):
+    from .experiment_comparison import preview
+    with db(request) as c:
+        return preview(c,request,baseline_id,candidate_id)
+
+
+@router.post('/experiments/reevaluations', status_code=201)
+def reevaluations(body: ReevaluationInput, request: Request):
+    from .experiment_comparison import create_pair
+    return create_pair(body,request)
 
 
 @router.get('/experiments/{experiment_id}')

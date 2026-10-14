@@ -1,3 +1,7 @@
+# v0.38.0-rc.1 / CONT38
+
+旧日线实验比较改为服务端固定口径核对，保留失败和缺报告；明确预览后成对创建统一控制条件的新实验并各自启动，原结果不覆盖。此次失败/输入修正和最终完整验收独立记录于[CONT38](docs/continuation/cont38/CHECKPOINT.md)，不以旧版主要计数代替本次。
+
 # v0.37.0-rc.1 / CONT37
 
 文档检查点失败安全诊断与历史、原恢复复用；风险任务列表仅轮询元数据，完整结果按需读取且不截断。独立SQLite容量与真实用户链验证边界见 [CONT37](docs/continuation/cont37/CHECKPOINT.md)。旧失败、UNKNOWN、STOP与按版本失败日志保留；全PRD未完成。

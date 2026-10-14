@@ -1,0 +1,31 @@
+.......................F                                                 [100%]
+=================================== FAILURES ===================================
+_ test_independent_known_same_conditions_allow_inspection_but_not_rank_or_adoption _
+
+client = <starlette.testclient.TestClient object at 0x7f340f079760>
+
+    def test_independent_known_same_conditions_allow_inspection_but_not_rank_or_adoption(client):
+        from apps.api.data import demo_payload
+        from tests.test_reference_data import reference_payload
+>       data=demo_payload();ref=write(client,'/data/reference-versions',reference_payload(data));assert ref.status_code==201,ref.text
+
+tests/test_cont38_independent.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+data = DatasetImport(name='合成日线演示 · 80 个工作日 / 3 只证券', source='deterministic-synthetic-fixture-v1', license='项目生成的合成数据，仅用于软件验证..._up_price=None, limit_down_price=None, price_type='raw', currency='CNY', volume_unit='shares', company_action='NONE')])
+
+    def reference_payload(data):
+>       start, end = min(r['date'] for r in data['rows']), max(r['date'] for r in data['rows'])
+E       TypeError: 'DatasetImport' object is not subscriptable
+
+tests/test_reference_data.py:24: TypeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont38/evidence/round-2/independent-known-reference.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont38_independent.py::test_independent_known_same_conditions_allow_inspection_but_not_rank_or_adoption
+1 failed, 23 passed, 1 warning in 8.68s
