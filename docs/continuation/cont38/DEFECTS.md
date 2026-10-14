@@ -7,3 +7,5 @@
 - 独立审核代理在24项通过后连续两次工具错误：Selected model is at capacity。不影响已有结果或root终端。其先前称quant identity未含新helper的静态疑点已由root实际读取quant.py:125确认清单含experiment_comparison.py，另请非API生成者复核，不为过时疑点重复跑测试。
 
 最终环境通知核验：07:05 UTC收到断开通知；root07:06:37终端/文件/Git可读，监督会话正常退出0，最终后端07:06:33完成2359通过/0失败错误跳过。保存原日志及environment-recheck.json，没有重建或重复启动测试。工具通知不等于实际测试中断。
+
+首次远端读回退出1：acceptance.md独立复核补充晚于工程提交，本地/远端文档摘要不一致。保留补充与失败记录，提交文档后重做远端读回；冻结源码和包输入未改，不重复启动测试。
