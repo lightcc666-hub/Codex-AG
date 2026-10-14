@@ -1,6 +1,6 @@
 # CONT44 冻结工程验收
 
-状态：ENGINEERING_ACCEPTED_PENDING_PRIVATE_SYNC。版本0.44.0-rc.1，父提交6e60fc3aef82fc89830a5fcdb03ccd36dc905290；私有提交读回见REMOTE-READBACK.md。
+状态：ENGINEERING_ACCEPTED_AND_PRIVATE_SYNC_VERIFIED。版本0.44.0-rc.1，父提交6e60fc3aef82fc89830a5fcdb03ccd36dc905290；私有提交读回见REMOTE-READBACK.md。
 
 普通用户现可从首次合成协议预览、登记和明确开发运行进入持仓退出月报，并在备份恢复后重查原对象；六类现有日线家族通过统一API/CLI核对数值与捕获治理事实。使用见RUNBOOK.md，边界见CONTRACT.md/SCHEMA.md。
 
