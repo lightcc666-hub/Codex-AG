@@ -16,7 +16,7 @@ import uvicorn
 
 from apps.api import document_jobs
 from apps.api.main import create_app
-from services.worker.document_checkpoints import DocumentCheckpoints
+from services.worker.document_checkpoints import DocumentCheckpoints, CheckpointFailure
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -177,6 +177,8 @@ def test_checkpoint_transport_ambiguous_write_does_not_blindly_retry():
         raise httpx.ReadTimeout('Synthetic response lost after durable write')
     checkpoint = adapter(post)
     checkpoint.load()
-    with pytest.raises(httpx.ReadTimeout):
+    with pytest.raises(CheckpointFailure) as error:
         checkpoint.save('translation:started', {'started_at': 'fixture'})
+    assert error.value.diagnostic.code == 'CHECKPOINT_TRANSPORT_UNKNOWN'
+    assert error.value.diagnostic.outcome == 'UNKNOWN'
     assert len(calls) == 2

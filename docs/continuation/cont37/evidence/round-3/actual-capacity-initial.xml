@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="1.857" timestamp="2026-10-14T05:45:25.619812+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont37_capacity" name="test_actual_catalog_page_ceiling_worker_diagnostic_and_explicit_resume" time="1.538"><failure message="AssertionError: ([], [])&#10;assert ([])">document_system = (&lt;fastapi.applications.FastAPI object at 0x7f2cd9267140&gt;, &lt;httpx.Client object at 0x7f2cd90af950&gt;, 39847)
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f2cd960ce30&gt;
+
+    def test_actual_catalog_page_ceiling_worker_diagnostic_and_explicit_resume(document_system, monkeypatch):
+        app,client,port=document_system
+        budget,stop=safety_state(client)
+        original='Durable first paragraph.\n\n'+('Synthetic capacity fixture, no market evidence. '*7000)
+        item=mutation(client,'/research-items/imports',{'title':'CONT37 synthetic storage ceiling','kind':'paper','source_url':'https://example.org/cont37-capacity','external_id':'cont37-capacity','license':'CC-BY-4.0'})
+        version=mutation(client,'/research-items/'+item['id']+'/versions',{'version':'fixture-v1','content':original,'license':'CC-BY-4.0'})
+        jid=mutation(client,'/document-jobs/parse',{'version_id':version['id']})['job_id']
+        enabled=True;limits=[];native=[]
+        connect=core.connect;classify=document_checkpoints._storage_error
+        def limited(path):
+            c=connect(path)
+            if Path(path).name=='research_catalog.sqlite':
+                prefix=c.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(jid,)).fetchone()[0]
+                if enabled and prefix&gt;=2:
+                    pages=c.execute('PRAGMA page_count').fetchone()[0]
+                    actual=c.execute('PRAGMA max_page_count='+str(pages)).fetchone()[0]
+                    free=c.execute('PRAGMA freelist_count').fetchone()[0]
+                    limits.append({'pages':pages,'ceiling':actual,'free_pages':free})
+                    assert actual==pages
+                elif not enabled:
+                    c.execute('PRAGMA max_page_count=1073741823')
+            return c
+        def observed(exc):
+            native.append(getattr(exc,'sqlite_errorcode',None))
+            return classify(exc)
+        monkeypatch.setattr(core,'connect',limited)
+        monkeypatch.setattr(document_checkpoints,'_storage_error',observed)
+        worker_once(app,port)
+        failed=client.get('/jobs/'+jid).json()
+        assert failed['status']=='FAILED' and failed['attempt']==1,failed
+&gt;       assert limits and sqlite3.SQLITE_FULL in native,(limits,native)
+E       AssertionError: ([], [])
+E       assert ([])
+
+tests/test_cont37_capacity.py:50: AssertionError</failure></testcase><testcase classname="tests.test_cont37_capacity" name="test_actual_business_full_cannot_claim_terminal_or_durable_diagnostic" time="0.184" /></testsuite></testsuites>

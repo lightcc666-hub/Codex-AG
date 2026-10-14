@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from .core import database, db, now, uid
 from . import queue_clock
+from .document_diagnostics import DocumentDiagnostic
 
 router=APIRouter()
 handlers={}
@@ -64,8 +65,11 @@ def enqueue(request:Request,kind:str,payload:dict):
         return decode(c.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone(),request.app.state.var_dir)
 
 @router.get('/jobs')
-def list_jobs(request:Request):
+def list_jobs(request:Request,summary:bool=False):
     with db(request) as c:
+        if summary:
+            rows=c.execute('SELECT id,kind,status,created_at,updated_at,attempt,fence,worker,lease_until,cancel_requested,error FROM jobs ORDER BY created_at DESC,id DESC LIMIT 200')
+            return {'items':[{**dict(r),'cancel_requested':bool(r['cancel_requested'])} for r in rows],'projection':'summary'}
         return {'items':[decode(r,request.app.state.var_dir) for r in c.execute('SELECT * FROM jobs ORDER BY created_at DESC,id DESC LIMIT 200')]}
 
 @router.get('/jobs/{job_id}')
@@ -104,6 +108,11 @@ def cancel(job_id:str,request:Request):
 def document_checkpoint_status(job_id:str,request:Request):
     from .document_checkpoints import inspect_checkpoints
     return inspect_checkpoints(request.app.state.var_dir,job_id)
+
+@router.get('/jobs/{job_id}/document-diagnostics')
+def document_diagnostics(job_id:str,request:Request):
+    from .document_diagnostics import get_history
+    return get_history(request.app.state.var_dir,job_id)
 
 class DocumentResume(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -186,6 +195,7 @@ class Completion(Lease):
     result:dict[str,Any]|None=None
     error:str|None=Field(default=None,max_length=2000)
     actual_wall_seconds:float|None=Field(default=None,ge=0,allow_inf_nan=False)
+    document_diagnostic:DocumentDiagnostic|None=None
 
 def validate_lease(c,jid,body):
     row=c.execute('SELECT * FROM jobs WHERE id=?',(jid,)).fetchone()
@@ -209,6 +219,12 @@ def complete(job_id:str,body:Completion,request:Request):
     # Publisher uses the same process write coordinator; no open transaction before publish.
     with db(request) as c:
         row=validate_lease(c,job_id,body)
+        if body.document_diagnostic is not None:
+            if row['kind'] not in ('document_parse','document_translate') or not body.error or not body.error.strip() or body.result is not None:
+                raise HTTPException(422,{'code':'DOCUMENT_DIAGNOSTIC_CONTEXT','message':'仅文档任务的失败完成可附检查点诊断'})
+            unit=body.document_diagnostic.unit_key
+            if unit and unit.startswith('translation:') != (row['kind']=='document_translate'):
+                raise HTTPException(422,{'code':'DOCUMENT_DIAGNOSTIC_CONTEXT','message':'诊断单元与文档任务类型不一致'})
         if row['cancel_requested']:
             state='CANCELLED'; result=None;error=None
         elif body.error:
@@ -244,6 +260,9 @@ def complete(job_id:str,body:Completion,request:Request):
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
         event(c,job_id,state,{'fence':body.fence})
+        if body.document_diagnostic is not None:
+            event(c,job_id,'DOCUMENT_STORAGE_DIAGNOSTIC',{'attempt':row['attempt'],'fence':body.fence,
+                'diagnostic':body.document_diagnostic.model_dump()})
         if row['kind']=='research_batch':
             from .research_failures import record_terminal
             record_terminal(c,request.app.state.var_dir,job_id)

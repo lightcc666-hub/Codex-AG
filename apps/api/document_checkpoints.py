@@ -7,6 +7,7 @@ inputs; a translation intent is not evidence of a returned provider result.
 from __future__ import annotations
 
 import hashlib
+import errno
 import importlib.metadata
 import json
 import re
@@ -261,10 +262,22 @@ def _entries(conn, job, task, binding, var_dir):
 def _storage_error(exc):
     if isinstance(exc, sqlite3.Error):
         code = getattr(exc, 'sqlite_errorcode', None)
+        primary = code & 255 if isinstance(code, int) else None
         if 'no such table: document_checkpoint' in str(exc).lower():
             fail('DOCUMENT_CHECKPOINT_MIGRATION_REQUIRED', '资料库缺少检查点schema；需要显式版本迁移，禁止worker自行建表', 503)
-        if code == sqlite3.SQLITE_FULL or 'full' in str(exc).lower():
-            fail('DOCUMENT_CHECKPOINT_STORAGE_FULL', '检查点未可靠提交：磁盘或SQLite容量已满，禁止继续外部调用', 507)
+        if primary == sqlite3.SQLITE_FULL or (primary is None and str(exc).lower() == 'database or disk is full'):
+            fail('DOCUMENT_CHECKPOINT_STORAGE_FULL', 'SQLite报告容量不足；目标单元提交结果需读回核对，停止后续处理', 507)
+        if primary in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            fail('DOCUMENT_CHECKPOINT_STORAGE_LOCKED', '数据库占用或锁等待受限；请核对写入者，提交结果需读回', 503)
+        if primary == sqlite3.SQLITE_READONLY:
+            fail('DOCUMENT_CHECKPOINT_STORAGE_READ_ONLY', '数据库报告只读；请核对存储权限，提交结果需读回', 503)
+    if isinstance(exc, OSError):
+        if exc.errno == errno.ENOSPC:
+            fail('DOCUMENT_CHECKPOINT_STORAGE_FULL', '存储报告空间不足；目标单元提交结果需读回核对，停止后续处理', 507)
+        if exc.errno == errno.EDQUOT:
+            fail('DOCUMENT_CHECKPOINT_STORAGE_QUOTA', '存储配额不足；请核对资源限制，提交结果需读回', 507)
+        if exc.errno in (errno.EACCES, errno.EPERM):
+            fail('DOCUMENT_CHECKPOINT_STORAGE_PERMISSION', '存储权限拒绝；请核对授权配置，提交结果需读回', 503)
     fail('DOCUMENT_CHECKPOINT_STORAGE_UNAVAILABLE', '检查点存储不可用；保留原证据并停止处理', 503)
 
 

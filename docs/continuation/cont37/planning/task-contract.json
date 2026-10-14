@@ -1,0 +1,96 @@
+{
+  "id": "CONT37-E052-STORAGE-DIAGNOSTICS",
+  "requirements": [
+    "RQ-E052",
+    "RQ-E045"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/final_qa",
+  "inputs": {
+    "commit": "c6092bc354a9ed47d51cd29aebe939c3c436350a",
+    "documents": [
+      "AGENTS.md",
+      "PRD.md",
+      "Plan.md",
+      "agents/workflow.yaml",
+      "agents/roles.yaml",
+      "agents/task_contract.schema.json",
+      "docs/adr/001-framework.md",
+      "docs/continuation/cont36/NEXT-SLICE.md",
+      "docs/continuation/cont35/planning/NEXT-CAPACITY-REAL-GAP.md",
+      "docs/continuation/cont37/CONTRACT.md"
+    ],
+    "skills": ".agents absent in repository; no project skill read claimed"
+  },
+  "allowed_paths": [
+    "apps",
+    "services/worker",
+    "tests",
+    "scripts",
+    "docs",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "Plan.md",
+    "CHANGELOG.md"
+  ],
+  "outputs": [
+    "安全阶段/单元/存储分类传输",
+    "文档尝试只追加诊断历史与原resume复用",
+    "隔离真实SQLite容量验证",
+    "两次有界轮询诊断及不可确定原因留痕",
+    "任务摘要轮询及按需完整详情，保留诊断内容",
+    "原两次诊断与修正后一场景验收分列，不宣称首次根因闭合"
+  ],
+  "acceptance": [
+    "诊断与有效任务终态同事务，旧历史/STOP/UNKNOWN保持",
+    "不保存HTTP任意正文、URL或凭据",
+    "原resume核对固定输入与前缀，读取非可写证明",
+    "四目的验证、最终单次全后端及适用browser/package",
+    "独立审查及私有版本同步后读回"
+  ],
+  "budget": {
+    "external_spend": 0,
+    "repair_attempts_per_task": 3,
+    "clock_diagnostic_runs": 2,
+    "clock_postfix_validation_runs": 1
+  },
+  "stop_conditions": [
+    "用户暂停",
+    "需新权限或付费",
+    "三次同问题修正仍未闭合"
+  ],
+  "dependencies": [
+    "CONT36已验收且远端一致"
+  ],
+  "status": "REVIEW",
+  "evidence": [
+    "docs/continuation/cont37/evidence/round-4/final-backend.json",
+    "docs/continuation/cont37/evidence/round-4/final-browser.json",
+    "docs/continuation/cont37/evidence/round-4/final-build.json",
+    "docs/continuation/cont37/evidence/round-4/final-frontend.json",
+    "docs/continuation/cont37/evidence/round-4/final-package.json",
+    "docs/continuation/cont37/review/final-evidence-verification.json"
+  ],
+  "baseline_counts": {
+    "implemented": 17,
+    "partial": 185,
+    "not_implemented": 27,
+    "blocked": 5
+  },
+  "agents": {
+    "/root": "shared API/storage classification/integration/process/release",
+    "/root/revision_api": "diagnostic model/worker transport/author tests",
+    "/root/revision_ui": "read-only storage history UI",
+    "/root/final_qa": "independent tests/review",
+    "/root/clock_diagnostic": "bounded browser diagnosis only"
+  },
+  "rounds": [
+    "安全传输和最小链",
+    "独立权限/未知/回滚/历史",
+    "隔离真实容量及原resume用户链",
+    "最终冻结完整回归和包验收"
+  ],
+  "whole_prd_complete": false,
+  "live_enabled": false
+}

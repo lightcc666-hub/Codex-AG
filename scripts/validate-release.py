@@ -58,6 +58,7 @@ try:
     if not code:code=subprocess.call(['node','scripts/browser-cont35-failure-review.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont36-failure-revisions.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont34-library-index.cjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/browser-cont37-job-details.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont33-queue-clock.cjs'],cwd=ROOT,env=env)
 finally:
     stopped=lifecycle('stop');code=code or stopped
@@ -68,4 +69,8 @@ finally:
     records.append({'process_record_removed':not (runtime/'processes.json').exists(),'api_port_closed':port_closed})
     if not port_closed or (runtime/'processes.json').exists():code=1
     (OUT/'lifecycle-managed.json').write_text(json.dumps(records,ensure_ascii=False,indent=2))
+if not code:
+    # Capacity fault injection owns a separate disposable runtime and starts only
+    # after the managed API/worker above are confirmed stopped.
+    code=subprocess.call([sys.executable,'scripts/browser-cont37-storage-diagnostics.py'],cwd=ROOT,env=env)
 raise SystemExit(code)

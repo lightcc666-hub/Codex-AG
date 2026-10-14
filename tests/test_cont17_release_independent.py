@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
@@ -112,9 +113,10 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont35-failure-review.cjs',
                 'browser-cont36-failure-revisions.cjs',
                 'browser-cont34-library-index.cjs',
+                'browser-cont37-job-details.cjs',
                 'browser-cont33-queue-clock.cjs',
             )
-        ])
+        ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])
         self.assertIsNone(result['record'])
         self.assertNotIn(result['secret'], result['stdout'] + result['evidence'])

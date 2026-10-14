@@ -1029,3 +1029,8 @@ E052增加完整catalog schema诊断、裁决写入守卫、停机一致性备�
 ## CONT36 / v0.36：失败归因只追加修订
 
 E070/R45的本地失败修订切片：owner追加人工归因、范围与固定清单引用，DISPUTED暂停同族新评价，ANNOTATED仅结束人工异议；当前head绑定使旧批准失效，原失败/UNKNOWN/旧结论保留。与机器核验、重新评价批准和任务启动分离。四轮验证与最终状态见docs/continuation/cont36/CHECKPOINT.md。E070/R45仍partial，全PRD未完成；Windows、真实接口与前向观察分别未验，实盘关闭。
+
+
+## CONT37 / v0.37：检查点存储故障与任务详情资源使用
+
+E052增加安全阶段/单元/容量与锁权限分类、只追加尝试诊断，沿用原检查点和owner明确继续；business无法保存终态时不伪称FAILED。E045有限补任务摘要轮询与按需完整详情，关闭释放大JSON，原错误/状态和完整证据不删。真实SQLite容量、原resume UI及性能对照、四轮最终验收见docs/continuation/cont37/CHECKPOINT.md。两需求仍partial，234条17/185/27/5保持；旧v36轮询超时根因未完全确定，当前优化仅移除已测负载。Windows/真实接口/策略与前向分别未验，实盘关闭。

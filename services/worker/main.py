@@ -57,7 +57,13 @@ def main():
                     checkpoint=DocumentCheckpoints(post,job,worker,cancel_requested.is_set)
                     body['result']=handlers[job['kind']](job['payload'],root,checkpoint=checkpoint)
                 else:body['result']=handlers[job['kind']](job['payload'],root)
-            except Exception as exc:body['error']=type(exc).__name__+': '+str(exc)[:1000]
+            except Exception as exc:
+                from services.worker.document_checkpoints import CheckpointFailure
+                if job['kind'] in ('document_parse','document_translate') and isinstance(exc,CheckpointFailure):
+                    body['document_diagnostic']=exc.diagnostic.model_dump()
+                    body['error']=str(exc)
+                else:
+                    body['error']=type(exc).__name__+': '+str(exc)[:1000]
             finally:
                 if job['kind']=='model_train':body['actual_wall_seconds']=time.monotonic()-execution_started
                 stop.set();thread.join(timeout=1)

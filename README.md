@@ -1,4 +1,4 @@
-> 当前仓库候选：**v0.36.0-rc.1 / CONT36 研究版**。失败归因的只追加修订、人工异议及重新核对见[当前版本说明](docs/releases/v0.36.0-rc.1.md)和[验收记录](docs/continuation/cont36/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
+# A股量化研究与交易系统 · v0.37.0-rc.1（当前候选见 [CONT37 检查点](docs/continuation/cont37/CHECKPOINT.md)）
 
 # 衡川 · A股量化研究工作台
 

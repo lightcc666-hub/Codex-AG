@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, useResource } from './api';
 import type { Row } from './api';
+import { DocumentStorageDiagnostics } from './DocumentStorageDiagnostics';
 import { Field, Info, JsonDetails, ResourceState, useMutation } from './ui';
 
 export function DocumentCheckpoints({jobId, job}: {jobId:string; job:Row | null}) {
@@ -15,6 +16,7 @@ export function DocumentCheckpoints({jobId, job}: {jobId:string; job:Row | null}
     <h4>文档检查点与恢复</h4>
     <ResourceState resource={checkpoint}/>
     {state && <p>已保存 {state.unit_count} 个单元（含任务清单或调用意图）。恢复会重新核对原文、版本和处理器。</p>}
+    <DocumentStorageDiagnostics key={jobId} jobId={jobId}/>
     {state?.status === 'PROVIDER_OUTCOME_UNKNOWN' && <Info warning>翻译调用结果未知。禁止重发，预算继续保留；请核对供应商结果与账单。</Info>}
     {job && ['QUEUED','RUNNING'].includes(job.status) && <button type="button" className="button secondary compact" disabled={busy} onClick={()=>void run(async()=>api(`/jobs/${jobId}/cancel`,'POST',{}),'已请求取消；系统在安全点停止并保留已保存单元。')}>请求取消文档任务</button>}
     {terminal && <><Info>仅所有者可明确继续本任务；保留原任务及历史尝试，最多三次。翻译只复用已保存的返回结果，不重新发起付费调用。</Info>
