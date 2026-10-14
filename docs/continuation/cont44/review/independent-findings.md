@@ -1,0 +1,27 @@
+# CONT44 独立领域结果与范围
+
+本轮独立QA只修改两个owned测试与review目录，没有启动真实服务、全后端或修改产品。
+
+首用首轮`independent-trial-initial`实际7通过/1失败：数据已撤回，detail仍显示RUN_DEVELOPMENT。root修复为source_eligibility历史及BLOCKED_SOURCE，重复登记也读同一状态；原失败JSON/log/XML保留。`independent-trial-fixed`实际10通过，pytest5.59秒，包含计划/绑定/试用登记中途失败原子回滚、内容寻址准备保留可恢复、owner与researcher/viewer隔离、STOP、预览变化、撤回、取消后原任务留史。未知响应分两层验证：客户端丢弃已成功回包后列表重查，以及显式DB夹具将已提交业务的收据置PENDING，原键返回REQUEST_OUTCOME_UNKNOWN且仅一个原试用。后者是精确故障状态注入，不冒称进程崩溃实测。
+
+`independent-replay-initial`实际7通过，pytest4.61秒：真实两个试用计划共享访问域，导出包含另一计划事件且事件数等于全库；取消尝试留存；改成仅本计划链并重算inventory仍拒绝。SQLite禁用的离线事实与规则数值重建通过；未知协议尝试数保持null，不能由无协议推出0。数据/预期/治理/phase或外置锚点改变全部在数值运行前拒绝。源jobs/access/governance行数及FINAL reservation不变。
+
+## 尚未被本轮软件事实覆盖的含义
+
+治理导出是当前已捕获的研究访问链、登记尝试/预算、当前job投影、选择及报表政策/月评对象的离线一致性验证。它不是全部生产审批、撤销授权、账户额度或完整策略准入重演。当前SQL任务投影不是完整任务事件链；未登记场外尝试不存在无法证明；源系统签署人字符串不变不等于现在已获身份认证。`whole_governance_reconstructed=false`与`promotion_authorized=false`必须继续展示。
+
+外置SHA证明用户选定快照未变，不证明数据许可/市场真实性或导出前没有删事实。若攻击者可替换用户独立保留的锚点，他也能生成另一份自洽输入；不得把内部SHA当来源证书。跨家族支持层级保持合同区分：PORTFOLIO/COMPARISON冻结预测执行不是模型重训，WF已有FULL只重算已发生最终评价，不能创建新的保留集消耗/选择/批准。
+
+首次试用TestClient故障链不代替普通UI、fresh安装、重启与备份实际恢复证据。跨入口指标/预测分组一致性和完整原P002 Windows真实授权输入仍需逐条范围结论，不能由统一复现菜单或20个独立实例自动关闭Q21/P002/S1。最终六家族隔离运行、真实browser/包、冻结完整全集尚待root统一。当前这些记录是领域证据，不是最终PASS。
+
+追加`independent-differences`3项实际通过，pytest2.12秒：环境不同返回RESOURCE_OR_ENVIRONMENT_DIFFERENCE、输入摘要失配返回DATA_REVISION_DIFFERENCE、现金基线已登记收益被篡改后独立计算不一致返回SUBSTANTIVE_LOGIC_DIFFERENCE，均非EXACT。MODEL小数值分类作者已有专项，本独立组未声称独立验证全部MODEL数值分支。两个独立文件共20实例；当前停止写入，最终全集须覆盖所有20。
+
+浏览器JSON数值传输修复加入canonical原文后，依root明确授权仅适配3个主动重新签名以到达内部分类的独立fixture：同步其canonical_bundle_json与新的可信测试锚点。外部锚点篡改拒绝的5项fixture保持原样，产品代码未改。新`independent-canonical-fixture`定向3项实际通过（pytest1.94秒/wrapper2.967秒），旧分类日志保留，未执行真实服务。独立总20项未变，两个测试文件再次冻结。最终矩阵允许范围收紧至P002/Q20/Q21/Q32四行，其余整行及所有234状态保持不变。
+
+## 完整浏览器共享保留集冲突
+
+首轮完整浏览器第20步metrics公共demo全读被首用已登记的全局保留日期正确拒绝，后端全集未启动。root计划仅将首次试用排在legacy完整数据读取之后、时钟故障演练之前，并让metrics显式检查HTTP错误。独立判断该排序调整合理：它安排共享状态测试的合法前置条件，不改变保留集守卫；不能据此声称封存后的公共全轴读取允许。
+
+新增`test_first_trial_seals_shared_calendar_without_blocking_own_development`实际通过（`independent-global-holdout`，pytest1.79秒）。先创建公共demo再登记不同snapshot ID首次试用，公共全读409 SEALED_HOLDOUT_ACCESS；该试用实际DEVELOPMENT训练发布成功；随后公共全读仍409，FINAL reservation及FINAL runs均0。证明合法开发并未靠解除封存通过。此为TestClient+真实执行器，不是浏览器或进程证据。独立总21项，文件再次停止修改。
+
+旧candidate1五门通过仍是旧冻结事实，必须保留原包/元数据/失败browser记录；新的最终七门需完整重跑同新冻结，不能把旧五项与新后端拼接为单候选成功。此前acceptance-pending及pre-final-readback仅是首候选五门预核，不代表新最终候选。

@@ -115,3 +115,9 @@ report.reproducibility.checks按臂ledger/unit_nav/spec/stats给MATCH/DIFFERENT/
 GET/POST `/api/v1/research-reports/{id}/monthly-reviews` 仅固定月报。POST带expected_head_sha256、assessment（OBSERVATION_ONLY/NEEDS_INVESTIGATION/RESEARCH_FOLLOWUP）、findings、next_actions、reason；追加前序、actor、固定报告SHA。冲突409，非月报422，角色/STOP及既有幂等规则继续适用；不晋级、不执行、不改变风险。
 
 报告analysis包含固定口径、同轴诊断参考、换手/集中度、截止FIFO周期、退出证据、成熟标签诊断及当前治理引用。未平/未知成本/左删失样本保留，周期生命周期金额不等于区间收益。税费前不移除滑点也不重新撮合。导出/重建仍DEVELOPMENT且whole_experiment_reconstructed=false；完整字段与持久化边界见docs/continuation/cont43/SCHEMA.md，操作见RUNBOOK.md。
+
+## CONT44：首次试用与既有日线家族统一复现
+
+复用既有鉴权/幂等/worker/WF/报告模型，无schema迁移。`GET /api/v1/first-trial/status`查询本地版本、worker、STOP与已有试用；`POST /first-trial/preview`接受name/cash_cny/max_holding_sessions并返回固定合成协议及摘要；owner显式`POST /first-trial/register`需expected_preview_sha256，登记不运行；`GET /first-trial/{id}`查原计划/任务/报告及来源资格。来源撤回禁止新运行，未知请求保留幂等语义；真实运行沿用既有DEVELOPMENT接口。
+
+`GET /api/v1/reconstruction/capabilities`给六类白名单及限制；`GET /reconstruction/{family}/{id}/bundle`默认DEVELOPMENT，只有WF支持显式已有FULL。`POST /reconstruction/verify`输入envelope和独立expected_sha256，纯重建不访问原数据库、不创建任务或批准。包canonical文本经外部SHA校验恢复精确载荷；数值与捕获治理事实状态分列，全实验恢复及实盘授权始终false。详细模式、大小约束和旧包兼容见CONT44/SCHEMA.md。

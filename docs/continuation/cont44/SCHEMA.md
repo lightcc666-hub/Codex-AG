@@ -1,0 +1,9 @@
+# CONT44 共享模型与边界
+
+无数据库schema迁移：business.sqlite 5，research_catalog.sqlite 2，其余0。首用配置引用既有不可变规则、参考、合成数据、账户、WF计划、报告政策和绑定；未引入新研究家族。登记预览绑定源码及输入摘要，重复相同配置查回原trial；最后计划/政策绑定/trial在同一事务发布，前置内容寻址对象允许留存复用。
+
+统一family白名单 RULE_BASELINE/MODEL/PORTFOLIO/COMPARISON/WALKFORWARD/PERIOD_REPORT。除WF显式FULL外均DEVELOPMENT；报告仅开发期。所有新包为synthetic，原始数值输入和期望分别摘要。canonical_bundle_json是外部SHA绑定的精确权威载荷，bundle是便于显示的镜像；仅JSON有限数值等值允许传输格式变化，bool与整数严格区分。权威文本SHA和解析后digest都须通过，后续section验证/计算只用权威对象。旧无canonical包仍按原严格digest核验；无外部SHA不得核查。
+
+最大包16MiB（包括镜像及权威文本两份），递归/数组/行情行数有界。重建结果区分数值EXACT/DIFFERENT、资源环境NOT_RUN、输入修订及完整性REJECTED。小浮点差异分类仍DIFFERENT，不当作通过；金额字符串和整数从不放宽。governance VERIFIED只表示捕获事实链及主题绑定自洽，不说明不存在离线未登记试验。
+
+治理快照通过只读SQLite事务捕获现有WF全局访问链及已捕获的WF登记/研究尝试预算事实、目标计划/选择与当前任务事实、报告政策/月评历史；完整事件和生产批准/撤销/许可真实性没有因此补齐。whole_experiment_reconstructed=false、live_authorized=false、不自动生产新审批。

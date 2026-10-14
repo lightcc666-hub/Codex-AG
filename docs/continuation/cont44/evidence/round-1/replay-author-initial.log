@@ -1,0 +1,42 @@
+...F.                                                                    [100%]
+=================================== FAILURES ===================================
+________ test_development_and_period_report_actual_training_no_database ________
+
+client = <starlette.testclient.TestClient object at 0x7fcd66dff8f0>
+app = <fastapi.applications.FastAPI object at 0x7fcd66d528a0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fcd66e09af0>
+
+    def test_development_and_period_report_actual_training_no_database(client,app,monkeypatch):
+        from test_cont42_report_governance import prepared
+        plan,_,_,body=prepared(client,app)
+        preview=ok(client,'/research-reports/preview',body)
+        report=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+>       for family,obj in [('WALKFORWARD',plan),('PERIOD_REPORT',report)]:exact(exported(client,family,obj['id']),monkeypatch)
+
+tests/test_cont44_replay.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+envelope = {'bundle': {'environment': {'locks': {'apps/web/pnpm-lock.yaml': '6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db..., 'family': 'PERIOD_REPORT', ...}, 'bundle_sha256': 'e868c351fb515c6cbb404879846f556ed9221909852cd79eee7fa5dbe7c8866d'}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fcd66e09af0>
+
+    def exact(envelope,monkeypatch):
+        with monkeypatch.context() as m:
+            m.setattr(sqlite3,'connect',lambda *a,**k: (_ for _ in ()).throw(AssertionError('offline reconstruction opened SQLite')))
+            result=replay.verify(envelope,envelope['bundle_sha256'])
+>       assert result['status']=='EXACT',result
+E       AssertionError: {'difference_category': 'GOVERNANCE_NUMERICAL_SUBJECT_MISMATCH', 'family': 'PERIOD_REPORT', 'governance': {'checks': {...LY', 'EXTERNAL_TRUSTED_SHA256_REQUIRED', 'NO_NEW_APPROVAL_OR_HOLDOUT_RESET', 'NO_REAL_MARKET_OR_LIVE_ACCEPTANCE'], ...}
+E       assert 'REJECTED' == 'EXACT'
+E         
+E         - EXACT
+E         + REJECTED
+
+tests/test_cont44_replay.py:19: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont44_replay.py::test_development_and_period_report_actual_training_no_database
+1 failed, 4 passed, 1 warning in 8.69s

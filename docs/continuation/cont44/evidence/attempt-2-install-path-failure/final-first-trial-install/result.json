@@ -1,0 +1,122 @@
+{
+  "status": "FAIL",
+  "started_at": "2026-10-14T12:42:04.644685+00:00",
+  "source_root": "/workspace/Codex-AG",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "commands": [
+    {
+      "label": "locked-original-install",
+      "command": [
+        "bash",
+        "scripts/install.sh"
+      ],
+      "started_at": "2026-10-14T12:42:05.034075+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:42:40.338146+00:00",
+      "elapsed_seconds": 35.304,
+      "log": "locked-original-install.log",
+      "log_sha256": "b70ceb8f7126181f049f9ae95a88cef40d72a6c6cb7a122b9b05e82cba621462"
+    },
+    {
+      "label": "original-start",
+      "command": [
+        "bash",
+        "scripts/start.sh"
+      ],
+      "started_at": "2026-10-14T12:42:40.338980+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:42:42.233210+00:00",
+      "elapsed_seconds": 1.894,
+      "log": "original-start.log",
+      "log_sha256": "777d314552b1f4da613951a0e1f97bf22d3018759d54c4f106b0ffcd9119e083"
+    },
+    {
+      "label": "original-diagnose",
+      "command": [
+        "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/application/.venv/bin/python",
+        "scripts/manage.py",
+        "diagnose"
+      ],
+      "started_at": "2026-10-14T12:42:42.233921+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:42:42.528097+00:00",
+      "elapsed_seconds": 0.294,
+      "log": "original-diagnose.log",
+      "log_sha256": "978c1de6efa9ae9b2fa9cdb48a570c8939902b4b25438d8d4990693886033377"
+    },
+    {
+      "label": "first-trial-browser",
+      "command": [
+        "node",
+        "scripts/browser-cont44-first-trial.cjs"
+      ],
+      "started_at": "2026-10-14T12:42:42.528616+00:00",
+      "exit_code": 1,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:42:42.938419+00:00",
+      "elapsed_seconds": 0.41,
+      "log": "first-trial-browser.log",
+      "log_sha256": "b16bf7d9da1a43c854376fe47ba65a94bb74917395386603250be638800acc12"
+    },
+    {
+      "label": "original-stop",
+      "command": [
+        "bash",
+        "scripts/stop.sh"
+      ],
+      "started_at": "2026-10-14T12:42:42.938808+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:42:43.181942+00:00",
+      "elapsed_seconds": 0.243,
+      "log": "original-stop.log",
+      "log_sha256": "5fe33047b14398bc253206541fc56c74162a47714539499c9fac64cd9fe1f1a9"
+    }
+  ],
+  "capacity_before": {
+    "free": 14045085696,
+    "total": 33770192896
+  },
+  "synthetic_only": true,
+  "windows_verified": false,
+  "strategy_effect_verified": false,
+  "live_authorized": false,
+  "cleanup": [
+    {
+      "runtime": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/original-runtime",
+      "port": 57269,
+      "stop_exit": 0,
+      "port_closed": true,
+      "process_record_removed": true
+    }
+  ],
+  "host_prerequisites": "Existing Python3.12/Node/corepack/system Chromium; all app Python/node dependencies installed freshly",
+  "fresh_root": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2",
+  "application": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/application",
+  "original_runtime": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/original-runtime",
+  "restored_runtime": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/restored-runtime",
+  "independence_before_install": {
+    ".venv": true,
+    "apps/web/node_modules": true,
+    "var": true,
+    "apps/web/dist": true
+  },
+  "installed": {
+    "fresh_venv": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/application/.venv",
+    "fresh_node_modules": "/workspace/cont44-final-temp-attempt-2/cont44-fresh-twzixrq2/application/apps/web/node_modules",
+    "dist_index_sha256": "cd9bb9a0c5a791ad33aabc80df5aa1458303919ccd632fb2d8206817518e550f",
+    "lock_sha256": {
+      "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+      "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+    }
+  },
+  "error": "first-trial-browser failed; see preserved first-trial-browser.log",
+  "finished_at": "2026-10-14T12:42:43.182777+00:00",
+  "capacity_after": {
+    "free": 13435707392
+  },
+  "fresh_directory_preserved": true
+}

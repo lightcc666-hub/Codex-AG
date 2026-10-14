@@ -14,7 +14,7 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
  try{
   const demo=await post('/datasets/demo',{});
   if(!demo)throw Error('Missing explicitly synthetic demo fixture');
-  const raw=await (await page.request.get(base+'/api/v1/datasets/'+demo.id+'/rows',{headers})).json();
+  const raw=await get('/datasets/'+demo.id+'/rows');
   const allowed=['symbol','date','open','high','low','close','volume','available_at','event_time','revision','trade_status','limit_up_price','limit_down_price','price_type','currency','volume_unit','company_action'];
   const rows=raw.items.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]])));
   const dates=[...new Set(rows.map(r=>r.date))].sort();

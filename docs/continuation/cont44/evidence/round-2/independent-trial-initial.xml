@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="8" time="4.256" timestamp="2026-10-14T12:19:00.533378+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont44_independent_trial" name="test_plan_binding_trial_are_atomic_and_failed_preparation_reusable[research_report_binding]" time="0.597" /><testcase classname="tests.test_cont44_independent_trial" name="test_plan_binding_trial_are_atomic_and_failed_preparation_reusable[first_trial]" time="0.573" /><testcase classname="tests.test_cont44_independent_trial" name="test_response_lost_client_recovers_via_status_and_same_key" time="0.536" /><testcase classname="tests.test_cont44_independent_trial" name="test_owner_registration_cannot_be_bypassed_by_preview_or_known_trial[viewer]" time="0.472" /><testcase classname="tests.test_cont44_independent_trial" name="test_owner_registration_cannot_be_bypassed_by_preview_or_known_trial[researcher]" time="0.463" /><testcase classname="tests.test_cont44_independent_trial" name="test_stop_blocks_even_existing_preview_reuse_but_retains_history" time="0.596" /><testcase classname="tests.test_cont44_independent_trial" name="test_changed_preview_rejected_before_preparation" time="0.300" /><testcase classname="tests.test_cont44_independent_trial" name="test_withdrawn_trial_remains_history_but_cannot_offer_ready_execution" time="0.576"><failure message="AssertionError: assert 'RUN_DEVELOPMENT' != 'RUN_DEVELOPMENT'">client = &lt;starlette.testclient.TestClient object at 0x7f3955e72300&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f3955c65370&gt;
+
+    def test_withdrawn_trial_remains_history_but_cannot_offer_ready_execution(client,app):
+        payload=proposal(client);trial=ok(client,'/first-trial/register',payload)
+        from apps.api.data import get_dataset_manifest
+        data=get_dataset_manifest(app.state.var_dir,trial['dataset_id'])
+        ok(client,'/data/snapshots/'+data['id']+'/withdraw',{'expected_sha256':data['sha256'],'reason':'QA source withdrawn after first-use registration'})
+        response=client.get('/api/v1/first-trial/'+trial['id'])
+        assert response.status_code==200
+        current=response.json()
+&gt;       assert current['next_step']!='RUN_DEVELOPMENT'
+E       AssertionError: assert 'RUN_DEVELOPMENT' != 'RUN_DEVELOPMENT'
+
+tests/test_cont44_independent_trial.py:97: AssertionError</failure></testcase></testsuite></testsuites>

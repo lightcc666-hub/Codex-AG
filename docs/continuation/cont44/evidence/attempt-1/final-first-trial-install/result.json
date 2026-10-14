@@ -1,0 +1,267 @@
+{
+  "status": "PASS",
+  "started_at": "2026-10-14T12:32:31.161867+00:00",
+  "source_root": "/workspace/Codex-AG",
+  "platform": "Linux-6.18.44-x86_64-with-glibc2.41",
+  "commands": [
+    {
+      "label": "locked-original-install",
+      "command": [
+        "bash",
+        "scripts/install.sh"
+      ],
+      "started_at": "2026-10-14T12:32:31.587427+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:32:55.478381+00:00",
+      "elapsed_seconds": 23.891,
+      "log": "locked-original-install.log",
+      "log_sha256": "975efabf9130119085c8e01f87ff38cd494727f0435bd634afaa88207fd13064"
+    },
+    {
+      "label": "original-start",
+      "command": [
+        "bash",
+        "scripts/start.sh"
+      ],
+      "started_at": "2026-10-14T12:32:55.479277+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:32:57.392043+00:00",
+      "elapsed_seconds": 1.913,
+      "log": "original-start.log",
+      "log_sha256": "7af3ac9590234895e5b5d5cae627484d42033da3507dc1622f8a571c16174157"
+    },
+    {
+      "label": "original-diagnose",
+      "command": [
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv/bin/python",
+        "scripts/manage.py",
+        "diagnose"
+      ],
+      "started_at": "2026-10-14T12:32:57.392666+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:32:57.665720+00:00",
+      "elapsed_seconds": 0.273,
+      "log": "original-diagnose.log",
+      "log_sha256": "19e327a8026d64732935f6353a6be1fbf1a296659776446ec814dad1380ae923"
+    },
+    {
+      "label": "first-trial-browser",
+      "command": [
+        "node",
+        "scripts/browser-cont44-first-trial.cjs"
+      ],
+      "started_at": "2026-10-14T12:32:57.666250+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:02.940301+00:00",
+      "elapsed_seconds": 5.274,
+      "log": "first-trial-browser.log",
+      "log_sha256": "010acf1a5359d5e044b6cc6a42e0790a74a222916e557dcf850a65a3394d3c34"
+    },
+    {
+      "label": "capture-original-and-stop",
+      "command": [
+        "node",
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/scripts/cont44-capture-before-backup.cjs",
+        "pf_first_trial_a911b23cdc8a86a1081b74da",
+        "pf_research_period_report_a9a6d3cb93c0dfae16af6f81",
+        "/workspace/Codex-AG/docs/continuation/cont44/evidence/final-first-trial-install/original-business-state.json"
+      ],
+      "started_at": "2026-10-14T12:33:02.941027+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:03.074044+00:00",
+      "elapsed_seconds": 0.133,
+      "log": "capture-original-and-stop.log",
+      "log_sha256": "23b691b81895c2fe088c70023de52c3f8bbb9facc82263d10141743900bd2f0a"
+    },
+    {
+      "label": "original-stop",
+      "command": [
+        "bash",
+        "scripts/stop.sh"
+      ],
+      "started_at": "2026-10-14T12:33:03.074527+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:03.318228+00:00",
+      "elapsed_seconds": 0.244,
+      "log": "original-stop.log",
+      "log_sha256": "5fe33047b14398bc253206541fc56c74162a47714539499c9fac64cd9fe1f1a9"
+    },
+    {
+      "label": "offline-create-backup",
+      "command": [
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv/bin/python",
+        "scripts/manage.py",
+        "backup"
+      ],
+      "started_at": "2026-10-14T12:33:03.319246+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:03.581250+00:00",
+      "elapsed_seconds": 0.262,
+      "log": "offline-create-backup.log",
+      "log_sha256": "30e851bdb9cd915c0ec9cf6157b9648a6123044bebd45b2e10be1733243eaa38"
+    },
+    {
+      "label": "offline-restore-backup",
+      "command": [
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv/bin/python",
+        "scripts/manage.py",
+        "restore",
+        "--source",
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/original-runtime/backups/backup_ea0312a6c0614379b0536af86ce299e1",
+        "--target",
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/restored-runtime"
+      ],
+      "started_at": "2026-10-14T12:33:03.582342+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:03.844861+00:00",
+      "elapsed_seconds": 0.263,
+      "log": "offline-restore-backup.log",
+      "log_sha256": "becde03b9ee238b586685028fc74e1ad3aabe9bd392fe5a85741e605bdc49971"
+    },
+    {
+      "label": "restored-start",
+      "command": [
+        "bash",
+        "scripts/start.sh"
+      ],
+      "started_at": "2026-10-14T12:33:03.845681+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:05.519643+00:00",
+      "elapsed_seconds": 1.674,
+      "log": "restored-start.log",
+      "log_sha256": "584ea3334e0262a8449b62b611ddd89453e7596367383e44eeede8d328d3fc10"
+    },
+    {
+      "label": "restored-diagnose",
+      "command": [
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv/bin/python",
+        "scripts/manage.py",
+        "diagnose"
+      ],
+      "started_at": "2026-10-14T12:33:05.520444+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:05.790499+00:00",
+      "elapsed_seconds": 0.27,
+      "log": "restored-diagnose.log",
+      "log_sha256": "d29f73e89460e66230805c1ab1f5543a8c24596a3cb4e5faa68dad76dfb27a23"
+    },
+    {
+      "label": "restored-original-object-browser",
+      "command": [
+        "node",
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/scripts/cont44-restored-readonly.cjs",
+        "/workspace/Codex-AG/docs/continuation/cont44/evidence/final-first-trial-install/original-business-state.json"
+      ],
+      "started_at": "2026-10-14T12:33:05.791271+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:07.925555+00:00",
+      "elapsed_seconds": 2.134,
+      "log": "restored-original-object-browser.log",
+      "log_sha256": "14700466947c7798c84b748e8800f7fab08344289ebb2e5ea53da1c02490f5a7"
+    },
+    {
+      "label": "restored-stop",
+      "command": [
+        "bash",
+        "scripts/stop.sh"
+      ],
+      "started_at": "2026-10-14T12:33:07.926189+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:08.219510+00:00",
+      "elapsed_seconds": 0.293,
+      "log": "restored-stop.log",
+      "log_sha256": "5fe33047b14398bc253206541fc56c74162a47714539499c9fac64cd9fe1f1a9"
+    },
+    {
+      "label": "verify-process-identities-ended",
+      "command": [
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv/bin/python",
+        "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/scripts/cont44-cleanup-check.py",
+        "/workspace/Codex-AG/docs/continuation/cont44/evidence/final-first-trial-install/managed-process-identities.json"
+      ],
+      "started_at": "2026-10-14T12:33:08.220948+00:00",
+      "exit_code": 0,
+      "timed_out": false,
+      "finished_at": "2026-10-14T12:33:08.248602+00:00",
+      "elapsed_seconds": 0.028,
+      "log": "verify-process-identities-ended.log",
+      "log_sha256": "58a702653152b01e9535eddca4df8426d6c4de559a8fb797b01a7fb6e49691ae"
+    }
+  ],
+  "capacity_before": {
+    "free": 15175569408,
+    "total": 33770192896
+  },
+  "synthetic_only": true,
+  "windows_verified": false,
+  "strategy_effect_verified": false,
+  "live_authorized": false,
+  "cleanup": [
+    {
+      "runtime": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/original-runtime",
+      "port": 57619,
+      "stop_exit": 0,
+      "port_closed": true,
+      "process_record_removed": true
+    },
+    {
+      "runtime": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/restored-runtime",
+      "port": 46023,
+      "stop_exit": 0,
+      "port_closed": true,
+      "process_record_removed": true
+    }
+  ],
+  "host_prerequisites": "Existing Python3.12/Node/corepack/system Chromium; all app Python/node dependencies installed freshly",
+  "fresh_root": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu",
+  "application": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application",
+  "original_runtime": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/original-runtime",
+  "restored_runtime": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/restored-runtime",
+  "independence_before_install": {
+    ".venv": true,
+    "apps/web/node_modules": true,
+    "var": true,
+    "apps/web/dist": true
+  },
+  "installed": {
+    "fresh_venv": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/.venv",
+    "fresh_node_modules": "/workspace/cont44-final-temp/cont44-fresh-m28nz6cu/application/apps/web/node_modules",
+    "dist_index_sha256": "cd9bb9a0c5a791ad33aabc80df5aa1458303919ccd632fb2d8206817518e550f",
+    "lock_sha256": {
+      "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+      "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+    }
+  },
+  "restored_readback": {
+    "status": "PASS",
+    "trial_id": "pf_first_trial_a911b23cdc8a86a1081b74da",
+    "report_id": "pf_research_period_report_a9a6d3cb93c0dfae16af6f81",
+    "original_objects_equal": true,
+    "stop_preserved": true,
+    "posts": [],
+    "page_errors": [],
+    "forbidden_reads": []
+  },
+  "first_trial_id": "pf_first_trial_a911b23cdc8a86a1081b74da",
+  "report_id": "pf_research_period_report_a9a6d3cb93c0dfae16af6f81",
+  "installation_independent": true,
+  "original_objects_restored": true,
+  "persistent_stop_restored": true,
+  "finished_at": "2026-10-14T12:33:08.249272+00:00",
+  "capacity_after": {
+    "free": 14537760768
+  },
+  "fresh_directory_preserved": true
+}
