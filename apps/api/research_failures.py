@@ -189,6 +189,8 @@ def _review(c,var,row):
     validate_schema(c)
     m=_manifest(row);family=_family(m);used=_discover(c,var,family)
     records=[_decode(r) for r in c.execute("SELECT * FROM research_failure_records WHERE family IN (?, 'UNCLASSIFIED') ORDER BY id",(family,))]
+    from .research_failure_revisions import family_reviews
+    attributions=family_reviews(c,records)
     # Existing completed/failed batch remains readable, without treating it as a new run.
     blocked_reason=None
     try:current=_evidence(c,var,m)
@@ -216,16 +218,22 @@ def _review(c,var,row):
         deltas.append({'failure_id':old['id'],'same_protocol':same_protocol,'same_reference':same_reference,'old_rows_preserved':preserved,
                        'added_dates':added,'eligible':same_protocol and same_reference and preserved and bool(added) and current['sufficient']})
     required=m['budgets']['max_candidates']
-    eligible=bool(records) and all(d['eligible'] for d in deltas)
+    eligible=bool(records) and all(d['eligible'] for d in deltas) and not attributions['disputed']
+    if attributions['disputed']:
+        blocked_reason='RESEARCH_FAILURE_ATTRIBUTION_DISPUTED'
     binding={'batch_id':row['id'],'manifest_hash':row['manifest_hash'],'family':family,
              'failures':{v['id']:digest(v) for v in records},'evidence':current,'family_used':used,'limit':FAMILY_LIMIT}
+    # Preserve v35 approvals when no attribution has ever been appended. Once
+    # a revision exists, bind every related current head, including base heads.
+    if any(v['current_revision'] for v in attributions['views'].values()):
+        binding['attribution_heads']=attributions['heads']
     approvals=[_decode(r) for r in c.execute('SELECT * FROM research_failure_approvals WHERE batch_id=? ORDER BY rowid',(row['id'],))]
     valid=approvals[-1] if approvals and approvals[-1]['binding_sha256']==digest(binding) else None
     return {'batch_id':row['id'],'family':family,'related_failures':records,'evidence_delta':deltas,
             'eligible':eligible,'approval':valid,'family_budget':{'limit':FAMILY_LIMIT,'used':used,'required':required,
             'available':max(0,FAMILY_LIMIT-used)},'binding_sha256':digest(binding),'research_conclusion':'INCONCLUSIVE',
             'existing_job_id':row['job_id'],'current_evidence':current,'blocked_reason':blocked_reason,
-            'approval_history':approvals,
+            'approval_history':approvals,'attribution_reviews':attributions['views'],
             'consumption':next((_decode(r) for r in c.execute('SELECT * FROM research_failure_consumptions WHERE batch_id=?',(row['id'],))),None),
             'scope':'LOCAL_BATCH_SAMPLE_INSUFFICIENCY_ONLY'}
 

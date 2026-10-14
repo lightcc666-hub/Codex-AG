@@ -6,6 +6,12 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
  const tokens=JSON.parse(fs.readFileSync(path.join(runtime,'auth_tokens.json')));
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const page=await browser.newPage({viewport:{width:1500,height:1100},locale:'zh-CN'}),errors=[];
+ const observations=[],pending=[];
+ const isClock=r=>r.url().endsWith('/api/v1/queue-clock');
+ page.on('request',r=>{if(isClock(r))observations.push({event:'request',at:Date.now()});});
+ page.on('requestfinished',r=>{if(isClock(r))observations.push({event:'requestfinished',at:Date.now()});});
+ page.on('requestfailed',r=>{if(isClock(r))observations.push({event:'requestfailed',at:Date.now(),failure:r.failure()?.errorText});});
+ page.on('response',r=>{if(isClock(r)){const at=Date.now();pending.push(r.json().then(body=>observations.push({event:'response',at,status:r.status(),body})).catch(e=>observations.push({event:'response_decode_error',at,error:String(e)})));}});
  page.on('pageerror',e=>errors.push(e.message));
  const headers={Authorization:'Bearer '+tokens.owner};
  async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
@@ -15,6 +21,7 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
   await page.goto(base+'/#risk');await expect(page.getByText(/队列时间检查正常 · 时间代际/)).toBeVisible();
   const seed=cp.spawnSync(path.join(__dirname,'../.venv/bin/python'),['-c',"from pathlib import Path; import sys; from apps.api import queue_clock as q; q.record_fault(Path(sys.argv[1]),q.ClockFault('QUEUE_CLOCK_SYNTHETIC_BROWSER_FAULT',q.sample()))",runtime],{cwd:path.join(__dirname,'..'),encoding:'utf8'});
   if(seed.status!==0)throw Error(seed.stderr);
+  observations.push({event:'synthetic_fault_committed',at:Date.now()});
   await expect(page.getByText(/队列已受限，等待核对恢复 · 时间代际/)).toBeVisible({timeout:12000});
   await page.getByText('本地维护步骤',{exact:true}).click();await expect(page.getByText(/批准必须绑定预览摘要/)).toBeVisible();
   await page.reload();await expect(page.getByText(/队列已受限，等待核对恢复 · 时间代际/)).toBeVisible();
@@ -22,5 +29,13 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
   await page.screenshot({path:path.join(out,'cont33-queue-clock-browser.png'),fullPage:true});
   fs.writeFileSync(path.join(out,'cont33-queue-clock-browser-summary.json'),JSON.stringify({status:'PASS',fault_scope:'SYNTHETIC_PERSISTED_FAULT_REAL_BROWSER_API',flows:['healthy-clock-visible','durable-block-visible','offline-preview-instructions','refresh-retains-block','STOP-and-live-unchanged'],before,after,page_errors:errors},null,2));
   console.log('PASS CONT33 queue clock diagnostic UI; offline recovery separately verified');
- } finally {await browser.close();}
+ } catch(e){
+  await page.screenshot({path:path.join(out,'cont33-queue-clock-failure.png'),fullPage:true});
+  fs.writeFileSync(path.join(out,'cont33-queue-clock-failure-body.txt'),await page.locator('body').innerText());
+  throw e;
+ } finally {
+  await Promise.all(pending);
+  fs.writeFileSync(path.join(out,'cont33-queue-clock-observations.json'),JSON.stringify(observations,null,2));
+  await browser.close();
+ }
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/workspace/Codex-AG/docs/continuation/cont36/evidence/package-exercise-recheck.py", line 51, in <module>
+    result=controller.initialize_installation(install,approved_release_id=release_id,source_runtime=source,operation_id='isolated-initialize',idempotency_key='isolated-initialize')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 602, in wrapped
+    return function(install_root, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 443, in initialize_installation
+    _offline(source); _pending(source)
+    ^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 131, in _offline
+    _fail('RECENT_WORKER', 'A recent worker heartbeat requires a verified stop receipt or quiet period')
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 21, in _fail
+    raise ReleaseError(code, message)
+scripts.application_releases.ReleaseError: A recent worker heartbeat requires a verified stop receipt or quiet period

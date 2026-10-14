@@ -1,0 +1,11 @@
+# CONT36 发布元数据语义独立复核
+
+审查者 `/root/final_qa`，不改源码或根payload，不作提前验收PASS。
+
+根RELEASE是当前候选描述。README首行和现行版本说明指向v0.36；实际release_packages契约要求VERSION、RELEASE.version、manifest.application_version等值。原始交付元数据另存docs/releases/original-delivered-RELEASE.json，历次git提交和对应版本说明保留；根文件更新不是历史删除。
+
+当前source_sha256 c384e26f26de43ab28d6bb333eda245044e34a7873d6c3a5f0f2c7a4e738d201对应308文件，指向CONT36 final-source与v0.36说明。verification_status=SEE_FINAL_ACCEPTANCE_EVIDENCE明确不声称已通过；backend_evidence只指向最终一次完整final-backend。旧失败和重验有独立索引，不能与最终通过拼接。requirements 17/185/27/5及两需求partial继续保持，没有全条提升。
+
+本轮增加人工归因修订范围，仍保留此前实际累积recovery/training/document/clock/library范围字段；business schema包边界为4→5。whole_prd_complete、live_enabled、windows_verified均false，真实前向0天。此语义与当前有限工程交付一致。
+
+最终只读读回脚本现已校正lifecycle路径为browser-observed-final，并逐一校验CONT34六份失败/修复历史、CONT35六份失败/修复历史及扩展十份浏览器历史、CONT36已登记开发失败/诊断原件的保存摘要。将在五份最终记录齐备后实际执行；脚本准备不等于验证已完成。首次旧时钟12秒轮询超时未复现且根因未定的限制继续保留，不因诊断增加而称产品问题已修复。

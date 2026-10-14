@@ -1,0 +1,87 @@
+{
+  "id": "CONT36-E070-ATTRIBUTION",
+  "requirements": [
+    "RQ-E070",
+    "RQ-R45"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/final_qa",
+  "inputs": {
+    "commit": "527139597d36865ba3ec04bc5b334724fa81c4a7",
+    "documents": [
+      "PRD.md:741",
+      "PRD.md:1366",
+      "AGENTS.md",
+      "Plan.md",
+      "docs/continuation/cont36/CONTRACT.md"
+    ]
+  },
+  "allowed_paths": [
+    "apps",
+    "scripts",
+    "tests",
+    "docs",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "Plan.md",
+    "CHANGELOG.md"
+  ],
+  "outputs": [
+    "只追加归因修订及固定批次引用",
+    "人工异议暂停与重新核对",
+    "历史和原未知占用保留"
+  ],
+  "acceptance": [
+    "CAS及幂等、完整链异常拒绝",
+    "权限及异议阻止原runs",
+    "解除异议仍需新证据和新批准",
+    "真实UI/API/worker与崩溃边界",
+    "最后冻结后完整回归与独立验收、远端读回"
+  ],
+  "budget": {
+    "external_spend": 0,
+    "repair_attempts_per_task": 3
+  },
+  "stop_conditions": [
+    "用户暂停",
+    "需新权限",
+    "三次修复仍失败"
+  ],
+  "dependencies": [
+    "CONT35验收且远端核验"
+  ],
+  "status": "REVIEW",
+  "evidence": [
+    "docs/continuation/cont36/evidence/round-1/actual-user-flow-recheck.json",
+    "docs/continuation/cont36/evidence/round-2/combined-domain-compatibility.json",
+    "docs/continuation/cont36/evidence/round-3/append-real-crash.json",
+    "docs/continuation/cont36/evidence/round-4/final-backend.json",
+    "docs/continuation/cont36/evidence/round-4/final-browser-observed.json",
+    "docs/continuation/cont36/evidence/round-4/final-frontend-observed.json",
+    "docs/continuation/cont36/evidence/round-4/final-build-observed.json",
+    "docs/continuation/cont36/evidence/round-4/final-package-observed.json",
+    "docs/continuation/cont36/review/final-evidence-verification.json"
+  ],
+  "rounds": [
+    "最小用户闭环",
+    "权限完整性与条件",
+    "迁移和真实提交崩溃",
+    "冻结完整回归和包用户验收"
+  ],
+  "baseline_counts": {
+    "implemented": 17,
+    "partial": 185,
+    "not_implemented": 27,
+    "blocked": 5
+  },
+  "agents": {
+    "/root": "shared integration/release/browser/process",
+    "/root/revision_api": "new API module/author tests",
+    "/root/revision_ui": "new UI component/integration",
+    "/root/final_qa": "independent tests/review"
+  },
+  "scope": "仅本地失败人工归因追加，不升级整条需求",
+  "final_source_sha256": "c384e26f26de43ab28d6bb333eda245044e34a7873d6c3a5f0f2c7a4e738d201",
+  "completion_scope": "CONT36 bounded engineering accepted; remote synchronization pending; wholePRD incomplete"
+}

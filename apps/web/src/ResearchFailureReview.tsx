@@ -3,6 +3,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { api, download, items, useResource } from './api';
 import type { Row } from './api';
 import type { Navigate } from './App';
+import { FailureAttributionRevisions } from './FailureAttributionRevisions';
 import { Badge, Field, Info, JsonDetails, Panel, ResourceState, RowLink, shortId, Submit, Table, useMutation } from './ui';
 
 const CONFIRMATION = 'APPROVE_ONE_NEW_EVALUATION_KEEP_HISTORY';
@@ -46,6 +47,7 @@ export function ResearchFailureReview({id, navigate}: {id: string; navigate: Nav
           <p>旧任务错误：{f.job_error || '未提供错误详情'}</p>
           <p>原数据 {f.evidence?.dataset_id || '未核验'}；日期数 {f.evidence?.dates?.length ?? '未知'}；早期样本 {f.evidence?.prefix_count ?? '未知'} / 最低需要 {f.evidence?.minimum ?? '未知'}。</p>
           <p>旧预算 {f.budget_snapshot?.status || 'UNKNOWN'}；预留 {count(f.budget_snapshot?.reserved_attempts)}；实际 {count(f.budget_snapshot?.actual_attempts)}。旧记录未被新评价结清。</p>
+          <FailureAttributionRevisions failure={f} onChanged={refresh}/>
         </div>)}
         {deltas.length > 0 && <Table headers={['关联失败','协议 / 参考版本','旧行保持','新增日期','补证据条件']} rows={deltas.map(d => [shortId(d.failure_id), `${condition(d.same_protocol)} / ${condition(d.same_reference)}`, condition(d.old_rows_preserved), (d.added_dates || []).join('、') || '没有新增日期', d.eligible ? '满足' : d.reason_code || '不满足'])}/>}
         {!related.length && <Info>当前登记范围未发现同族失败；启动仍须通过时钟、停止状态、数据与预算检查。</Info>}

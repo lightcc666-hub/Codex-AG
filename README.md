@@ -1,4 +1,4 @@
-> 当前仓库候选：**v0.35.0-rc.1 / CONT35 研究版**。失败记录、补充数据核对和显式一次重新评价见[当前版本说明](docs/releases/v0.35.0-rc.1.md)和[验收记录](docs/continuation/cont35/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
+> 当前仓库候选：**v0.36.0-rc.1 / CONT36 研究版**。失败归因的只追加修订、人工异议及重新核对见[当前版本说明](docs/releases/v0.36.0-rc.1.md)和[验收记录](docs/continuation/cont36/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
 
 # 衡川 · A股量化研究工作台
 

@@ -54,3 +54,11 @@ Use root npm dependency files solely within apps/web; own lock until final root 
 典型409码：`RESEARCH_FAILURE_REVIEW_REQUIRED`、`RESEARCH_FAILURE_NO_NEW_EVIDENCE`、`RESEARCH_FAILURE_FAMILY_BUDGET`、`RESEARCH_FAILURE_PROTECTED_DATA`、`RESEARCH_FAILURE_SCHEMA`、`RESEARCH_FAILURE_INTEGRITY`。权限不足403；schema/数据错误不能降级为已核验。研究结论固定INCONCLUSIVE。
 
 业务提交与HTTP幂等缓存分属事务。崩溃后原键可能仍UNKNOWN/PENDING；先GET批准/批次/消费确认业务身份，不能宣称原键必定自动重放。消费的batch、approval、job唯一约束在同事务内生效；已提交的旧批准不是对当前条件永久有效的许可。业务表、迁移和单位详见CONT35/SCHEMA.md与RUNBOOK。
+
+## CONT36 失败归因只追加修订
+
+GET `/research-failures/{failure_id}/revisions` 返回原摘要、当前head、当前修订和完整items。POST同路径只允许owner；字段、长度和确认字符串见 `continuation/cont36/CONTRACT.md`。至少一条固定batch清单引用，禁止重复/错摘要；仅验证工件身份，不读行情或证明声明真实。正文明确OPERATOR_DECLARATION，不改原失败/预算。
+
+expected_head与当前完整链CAS，同Idempotency-Key同内容可读回原实体，不同内容409。索引/链摘要/孤儿异常409拒绝；不存在原失败404；格式422；越权403。POST返回实体含request.actor、sequence、previous_sha256、sha256；GET items为同形状。HTTP缓存与业务提交非原子，崩溃后先GET查历史，不承诺原key必然自动成功。
+
+batch failure-review增加attribution_reviews；任一DISPUTED使eligible=false并阻断原runs。存在修订时approval binding包括全部head，无修订维持v35格式兼容。ANNOTATED结束人工暂停不恢复旧批准，所有机器证据/预算门禁保持。
