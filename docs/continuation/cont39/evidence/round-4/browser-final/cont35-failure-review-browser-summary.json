@@ -1,0 +1,205 @@
+{
+  "status": "PASS",
+  "data_scope": "SELF_AUTHORED_SYNTHETIC_5_TO_7_DATES",
+  "flows": [
+    "actual-worker-failed-precondition-visible",
+    "same-economic-data-new-label-blocked",
+    "changed-evidence-explicit-owner-approval-no-auto-run",
+    "explicit-run-new-result-old-unknown-retained",
+    "reload-history-and-consumption-retained"
+  ],
+  "old_batch": "batch_50bfa5b0e5d54ca587d6677cd0d1b326",
+  "new_batch": "batch_6c0b922485e446939c7dc4e3783d792a",
+  "old_job": "job_15489f4e1c944916b1c19348552f394b",
+  "new_job": "job_5f82a93fe287465f9d224a35d6a6809e",
+  "approval": {
+    "id": "reevaluation_d514841aec158c1d7c77e1c4b604edfb",
+    "batch_id": "batch_6c0b922485e446939c7dc4e3783d792a",
+    "reason": "合成数据新增两日，旧经济行与规则保持；仅重新评价，不代表策略有效。",
+    "confirmation": "APPROVE_ONE_NEW_EVALUATION_KEEP_HISTORY",
+    "actor": "owner",
+    "binding_sha256": "f0c0eb588c08d6dd52d2eff4d986d9ea20f499eb8674664ec3cf0e2f66082829",
+    "decision": "APPROVE_BOUNDED_REEVALUATION",
+    "created_at": "2026-10-14T07:41:38.944158+00:00"
+  },
+  "review": {
+    "batch_id": "batch_6c0b922485e446939c7dc4e3783d792a",
+    "family": "7c23281792388c002e81cf8915bcb99ca12267ef68d0be7c646137c33f40132c",
+    "related_failures": [
+      {
+        "id": "failure_bb992ca3b2b148627e2c36e8d05aa4f8",
+        "batch_id": "batch_50bfa5b0e5d54ca587d6677cd0d1b326",
+        "family": "7c23281792388c002e81cf8915bcb99ca12267ef68d0be7c646137c33f40132c",
+        "job_id": "job_15489f4e1c944916b1c19348552f394b",
+        "attempt": 1,
+        "fence": 1,
+        "reason_code": "RESEARCH_SAMPLE_INSUFFICIENT",
+        "execution_status": "FAILED",
+        "research_conclusion": "INCONCLUSIVE",
+        "stage": "PRE_BASELINE_SAMPLE_CHECK",
+        "manifest_hash": "676ab2aade284406c24f4c834468f985169c63f03b6acd00d5c85ea6f0a59242",
+        "protocol": {
+          "component": "exit",
+          "config": {
+            "strategy": "cash",
+            "initial_cash": "10000.00",
+            "lookback": 2,
+            "top_n": 2,
+            "holding_days": 3,
+            "stop_loss": "0.08",
+            "commission_rate": "0.0003",
+            "minimum_commission": "5.00",
+            "stamp_tax": "0.0005",
+            "slippage_bps": "5",
+            "train_ratio": 0.6,
+            "max_participation": "0.01",
+            "annualization_days": 252
+          },
+          "candidates": [
+            {
+              "holding_days": 3,
+              "stop_loss": "0.05"
+            },
+            {
+              "holding_days": 5,
+              "stop_loss": "0.05"
+            }
+          ],
+          "selection_fraction": 0.6,
+          "scope": "EARLY_CHRONOLOGICAL_PREFIX_ONLY",
+          "comparison_method": "full_portfolio"
+        },
+        "evidence": {
+          "dataset_id": "ds_79bfdac265c26fbb4e037afa",
+          "dataset_sha256": "a4d5d187c5b27adb7a62a9dd05012c187a1eb5e301f9c98d2c59c6aff07afbe2",
+          "reference_version_id": "ref_02966aa23c52cc309204bad0",
+          "reference_sha256": "02966aa23c52cc309204bad0413b06fea7de4c76fc1171a2248511afdd0bc30c",
+          "dates": [
+            "2025-03-03",
+            "2025-03-04",
+            "2025-03-05",
+            "2025-03-06",
+            "2025-03-07"
+          ],
+          "rows": {
+            "[\"2025-03-03\",\"SH.600000\",1]": "6c62a55a4fcc3bafa320fcebf5c01f27ade9aeac75624cd3f0485eb026279216",
+            "[\"2025-03-04\",\"SH.600000\",1]": "7f7f83529a34f327b3b042c23a4dfa27e8a3b1f1fc519ddc4f5fdc37a138cafc",
+            "[\"2025-03-05\",\"SH.600000\",1]": "698523c564ada745d0fafde4532b63afebe68be841edffa1873355023389402e",
+            "[\"2025-03-06\",\"SH.600000\",1]": "01b1ef64dc53e8ced4fbabc2a1a39254ff68a0f17f71a9144fd2e918e53d0001",
+            "[\"2025-03-07\",\"SH.600000\",1]": "ae60fc6793dfcebfc33554634a98d02664ddb3d81ced6727358adf07400df031"
+          },
+          "prefix_count": 3,
+          "minimum": 4,
+          "sufficient": false,
+          "synthetic": true
+        },
+        "budget_snapshot": {
+          "batch_id": "batch_50bfa5b0e5d54ca587d6677cd0d1b326",
+          "limit_attempts": 2,
+          "reserved_attempts": 2,
+          "actual_attempts": null,
+          "status": "RESERVED",
+          "created_at": "2026-10-14T07:41:36.865611+00:00",
+          "updated_at": "2026-10-14T07:41:36.903782+00:00"
+        },
+        "job_error": "ValueError: RESEARCH_SAMPLE_INSUFFICIENT: 早期搜索区间样本不足",
+        "recorded_at": "2026-10-14T07:41:37.197443+00:00",
+        "verification_error": null,
+        "authority": "API_VERIFIED_LOCAL_INPUT_PRECONDITION_NOT_STRATEGY_FAILURE"
+      }
+    ],
+    "evidence_delta": [
+      {
+        "failure_id": "failure_bb992ca3b2b148627e2c36e8d05aa4f8",
+        "same_protocol": true,
+        "same_reference": true,
+        "old_rows_preserved": true,
+        "added_dates": [
+          "2025-03-10",
+          "2025-03-11"
+        ],
+        "eligible": true
+      }
+    ],
+    "eligible": true,
+    "approval": null,
+    "family_budget": {
+      "limit": 32,
+      "used": 4,
+      "required": 2,
+      "available": 28
+    },
+    "binding_sha256": "03b15abca2cff620ca2431c12086d51583739bf4e61e6dd721a901d8412ce058",
+    "research_conclusion": "INCONCLUSIVE",
+    "existing_job_id": "job_5f82a93fe287465f9d224a35d6a6809e",
+    "current_evidence": {
+      "dataset_id": "ds_2688e6f3b4825aede983bdc1",
+      "dataset_sha256": "d1f31307bd10c036b83f704740c9ab2fdb7ffd5d2936969cf2f9804b1f426e69",
+      "reference_version_id": "ref_02966aa23c52cc309204bad0",
+      "reference_sha256": "02966aa23c52cc309204bad0413b06fea7de4c76fc1171a2248511afdd0bc30c",
+      "dates": [
+        "2025-03-03",
+        "2025-03-04",
+        "2025-03-05",
+        "2025-03-06",
+        "2025-03-07",
+        "2025-03-10",
+        "2025-03-11"
+      ],
+      "rows": {
+        "[\"2025-03-03\",\"SH.600000\",1]": "6c62a55a4fcc3bafa320fcebf5c01f27ade9aeac75624cd3f0485eb026279216",
+        "[\"2025-03-04\",\"SH.600000\",1]": "7f7f83529a34f327b3b042c23a4dfa27e8a3b1f1fc519ddc4f5fdc37a138cafc",
+        "[\"2025-03-05\",\"SH.600000\",1]": "698523c564ada745d0fafde4532b63afebe68be841edffa1873355023389402e",
+        "[\"2025-03-06\",\"SH.600000\",1]": "01b1ef64dc53e8ced4fbabc2a1a39254ff68a0f17f71a9144fd2e918e53d0001",
+        "[\"2025-03-07\",\"SH.600000\",1]": "ae60fc6793dfcebfc33554634a98d02664ddb3d81ced6727358adf07400df031",
+        "[\"2025-03-10\",\"SH.600000\",1]": "07eb714bd9d456167ffae1a84803369b919235a45a7ec72e8214386a4ae1cd73",
+        "[\"2025-03-11\",\"SH.600000\",1]": "09565965c5431d79ead827620d0232100bb26157f61178bef09a0c94acd493c3"
+      },
+      "prefix_count": 4,
+      "minimum": 4,
+      "sufficient": true,
+      "synthetic": true
+    },
+    "blocked_reason": null,
+    "approval_history": [
+      {
+        "id": "reevaluation_d514841aec158c1d7c77e1c4b604edfb",
+        "batch_id": "batch_6c0b922485e446939c7dc4e3783d792a",
+        "reason": "合成数据新增两日，旧经济行与规则保持；仅重新评价，不代表策略有效。",
+        "confirmation": "APPROVE_ONE_NEW_EVALUATION_KEEP_HISTORY",
+        "actor": "owner",
+        "binding_sha256": "f0c0eb588c08d6dd52d2eff4d986d9ea20f499eb8674664ec3cf0e2f66082829",
+        "decision": "APPROVE_BOUNDED_REEVALUATION",
+        "created_at": "2026-10-14T07:41:38.944158+00:00"
+      }
+    ],
+    "attribution_reviews": {
+      "failure_bb992ca3b2b148627e2c36e8d05aa4f8": {
+        "failure_id": "failure_bb992ca3b2b148627e2c36e8d05aa4f8",
+        "base_sha256": "62fde557c0cd6aaa2426c1bad9536153217d3945771924262c8b0f1b467e718e",
+        "head_sha256": "62fde557c0cd6aaa2426c1bad9536153217d3945771924262c8b0f1b467e718e",
+        "current_revision": null,
+        "items": [],
+        "scope": "OPERATOR_DECLARATION_NOT_MACHINE_VERIFICATION_OR_RETRY_APPROVAL"
+      }
+    },
+    "consumption": {
+      "batch_id": "batch_6c0b922485e446939c7dc4e3783d792a",
+      "job_id": "job_5f82a93fe287465f9d224a35d6a6809e",
+      "approval_id": "reevaluation_d514841aec158c1d7c77e1c4b604edfb",
+      "created_at": "2026-10-14T07:41:39.111992+00:00"
+    },
+    "scope": "LOCAL_BATCH_SAMPLE_INSUFFICIENCY_ONLY"
+  },
+  "old_budget": {
+    "batch_id": "batch_50bfa5b0e5d54ca587d6677cd0d1b326",
+    "limit_attempts": 2,
+    "reserved_attempts": 2,
+    "actual_attempts": null,
+    "status": "RESERVED",
+    "created_at": "2026-10-14T07:41:36.865611+00:00",
+    "updated_at": "2026-10-14T07:41:36.903782+00:00"
+  },
+  "conclusion": "INCONCLUSIVE",
+  "page_errors": []
+}

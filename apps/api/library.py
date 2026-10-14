@@ -684,7 +684,7 @@ def create_review(item_id: str, body: ReviewCreate, request: Request):
         version=require_version(conn,'review:'+item_id,request,body.expected_version,
                                 {'status':item['status'],'review_status':item['review_status']},
                                 {'status':'REJECTED' if body.decision=='REJECT' else 'UNDER_REVIEW','review_status':'REVIEWED'},'research_review',
-                                allow_initial=not conn.execute('SELECT 1 FROM review WHERE item_id=? LIMIT 1',(item_id,)).fetchone())
+                                allow_initial=not any(json.loads(r['data']).get('kind')!='COMPARABILITY_REVIEW' for r in conn.execute('SELECT data FROM review WHERE item_id=?',(item_id,))))
         evidence_ids = body.evidence if isinstance(body.evidence, list) else []
         for evidence_id in evidence_ids:
             if not conn.execute("SELECT id FROM evidence WHERE id=? AND item_id=?", (evidence_id, item_id)).fetchone():

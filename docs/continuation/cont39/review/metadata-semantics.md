@@ -1,0 +1,13 @@
+# CONT39候选元数据独立复核
+
+当前状态：元数据语义核对通过，最终工程验收PENDING。本次仅只读核对和写review，未执行final-readback或服务/测试。
+
+根RELEASE.json是当前候选指针，不是永久不变的首版交付档案。README首行明确0.39候选，历史CONT17段明确为历史阶段，并指向original-delivered。`planning/RELEASE-v38-before-update.json`已逐字节与固定父提交acfa5314e1892849fa5a244db44ab1e6533726b3的RELEASE一致；`docs/releases/original-delivered-RELEASE.json`也与该提交逐字节一致。当前版本推进没有覆盖上述历史。
+
+当前VERSION/README/RELEASE版本0.39；RELEASE源清单328文件SHA256 `6cedec833932d5e424ce4fd3696d1cdececdb6b5a33240573dd916aa471685f6`。四根文件VERSION/RELEASE/README/Plan均与planning/final-payload-inputs.json固定摘要一致。checks指向本轮最终单次完整后端，不合并旧失败和定向成功；verification_status为SEE_FINAL_ACCEPTANCE_EVIDENCE，语义明确并非验证已通过。
+
+候选要求计数18 implemented/185 partial/26 not_implemented/5 blocked，新增仅RQ-R41。requirements_semantics明确“最终验收通过后生效”，所以现在的候选计数不是提前完成声明，实际audit应最终通过后更新。逐句独立软件闭合建议见clause-assessment.md；不要求需求计数与父版本相等，也不能连带提升其它条款。whole_prd_complete=false、live_enabled=false、外部调用0、Windows未核、真实前向0均保持诚实边界。
+
+final-readback.py将核2408个实际JUnit节点与预收集nodeids逐项相等，其中独立39、作者10；collection文件本身不是测试成功。最终包须逐payload与冻结工作区一致，实际恢复须含literature_cards_evidence_history_unknown_and_negative_preserved=true。浏览器须37脚本全部通过且本轮9流程、无page_errors、停止清理。此脚本尚未执行，待root通知全部实际证据齐备。
+
+原CONT34失败全集/定向和CONT35失败全集/浏览器证据仍是历史，不可充当本轮最终证据。当前CONT39的入口错误、33/1和41/1记录由retained-development-failures摘要登记并要求最终再核；不删除或用成功输出覆盖失败。

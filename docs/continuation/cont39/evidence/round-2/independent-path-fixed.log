@@ -1,0 +1,40 @@
+F.................................                                       [100%]
+=================================== FAILURES ===================================
+__________ test_history_head_cas_idempotency_and_legacy_first_review ___________
+
+client = <starlette.testclient.TestClient object at 0x7f215fd063c0>
+app = <fastapi.applications.FastAPI object at 0x7f215fff0080>
+
+    def test_history_head_cas_idempotency_and_legacy_first_review(client,app):
+        source,original,e,body=fixture(client);path=f"/research-items/{source['id']}/comparability-cards";key=str(uuid4())
+        first=post(client,path,body,key);assert first.status_code==201,first.text
+        assert post(client,path,body,key).json()==first.json()
+        assert post(client,path,{**body,'reason':'another meaning'},key).status_code==409
+        a=first.json()
+        with database(app.state.var_dir,CATALOG) as c: before=c.execute('SELECT data FROM review WHERE id=?',(a['id'],)).fetchone()[0]
+        # An unrelated review kind must not take away legacy first-review allowance.
+        old=post(client,f"/research-items/{source['id']}/reviews",{'decision':'NEEDS_EVIDENCE',
+            'score_missing_reasons':{k:'Not assessed in synthetic comparison' for k in WEIGHTS}})
+        assert old.status_code==201,old.text
+        assert post(client,path,body).status_code==409
+        assert post(client,path,{**body,'expected_version':1}).status_code in (409,422)
+        b=create(client,source,{**body,'expected_version':1,'predecessor_id':a['id'],'reason':'Explicit revision'})
+        assert b['predecessor_id']==a['id'] and b['sequence']==2
+        assert cards(client,source)['head_version']==2
+        with database(app.state.var_dir,CATALOG) as c: assert c.execute('SELECT data FROM review WHERE id=?',(a['id'],)).fetchone()[0]==before
+        detail=client.get('/api/v1/research-items/'+source['id']).json()
+        assert old.json()['id'] in [x['id'] for x in detail['reviews']]
+>       assert a['id'] not in [x['id'] for x in detail['reviews']]
+E       AssertionError: assert 'comparability_f5966dcf989a4ec1855ee9da82e9f19c' not in ['comparability_f5966dcf989a4ec1855ee9da82e9f19c', 'rev_3095540c4af84cca81d48b56fd4ea527', 'comparability_c761f4675edc4e0eac9a539fae20c274']
+
+tests/test_cont39_independent.py:81: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont39/evidence/round-2/independent-path-fixed.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont39_independent.py::test_history_head_cas_idempotency_and_legacy_first_review
+1 failed, 33 passed, 1 warning in 7.80s

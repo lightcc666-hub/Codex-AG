@@ -41,6 +41,8 @@ def permitted(role,method,path):
     if (re.fullmatch(r'/research-versions/[^/]+/translation-editions(?:/from-machine)?',path)
             or path.startswith('/translation-editions/')):
         return role in ('owner','researcher') or (read and role=='viewer')
+    if path=='/research-comparability' or re.fullmatch(r'/research-items/[^/]+/comparability-cards',path):
+        return role in ('owner','researcher') or (read and role=='viewer')
     if re.fullmatch(r'/source-changes/[^/]+/(decisions|reviews)',path):return role=='owner'
     if re.fullmatch(r'/research-items/[^/]+/(experiment-links|source-changes)',path):
         return role in ('owner','researcher') or (read and role=='viewer')

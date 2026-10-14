@@ -1,0 +1,28 @@
+...................................F......                               [100%]
+=================================== FAILURES ===================================
+____ test_translation_withdrawal_preserves_fixed_review_and_blocks_revision ____
+
+client = <starlette.testclient.TestClient object at 0x7fe27e7cdc70>
+app = <fastapi.applications.FastAPI object at 0x7fe27e0fdb50>
+
+    def test_translation_withdrawal_preserves_fixed_review_and_blocks_revision(client,app):
+        from tests.test_cont25_independent import create as edition_create,review as edition_review
+        s,o,e,b=fixture(client)
+        translated='自编合成条件，仅用于软件验收，不是真实论文结论。'
+        edition=edition_create(client,app,o,segments=[{'source_segment_id':o['segments'][0]['anchor'],'translation':translated}])
+>       assert edition_review(client,app,edition).status_code==201
+E       AssertionError: assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+E        +    where <Response [409 Conflict]> = <function review at 0x7fe27c33eac0>(<starlette.testclient.TestClient object at 0x7fe27e7cdc70>, <fastapi.applications.FastAPI object at 0x7fe27e0fdb50>, {'accepted_review': None, 'change_kind': 'INITIAL', 'content_sha256': '7434336488add1a8414ead5396ca12438cef399464f9736...e': 'AVAILABLE_SOURCE_SEGMENTS_NOT_DOCUMENT_LAYOUT_COMPLETENESS', 'source_segments': 1, 'translated_segments': 1}, ...})
+
+tests/test_cont39_independent.py:199: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont39/evidence/round-2/independent-extended.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont39_independent.py::test_translation_withdrawal_preserves_fixed_review_and_blocks_revision
+1 failed, 41 passed, 1 warning in 9.87s

@@ -76,3 +76,13 @@ GET `/jobs?summary=true`只投影id、kind、status、created_at、updated_at、
 `GET /experiments/reevaluation-preview?baseline_id=...&candidate_id=...` 返回两个有效新配置、逐字段变更、policy_version、两原清单摘要及preview_hash。预览摘要绑定当前代码/依赖/环境和原数据清单/资格。`POST /experiments/reevaluations` 接收baseline_id/candidate_id/baseline_manifest_hash/candidate_manifest_hash/preview_hash，重算CAS后同事务创建两个DRAFT（201），新manifest.reevaluation_lineage保存来源。基线控制数据、资金、描述性切分、费用、参与率与年化因子，各自方法/退出参数保留。原记录不变，没有自动job；用户分别经原`/{id}/runs`明确启动。再次比较方可核对实际结果，统一参数不代表策略改善。
 
 新路由沿用原experiments权限与幂等语义；当前business5/catalog2无迁移。旧缺字段保留UNKNOWN；失效数据、坏hash、同一身份或过期预览拒绝，无半对新实验。技术实现和本版验证证据见CONT38。
+
+## CONT39：文献数据与评价可比性审查
+
+`GET/POST /api/v1/research-items/{item_id}/comparability-cards` 读取历史或追加固定源审查。写入需要 owner/researcher、幂等键、`expected_version` 和当前 `predecessor_id`；独立可比性版本不修改旧评分。`GET /api/v1/research-comparability?ids=a,b` 对两张固定卡逐字段诊断，始终 `ranking_allowed=false`、`conclusion=INCONCLUSIVE`，不产生试验、采用或交易权限。
+
+固定14项包含市场、股票池、退市样本、频率、标签、预测时点、复权、训练/验证/测试切分、费用、滑点、资金、基准、数据期间、样本外及公开暴露。已报告项需固定原文证据；UNKNOWN为null与原因；限定工程字段允许有理由的不适用。声明源为SOURCE_REPORTED或REVIEWER_INTERPRETATION，不提供VERIFIED事实状态。具体有界字段与枚举见`docs/continuation/cont39/CONTRACT.md`。
+
+指标分投资与工程轨道，必须明确基线/候选数值、单位、窗口、定义和引用。同窗口IC升而成本后收益不升保留来源报告负面观察；异期不能合成该观察。字符串相同仅DECLARED_MATCH，不证明语义相同，指标单位/窗口/定义另行逐项诊断。
+
+新卡仅追加到catalog review中的COMPARABILITY_REVIEW类型，记录完整摘要及前驱，现有目录schema2保持。原文/译文/来源失效时历史原文审查保留，当前资格覆盖为NEEDS_REVIEW；记录本体摘要损坏拒绝。原件不可访问的全UNKNOWN记录可保存，原件SHA为null，不冒充已获取。元数据权限仍沿现有本机角色模型；无外部连接调用。

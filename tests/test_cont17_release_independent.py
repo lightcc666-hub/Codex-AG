@@ -113,6 +113,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont35-failure-review.cjs',
                 'browser-cont36-failure-revisions.cjs',
                 'browser-cont38-experiment-comparison.cjs',
+                'browser-cont39-library-comparability.cjs',
                 'browser-cont34-library-index.cjs',
                 'browser-cont37-job-details.cjs',
                 'browser-cont33-queue-clock.cjs',
