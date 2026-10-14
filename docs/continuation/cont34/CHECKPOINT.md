@@ -53,4 +53,4 @@
 
 按原矩阵，下一主切片为E070/R45失败记录→相关新证据→明确再评价，设计与独立复核在planning/NEXT-E070-*，尚未实施或运行。E052容量故障次之；Windows现场准备单列外部依赖。见 [NEXT-SLICE](NEXT-SLICE.md)。
 
-远端提交与逐文件读回：待最终验收后记录。
+工程提交 `71c4ba5bfbed9078112780a13824f1d1914f26c7` 已原子同步私有GitHub main与versions/v0.34.0-rc.1。2026-10-14 03:27 UTC经ls-remote、fetch及固定提交逐文件摘要读回：296源码、190包payload和关键说明/验收文件，合计328个不同文件均一致。证据见 [remote-readback.json](evidence/remote-readback.json)。此后只追加本段与读回证据，不改变冻结源码或包内文件；最终说明提交的远端核验另存工作区外artifact，避免自引用摘要循环。工程zip保留在本地artifact目录，未宣称已上传GitHub release附件。
