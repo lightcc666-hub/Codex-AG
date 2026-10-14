@@ -9,6 +9,7 @@ import sqlite3
 import time
 import uuid
 from datetime import datetime, timezone
+from contextlib import closing, contextmanager
 
 class ReleaseError(ValueError):
     def __init__(self, code, message):
@@ -161,12 +162,16 @@ def _compatibility(package, runtime, *, target=False):
     if actual.get('business.sqlite') == 3:
         from apps.api.queue_clock import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('research_catalog.sqlite') == 1:
+    if actual.get('research_catalog.sqlite') in (1, 2):
         from apps.api.document_checkpoints import validate_schema
+        with sqlite3.connect((runtime/'research_catalog.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
+    if actual.get('research_catalog.sqlite') == 2:
+        from apps.api.library_index_health import validate_schema
         with sqlite3.connect((runtime/'research_catalog.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
+            *[{'registered_id': 'library-index-recovery-v1', 'database': 'research_catalog.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)],
             *[{'registered_id': 'linux-queue-clock-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 3, 'reversible': True} for v in (0, 1, 2)],
             {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
             {'registered_id': 'offline-document-checkpoints-v1', 'database': 'research_catalog.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
@@ -306,12 +311,30 @@ def _candidate(root, package, activation, runtime):
     return probe_candidate(root, binding)
 
 
+@contextmanager
+def _migration_connection(path):
+    # A sqlite connection context commits but does not close. Finish committed
+    # WAL work here, before the candidate's strict read-only byte snapshot.
+    with closing(sqlite3.connect(path)) as connection:
+        with connection:
+            yield connection
+        checkpoint = connection.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
+        if checkpoint[0] != 0:
+            _fail('MIGRATION_CHECKPOINT_BUSY',
+                  'Migration committed to retained candidate; checkpoint blocked. '
+                  'Keep candidate restricted and release readers before retrying.')
+
+
 def _migration(package, runtime, activation):
     for migration in package['manifest'].get('migrations', []):
-        with sqlite3.connect(runtime / migration['database']) as c:
+        with _migration_connection(runtime / migration['database']) as c:
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
+                if migration['registered_id'] == 'library-index-recovery-v1':
+                    from apps.api.document_checkpoints import validate_schema as validate_checkpoints
+                    from apps.api.library_index_health import validate_schema, validate_catalog_schema
+                    validate_checkpoints(c); validate_schema(c); validate_catalog_schema(c)
                 if migration['registered_id'] == 'linux-queue-clock-v1':
                     from apps.api.minute_schema import validate_schema as validate_minute
                     from apps.api.queue_clock import validate_schema
@@ -325,6 +348,15 @@ def _migration(package, runtime, activation):
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'library-index-recovery-v1':
+                from apps.api.document_checkpoints import apply_schema as apply_checkpoints
+                from apps.api.library_index_health import apply_schema, validate_catalog_schema
+                # The v33 source must be complete before adding recovery audit
+                # structure. Never reconstruct a lost checkpoint as an empty table.
+                validate_catalog_schema(c, require_receipts=False)
+                apply_checkpoints(c); apply_schema(c)
+                c.execute('PRAGMA user_version=2')
+                continue
             if migration['registered_id'] == 'linux-queue-clock-v1':
                 from apps.api.minute_schema import apply_schema as apply_minute
                 from apps.api.queue_clock import apply_schema, initialize_state

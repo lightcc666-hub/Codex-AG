@@ -1,0 +1,70 @@
+......................F.                                                 [100%]
+=================================== FAILURES ===================================
+_____________ test_qa_recovery_cas_rejects_changed_facts[catalog] ______________
+
+recovery_case = (PosixPath('/tmp/pytest-of-agent/pytest-33/test_qa_recovery_cas_rejects_c2'), <module 'scripts.library_index_recovery' from '/workspace/Codex-AG/scripts/library_index_recovery.py'>)
+change = 'catalog'
+
+    @pytest.mark.parametrize('change',['stop','budget','catalog'])
+    def test_qa_recovery_cas_rejects_changed_facts(recovery_case,change):
+        root,recovery=recovery_case;preview=recovery.preview_recovery(root)
+        if change=='catalog':
+            with sqlite3.connect(root/'research_catalog.sqlite') as db:db.execute("CREATE TABLE qa_new_fact(value TEXT)")
+        else:
+            with sqlite3.connect(root/'business.sqlite') as db:
+                if change=='stop':db.execute("UPDATE runtime_controls SET stopped=1,reason='independent STOP changed' WHERE id=1")
+                else:db.execute("INSERT INTO budgets VALUES('independent',100,0,20)")
+>       with pytest.raises(recovery.releases.ReleaseError):recovery.approve_recovery(root,**approve_args(preview))
+
+tests/test_library_index_independent.py:168: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/library_index_recovery.py:185: in approve_recovery
+    if _snapshot(runtime,installation,binding,active) != plan['snapshot']:
+scripts/library_index_recovery.py:49: in _snapshot
+    diagnosis = _check_catalog(conn)
+scripts/library_index_recovery.py:39: in _check_catalog
+    health.validate_catalog_schema(conn, require_receipts=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+conn = <sqlite3.Connection object at 0x7fcf5c503d30>, require_receipts = True
+
+    def validate_catalog_schema(conn, require_receipts=True):
+        """Compare against a checked-in baseline, never a freshly initialized clone.
+    
+        Optional groups must be either entirely absent or entirely canonical. This
+        checks catalog structure; source row integrity remains a separate check.
+        """
+        try:
+            path = Path(__file__).with_name('library_catalog_schema.json')
+            baseline = json.loads(path.read_text(encoding='utf-8'))
+            rows = baseline['objects']
+            expected = {row['name']: {'type':row['type'], 'table':row['tbl_name'], 'sql':row['sql']} for row in rows}
+            if len(rows) != len(expected) or INDEX_NAME not in expected or RECEIPT_TABLE not in expected:
+                raise ValueError('invalid approved baseline')
+            groups = [set(group) for group in baseline.get('optional_groups', [])]
+            if any(not group or not group.issubset(expected) for group in groups):
+                raise ValueError('invalid approved optional group')
+            actual = _objects(conn)
+            permitted_missing = {INDEX_NAME}
+            if not require_receipts:
+                groups.append({name for name, obj in expected.items() if obj['table']==RECEIPT_TABLE})
+            for group in groups:
+                present = group.intersection(actual)
+                if present and present != group:
+                    raise LibraryIndexFault('LIBRARY_CATALOG_OPTIONAL_SCHEMA_PARTIAL')
+                if not present: permitted_missing.update(group)
+            if set(actual)-set(expected) or set(expected)-set(actual)-permitted_missing:
+>               raise LibraryIndexFault('LIBRARY_CATALOG_SCHEMA_UNTRUSTED')
+E               apps.api.library_index_health.LibraryIndexFault: LIBRARY_CATALOG_SCHEMA_UNTRUSTED
+
+apps/api/library_index_health.py:220: LibraryIndexFault
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont34/review/schema-recheck.xml -
+=========================== short test summary info ============================
+FAILED tests/test_library_index_independent.py::test_qa_recovery_cas_rejects_changed_facts[catalog]
+1 failed, 23 passed, 1 warning in 3.57s

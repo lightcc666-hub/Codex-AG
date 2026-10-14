@@ -1,0 +1,120 @@
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [  9%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 29%]
+........................................................................ [ 33%]
+...........................................................F.........F.. [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 62%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 86%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+............                                                             [100%]
+=================================== FAILURES ===================================
+_______ test_actual_checkout_complete_runtime_package_build_and_inspect ________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-47/test_actual_checkout_complete_0')
+
+    def test_actual_checkout_complete_runtime_package_build_and_inspect(tmp_path):
+        root=Path(__file__).resolve().parents[1]
+        version=(root/'VERSION').read_text().strip()
+>       result=p.build_package(root,tmp_path/'checkout.zip',release_id='synthetic-checkout-build',application_version=version,schema_contract=schema(),config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
+
+tests/test_cont28_packages.py:198: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/release_packages.py:281: in build_package
+    _manifest(manifest);_content(manifest,files)
+scripts/release_packages.py:193: in _content
+    if not isinstance(release,dict) or version!=manifest['application_version'] or release.get('version')!=version: fail('VERSION_MISMATCH','VERSION、RELEASE 与清单版本不一致')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'VERSION_MISMATCH', message = 'VERSION、RELEASE 与清单版本不一致'
+
+    def fail(code, message):
+>       raise PackageError(code, message)
+E       scripts.release_packages.PackageError: VERSION_MISMATCH: VERSION、RELEASE 与清单版本不一致
+
+scripts/release_packages.py:46: PackageError
+_________ test_actual_candidate_http_migration_and_restricted_rollback _________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-47/test_actual_candidate_http_mig0')
+
+    def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
+        """Real copied application variants; no provider, broker, or worker execution."""
+        import shutil
+        from apps.api.main import create_app
+        source=tmp_path/'actual-runtime'; create_app(source)
+        install=tmp_path/'actual-install'; (install/'controller').mkdir(parents=True)
+        checkout=Path(__file__).resolve().parents[1]
+        version=(checkout/'VERSION').read_text().strip()
+        entries={}
+        for name in ('actual-a','actual-b'):
+            contract=schema(); migrations=[]
+            package_version=version
+            tree=checkout
+            if name=='actual-b':
+                tree=tmp_path/'actual-b-source'
+                shutil.copytree(install/'releases/actual-a',tree)
+                package_version='0.28.0-synthetic'
+                (tree/'VERSION').write_text(package_version+'\n')
+                release_meta=json.loads((tree/'RELEASE.json').read_text()); release_meta['version']=package_version
+                (tree/'RELEASE.json').write_text(json.dumps(release_meta))
+                # Explicit synthetic code/content variants exercise actual bytes, not a version string alone.
+                for rel in ('apps/api/main.py','services/worker/main.py'):
+                    with (tree/rel).open('a') as stream:stream.write('\n# CONT28 synthetic release B identity fixture\n')
+                with (tree/'apps/web/dist/index.html').open('a') as stream:stream.write('\n<!-- CONT28 synthetic release B identity fixture -->\n')
+                for entry in contract:
+                    if entry['database']=='business.sqlite':entry.update(read_versions=[0,1],write_version=1)
+                migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
+            archive=tmp_path/(name+'.zip')
+>           result=p.build_package(tree,archive,release_id=name,application_version=package_version,schema_contract=contract,config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
+
+tests/test_cont28_releases.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/release_packages.py:281: in build_package
+    _manifest(manifest);_content(manifest,files)
+scripts/release_packages.py:193: in _content
+    if not isinstance(release,dict) or version!=manifest['application_version'] or release.get('version')!=version: fail('VERSION_MISMATCH','VERSION、RELEASE 与清单版本不一致')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'VERSION_MISMATCH', message = 'VERSION、RELEASE 与清单版本不一致'
+
+    def fail(code, message):
+>       raise PackageError(code, message)
+E       scripts.release_packages.PackageError: VERSION_MISMATCH: VERSION、RELEASE 与清单版本不一致
+
+scripts/release_packages.py:46: PackageError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont28_packages.py::test_invalid_zip_or_manifest_is_rejected[duplicate]
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'RELEASE.json'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont34/evidence/round-4/final-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont28_packages.py::test_actual_checkout_complete_runtime_package_build_and_inspect
+FAILED tests/test_cont28_releases.py::test_actual_candidate_http_migration_and_restricted_rollback
+2 failed, 2170 passed, 2 warnings in 806.44s (0:13:26)

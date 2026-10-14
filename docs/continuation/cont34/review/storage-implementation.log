@@ -1,0 +1,103 @@
+............................FF                                           [100%]
+=================================== FAILURES ===================================
+_ test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy[apps/api/library_catalog_schema.json] _
+
+recovery_case = (PosixPath('/tmp/pytest-of-agent/pytest-37/test_qa_preview_binds_registry0'), <module 'scripts.library_index_recovery' from '/workspace/Codex-AG/scripts/library_index_recovery.py'>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6566abe3c0>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-37/test_qa_preview_binds_registry0')
+changed = 'apps/api/library_catalog_schema.json'
+
+    @pytest.mark.parametrize('changed',['apps/api/library_catalog_schema.json','apps/api/library_identity.py'])
+    def test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy(recovery_case,monkeypatch,tmp_path,changed):
+        from pathlib import Path
+        import shutil
+        root,recovery=recovery_case
+        actual=Path(recovery.__file__).resolve().parents[1]
+        copy=tmp_path/'controller-copy'
+        for folder in ('apps/api','scripts'):
+            for path in (actual/folder).glob('*.py'):
+                target=copy/path.relative_to(actual);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(path,target)
+        schema=copy/'apps/api/library_catalog_schema.json';shutil.copyfile(actual/'apps/api/library_catalog_schema.json',schema)
+        # Only change module metadata to select independent files for real SHA hashing.
+        monkeypatch.setattr(recovery,'__file__',str(copy/'scripts/library_index_recovery.py'))
+>       preview=recovery.preview_recovery(root)
+
+tests/test_library_index_independent.py:231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/library_index_recovery.py:112: in preview_recovery
+    snapshot = _snapshot(runtime, installation, binding, active)
+scripts/library_index_recovery.py:47: in _snapshot
+    facts = evidence.facts(runtime)
+scripts/release_recovery_facts.py:156: in facts
+    with _snapshot(runtime) as (_,_,_,result):
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+scripts/release_recovery_facts.py:115: in _snapshot
+    root=_root(runtime);budget=Budget();paths,assets,excluded=_layout(root,budget)
+scripts/release_recovery_facts.py:101: in _layout
+    else:_fail('RECOVERY_UNKNOWN_ROOT_ENTRY','Unclassified runtime root entry: '+name)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'RECOVERY_UNKNOWN_ROOT_ENTRY'
+message = 'Unclassified runtime root entry: controller-copy'
+
+>   def _fail(code,message):raise ReleaseError(code,message)
+E   scripts.application_releases.ReleaseError: Unclassified runtime root entry: controller-copy
+
+scripts/release_recovery_facts.py:34: ReleaseError
+_ test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy[apps/api/library_identity.py] _
+
+recovery_case = (PosixPath('/tmp/pytest-of-agent/pytest-37/test_qa_preview_binds_registry1'), <module 'scripts.library_index_recovery' from '/workspace/Codex-AG/scripts/library_index_recovery.py'>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6564f40980>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-37/test_qa_preview_binds_registry1')
+changed = 'apps/api/library_identity.py'
+
+    @pytest.mark.parametrize('changed',['apps/api/library_catalog_schema.json','apps/api/library_identity.py'])
+    def test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy(recovery_case,monkeypatch,tmp_path,changed):
+        from pathlib import Path
+        import shutil
+        root,recovery=recovery_case
+        actual=Path(recovery.__file__).resolve().parents[1]
+        copy=tmp_path/'controller-copy'
+        for folder in ('apps/api','scripts'):
+            for path in (actual/folder).glob('*.py'):
+                target=copy/path.relative_to(actual);target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(path,target)
+        schema=copy/'apps/api/library_catalog_schema.json';shutil.copyfile(actual/'apps/api/library_catalog_schema.json',schema)
+        # Only change module metadata to select independent files for real SHA hashing.
+        monkeypatch.setattr(recovery,'__file__',str(copy/'scripts/library_index_recovery.py'))
+>       preview=recovery.preview_recovery(root)
+
+tests/test_library_index_independent.py:231: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/library_index_recovery.py:112: in preview_recovery
+    snapshot = _snapshot(runtime, installation, binding, active)
+scripts/library_index_recovery.py:47: in _snapshot
+    facts = evidence.facts(runtime)
+scripts/release_recovery_facts.py:156: in facts
+    with _snapshot(runtime) as (_,_,_,result):
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+scripts/release_recovery_facts.py:115: in _snapshot
+    root=_root(runtime);budget=Budget();paths,assets,excluded=_layout(root,budget)
+scripts/release_recovery_facts.py:101: in _layout
+    else:_fail('RECOVERY_UNKNOWN_ROOT_ENTRY','Unclassified runtime root entry: '+name)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'RECOVERY_UNKNOWN_ROOT_ENTRY'
+message = 'Unclassified runtime root entry: controller-copy'
+
+>   def _fail(code,message):raise ReleaseError(code,message)
+E   scripts.application_releases.ReleaseError: Unclassified runtime root entry: controller-copy
+
+scripts/release_recovery_facts.py:34: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont34/review/storage-implementation.xml -
+=========================== short test summary info ============================
+FAILED tests/test_library_index_independent.py::test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy[apps/api/library_catalog_schema.json]
+FAILED tests/test_library_index_independent.py::test_qa_preview_binds_registry_and_backend_bytes_in_isolated_copy[apps/api/library_identity.py]
+2 failed, 28 passed, 1 warning in 4.56s

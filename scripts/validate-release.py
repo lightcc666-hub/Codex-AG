@@ -55,6 +55,7 @@ try:
     if not code:code=subprocess.call(['node','scripts/browser-cont27-operational-metrics.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont29-minute-research.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont32-document-checkpoints.cjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/browser-cont34-library-index.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont33-queue-clock.cjs'],cwd=ROOT,env=env)
 finally:
     stopped=lifecycle('stop');code=code or stopped

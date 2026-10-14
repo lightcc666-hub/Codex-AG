@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="24" time="3.570" timestamp="2026-10-14T01:51:38.318410+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[None]" time="0.002" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[  ]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[False]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[1]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[value5]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_invalid_receipt_key_never_becomes_repairable[value6]" time="0.001" /><testcase classname="tests.test_library_index_independent" name="test_qa_startup_preserves_missing_index_and_valid_originals" time="0.262" /><testcase classname="tests.test_library_index_independent" name="test_qa_successful_decision_cache_replay_cannot_bypass_new_index_fault" time="0.261" /><testcase classname="tests.test_library_index_independent" name="test_qa_explicit_catalog2_migration_does_not_repair_missing_target" time="0.128" /><testcase classname="tests.test_library_index_independent" name="test_qa_fault_never_grants_other_roles_decision_permission[viewer]" time="0.228" /><testcase classname="tests.test_library_index_independent" name="test_qa_fault_never_grants_other_roles_decision_permission[researcher]" time="0.178" /><testcase classname="tests.test_library_index_independent" name="test_qa_fault_never_grants_other_roles_decision_permission[library_worker]" time="0.174" /><testcase classname="tests.test_library_index_independent" name="test_qa_fault_never_grants_other_roles_decision_permission[research_worker]" time="0.129" /><testcase classname="tests.test_library_index_independent" name="test_qa_fault_never_grants_other_roles_decision_permission[evaluator]" time="0.215" /><testcase classname="tests.test_library_index_independent" name="test_qa_partial_receipt_schema_not_repaired_on_restart" time="0.200" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_preserves_business_and_is_idempotent" time="0.196" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_transaction_rolls_back_each_injected_failure[before_ddl]" time="0.280" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_transaction_rolls_back_each_injected_failure[after_ddl]" time="0.192" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_transaction_rolls_back_each_injected_failure[before_receipt]" time="0.193" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_cas_rejects_changed_facts[stop]" time="0.186" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_cas_rejects_changed_facts[budget]" time="0.260" /><testcase classname="tests.test_library_index_independent" name="test_qa_recovery_cas_rejects_changed_facts[catalog]" time="0.181"><failure message="apps.api.library_index_health.LibraryIndexFault: LIBRARY_CATALOG_SCHEMA_UNTRUSTED">recovery_case = (PosixPath('/tmp/pytest-of-agent/pytest-33/test_qa_recovery_cas_rejects_c2'), &lt;module 'scripts.library_index_recovery' from '/workspace/Codex-AG/scripts/library_index_recovery.py'&gt;)
+change = 'catalog'
+
+    @pytest.mark.parametrize('change',['stop','budget','catalog'])
+    def test_qa_recovery_cas_rejects_changed_facts(recovery_case,change):
+        root,recovery=recovery_case;preview=recovery.preview_recovery(root)
+        if change=='catalog':
+            with sqlite3.connect(root/'research_catalog.sqlite') as db:db.execute("CREATE TABLE qa_new_fact(value TEXT)")
+        else:
+            with sqlite3.connect(root/'business.sqlite') as db:
+                if change=='stop':db.execute("UPDATE runtime_controls SET stopped=1,reason='independent STOP changed' WHERE id=1")
+                else:db.execute("INSERT INTO budgets VALUES('independent',100,0,20)")
+&gt;       with pytest.raises(recovery.releases.ReleaseError):recovery.approve_recovery(root,**approve_args(preview))
+
+tests/test_library_index_independent.py:168: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/library_index_recovery.py:185: in approve_recovery
+    if _snapshot(runtime,installation,binding,active) != plan['snapshot']:
+scripts/library_index_recovery.py:49: in _snapshot
+    diagnosis = _check_catalog(conn)
+scripts/library_index_recovery.py:39: in _check_catalog
+    health.validate_catalog_schema(conn, require_receipts=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+conn = &lt;sqlite3.Connection object at 0x7fcf5c503d30&gt;, require_receipts = True
+
+    def validate_catalog_schema(conn, require_receipts=True):
+        """Compare against a checked-in baseline, never a freshly initialized clone.
+    
+        Optional groups must be either entirely absent or entirely canonical. This
+        checks catalog structure; source row integrity remains a separate check.
+        """
+        try:
+            path = Path(__file__).with_name('library_catalog_schema.json')
+            baseline = json.loads(path.read_text(encoding='utf-8'))
+            rows = baseline['objects']
+            expected = {row['name']: {'type':row['type'], 'table':row['tbl_name'], 'sql':row['sql']} for row in rows}
+            if len(rows) != len(expected) or INDEX_NAME not in expected or RECEIPT_TABLE not in expected:
+                raise ValueError('invalid approved baseline')
+            groups = [set(group) for group in baseline.get('optional_groups', [])]
+            if any(not group or not group.issubset(expected) for group in groups):
+                raise ValueError('invalid approved optional group')
+            actual = _objects(conn)
+            permitted_missing = {INDEX_NAME}
+            if not require_receipts:
+                groups.append({name for name, obj in expected.items() if obj['table']==RECEIPT_TABLE})
+            for group in groups:
+                present = group.intersection(actual)
+                if present and present != group:
+                    raise LibraryIndexFault('LIBRARY_CATALOG_OPTIONAL_SCHEMA_PARTIAL')
+                if not present: permitted_missing.update(group)
+            if set(actual)-set(expected) or set(expected)-set(actual)-permitted_missing:
+&gt;               raise LibraryIndexFault('LIBRARY_CATALOG_SCHEMA_UNTRUSTED')
+E               apps.api.library_index_health.LibraryIndexFault: LIBRARY_CATALOG_SCHEMA_UNTRUSTED
+
+apps/api/library_index_health.py:220: LibraryIndexFault</failure></testcase><testcase classname="tests.test_library_index_independent" name="test_qa_target_missing_plus_unrelated_required_table_missing_is_not_repairable" time="0.120" /></testsuite></testsuites>

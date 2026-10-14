@@ -1,0 +1,16 @@
+Traceback (most recent call last):
+  File "/workspace/Codex-AG/docs/continuation/cont34/evidence/round-4/package-exercise.py", line 29, in <module>
+    result=controller.initialize_installation(install,approved_release_id=release_id,source_runtime=source,operation_id='isolated-initialize',idempotency_key='isolated-initialize')
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 551, in wrapped
+    return function(install_root, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 401, in initialize_installation
+    health = _candidate(root, package, activation, target)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/application_releases.py", line 310, in _candidate
+    return probe_candidate(root, binding)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/Codex-AG/scripts/release_processes.py", line 128, in probe_candidate
+    raise ReleaseRuntimeError('RELEASE_CANDIDATE_MUTATED_DATABASE')
+apps.api.release_runtime.ReleaseRuntimeError: RELEASE_CANDIDATE_MUTATED_DATABASE

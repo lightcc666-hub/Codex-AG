@@ -1,4 +1,4 @@
-> 当前仓库候选：**v0.33.0-rc.1 / CONT33 研究版**。Linux队列时钟异常与显式恢复的验证状态见[当前版本说明](docs/releases/v0.33.0-rc.1.md)和[验收记录](docs/continuation/cont33/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
+> 当前仓库候选：**v0.34.0-rc.1 / CONT34 研究版**。Linux资料业务唯一索引缺失的受控恢复状态见[当前版本说明](docs/releases/v0.34.0-rc.1.md)和[验收记录](docs/continuation/cont34/CHECKPOINT.md)。全量PRD尚未完成，实盘关闭；以下保留原安装说明。
 
 # 衡川 · A股量化研究工作台
 
@@ -84,4 +84,4 @@ OpenAPI：`http://127.0.0.1:8000/api/docs`；所有业务路径均为`/api/v1`�
 
 数据中心新增“证券主数据与交易日历版本”：可导入清楚标记的合成夹具或自行授权的JSON，查看永久证券ID、历史名称/状态、沪深逐日日历与来源声明。导入日线时选择参考版本，后端拒绝未知证券、闭市日期、缺失交易日及状态/时点不一致，报告固定对应版本。旧导入路径仍明确为未绑定、未核验。该功能不代表已有真实供应商数据或完整历史交易规则；来源与历史可用时间仍需外部证据。
 
-本地 `status/diagnose` 现在检查真实进程、API和worker心跳；证据可用 `scripts/check_evidence.py`核对当前源码/依赖锁/日志。该历史检查点见 `docs/continuation/cont02/CHECKPOINT.md`；当前版本验证与剩余需求见 `docs/continuation/cont17/CHECKPOINT.md`。原始RELEASE元数据保存在docs/releases/original-delivered-RELEASE.json；历史docs/evidence保留为最初输入构建的记录，不能代替本次证据。
+本地 `status/diagnose` 现在检查真实进程、API和worker心跳；证据可用 `scripts/check_evidence.py`核对当前源码/依赖锁/日志。该历史检查点见 `docs/continuation/cont02/CHECKPOINT.md`；该历史发布阶段的验证与剩余需求见 `docs/continuation/cont17/CHECKPOINT.md`；当前候选请从本文首行版本说明进入。原始RELEASE元数据保存在docs/releases/original-delivered-RELEASE.json；历史docs/evidence保留为最初输入构建的记录，不能代替本次证据。

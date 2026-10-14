@@ -59,7 +59,7 @@ register_owner('document_translation', _publication_owner)
 
 def init_db(var_dir):
     with database(var_dir, CATALOG) as conn:
-        ensure_schema(conn)
+        ensure_schema(conn, bootstrap=True)
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS document_asset(id TEXT PRIMARY KEY, version_id TEXT NOT NULL REFERENCES research_version(id),sha256 TEXT NOT NULL,created_at TEXT NOT NULL,data TEXT NOT NULL,UNIQUE(version_id,sha256));
             CREATE TABLE IF NOT EXISTS document_task(id TEXT PRIMARY KEY,kind TEXT NOT NULL,job_id TEXT UNIQUE,created_at TEXT NOT NULL,data TEXT NOT NULL);

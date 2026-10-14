@@ -18,16 +18,21 @@ from .core import init_core
 from .jobs import init_jobs, register_handler
 from .platform import init_platform
 from . import queue_clock
+from . import library_index_health
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
     runtime_path=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).absolute()
+    existing_catalog=(runtime_path/'research_catalog.sqlite').exists()
+    # Capture faults before any historical module initializer can change schema.
+    catalog_at_start=library_index_health.diagnose(runtime_path) if existing_catalog else None
+    catalog_blocked=bool(catalog_at_start and catalog_at_start['status']!='HEALTHY')
     release_context=(_IMPORT_RUNTIME_CONTEXT if _IMPORT_RUNTIME_CONTEXT is not None and not _IMPORT_RUNTIME_CONTEXT.closed and _IMPORT_RUNTIME_CONTEXT.var==runtime_path.resolve()
                      else open_runtime(runtime_path,role='api',code_root=Path(__file__).resolve().parents[2]))
     @asynccontextmanager
     async def lifespan(app):
         from .shadow_runtime import start_scheduler,stop_scheduler
-        if (release_context is None or release_context.mode=='ACTIVE_RESEARCH') and queue_clock.startup_check(app.state.var_dir)['status']=='HEALTHY':start_scheduler(app)
+        if not catalog_blocked and (release_context is None or release_context.mode=='ACTIVE_RESEARCH') and queue_clock.startup_check(app.state.var_dir)['status']=='HEALTHY':start_scheduler(app)
         try:
             yield
         finally:
@@ -35,6 +40,7 @@ def create_app(var_dir=None):
             if release_context is not None:release_context.close()
     app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version=release_context.application_version if release_context else '0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
     app.state.var_dir=runtime_path.resolve();app.state.release_context=release_context
+    app.state.catalog_at_start=catalog_at_start
     if release_context is None:
         app.state.var_dir.mkdir(parents=True,exist_ok=True)
         init_core(app.state.var_dir);init_jobs(app.state.var_dir);init_platform(app.state.var_dir)
@@ -46,9 +52,12 @@ def create_app(var_dir=None):
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
     for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','minute_research','walkforward_research','research_batches','connectors','document_jobs','document_checkpoints','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
         module=importlib.import_module('apps.api.'+name)
-        if release_context is None:
+        if release_context is None and not catalog_blocked:
             for method in ('init_db','init_storage'):
-                if hasattr(module,method):getattr(module,method)(app.state.var_dir);break
+                if hasattr(module,method):
+                    if name=='library_identity':module.init_db(app.state.var_dir,bootstrap=not existing_catalog)
+                    else:getattr(module,method)(app.state.var_dir)
+                    break
         app.include_router(module.router,prefix='/api/v1')
         if name=='quant':register_handler('backtest',module.execute_backtest,module.publish_backtest)
         if name=='models' and hasattr(module,'execute_model'):register_handler('model_train',module.execute_model,module.publish_model)
@@ -67,11 +76,17 @@ def create_app(var_dir=None):
     app.state.queue_clock=(queue_clock.startup_check(app.state.var_dir)
         if release_context is None or release_context.mode=='ACTIVE_RESEARCH' else queue_clock.diagnose(app.state.var_dir))
     app.state.publication_recovery=(recover_publications(app.state.var_dir)
-        if release_context is None and app.state.queue_clock['status']=='HEALTHY'
+        if release_context is None and not catalog_blocked and app.state.queue_clock['status']=='HEALTHY'
         else {'status':'QUEUE_CLOCK_RECOVERY_REQUIRED' if app.state.queue_clock['status']!='HEALTHY' else 'RELEASE_CONTROLLED_NO_STARTUP_WRITES'})
     @app.get('/api/v1/queue-clock')
     def queue_clock_status():
         return queue_clock.diagnose(app.state.var_dir)
+    @app.get('/api/v1/library-index-health')
+    def library_index_status():
+        return library_index_health.diagnose(app.state.var_dir)
+    @app.exception_handler(library_index_health.LibraryIndexFault)
+    async def library_index_error(request,exc):
+        return error_response(request,409,{'code':exc.reason,'message':'资料裁决索引或权威记录异常；请停止服务并核对恢复，禁止自动重建。'})
     @app.exception_handler(queue_clock.ClockFault)
     async def queue_clock_error(request,exc):
         # The route's coordinated transaction has unwound before this handler.

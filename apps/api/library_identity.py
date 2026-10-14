@@ -17,14 +17,19 @@ RULES={'title':'ORIGINAL_PUBLISHER_PREFERRED_WHEN_VERIFIED','authors':'ORIGINAL_
 RELATION_SCOPE='library_identity_relations'
 
 
-def init_db(var):
+def init_db(var, *, bootstrap=False):
     with database(var,CATALOG) as c:
+        # Existing authority must never be silently reconstructed at startup.
+        if not bootstrap:
+            return
         for table in TABLES:
             c.execute(f'CREATE TABLE IF NOT EXISTS {table}(id TEXT PRIMARY KEY,item_id TEXT NOT NULL,data TEXT NOT NULL)')
             for verb in ('UPDATE','DELETE'):
                 c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT,'identity decisions immutable'); END")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS library_identity_undo_once ON library_identity_undos(json_extract(data,'$.relation_id'))")
         c.execute("CREATE UNIQUE INDEX IF NOT EXISTS library_import_decision_once ON library_import_decisions(json_extract(data,'$.receipt_id'))")
+        from .library_index_health import apply_schema
+        apply_schema(c)
 
 
 def role(request,owner=False):
@@ -236,6 +241,9 @@ def decide_conflict(identifier:str,body:ConflictDecision,request:Request):
     role(request,True)
     from .library_retrieval import _published,_record_id
     with db(request,CATALOG) as c:
+        from .library_index_health import require_healthy,validate_catalog_schema
+        validate_catalog_schema(c,require_receipts=False)
+        require_healthy(c)
         receipt=receipt_read(c,identifier)
         if receipt['status']!='CONFLICT_REVIEW' or body.target_item_id not in receipt.get('candidate_item_ids',[]):
             fail('IDENTITY_CONFLICT_TARGET','必须选择冻结冲突中的候选作品',409)

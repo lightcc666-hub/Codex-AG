@@ -69,7 +69,11 @@ def safe_url(value: str) -> str:
     return urlunsplit(("https", parts.netloc.lower(), parts.path or "/", parts.query, ""))
 
 
-def ensure_schema(conn: sqlite3.Connection):
+def ensure_schema(conn: sqlite3.Connection, *, bootstrap=False):
+    if not bootstrap:
+        from .library_index_health import validate_catalog_schema
+        validate_catalog_schema(conn, require_receipts=False)
+        return
     for sql in [
         "CREATE TABLE IF NOT EXISTS source (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
         "CREATE TABLE IF NOT EXISTS research_item (id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, created_at TEXT NOT NULL, data TEXT NOT NULL)",
@@ -85,8 +89,10 @@ def ensure_schema(conn: sqlite3.Connection):
         conn.execute(sql)
     try:
         conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS research_search USING fts5(item_id UNINDEXED, content, tokenize='unicode61')")
-    except sqlite3.OperationalError:
-        pass  # Deterministic substring search remains available, including Chinese.
+    except sqlite3.OperationalError as exc:
+        if str(exc) != 'no such module: fts5':
+            raise  # Lock, capacity and corruption failures are not cache capability limits.
+        # Deterministic substring search remains available, including Chinese.
     for source_id, name, url, docs, kind, capabilities, authentication, pagination, rate in DEFAULT_SOURCES:
         data = {"id": source_id, "name": name, "official_url": url, "documentation_url": docs, "type": kind,
             "capabilities": capabilities, "enabled": False, "credential_ref": None, "authentication": authentication,
@@ -109,7 +115,7 @@ def init_storage(var_dir):
     register_owner('manual_parse',_manual_publication_owner)
     register_owner('manual_translation',_manual_publication_owner)
     with database(var_dir, CATALOG) as conn:
-        ensure_schema(conn)
+        ensure_schema(conn, bootstrap=True)
 
 def _manual_publication_owner(var_dir,record):
     table={'manual_parse':'research_version','manual_translation':'translation_job'}.get(record['owner_kind'])
@@ -222,8 +228,11 @@ def _refresh_index(conn, item_id):
     try:
         conn.execute("DELETE FROM research_search WHERE item_id=?", (item_id,))
         conn.execute("INSERT INTO research_search VALUES (?,?)", (item_id, "\n".join(text)))
-    except sqlite3.OperationalError:
-        pass
+    except sqlite3.OperationalError as exc:
+        if str(exc) != 'no such table: research_search' or conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='research_search'").fetchone():
+            raise
+        # Only an absent optional cache may degrade to the authoritative substring search.
 
 
 class SourceCreate(BaseModel):

@@ -1,0 +1,23 @@
+.......................F                                                 [100%]
+=================================== FAILURES ===================================
+_ test_qa_target_missing_plus_unrelated_required_table_missing_is_not_repairable _
+
+recovery_case = (PosixPath('/tmp/pytest-of-agent/pytest-30/test_qa_target_missing_plus_un0'), <module 'scripts.library_index_recovery' from '/workspace/Codex-AG/scripts/library_index_recovery.py'>)
+
+    def test_qa_target_missing_plus_unrelated_required_table_missing_is_not_repairable(recovery_case):
+        root,recovery=recovery_case
+        with sqlite3.connect(root/'research_catalog.sqlite') as db:db.execute('DROP TABLE document_checkpoints')
+>       with pytest.raises(Exception):recovery.preview_recovery(root)
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_library_index_independent.py:175: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont34/review/recovery-first.xml -
+=========================== short test summary info ============================
+FAILED tests/test_library_index_independent.py::test_qa_target_missing_plus_unrelated_required_table_missing_is_not_repairable
+1 failed, 23 passed, 1 warning in 3.35s

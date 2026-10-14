@@ -89,6 +89,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         request.state.actor=role
         subpath=path[len('/api/v1'):]
         if not permitted(role,request.method,subpath):return fail('FORBIDDEN','此角色无权执行该操作',403)
+        catalog_start=getattr(request.app.state,'catalog_at_start',None)
+        if catalog_start and catalog_start['status']=='UNTRUSTED' and subpath not in (
+                '/library-index-health','/queue-clock','/release-identity','/runtime-controls','/runtime-controls/stop') and not re.fullmatch(r'/jobs/[^/]+/cancel',subpath):
+            return fail('LIBRARY_AUTHORITY_UNTRUSTED','启动核验发现资料权威记录异常；保持受限诊断，先核对备份恢复。',503)
         if request.method in ('POST','PUT','PATCH','DELETE'):
             origin=request.headers.get('origin')
             if origin and origin not in request.app.state.allowed_origins and origin != str(request.base_url).rstrip('/'):return fail('ORIGIN_DENIED','请求来源不在本机允许列表',403)
@@ -100,6 +104,14 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)
             # One coordinated write command at a time, including idempotency commit.
             async with request.app.state.mutation_lock:
+                if re.fullmatch(r'/research-import-conflicts/[^/]+/decisions',subpath):
+                    from .library_index_health import require_healthy,validate_catalog_schema,LibraryIndexFault
+                    try:
+                        with database(request.app.state.var_dir,'research_catalog.sqlite') as catalog:
+                            validate_catalog_schema(catalog,require_receipts=False)
+                            require_healthy(catalog)
+                    except LibraryIndexFault as exc:
+                        return fail(exc.reason,'资料裁决索引异常；先停止服务并核对恢复。',409)
                 # Persist clock faults before entering the request transaction or replay.
                 if subpath.startswith('/internal/jobs/') or re.fullmatch(r'/jobs/[^/]+/resume-document',subpath):
                     from .queue_clock import require_healthy
