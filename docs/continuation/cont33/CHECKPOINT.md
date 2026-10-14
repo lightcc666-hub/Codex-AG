@@ -1,6 +1,6 @@
 # CONT33 Linux 队列时钟异常恢复
 
-状态：最终冻结后端2086项、前端10项、构建、30个浏览器脚本及隔离发布包迁移均通过。私有远端提交与读回证据在完成后登记。基线 `734fe0711cd549285bdf240780c7058e85405c85`，原工作区 `versions/v0.33.0-rc.1`；暂停期间未发布文件保留。恢复指令已实际接收，终端、文件读写、依赖与私有远端 main 均实测，未重建工作区。记录 planning/resumed-connection-check.json。
+状态：最终冻结后端2086项、前端10项、构建、30个浏览器脚本及隔离发布包迁移均通过。私有main及版本分支已同步并逐文件读回通过。基线 `734fe0711cd549285bdf240780c7058e85405c85`，原工作区 `versions/v0.33.0-rc.1`；暂停期间未发布文件保留。恢复指令已实际接收，终端、文件读写、依赖与私有远端 main 均实测，未重建工作区。记录 planning/resumed-connection-check.json。
 
 本切片实现 Linux BOOTTIME 租约、时间域绑定、固定锚点累计漂移判断、异常独立事务持久阻断、查询/取消保留、离线停机证据与 CAS 预览批准。恢复原子提交新 epoch、失效围栏与成功回执，不自动启动或继续任务，不重置尝试次数、STOP、预算或未知费用。API-only 诊断启动支持普通与托管运行；托管 activation 不因时钟受限而变成发布失败。
 
@@ -25,3 +25,10 @@
 工程包 `/workspace/Codex-AG-artifacts/0.33.0-rc.1-engineering-business3-final.zip`，185文件、1,155,472字节，SHA256 `2a0be1fbe38f6c51922fab0efed8efc308b547020a0aedd13f3bae31347b063f`；manifest SHA256 `7ca08184e60d85951ce658f5a83f41e227c98a2287c06211be858d7788065131`。包限定business 0→3、catalog 0→1及其他库0；注册迁移实现另有business 1/2→3单元覆盖，不把本包声明成所有历史schema升级包。仅隔离工程批准目录中注册和演练，未部署用户安装或生产。
 
 连接断开通知后再次核验真实终端读写与浏览器进程正常，未重建环境；证据 planning/browser-connection-check.json。浏览器最终仍退出0。所有服务进程验证均串行，未终止其他工作区服务。
+
+
+## 私有远端证据
+
+工程提交 `f292778b435d3ede7136c6a596321a41dd50c709` 原子同步 `main` 和 `versions/v0.33.0-rc.1`。独立读取远端refs、fetch后逐文件 git show，287源码、185包内文件及中文交付文档去重319项SHA256全部与工作区一致；证据 evidence/remote-readback.json。随后追加本段与核验记录的提交只改变文档，不改变已测试源码或包。
+
+源码差异空白检查通过。原始失败日志中的pytest尾空格和原下载CSV的CRLF按原字节保留，避免为消除git空白提示而破坏证据摘要。
