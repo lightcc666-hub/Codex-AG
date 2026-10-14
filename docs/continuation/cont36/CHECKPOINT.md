@@ -1,6 +1,6 @@
 # CONT36 / v0.36.0-rc.1：失败归因只追加修订
 
-状态：最终冻结版本的完整后端、浏览器、前端、实际包与独立终审通过；本切片工程验收完成，待远端同步读回。
+状态：最终冻结版本的完整后端、浏览器、前端、实际包与独立终审通过；本切片已同步私有仓库并完成远端读回，完整PRD仍未完成。
 
 ## 用户可完成的操作
 
@@ -33,7 +33,7 @@ v35唯一状态变化为E070 not_implemented→partial；R45未变。验收前17
 
 Windows、真实供应商/券商/模型接口、真实策略效果、至少60真实交易日前向观察分别未验；真实观察0。实盘关闭，不新增付费服务、凭据或权限。读回PASS不等同外部签名信任或生产许可。
 
-最终独立验收及远端同步：待实际证据完成后更新。
+最终独立验收见 [acceptance.md](review/acceptance.md)，机器核验PASS。工程提交 `1fdcb02c7a4ddf5f0210580e70ab90db0d50df93` 已原子同步 `main` 与 `versions/v0.36.0-rc.1`，实际 fetch 后读回308源文件、196包payload（去重含证据共358项）SHA一致，见 [remote-readback.json](evidence/remote-readback.json)。随后仅提交本检查点、任务完成状态及读回证明；最终文档提交的外部读回记录保存在 `/workspace/Codex-AG-artifacts/v0.36-final-remote-readback.json`。
 
 ## 首次整套浏览器的未重现超时
 
