@@ -1,0 +1,13 @@
+# CONT40元数据历史语义复核
+
+状态：当前元数据语义通过，最终五门验收PENDING。未运行final-readback或新增测试。
+
+当前RELEASE/VERSION/README指向0.40.0-rc.1候选；父提交固定a103e3a0b9cf77454290768f9f630d15d6e7120c。独立逐字节核planning/RELEASE-v39-before-update.json等于父版本RELEASE，original-delivered-RELEASE.json原字节保持。候选指针推进没有覆盖历史，R41现行结论仍为CONT39 final acceptance，历史PENDING审查文档不回写。
+
+冻结332源SHA256 `999509c5a9ce056fe6a0ca716587dafd1aaa0ce912dc9201eb4b23183b5ca4d6`；四根VERSION/RELEASE/README/Plan字节已核与final-payload-inputs完全一致。verification_status=SEE_FINAL_ACCEPTANCE_EVIDENCE且语义明确非已通过，checks只指本轮同冻结单次完整backend，不能拼接失败全集和子集。
+
+requirements18/185/26/5不变、newly_completed为空；Q19仍partial，仅增加单组合交易诊断范围，R41整行应保持原审计不变。实盘false、外部调用0、真实前向0、Windows未验证，无自动业务恢复。business5/catalog2不变，无schema迁移。
+
+预收集2448、独立24、作者16是待验证数量，不是成功证据。最终readback按实际JUnit/节点、五记录同源、包实际manifest内容及动态文件数、已注册新flag、37脚本180flows核对；旧gzip参数import时mtime仅允许确切函数及除[4:8]之外字节完全相同的窄例外，不忽略一般参数差异。最终脚本此时尚未运行。
+
+当前CSV矩阵导出仍停旧阶段而与现行JSON矛盾，root已明确安排仅文档修复：保留原CSV字节到planning/requirements-csv-before.csv，按当前JSON重建导出。最终读回将逐一核234行ID/状态/已实现范围相等及旧CSV与固定父字节一致；不回写CONT39历史、不因此改变需求状态或源码/包冻结。

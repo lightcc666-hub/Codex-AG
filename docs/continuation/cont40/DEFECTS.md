@@ -1,0 +1,13 @@
+# CONT40 缺陷与修正
+
+静态集成复核发现交易指标事实摘要在nav资金流中性字段更新前生成，最终报告无法按导出事实重算摘要；已要求把生成移到最终nav更新后并独立核验。
+
+既有arm只核费用总额，对同总额不同分项未作明细核对；本片wrapper增加逐项账本对应，避免导出明细伪造。
+
+取消语义核对发现既有engine将remaining清零并记录cancelled_quantity。正式合同在运行验收前明确filled+remaining+cancelled=quantity；不是删除取消单或放松总数守恒。
+
+实际命令失败若有，在此追加并保留原日志，不能用修复成功替代最终全量。
+
+只读复核发现当前CSV矩阵仍是CONT22导出，R41在CSV未更新，与当前JSON不一致。已保留旧CSV原字节到planning/requirements-csv-before.csv；最终按当前JSON重建CSV并独立逐行核对。该文档修复不改变234条状态，R41原JSON行不变，历史证据不覆盖。
+
+最终后端正常结束后，过程观察命令再次查询已退出PID 166306得到psutil.NoSuchProcess（监测命令退出1）。随后读取原supervisor确认为exit0、2448 passed；这不是测试失败或工具阻塞，没有重启测试。

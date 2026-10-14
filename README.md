@@ -1,4 +1,4 @@
-# A股量化研究与交易系统 · v0.39.0-rc.1（当前候选见 [CONT39 检查点](docs/continuation/cont39/CHECKPOINT.md)）
+# A股量化研究与交易系统 · v0.40.0-rc.1（当前候选见 [CONT40 检查点](docs/continuation/cont40/CHECKPOINT.md)）
 
 # 衡川 · A股量化研究工作台
 

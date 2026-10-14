@@ -78,8 +78,27 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
   if(ex.receivable_cash_delta_cents!==50000||pay.cash_delta_cents!==50000||pay.receivable_cash_delta_cents!==-50000||credit.quantity_delta!==100)throw Error('Entitlement/settlement double count or quantity mismatch');
   const position=d=>report.nav.find(p=>p.date===d).positions.find(p=>p.symbol===dataset.symbols[0]);if(position(dates[72]).sellable_qty!==0||position(dates[73]).sellable_qty!==100)throw Error('Bonus tradability timing mismatch');
   await expect(page.getByText('资金流中性评价',{exact:true})).toBeVisible({timeout:12000});
+  const tm=report.transaction_metrics;
+  if(!tm||tm.status!=='AVAILABLE'||tm.metrics.order_count!==report.orders.length||tm.metrics.fill_count!==report.fills.length||tm.metrics.executed_order_count!==new Set(report.fills.map(f=>f.order_id)).size)throw Error('Missing ledger-backed distinct transaction counts');
+  if(tm.metrics.round_trip_count!==null||tm.metrics.win_rate!==null)throw Error('Unclosed positions fabricated round trips or wins');
+  const toCents=v=>Math.round(Number(v)*100),notional=report.fills.reduce((v,f)=>v+toCents(f.notional_cny),0),fees=report.fills.reduce((v,f)=>v+toCents(f.fee_cny),0);
+  near(tm.metrics.cost_to_initial_nav,fees/toCents(evaluation.initial_nav_cny));near(tm.metrics.cost_to_traded_notional,fees/notional);
+  near(tm.metrics.fill_ratio,report.fills.reduce((v,f)=>v+f.quantity,0)/report.orders.reduce((v,o)=>v+o.quantity,0));
+  let prior=toCents(evaluation.initial_nav_cny),turnover=0;
+  const ends=report.valuation_checkpoints.filter(p=>p.checkpoint_type==='SESSION_END');
+  for(const point of ends){const daily=tm.daily.find(d=>d.date===point.date),traded=report.fills.filter(f=>f.date===point.date).reduce((v,f)=>v+toCents(f.notional_cny),0);if(!daily)throw Error('Missing daily transaction source');near(daily.denominator_prior_session_nav_cny,prior/100);near(daily.gross_one_way_turnover,traded/prior);near(daily.cash_share,point.cash_cents/point.nav_cents);turnover+=traded/prior;prior=point.nav_cents;}
+  near(tm.metrics.turnover,turnover);
+  const transactions=page.getByRole('region',{name:'组合交易指标',exact:true});
+  await expect(transactions).toBeVisible();
+  for(const [suffix,value] of [['order-count',tm.metrics.order_count],['executed-order-count',tm.metrics.executed_order_count],['fill-count',tm.metrics.fill_count]])await expect(page.getByTestId('transaction-'+suffix)).toHaveText(String(value));
+  await expect(page.getByTestId('transaction-round-trip-count')).toContainText('未知');await expect(page.getByTestId('transaction-win-rate')).toContainText('未知');
+  await page.reload();await expect(transactions).toBeVisible();
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'导出成本后组合报告',exact:true}).click();const exported=path.join(out,'actions-report-export.json');await (await download).saveAs(exported);const saved=JSON.parse(fs.readFileSync(exported));if(!equal(saved,report)||!equal(saved.evaluation,evaluation))throw Error('Export differs from actual report/evaluation');
+  const viewer=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))).viewer;
+  const viewerReport=await page.request.get(base+'/api/v1/portfolios/targets/'+target.id+'/report',{headers:{Authorization:'Bearer '+viewer}});
+  if(!viewerReport.ok()||!equal((await viewerReport.json()).content.report.transaction_metrics,tm))throw Error('Viewer cannot read same fixed metrics');
+  const forbidden=await page.request.post(base+'/api/v1/portfolios/targets/'+target.id+'/runs',{headers:{Authorization:'Bearer '+viewer,'Idempotency-Key':crypto.randomUUID()},data:{end_date:dates[73]}});if(forbidden.status()!==403)throw Error('Viewer gained write permission');
   if(errors.length)throw Error(errors.join(';'));
-  fs.writeFileSync(path.join(out,'actions-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,synthetic:true,flows:['explicit-action-flow-version-publication-ui','actual-worker-dividend-bonus-flow-ui','unknown-unsupported-actions-fail-closed-api','independent-flow-neutral-evaluation-ui','authenticated-report-evaluation-export-ui'],model_id:model.id,batch_id:batch.batch_id,dataset_id:dataset.id,target,job,report,evaluation,page_errors:errors},null,2));console.log('PASS actions: five real browser flows');
+  fs.writeFileSync(path.join(out,'actions-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,synthetic:true,flows:['explicit-action-flow-version-publication-ui','actual-worker-dividend-bonus-flow-ui','unknown-unsupported-actions-fail-closed-api','independent-flow-neutral-evaluation-ui','authenticated-report-evaluation-export-ui','transaction-counts-unknown-and-definitions-ui','independent-transaction-daily-denominators','fixed-metrics-refresh-and-export','viewer-fixed-metrics-read-write-denied'],model_id:model.id,batch_id:batch.batch_id,dataset_id:dataset.id,target,job,report,evaluation,page_errors:errors},null,2));console.log('PASS actions: nine real browser flows');
  }catch(e){await page.screenshot({path:path.join(out,'actions-browser-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

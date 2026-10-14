@@ -14,7 +14,7 @@ router=APIRouter()
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def engine_identity():
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ('portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','portfolio_transaction_metrics.py','comparison_evaluation.py')})
 def init_db(var_dir):
     with database(var_dir) as c:
         c.executescript('''CREATE TABLE IF NOT EXISTS portfolio_objects(id TEXT PRIMARY KEY,kind TEXT NOT NULL,created_at TEXT NOT NULL,sha256 TEXT NOT NULL,data TEXT NOT NULL);
@@ -209,6 +209,9 @@ def execute_portfolio(payload,var):
             values={p['date']:p for p in evaluation['unit_nav_points']}
             for point in report['nav']:
                 point.update({key:values[point['date']][key] for key in ('unit_nav','daily_return','drawdown')})
+        from .portfolio_transaction_metrics import transaction_metrics
+        report['transaction_metrics']=transaction_metrics(report,rows,value['target']['policy'],flows,
+            engine_sha256=value['engine_sha256'],input_hashes=value['input_hashes'])
     except (ValueError,KeyError,TypeError):fail('PORTFOLIO_INPUT_INVALID','模拟输入不符合冻结价格精度、时间或字段契约',422)
     return {'target_id':payload['target_id'],'end_date':payload['end_date'],'inputs':value['inputs'],'input_hashes':value['input_hashes'],'engine_sha256':value['engine_sha256'],'report':report,'mode':'research','trading_authorized':False,'evidence_decision':'INSUFFICIENT_EVIDENCE','limitations':['合成输入的软件正确性不证明实际市场策略表现','规则等权使用排名，不把预测分数当作可成交收益','仅版本化受限公司行为和收盘时点模拟资金流；未提供真实资金转移、完整Q19统计评价或市场总收益基准' if actions is not None else '旧研究路径未提供公司行为覆盖及资金流估值契约，严格评价不可用']}
 

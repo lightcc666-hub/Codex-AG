@@ -86,3 +86,7 @@ GET `/jobs?summary=true`只投影id、kind、status、created_at、updated_at、
 指标分投资与工程轨道，必须明确基线/候选数值、单位、窗口、定义和引用。同窗口IC升而成本后收益不升保留来源报告负面观察；异期不能合成该观察。字符串相同仅DECLARED_MATCH，不证明语义相同，指标单位/窗口/定义另行逐项诊断。
 
 新卡仅追加到catalog review中的COMPARABILITY_REVIEW类型，记录完整摘要及前驱，现有目录schema2保持。原文/译文/来源失效时历史原文审查保留，当前资格覆盖为NEEDS_REVIEW；记录本体摘要损坏拒绝。原件不可访问的全UNKNOWN记录可保存，原件SHA为null，不冒充已获取。元数据权限仍沿现有本机角色模型；无外部连接调用。
+
+## CONT40 单组合报告交易指标
+
+GET /api/v1/portfolios/targets/{id}/report 的新不可变报告 content.report.transaction_metrics 由发布者重放计算，结构、分母及UNKNOWN语义见 docs/continuation/cont40/CONTRACT.md。新运行绑定扩展引擎身份；旧目标遇代码变化需显式创建新目标，历史GET不回填。无新写接口、权限或schema迁移。
