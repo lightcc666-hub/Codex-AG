@@ -1,0 +1,38 @@
+.........................................F............................   [100%]
+=================================== FAILURES ===================================
+_____________ test_version_stamp_cannot_hide_missing_immutability ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-22/test_version_stamp_cannot_hide0')
+
+    def test_version_stamp_cannot_hide_missing_immutability(tmp_path):
+        seed(tmp_path)
+        releases._migration(package(),tmp_path,{})
+        with sqlite3.connect(tmp_path/'research_catalog.sqlite') as conn:
+            conn.execute('DROP TRIGGER document_checkpoints_no_update')
+>       with pytest.raises(ValueError):releases._migration(package(),tmp_path,{})
+
+tests/test_cont32_migration.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:316: in _migration
+    validate_schema(c)
+apps/api/document_checkpoints.py:61: in validate_schema
+    fail('DOCUMENT_CHECKPOINT_SCHEMA_INVALID', '检查点表或不可变触发器缺失或不兼容；须显式迁移/核验', 503)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'DOCUMENT_CHECKPOINT_SCHEMA_INVALID'
+message = '检查点表或不可变触发器缺失或不兼容；须显式迁移/核验', status = 503
+
+    def fail(code, message, status=409):
+>       raise HTTPException(status, {'code': code, 'message': message})
+E       fastapi.exceptions.HTTPException: 503: {'code': 'DOCUMENT_CHECKPOINT_SCHEMA_INVALID', 'message': '检查点表或不可变触发器缺失或不兼容；须显式迁移/核验'}
+
+apps/api/document_checkpoints.py:30: HTTPException
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont32_migration.py::test_version_stamp_cannot_hide_missing_immutability
+1 failed, 69 passed, 1 warning in 14.37s

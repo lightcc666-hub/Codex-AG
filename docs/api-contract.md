@@ -27,3 +27,13 @@ Use root npm dependency files solely within apps/web; own lock until final root 
 ## CONT31: historical training cost audit disclosure
 
 `GET /api/v1/audit` retains its existing `{items: [...]}` shape and string-encoded `detail`. For `action=TRAINING_COST_SETTLED`, `detail` is a safe summary: `status=KNOWN_DECLARED`, receipt digest, exact CNY total/components, `evidence_scope=LOCAL_OPERATOR_ACCOUNTING_DECLARATION`, `provider_invoice_verified=false`, `historical_snapshots_modified=false`, and `private_controller_evidence_omitted=true`. Private controller bindings and accounting evidence text are never returned to any API role. Invalid receipts return only a redaction/status marker. Full evidence remains in the local database for controller recovery checks. No new HTTP write endpoint or database migration is introduced; explicit settlement is an offline release-manager operation.
+
+
+## CONT32 文档检查点与显式继续
+
+- `POST /internal/jobs/{id}/document-checkpoints/read`：research_worker专用，worker_id/attempt/fence；当前租约和取消状态核验后返回固定绑定及已保存连续前缀。
+- `POST /internal/jobs/{id}/document-checkpoints/write`：另加binding_sha256/unit_key/data；catalog原子提交、同单元同值幂等，异值冲突。API持business租约事务与写协调锁，worker不写数据库。
+- `GET /jobs/{id}/document-checkpoints`：仅元数据摘要，不暴露检查点正文。
+- `POST /jobs/{id}/resume-document`：仅owner；expected_attempt、expected_fence、reason，FAILED/CANCELLED文档任务且历史尝试少于3；同job重新排队，fence递增、attempt不重置。原错误留事件。解析重验原文/版本/处理器及连续前缀；翻译必须存在完整已返回结果，只有started或未开始均拒绝付费重试。
+
+`parse:manifest`先于page:N/segment:N；`translation:started`必须在外呼之前提交，`translation:result`只表示返回已保存，费用仍PENDING_PROVIDER_BILLING且预算预留不释放。取消、过期/旧租约、正文/配置变化、损坏、容量满均拒绝继续。资料库0→1注册迁移offline-document-checkpoints-v1仅应用于新候选代际，不修改活动库；运行中不会自行修复缺失schema。新建非managed开发目录仍使用既有user_version基线，显式release contract决定升级版本。

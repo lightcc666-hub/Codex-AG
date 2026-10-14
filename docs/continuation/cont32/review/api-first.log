@@ -1,0 +1,214 @@
+.........FFFFFFF.....FF                                                  [100%]
+=================================== FAILURES ===================================
+_______ test_qa_api_persistent_prefix_idempotence_conflict_and_no_holes ________
+
+client = <starlette.testclient.TestClient object at 0x7fa061eaf140>
+
+    def test_qa_api_persistent_prefix_idempotence_conflict_and_no_holes(client):
+        _,job,binding=initialized(client)
+        manifest={'source_type':'text/plain','segment_count':3}
+        first=checkpoint_write(client,job,binding,'parse:manifest',manifest)
+        assert first.status_code==200,first.text
+        duplicate=checkpoint_write(client,job,binding,'parse:manifest',manifest)
+        assert duplicate.status_code==200 and duplicate.json()['duplicate'] is True
+        assert duplicate.json()['sha256']==first.json()['sha256']
+        conflict=checkpoint_write(client,job,binding,'parse:manifest',{**manifest,'segment_count':2})
+        assert conflict.status_code==409 and conflict.json()['error']['code']=='DOCUMENT_CHECKPOINT_CONFLICT'
+        gap=checkpoint_write(client,job,binding,'segment:2',{'segment':docs._segments('second',1)[0]})
+        assert gap.status_code==409 and gap.json()['error']['code']=='DOCUMENT_CHECKPOINT_PREFIX'
+        saved=checkpoint_write(client,job,binding,'segment:1',{'segment':docs._segments('First original paragraph.',1)[0]})
+        assert saved.status_code==200,saved.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==2
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:166: OperationalError
+_______ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[attempt] ________
+
+client = <starlette.testclient.TestClient object at 0x7fa0640ddd30>
+mutation = 'attempt'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+________ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[fence] _________
+
+client = <starlette.testclient.TestClient object at 0x7fa061bae3c0>
+mutation = 'fence'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+________ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[worker] ________
+
+client = <starlette.testclient.TestClient object at 0x7fa061e9fb30>
+mutation = 'worker'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+_______ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[expired] ________
+
+client = <starlette.testclient.TestClient object at 0x7fa061e9d610>
+mutation = 'expired'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+______ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[cancelled] _______
+
+client = <starlette.testclient.TestClient object at 0x7fa061ed63c0>
+mutation = 'cancelled'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+_______ test_qa_api_checkpoint_rejects_old_or_cancelled_writer[binding] ________
+
+client = <starlette.testclient.TestClient object at 0x7fa061bed2e0>
+mutation = 'binding'
+
+    @pytest.mark.parametrize('mutation',['attempt','fence','worker','expired','cancelled','binding'])
+    def test_qa_api_checkpoint_rejects_old_or_cancelled_writer(client,mutation):
+        _,job,binding=initialized(client)
+        changes={}
+        if mutation=='attempt':changes['attempt']=job['attempt']+1
+        elif mutation=='fence':changes['fence']=job['fence']+1
+        elif mutation=='worker':changes['worker_id']='unrelated-worker'
+        elif mutation=='binding':binding='0'*64
+        elif mutation=='cancelled':assert write(client,'/jobs/'+job['id']+'/cancel').status_code==200
+        else:
+            with database(client.app.state.var_dir) as db:db.execute('UPDATE jobs SET lease_until=0 WHERE id=?',(job['id'],))
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3},**changes)
+        assert result.status_code==409,result.text
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:184: OperationalError
+__________ test_qa_checkpoint_storage_full_rolls_back_unit_and_event ___________
+
+client = <starlette.testclient.TestClient object at 0x7fa061936f30>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa061dd62d0>
+
+    def test_qa_checkpoint_storage_full_rolls_back_unit_and_event(client,monkeypatch):
+        from apps.api import jobs
+        _,job,binding=initialized(client)
+        previous=jobs.event
+        def full(conn,jid,state,detail=None):
+            if state=='DOCUMENT_CHECKPOINT_COMMITTED':raise sqlite3.OperationalError('database or disk is full')
+            return previous(conn,jid,state,detail)
+        monkeypatch.setattr(jobs,'event',full)
+        result=checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3})
+        assert result.status_code==507,result.text
+        assert result.json()['error']['code']=='DOCUMENT_CHECKPOINT_STORAGE_FULL'
+        with database(client.app.state.var_dir) as db:
+>           assert db.execute('SELECT COUNT(*) FROM document_checkpoints WHERE job_id=?',(job['id'],)).fetchone()[0]==0
+E           sqlite3.OperationalError: no such table: document_checkpoints
+
+tests/test_cont32_independent.py:206: OperationalError
+_______ test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed ________
+
+client = <starlette.testclient.TestClient object at 0x7fa061c263c0>
+
+    def test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed(client):
+        _,job,binding=initialized(client)
+        assert checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3}).status_code==200
+        with database(client.app.state.var_dir) as db:
+>           db.execute('DROP TRIGGER document_checkpoints_no_update')
+E           sqlite3.OperationalError: no such trigger: document_checkpoints_no_update
+
+tests/test_cont32_independent.py:214: OperationalError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont32/review/api-first.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont32_independent.py::test_qa_api_persistent_prefix_idempotence_conflict_and_no_holes
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[attempt]
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[fence]
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[worker]
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[expired]
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[cancelled]
+FAILED tests/test_cont32_independent.py::test_qa_api_checkpoint_rejects_old_or_cancelled_writer[binding]
+FAILED tests/test_cont32_independent.py::test_qa_checkpoint_storage_full_rolls_back_unit_and_event
+FAILED tests/test_cont32_independent.py::test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed
+9 failed, 14 passed, 1 warning in 4.91s

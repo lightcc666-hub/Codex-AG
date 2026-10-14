@@ -108,6 +108,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont26-identity.cjs',
                 'browser-cont27-operational-metrics.cjs',
                 'browser-cont29-minute-research.cjs',
+                'browser-cont32-document-checkpoints.cjs',
             )
         ])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])

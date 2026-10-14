@@ -1,0 +1,29 @@
+......................................................F................. [ 96%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed ________
+
+client = <starlette.testclient.TestClient object at 0x7f81885022a0>
+
+    def test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed(client):
+        from apps.api import document_checkpoints as checkpoints
+        _,job,binding=initialized(client)
+        assert checkpoint_write(client,job,binding,'parse:manifest',{'source_type':'text/plain','segment_count':3}).status_code==200
+        with database(client.app.state.var_dir,docs.CATALOG) as db:
+            db.execute('DROP TRIGGER document_checkpoints_no_update')
+            db.execute("UPDATE document_checkpoints SET sha256=? WHERE job_id=?",('0'*64,job['id']))
+>           checkpoints.apply_schema(db)
+E           AssertionError: {"error":{"code":"DOCUMENT_CHECKPOINT_SCHEMA_INVALID","message":"依赖暂不可用，结果尚未确认","request_id":"req_79fd347a27b14d77bdc6372d5901ed16","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。","retry_after_seconds":2},"request_id":"req_79fd347a27b14d77bdc6372d5901ed16"}
+E           assert 503 == 409
+E            +  where 503 = <Response [503 Service Unavailable]>.status_code
+
+tests/test_cont32_independent.py:222: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont32_independent.py::test_qa_corrupt_persisted_checkpoint_is_not_silently_recomputed
+1 failed, 74 passed, 1 warning in 22.82s

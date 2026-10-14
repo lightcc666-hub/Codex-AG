@@ -53,8 +53,9 @@ def permitted(role,method,path):
     if path.startswith(('/portfolio-policies','/portfolio-rules','/research-account-snapshots','/portfolio-actions','/portfolio-flows','/research-adjustment-versions','/benchmark-total-return-versions')) and not read:return role=='owner'
     if method=='POST' and re.fullmatch(r'/data/snapshots/[^/]+/(withdraw|restore|publish)',path):return role=='owner'
     if path.startswith('/data/quarantine-drafts') and not read:return role=='owner'
+    if method=='POST' and re.fullmatch(r'/jobs/[^/]+/resume-document',path):return role=='owner'
     if path.startswith('/internal/'):
-        return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete))',path))
+        return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|document-checkpoints/(read|write)))',path))
     if method=='POST' and re.fullmatch(r'/walk-forward-plans/[^/]+/final-evaluations',path):return role in ('owner','evaluator')
     if role=='owner':return True
     if role=='viewer':return read

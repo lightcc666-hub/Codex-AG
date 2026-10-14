@@ -52,6 +52,10 @@ def main():
             execution_started=time.monotonic()
             try:
                 if job['kind']=='literature_search':body['result']=handlers[job['kind']](job['payload'],root,cancelled=cancel_requested.is_set)
+                elif job['kind'] in ('document_parse','document_translate'):
+                    from services.worker.document_checkpoints import DocumentCheckpoints
+                    checkpoint=DocumentCheckpoints(post,job,worker,cancel_requested.is_set)
+                    body['result']=handlers[job['kind']](job['payload'],root,checkpoint=checkpoint)
                 else:body['result']=handlers[job['kind']](job['payload'],root)
             except Exception as exc:body['error']=type(exc).__name__+': '+str(exc)[:1000]
             finally:

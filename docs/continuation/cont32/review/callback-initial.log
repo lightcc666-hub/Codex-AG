@@ -1,0 +1,62 @@
+...FFF...                                                                [100%]
+=================================== FAILURES ===================================
+_ test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[anchor-wrong-anchor] _
+
+client = <starlette.testclient.TestClient object at 0x7f1afccb47d0>
+field = 'anchor', value = 'wrong-anchor'
+
+    @pytest.mark.parametrize('field,value',[('sha256','0'*64),('original','changed'),('anchor','wrong-anchor'),('formula_uncertain',True),('quality_status','VERIFIED')])
+    def test_qa_saved_text_checkpoint_semantics_cannot_be_tampered(client,field,value):
+        _,job=queued_text(client)
+        checkpoint=MemoryCheckpoints(fail_after='segment:1')
+        with pytest.raises(RuntimeError):docs.execute_parse(job['payload'],client.app.state.var_dir,checkpoint=checkpoint)
+        checkpoint.fail_after=None
+        checkpoint.rows['segment:1']['segment'][field]=value
+>       with pytest.raises(ValueError,match='DOCUMENT_CHECKPOINT_INTEGRITY'):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_cont32_independent.py:74: Failed
+_ test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[formula_uncertain-True] _
+
+client = <starlette.testclient.TestClient object at 0x7f1afcbcb0b0>
+field = 'formula_uncertain', value = True
+
+    @pytest.mark.parametrize('field,value',[('sha256','0'*64),('original','changed'),('anchor','wrong-anchor'),('formula_uncertain',True),('quality_status','VERIFIED')])
+    def test_qa_saved_text_checkpoint_semantics_cannot_be_tampered(client,field,value):
+        _,job=queued_text(client)
+        checkpoint=MemoryCheckpoints(fail_after='segment:1')
+        with pytest.raises(RuntimeError):docs.execute_parse(job['payload'],client.app.state.var_dir,checkpoint=checkpoint)
+        checkpoint.fail_after=None
+        checkpoint.rows['segment:1']['segment'][field]=value
+>       with pytest.raises(ValueError,match='DOCUMENT_CHECKPOINT_INTEGRITY'):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_cont32_independent.py:74: Failed
+_ test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[quality_status-VERIFIED] _
+
+client = <starlette.testclient.TestClient object at 0x7f1afcc663c0>
+field = 'quality_status', value = 'VERIFIED'
+
+    @pytest.mark.parametrize('field,value',[('sha256','0'*64),('original','changed'),('anchor','wrong-anchor'),('formula_uncertain',True),('quality_status','VERIFIED')])
+    def test_qa_saved_text_checkpoint_semantics_cannot_be_tampered(client,field,value):
+        _,job=queued_text(client)
+        checkpoint=MemoryCheckpoints(fail_after='segment:1')
+        with pytest.raises(RuntimeError):docs.execute_parse(job['payload'],client.app.state.var_dir,checkpoint=checkpoint)
+        checkpoint.fail_after=None
+        checkpoint.rows['segment:1']['segment'][field]=value
+>       with pytest.raises(ValueError,match='DOCUMENT_CHECKPOINT_INTEGRITY'):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_cont32_independent.py:74: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont32/review/callback-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont32_independent.py::test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[anchor-wrong-anchor]
+FAILED tests/test_cont32_independent.py::test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[formula_uncertain-True]
+FAILED tests/test_cont32_independent.py::test_qa_saved_text_checkpoint_semantics_cannot_be_tampered[quality_status-VERIFIED]
+3 failed, 6 passed, 1 warning in 1.93s

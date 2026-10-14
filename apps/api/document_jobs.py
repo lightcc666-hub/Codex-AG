@@ -16,6 +16,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from decimal import Decimal, ROUND_UP
 from pathlib import Path
 from typing import Literal
@@ -241,16 +242,24 @@ def create_parse(body: ParseInput, request: Request):
     return _queue_task(request, "document_parse", {"version_id": body.version_id, "source": source, "max_pages": body.max_pages, "parser_version": "pypdf-5.9.0-text-v1"})
 
 
+def _formula_uncertain(paragraph):
+    return bool(re.search(r"[=$<>≤≥∑∫]|\\(?:frac|sum|alpha|beta)", paragraph))
+
+
+def _segment(paragraph: str, page: int, index: int):
+    if len(paragraph.encode()) > 100_000:
+        raise ValueError("PARAGRAPH_TOO_LARGE")
+    anchor = f"page:{page}:paragraph:{index+1}"
+    return {"id": anchor, "anchor": anchor, "page": page, "order": index, "original": paragraph,
+        "sha256": hashlib.sha256(paragraph.encode()).hexdigest(), "formula_uncertain": _formula_uncertain(paragraph), "quality_status": "NEEDS_REVIEW"}
+
+
+def _paragraphs(text):
+    return [value.strip() for value in re.split(r"\n\s*\n", text) if value.strip()]
+
+
 def _segments(text: str, page: int):
-    result = []
-    paragraphs = [value.strip() for value in re.split(r"\n\s*\n", text) if value.strip()]
-    for index, paragraph in enumerate(paragraphs):
-        if len(paragraph.encode()) > 100_000:
-            raise ValueError("PARAGRAPH_TOO_LARGE")
-        anchor = f"page:{page}:paragraph:{index+1}"
-        result.append({"id": anchor, "anchor": anchor, "page": page, "order": index, "original": paragraph,
-            "sha256": hashlib.sha256(paragraph.encode()).hexdigest(), "formula_uncertain": bool(re.search(r"[=$<>≤≥∑∫]|\\(?:frac|sum|alpha|beta)", paragraph)), "quality_status": "NEEDS_REVIEW"})
-    return result
+    return [_segment(paragraph, page, index) for index, paragraph in enumerate(_paragraphs(text))]
 
 
 def parse_pdf_bytes(content: bytes, max_pages: int) -> dict:
@@ -277,14 +286,131 @@ def parse_pdf_bytes(content: bytes, max_pages: int) -> dict:
         "ocr_performed": False, "layout_verified": False, "formula_verified": False}
 
 
-def execute_parse(payload, var_dir):
+def parse_pdf_unit(content: bytes, max_pages: int, page_number: int):
+    """Extract exactly one page, or count pages (zero), in a bounded child."""
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(content), strict=True)
+    if reader.is_encrypted:
+        raise ValueError("ENCRYPTED_PDF_UNSUPPORTED")
+    count = len(reader.pages)
+    if count > max_pages:
+        raise ValueError("PDF_PAGE_LIMIT")
+    if page_number == 0:
+        return {"source_type": "application/pdf", "page_count": count}
+    if not 1 <= page_number <= count:
+        raise ValueError("PDF_PAGE_RANGE")
+    text = reader.pages[page_number - 1].extract_text() or ""
+    if len(text.encode()) > MAX_TEXT_BYTES:
+        raise ValueError("EXTRACTED_TEXT_LIMIT")
+    return {"page": page_number, "page_count": count, "segments": _segments(text, page_number),
+            "empty": not bool(text.strip()), "text_bytes": len(text.encode())}
+
+
+def _pdf_unit(path, task, page_number, timeout):
+    process = subprocess.run([sys.executable, "-m", "apps.api.document_jobs", "--parse-unit", str(path),
+            str(task["max_pages"]), str(page_number), task['source']['sha256']],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False,
+        env={key: value for key, value in os.environ.items() if key in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PYTHONPATH", "LANG"}})
+    if process.returncode != 0:
+        raise ValueError("PDF_PARSE_FAILED: " + process.stderr.decode(errors="replace")[-500:])
+    if len(process.stdout) > MAX_TEXT_BYTES * 4:
+        raise ValueError("PARSER_OUTPUT_LIMIT")
+    return json.loads(process.stdout)
+
+
+def _parse_incremental(path, content, task, checkpoint):
+    entries = checkpoint.load()
+    if not isinstance(entries, dict):
+        raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+    is_pdf = task['source']['content_type'] == 'application/pdf'
+    start = time.monotonic()
+    def remaining():
+        value = PARSE_TIMEOUT_SECONDS - (time.monotonic() - start)
+        if value <= 0:
+            raise ValueError('PDF_PARSE_DEADLINE')
+        return value
+    if is_pdf:
+        manifest = entries.get('parse:manifest')
+        if manifest is None:
+            manifest = _pdf_unit(path, task, 0, remaining())
+            checkpoint.save('parse:manifest', manifest)
+        count = manifest.get('page_count')
+        if (manifest.get('source_type') != 'application/pdf' or type(count) is not int
+                or not 0 <= count <= task['max_pages']):
+            raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+        segments, empty_pages, total = [], [], 0
+        if set(entries) - {'parse:manifest', *(f'page:{i}' for i in range(1, count + 1))}:
+            raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+        for page in range(1, count + 1):
+            key = f'page:{page}'
+            unit = entries.get(key)
+            fresh = unit is None
+            if fresh:
+                unit = _pdf_unit(path, task, page, remaining())
+            if (type(unit.get('page')) is not int or type(unit.get('page_count')) is not int
+                    or unit['page'] != page or unit['page_count'] != count
+                    or type(unit.get('text_bytes')) is not int or unit['text_bytes'] < 0
+                    or type(unit.get('empty')) is not bool or not isinstance(unit.get('segments'), list)):
+                raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+            for index, segment in enumerate(unit['segments']):
+                if segment != _segment(segment['original'], page, index):
+                    raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+            if (unit['text_bytes'] < sum(len(s['original'].encode()) for s in unit['segments'])
+                    or unit['empty'] != (not bool(unit['segments']))):
+                raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+            total += unit['text_bytes']
+            if total > MAX_TEXT_BYTES:
+                raise ValueError('EXTRACTED_TEXT_LIMIT')
+            segments.extend(unit['segments'])
+            if len(segments) > 5000:
+                raise ValueError('SEGMENT_LIMIT')
+            if fresh:
+                checkpoint.save(key, unit)
+            if unit['empty']:
+                empty_pages.append(page)
+        return {'segments': segments, 'page_count': count, 'empty_pages': empty_pages,
+                'status': 'NEEDS_OCR' if not segments else 'PARTIAL' if empty_pages else 'NEEDS_REVIEW',
+                'ocr_performed': False, 'layout_verified': False, 'formula_verified': False}
+    paragraphs = _paragraphs(content.decode('utf-8'))
+    if len(paragraphs) > 5000:
+        raise ValueError('SEGMENT_LIMIT')
+    manifest = {'source_type': 'text/plain', 'segment_count': len(paragraphs)}
+    if 'parse:manifest' not in entries:
+        checkpoint.save('parse:manifest', manifest)
+    elif entries['parse:manifest'] != manifest:
+        raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+    if set(entries) - {'parse:manifest', *(f'segment:{i}' for i in range(1, len(paragraphs) + 1))}:
+        raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+    segments = []
+    for index, paragraph in enumerate(paragraphs):
+        key = f'segment:{index + 1}'
+        if key in entries:
+            segment = entries[key].get('segment', {})
+            if (segment.get('original') != paragraph or segment.get('sha256') != hashlib.sha256(paragraph.encode()).hexdigest()
+                    or segment.get('id') != f'page:1:paragraph:{index + 1}' or segment.get('order') != index
+                    or segment.get('page') != 1 or segment.get('anchor') != segment.get('id')
+                    or segment.get('quality_status') != 'NEEDS_REVIEW'
+                    or segment.get('formula_uncertain') is not _formula_uncertain(paragraph)
+                    or set(segment) != {'id', 'anchor', 'page', 'order', 'original', 'sha256', 'formula_uncertain', 'quality_status'}):
+                raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+        else:
+            segment = _segment(paragraph, 1, index)
+            checkpoint.save(key, {'segment': segment})
+        segments.append(segment)
+    return {'segments': segments, 'page_count': None, 'empty_pages': [], 'status': 'NEEDS_REVIEW',
+            'ocr_performed': False, 'layout_verified': False, 'formula_verified': False}
+
+
+def execute_parse(payload, var_dir, *, checkpoint=None):
     task = read_catalog(var_dir, "document_task", payload["task_id"])
     if task["kind"] != "document_parse":
         raise ValueError("TASK_KIND_MISMATCH")
     version = read_catalog(var_dir, "research_version", task["version_id"])
     require_rights(version, "local_parse")
     path, content = source_bytes(var_dir, task["source"])
-    if task["source"]["content_type"] == "application/pdf":
+    if checkpoint is not None:
+        parsed = _parse_incremental(path, content, task, checkpoint)
+    elif task["source"]["content_type"] == "application/pdf":
         process = subprocess.run([sys.executable, "-m", "apps.api.document_jobs", "--parse-child", str(path), str(task["max_pages"])],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=PARSE_TIMEOUT_SECONDS, check=False, env={key: value for key, value in os.environ.items() if key in {"PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PYTHONPATH", "LANG"}})
         if process.returncode != 0:
@@ -308,7 +434,7 @@ def _stage_result(payload, result, var_dir, table, kind):
     unsigned = {key: value for key, value in result.items() if key != "result_sha256"}
     if digest(unsigned) != result.get("result_sha256"):
         raise ValueError("DOCUMENT_RESULT_INTEGRITY")
-    if result.get("source_sha256") != task["source"]["sha256"]:
+    if result.get("source_sha256") != task["source"]["sha256"] or result.get("version_id") != task["version_id"]:
         raise ValueError("SOURCE_BINDING_MISMATCH")
     value = {**result, "job_id": task["job_id"], "publication_status": "STAGED", "created_at": now()}
     with database(var_dir, CATALOG) as conn:
@@ -524,7 +650,7 @@ def translate_segments(segments, config: TranslatorConfig, max_output_tokens: in
         "actual_cost": None, "cost_status": "PENDING_PROVIDER_BILLING", "network_mode": "fixture" if transport else "remote", "human_reviewed": False}
 
 
-def execute_translation(payload, var_dir, *, transport=None):
+def execute_translation(payload, var_dir, *, transport=None, checkpoint=None):
     task = read_catalog(var_dir, "document_task", payload["task_id"])
     if task["kind"] != "document_translate":
         raise ValueError("TASK_KIND_MISMATCH")
@@ -534,33 +660,52 @@ def execute_translation(payload, var_dir, *, transport=None):
     config = TranslatorConfig(**task["provider_config"])
     if digest(config.model_dump(mode="json")) != task["provider_config_hash"]:
         raise ValueError("PROVIDER_CONFIG_CHANGED")
-    # Runtime kill switch remains authoritative even for previously queued tasks.
-    if transport is None and not translator_config().enabled:
-        fail("BLOCKED_CONFIGURATION", "供应商已关闭，停止尚未执行的付费调用", 409)
     business_path = Path(var_dir).resolve() / "business.sqlite"
     with sqlite3.connect(business_path.as_uri() + "?mode=ro", uri=True, timeout=5) as conn:
         reservation = conn.execute("SELECT status,estimate_cents FROM budget_reservations WHERE id=?", (task["budget_reservation_id"],)).fetchone()
         active_job = conn.execute("SELECT status,attempt FROM jobs WHERE id=?", (task["job_id"],)).fetchone()
     if reservation is None or reservation[0] != "RESERVED" or reservation[1] < int(Decimal(task["max_cost"]) * 100):
         fail("BUDGET_RESERVATION_INVALID", "翻译任务预算预留已失效，未调用供应商", 409)
-    if active_job is None or active_job[0] != "RUNNING" or active_job[1] != 1:
+    entries = checkpoint.load() if checkpoint is not None else {}
+    if not isinstance(entries, dict) or set(entries) - {'translation:started', 'translation:result'}:
+        raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+    if active_job is None or active_job[0] != 'RUNNING':
+        fail('PAID_RETRY_BLOCKED', '翻译任务不处于有效运行租约', 409)
+    if 'translation:result' in entries:
+        if 'translation:started' not in entries:
+            raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+        result = entries['translation:result']
+        _validate_translation_result(payload, result, var_dir)
+        if result.get('started_at') != entries['translation:started'].get('started_at'):
+            raise ValueError('DOCUMENT_CHECKPOINT_INTEGRITY')
+        return result
+    if 'translation:started' in entries or active_job[1] != 1:
         fail("PAID_RETRY_BLOCKED", "首次租约以外的付费调用禁止自动重试；需先核对上次调用费用与结果", 409)
+    # A saved response can publish offline; only a new call needs the kill switch.
+    if transport is None and not translator_config().enabled:
+        fail("BLOCKED_CONFIGURATION", "供应商已关闭，停止尚未执行的付费调用", 409)
+    selected = translation_selection(var_dir, task)
     started_at=now()
-    generated = translate_segments(translation_selection(var_dir, task), config, task["max_output_tokens"], transport=transport)
+    if checkpoint is not None:
+        checkpoint.save('translation:started', {'started_at': started_at})
+    generated = translate_segments(selected, config, task["max_output_tokens"], transport=transport)
     result = {"id": "dtr_" + payload["task_id"], "task_id": payload["task_id"], "version_id": task["version_id"], "parse_id": task["parse_id"],
         "source_sha256": task["source"]["sha256"], "provider": "openai_compatible", "model": config.model, "prompt_version": task["prompt_version"],
         "budget_reservation_id": task["budget_reservation_id"], **generated,
         "transport_scope":"SYNTHETIC_FIXTURE" if transport is not None else "PROVIDER_REQUEST",
         "started_at":started_at,"finished_at":now()}
     result["result_sha256"] = digest(result)
+    if checkpoint is not None:
+        checkpoint.save('translation:result', result)
     return result
 
 
-def publish_translation(payload, result, var_dir):
+def _validate_translation_result(payload, result, var_dir):
     task = read_catalog(var_dir, "document_task", payload["task_id"])
     source_bytes(var_dir, task["source"])
     require_rights(read_catalog(var_dir, "research_version", task["version_id"]), "local_parse", "translate", "third_party")
-    if result.get("status") not in {"NEEDS_REVIEW", "QA_FAILED"} or result.get("actual_cost") is not None or result.get("human_reviewed") is not False:
+    if (result.get("status") not in {"NEEDS_REVIEW", "QA_FAILED"} or result.get("actual_cost") is not None
+            or result.get("human_reviewed") is not False or result.get("cost_status") != "PENDING_PROVIDER_BILLING"):
         raise ValueError("INVALID_TRANSLATION_PUBLICATION")
     if result.get('transport_scope') not in {'SYNTHETIC_FIXTURE','PROVIDER_REQUEST'}:
         raise ValueError('TRANSLATION_TRANSPORT_UNVERIFIED')
@@ -572,10 +717,23 @@ def publish_translation(payload, result, var_dir):
     if len(result.get("segments", [])) != len(selected):
         raise ValueError("TRANSLATION_ALIGNMENT_FAILED")
     for actual, expected in zip(result["segments"], selected):
-        if actual["id"] != expected["id"] or actual["original_sha256"] != expected["sha256"] or actual["original"] != expected["original"]:
+        if (actual["id"] != expected["id"] or actual["original_sha256"] != expected["sha256"] or actual["original"] != expected["original"]
+                or actual.get("anchor") != expected["anchor"] or actual.get("quality_status") != "NEEDS_REVIEW"):
             raise ValueError("TRANSLATION_SOURCE_MISMATCH")
         if actual["issues"] != translation_quality(expected["original"], actual["translation"]):
             raise ValueError("TRANSLATION_QA_MISMATCH")
+    if result['status'] != ('QA_FAILED' if any(segment['issues'] for segment in result['segments']) else 'NEEDS_REVIEW'):
+        raise ValueError('TRANSLATION_QA_MISMATCH')
+    if (result.get('id') != 'dtr_' + task['id']
+            or result.get('version_id') != task['version_id'] or result.get('task_id') != task['id']
+            or result.get('parse_id') != task['parse_id'] or result.get('source_sha256') != task['source']['sha256']
+            or result.get('budget_reservation_id') != task['budget_reservation_id']
+            or digest({key: value for key, value in result.items() if key != 'result_sha256'}) != result.get('result_sha256')):
+        raise ValueError('DOCUMENT_RESULT_INTEGRITY')
+
+
+def publish_translation(payload, result, var_dir):
+    _validate_translation_result(payload, result, var_dir)
     # Unknown provider billing intentionally keeps the reservation, including failed or cancelled tasks.
     return _stage_result(payload, result, var_dir, "document_translation", "document_translate")
 
@@ -599,12 +757,18 @@ def _child():
         path = Path(sys.argv[2])
         if path.stat().st_size > MAX_PDF_BYTES:
             raise ValueError("PDF_SIZE_LIMIT")
-        result = parse_pdf_bytes(path.read_bytes(), int(sys.argv[3]))
+        content = path.read_bytes()
+        if sys.argv[1] == '--parse-unit':
+            if hashlib.sha256(content).hexdigest() != sys.argv[5]:
+                raise ValueError('ASSET_INTEGRITY')
+            result = parse_pdf_unit(content, int(sys.argv[3]), int(sys.argv[4]))
+        else:
+            result = parse_pdf_bytes(content, int(sys.argv[3]))
         sys.stdout.write(json.dumps(result, ensure_ascii=False))
     except Exception as exc:
         sys.stderr.write(type(exc).__name__ + ": " + str(exc)[:400])
         raise SystemExit(1)
 
 
-if __name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "--parse-child":
+if __name__ == "__main__" and ((len(sys.argv) == 4 and sys.argv[1] == "--parse-child") or (len(sys.argv) == 6 and sys.argv[1] == "--parse-unit")):
     _child()

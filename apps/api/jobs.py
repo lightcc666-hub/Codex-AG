@@ -4,7 +4,7 @@ import json, time
 from pathlib import Path
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from .core import database, db, now, uid
 
 router=APIRouter()
@@ -97,6 +97,33 @@ def cancel(job_id:str,request:Request):
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
         event(c,job_id,'CANCEL_REQUESTED',{'safe_point_confirmed':status=='CANCELLED'})
+        return decode(c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone(),request.app.state.var_dir)
+
+@router.get('/jobs/{job_id}/document-checkpoints')
+def document_checkpoint_status(job_id:str,request:Request):
+    from .document_checkpoints import inspect_checkpoints
+    return inspect_checkpoints(request.app.state.var_dir,job_id)
+
+class DocumentResume(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    expected_attempt:int=Field(ge=0,strict=True)
+    expected_fence:int=Field(ge=0,strict=True)
+    reason:str=Field(min_length=3,max_length=500)
+
+@router.post('/jobs/{job_id}/resume-document')
+def resume_document(job_id:str,body:DocumentResume,request:Request):
+    from .document_checkpoints import validate_resume
+    with db(request) as c:
+        row=c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone()
+        if not row:raise HTTPException(404,'任务不存在')
+        if row['attempt']!=body.expected_attempt or row['fence']!=body.expected_fence:
+            raise HTTPException(409,{'code':'DOCUMENT_RESUME_STALE','message':'任务尝试已变化，请重新核对状态'})
+        summary=validate_resume(request.app.state.var_dir,row,max_attempts=MAX_ATTEMPTS)
+        event(c,job_id,'DOCUMENT_RESUME_APPROVED',{
+            'reason':body.reason,'previous_status':row['status'],'previous_error':row['error'],
+            'attempt':row['attempt'],'fence':row['fence'],'checkpoint':summary,
+        })
+        c.execute("UPDATE jobs SET status='QUEUED',cancel_requested=0,worker=NULL,lease_until=NULL,fence=fence+1,error=NULL,updated_at=? WHERE id=?",(now(),job_id))
         return decode(c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone(),request.app.state.var_dir)
 
 class Claim(BaseModel):

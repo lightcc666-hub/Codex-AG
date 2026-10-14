@@ -1,0 +1,215 @@
+{
+  "isolation": "mutually exclusive file ownership, shared integration by root",
+  "tasks": [
+    {
+      "id": "checkpoint-storage",
+      "requirements": [
+        "RQ-E052",
+        "RQ-E040",
+        "RQ-E039"
+      ],
+      "owner": "/root/cost_settlement",
+      "reviewer": "/root/independent_qa",
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "ed2d8983a9864cb2bd018e415fa43fbf4bb566397a3487902ccf106b0fe5544e",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont31/CHECKPOINT.md": "7e70437eceb746221b602ec0ce10405cc1168003c083dd08f2dd3b2a7af470de",
+        "docs/requirements-audit.json": "6e10e21ad267fdf102f8ee7c8cebdc187f9e80b03cd51a3712c7de52dbba23db",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "allowed_paths": [
+        "apps/api/document_checkpoints.py",
+        "tests/test_cont32_checkpoints.py"
+      ],
+      "outputs": [
+        "code and verifiable evidence"
+      ],
+      "acceptance": [
+        "lease and cancellation fenced",
+        "immutable source-bound prefix",
+        "unknown paid intent cannot resume"
+      ],
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "unresolved funds or permission defect",
+        "critical verification failure"
+      ],
+      "dependencies": [
+        "v0.31.0-rc.1 cdb99c047b0e304aeffbeb3b52059e719aa2905e"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont32/evidence/round-3/resumed-final-backend.json",
+        "docs/continuation/cont32/review/acceptance.md"
+      ]
+    },
+    {
+      "id": "document-execution",
+      "requirements": [
+        "RQ-E052",
+        "RQ-E040",
+        "RQ-E039"
+      ],
+      "owner": "/root/publication_recovery",
+      "reviewer": "/root/independent_qa",
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "ed2d8983a9864cb2bd018e415fa43fbf4bb566397a3487902ccf106b0fe5544e",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont31/CHECKPOINT.md": "7e70437eceb746221b602ec0ce10405cc1168003c083dd08f2dd3b2a7af470de",
+        "docs/requirements-audit.json": "6e10e21ad267fdf102f8ee7c8cebdc187f9e80b03cd51a3712c7de52dbba23db",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "allowed_paths": [
+        "apps/api/document_jobs.py",
+        "tests/test_cont32_document_execution.py"
+      ],
+      "outputs": [
+        "code and verifiable evidence"
+      ],
+      "acceptance": [
+        "reuse verified pages",
+        "persist intent before call",
+        "reuse durable returned translation only"
+      ],
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "unresolved funds or permission defect",
+        "critical verification failure"
+      ],
+      "dependencies": [
+        "v0.31.0-rc.1 cdb99c047b0e304aeffbeb3b52059e719aa2905e"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont32/evidence/round-3/resumed-final-backend.json",
+        "docs/continuation/cont32/review/acceptance.md"
+      ]
+    },
+    {
+      "id": "independent-review",
+      "requirements": [
+        "RQ-E052",
+        "RQ-E040",
+        "RQ-E039"
+      ],
+      "owner": "/root/independent_qa",
+      "reviewer": "/root",
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "ed2d8983a9864cb2bd018e415fa43fbf4bb566397a3487902ccf106b0fe5544e",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont31/CHECKPOINT.md": "7e70437eceb746221b602ec0ce10405cc1168003c083dd08f2dd3b2a7af470de",
+        "docs/requirements-audit.json": "6e10e21ad267fdf102f8ee7c8cebdc187f9e80b03cd51a3712c7de52dbba23db",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "allowed_paths": [
+        "tests/test_cont32_independent.py",
+        "docs/continuation/cont32/review",
+        "tests/test_cont17_release_independent.py"
+      ],
+      "outputs": [
+        "code and verifiable evidence"
+      ],
+      "acceptance": [
+        "preregister adversarial goldens",
+        "independent defects closed"
+      ],
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "unresolved funds or permission defect",
+        "critical verification failure"
+      ],
+      "dependencies": [
+        "v0.31.0-rc.1 cdb99c047b0e304aeffbeb3b52059e719aa2905e"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont32/evidence/round-3/resumed-final-backend.json",
+        "docs/continuation/cont32/review/acceptance.md"
+      ]
+    },
+    {
+      "id": "integration",
+      "requirements": [
+        "RQ-E052",
+        "RQ-E040",
+        "RQ-E039"
+      ],
+      "owner": "/root",
+      "reviewer": "/root/independent_qa",
+      "inputs": {
+        "AGENTS.md": "61eeb4a87013eec3811d011bef55e56ffa48eadc612441295fa29bb8a8fd885e",
+        "PRD.md": "28d1200e72437c73075f05fe6afbb0db192b1a19e6caa0c3e6b575d549f50e8a",
+        "Plan.md": "ed2d8983a9864cb2bd018e415fa43fbf4bb566397a3487902ccf106b0fe5544e",
+        "agents/roles.yaml": "37f685ea4e5d7f5cc3ddd68cebaee98b13ba4f7f978f9ab9276b27893554316e",
+        "agents/task_contract.schema.json": "ecc1b5387f72fde5ff9ed2c4681d880545054713dfc4a8e3231e5d1b3395bb38",
+        "agents/workflow.yaml": "2f2b8e5c24c9f06a7e528a8756b3c632b8484f7c20ee54267ac9488a09179aa5",
+        "docs/adr/001-framework.md": "46101c88c27839dfe920b9782c9c85a65a9485abf69d33a8edb3ec01793fa9bb",
+        "docs/continuation/cont31/CHECKPOINT.md": "7e70437eceb746221b602ec0ce10405cc1168003c083dd08f2dd3b2a7af470de",
+        "docs/requirements-audit.json": "6e10e21ad267fdf102f8ee7c8cebdc187f9e80b03cd51a3712c7de52dbba23db",
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "allowed_paths": [
+        "apps/api/main.py",
+        "apps/api/jobs.py",
+        "apps/api/security.py",
+        "services/worker",
+        "apps/web",
+        "scripts",
+        "docs"
+      ],
+      "outputs": [
+        "code and verifiable evidence"
+      ],
+      "acceptance": [
+        "worker API only writes",
+        "explicit bounded resume",
+        "four distinct validation rounds",
+        "remote verified publication"
+      ],
+      "budget": {
+        "repair_attempts": 3,
+        "paid_services": 0
+      },
+      "stop_conditions": [
+        "unresolved funds or permission defect",
+        "critical verification failure"
+      ],
+      "dependencies": [
+        "v0.31.0-rc.1 cdb99c047b0e304aeffbeb3b52059e719aa2905e"
+      ],
+      "status": "DONE",
+      "evidence": [
+        "docs/continuation/cont32/evidence/round-3/resumed-final-backend.json",
+        "docs/continuation/cont32/review/acceptance.md"
+      ]
+    }
+  ]
+}

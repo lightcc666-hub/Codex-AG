@@ -158,13 +158,17 @@ def _compatibility(package, runtime, *, target=False):
     if actual.get('business.sqlite') == 2:
         from apps.api.minute_schema import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
+    if actual.get('research_catalog.sqlite') == 1:
+        from apps.api.document_checkpoints import validate_schema
+        with sqlite3.connect((runtime/'research_catalog.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
             {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
+            {'registered_id': 'offline-document-checkpoints-v1', 'database': 'research_catalog.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
             *[{'registered_id': 'offline-minute-metadata-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)]]:
             _fail('BLOCKED_REQUIRES_DECISION', 'Unknown or irreversible migration is not executable')
-    if len(migrations) > 1:
+    if len({m['database'] for m in migrations}) != len(migrations):
         _fail('BLOCKED_REQUIRES_DECISION', 'Duplicate migration declarations are forbidden')
     for entry in manifest['schema_contract']:
         current = actual.get(entry['database'])
@@ -300,16 +304,24 @@ def _candidate(root, package, activation, runtime):
 
 def _migration(package, runtime, activation):
     for migration in package['manifest'].get('migrations', []):
-        with sqlite3.connect(runtime / 'business.sqlite') as c:
+        with sqlite3.connect(runtime / migration['database']) as c:
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
                 if migration['registered_id'] == 'offline-minute-metadata-v1':
                     from apps.api.minute_schema import validate_schema
                     validate_schema(c)
+                if migration['registered_id'] == 'offline-document-checkpoints-v1':
+                    from apps.api.document_checkpoints import validate_schema
+                    validate_schema(c)
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'offline-document-checkpoints-v1':
+                from apps.api.document_checkpoints import apply_schema
+                apply_schema(c)
+                c.execute('PRAGMA user_version=1')
+                continue
             if migration['registered_id'] == 'offline-minute-metadata-v1':
                 from apps.api.minute_schema import apply_schema
                 apply_schema(c)
