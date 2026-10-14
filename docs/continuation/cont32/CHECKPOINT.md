@@ -24,3 +24,7 @@ E052切片：固定原文/任务/版本/处理器的不可变catalog检查点；
 ## 发布包
 
 工程包 `/workspace/Codex-AG-artifacts/0.32.0-rc.1-engineering-catalog1.zip` 已构建并独立重读检查，SHA256 `153e321deb8724bbe336c166766c2171e96365347c83e379e477e214f3b4e861`，1,137,401字节。注册catalog 0→1迁移，其他库限定user_version0。仅工程包检查；trusted=false，未加入批准目录、未在用户安装目录部署，不声称所有schema基线均可升级。完整信息evidence/round-4/package-inspection.json。
+
+## 私有远端核验
+
+工程提交 `16b3c570e657a12c9103294ae30ba2cc2536cd45` 已原子同步main及versions/v0.32.0-rc.1。独立ls-remote读取两ref一致，再fetch并逐一读回277源码SHA以及VERSION、RELEASE.json、独立验收记录，全部一致；证据evidence/remote-readback.json。追加本段仅文档，不改变已测试源码。
