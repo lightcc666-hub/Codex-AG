@@ -23,3 +23,5 @@ root静态复核发现新UI由UNKNOWN切REPORTED仍发送missing_reason空字符
 冻结前收集2408 nodeids；初始expected-test-count的nodeids摘要未包含文件末尾换行，root在最终读回执行前静读校准为实际保存文件字节摘要。只修证据索引，不改源码、测试用例或根发布输入。
 
 最终独立读回首次因预收集/执行的旧gzip.compress参数ID中的mtime不同退出1；精确核2407节点相同、唯一两项gzip头除mtime四字节外全同后通过，见review/readback-nodeid-difference.json。该文件为事后工具异常记录，不冒充原始console日志；未改产品或测试，未补跑全集。
+
+提交前默认git diff --cached --check将浏览器保留的原始下载CSV的CRLF标为行尾空白；CSV为精确保留原件，未改字节。按core.whitespace=cr-at-eol核验该工程提交通过；此项为文本格式诊断，不是测试失败。
