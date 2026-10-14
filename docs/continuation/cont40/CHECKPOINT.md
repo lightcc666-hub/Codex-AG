@@ -1,6 +1,6 @@
 # CONT40 / v0.40.0-rc.1
 
-状态：四轮工程验证与最终冻结五项门禁通过；独立综合证据读回通过，私有同步待对应回执确认。
+状态：四轮工程验证与最终冻结五项门禁通过；独立综合证据读回通过，私有main与对应版本同步并读回通过。
 
 用户现在可在单组合报告查看换手、已扣账本费用占比、现金/集中度、股数成交比例和日量参与率；逐日分母与来源可核算。订单数、有成交订单数、成交笔数分别显示。完整往返周期及胜率未定义则UNKNOWN；费用比例不冒称反事实收益拖累，未平仓仍在净值中。
 
@@ -19,3 +19,5 @@ Windows、真实外部接口、真实策略效果分别未验；真实前向0天
 [最终独立验收](review/acceptance.md) · [综合证据](review/final-evidence-verification.json) · [完整矩阵](../../requirements-audit.json) · [失败与修正](DEFECTS.md) · [下一切片](NEXT-SLICE.md)
 
 用户要求本版后先交付阶段计划，不自动继续零碎开发。已提供[具体交付阶段与9工作包](../../PROJECT-DELIVERY-PLAN.md)及[234条主责映射](planning/234-work-package-map.json)；不承诺无依据的固定剩余轮数。
+
+工程提交 `82a6f76b44e4b64a47f47a6b35e666e54c940455`，私有main与versions/v0.40.0-rc.1一致；精确提交逐文件读回517项通过（332源码、210包内容与文档/证据去重），见[evidence/remote-readback.json](evidence/remote-readback.json)。此后只提交发布回执，最终回执提交的完整远端读回保存在 `/workspace/Codex-AG-artifacts/v0.40-final-remote-readback.json`。
