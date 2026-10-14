@@ -109,6 +109,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont27-operational-metrics.cjs',
                 'browser-cont29-minute-research.cjs',
                 'browser-cont32-document-checkpoints.cjs',
+                'browser-cont35-failure-review.cjs',
                 'browser-cont34-library-index.cjs',
                 'browser-cont33-queue-clock.cjs',
             )

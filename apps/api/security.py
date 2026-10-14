@@ -57,6 +57,9 @@ def permitted(role,method,path):
     if path.startswith('/internal/'):
         return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|document-checkpoints/(read|write)))',path))
     if method=='POST' and re.fullmatch(r'/walk-forward-plans/[^/]+/final-evaluations',path):return role in ('owner','evaluator')
+    if re.fullmatch(r'/research-batches/[^/]+/failure-review/approve',path):return role=='owner'
+    if path=='/research-failures' or re.fullmatch(r'/research-batches/[^/]+/failure-review',path):
+        return read and role in ('owner','researcher','viewer','research_worker','evaluator')
     if role=='owner':return True
     if role=='viewer':return read
     if role=='researcher':

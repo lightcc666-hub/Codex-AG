@@ -1,0 +1,127 @@
+{
+  "id": "CONT35-E070-R45",
+  "requirements": [
+    "RQ-E070",
+    "RQ-R45"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/independent_qa and /root/final_qa",
+  "inputs": {
+    "commit": "370e8b60d1bfd6032f8a421335150b95174da174",
+    "documents": [
+      "PRD.md:741",
+      "PRD.md:1366",
+      "Plan.md",
+      "AGENTS.md",
+      "docs/continuation/cont34/planning/NEXT-E070-CONTRACT-DRAFT.md",
+      "docs/continuation/cont34/planning/NEXT-E070-GOLDEN-DRAFT.md"
+    ]
+  },
+  "allowed_paths": [
+    "apps",
+    "scripts",
+    "tests",
+    "docs",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "CHANGELOG.md",
+    "Plan.md"
+  ],
+  "outputs": [
+    "原失败可读及新数据条件对照",
+    "owner明确批准一次新版本评价",
+    "旧runs入口前置门禁及原子批准消费",
+    "真实浏览器/API/worker用户链"
+  ],
+  "acceptance": [
+    "五日样本失败3<4，七日补足4>=4",
+    "无新证据拒绝且无job/预留",
+    "旧失败UNKNOWN不归零；家族32次固定累计上限",
+    "批准不入队，明确runs才消费；并发只一个job",
+    "旧失败/报告/审批/消费不可变保留",
+    "保护集重叠即便已暴露仍拒绝",
+    "真实进程最终验证串行；最终修改后单次完整后端",
+    "四轮目的不同验证及独立复核、版本同步读回"
+  ],
+  "budget": {
+    "external_spend": 0,
+    "repair_attempts_per_task": 3,
+    "family_candidate_attempt_cap": 32
+  },
+  "stop_conditions": [
+    "user pause",
+    "new permission needed",
+    "three failed repairs without resolution"
+  ],
+  "dependencies": [
+    "CONT34 verified"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "docs/continuation/cont35/evidence/round-2/domain-final-actual-failure.json",
+    "docs/continuation/cont35/evidence/round-3/consumption-real-crash.json",
+    "docs/continuation/cont35/review/partial-final-evidence-verification.json",
+    "docs/continuation/cont35/evidence/round-4/final-backend-after-fixture-fix.json",
+    "docs/continuation/cont35/evidence/round-4/final-browser-canonical.json",
+    "docs/continuation/cont35/evidence/round-4/final-frontend-canonical.json",
+    "docs/continuation/cont35/evidence/round-4/final-build-canonical.json",
+    "docs/continuation/cont35/evidence/round-4/final-package-canonical.json",
+    "docs/continuation/cont35/review/acceptance.md",
+    "docs/continuation/cont35/review/final-evidence-verification.json"
+  ],
+  "baseline_requirement_counts": {
+    "implemented": 17,
+    "partial": 184,
+    "not_implemented": 28,
+    "blocked": 5
+  },
+  "expected_acceptance_scope": "仅本地退出网格样本前提失败族；E070至多partial，R45保持partial。全类别/所有执行入口未覆盖。",
+  "rounds": [
+    "最小用户闭环",
+    "条件/数据/额度/权限",
+    "并发/回滚/迁移故障",
+    "冻结最终全量及浏览器/实际包"
+  ],
+  "at": "2026-10-14T04:41:57.593943+00:00",
+  "agents": {
+    "/root": {
+      "owned": [
+        "shared integration",
+        "migration",
+        "browser and crash tests",
+        "release and verification"
+      ],
+      "status": "ACCEPTED_PENDING_REMOTE_READBACK"
+    },
+    "/root/publication_recovery": {
+      "owned": [
+        "apps/api/research_failures.py",
+        "tests/test_cont35_failures.py"
+      ],
+      "status": "SOURCE_FROZEN"
+    },
+    "/root/cost_settlement": {
+      "owned": [
+        "apps/web/src/ResearchFailureReview.tsx",
+        "apps/web/src/ResearchBatch.tsx",
+        "transaction and user-flow review"
+      ],
+      "status": "SOURCE_FROZEN_AUTHOR_REVIEW_NOT_INDEPENDENT"
+    },
+    "/root/independent_qa": {
+      "owned": [
+        "tests/test_cont35_independent.py",
+        "docs/continuation/cont35/review/acceptance.md"
+      ],
+      "status": "PENDING_FINAL_RECORDS"
+    },
+    "/root/final_qa": {
+      "owned": [
+        "final independent read-only review"
+      ],
+      "status": "PASS"
+    }
+  },
+  "completion_scope": "CONT35 bounded engineering acceptance only; whole PRD unfinished"
+}

@@ -156,11 +156,14 @@ def _compatibility(package, runtime, *, target=False):
     if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
         _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
     actual = {r['database']: r['user_version'] for r in _schema(runtime)}
-    if actual.get('business.sqlite') in (2, 3):
+    if actual.get('business.sqlite') in (2, 3, 4):
         from apps.api.minute_schema import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('business.sqlite') == 3:
+    if actual.get('business.sqlite') in (3, 4):
         from apps.api.queue_clock import validate_schema
+        with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
+    if actual.get('business.sqlite') == 4:
+        from apps.api.research_failures import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
     if actual.get('research_catalog.sqlite') in (1, 2):
         from apps.api.document_checkpoints import validate_schema
@@ -171,6 +174,7 @@ def _compatibility(package, runtime, *, target=False):
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
+            {'registered_id': 'research-failure-review-v1', 'database': 'business.sqlite', 'from_version': 3, 'to_version': 4, 'reversible': True},
             *[{'registered_id': 'library-index-recovery-v1', 'database': 'research_catalog.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)],
             *[{'registered_id': 'linux-queue-clock-v1', 'database': 'business.sqlite', 'from_version': v, 'to_version': 3, 'reversible': True} for v in (0, 1, 2)],
             {'registered_id': 'application-release-history-v1', 'database': 'business.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
@@ -331,6 +335,11 @@ def _migration(package, runtime, activation):
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
+                if migration['registered_id'] == 'research-failure-review-v1':
+                    from apps.api.minute_schema import validate_schema as validate_minute
+                    from apps.api.queue_clock import validate_schema as validate_clock
+                    from apps.api.research_failures import validate_schema
+                    validate_minute(c); validate_clock(c); validate_schema(c)
                 if migration['registered_id'] == 'library-index-recovery-v1':
                     from apps.api.document_checkpoints import validate_schema as validate_checkpoints
                     from apps.api.library_index_health import validate_schema, validate_catalog_schema
@@ -348,6 +357,13 @@ def _migration(package, runtime, activation):
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'research-failure-review-v1':
+                from apps.api.minute_schema import validate_schema as validate_minute
+                from apps.api.queue_clock import validate_schema as validate_clock
+                from apps.api.research_failures import apply_schema, validate_source_schema
+                validate_minute(c); validate_clock(c); validate_source_schema(c); apply_schema(c)
+                c.execute('PRAGMA user_version=4')
+                continue
             if migration['registered_id'] == 'library-index-recovery-v1':
                 from apps.api.document_checkpoints import apply_schema as apply_checkpoints
                 from apps.api.library_index_health import apply_schema, validate_catalog_schema

@@ -1,0 +1,30 @@
+..................F...                                                   [100%]
+=================================== FAILURES ===================================
+_ test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change _
+
+client = <starlette.testclient.TestClient object at 0x7fe7422ee180>
+golden = <function golden.<locals>.make at 0x7fe740149300>
+
+    def test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change(client,golden):
+        first=golden(5);second=golden(5,source='parallel-prior-source')
+        assert run(client,first).status_code==202 and run(client,second).status_code==202
+        job1=claim(client);job2=claim(client)
+        finish(client,job1,error='ValueError: RESEARCH_SAMPLE_INSUFFICIENT')
+        new=golden(7)
+        # Pick new evidence that preserves both datasets' same economic rows.
+>       assert approve(client,new).status_code==201
+E       AssertionError: assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+E        +    where <Response [409 Conflict]> = approve(<starlette.testclient.TestClient object at 0x7fe7422ee180>, {'budget': {'actual_attempts': None, 'batch_id': 'batch_cef03ca3999c4771b2dacea77e70b63e', 'created_at': '2026-10-14T0...31728701d78', 'holding_days': [3, 5], 'max_candidates': 2, ...}, 'created_at': '2026-10-14T03:38:52.358930+00:00', ...})
+
+tests/test_cont35_independent.py:239: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont35/review/legacy-audit.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont35_independent.py::test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change
+1 failed, 21 passed, 1 warning in 9.21s

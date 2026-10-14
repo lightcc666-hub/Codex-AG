@@ -1,0 +1,30 @@
+..................F....                                                  [100%]
+=================================== FAILURES ===================================
+_ test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change _
+
+client = <starlette.testclient.TestClient object at 0x7f1ca01763c0>
+golden = <function golden.<locals>.make at 0x7f1ca2d8a840>
+
+    def test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change(client,golden):
+        first=golden(5);second=golden(5)
+        assert run(client,first).status_code==202 and run(client,second).status_code==202
+        job1=claim(client);job2=claim(client)
+        finish(client,job1,error='ValueError: RESEARCH_SAMPLE_INSUFFICIENT')
+        new=golden(7)
+        # Pick new evidence that preserves both datasets' same economic rows.
+>       decision=approve(client,new);assert decision.status_code==201,decision.text
+E       AssertionError: {"error":{"code":"RESEARCH_FAILURE_NO_NEW_EVIDENCE","message":"当前证据不能批准一次新评价","request_id":"req_36498ff6081f4501953ff199c55abf3c","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_36498ff6081f4501953ff199c55abf3c"}
+E       assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont35_independent.py:239: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont35/review/legacy-marker-confirmed.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont35_independent.py::test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change
+1 failed, 22 passed, 1 warning in 9.76s

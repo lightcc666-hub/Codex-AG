@@ -37,3 +37,20 @@ Use root npm dependency files solely within apps/web; own lock until final root 
 - `POST /jobs/{id}/resume-document`：仅owner；expected_attempt、expected_fence、reason，FAILED/CANCELLED文档任务且历史尝试少于3；同job重新排队，fence递增、attempt不重置。原错误留事件。解析重验原文/版本/处理器及连续前缀；翻译必须存在完整已返回结果，只有started或未开始均拒绝付费重试。
 
 `parse:manifest`先于page:N/segment:N；`translation:started`必须在外呼之前提交，`translation:result`只表示返回已保存，费用仍PENDING_PROVIDER_BILLING且预算预留不释放。取消、过期/旧租约、正文/配置变化、损坏、容量满均拒绝继续。资料库0→1注册迁移offline-document-checkpoints-v1仅应用于新候选代际，不修改活动库；运行中不会自行修复缺失schema。新建非managed开发目录仍使用既有user_version基线，显式release contract决定升级版本。
+
+## CONT35 本地批次失败与条件化重新评价
+
+业务前缀仍为 `/api/v1`。范围仅 `research_batch` 本地退出网格样本前提，不提供外部调用重发、通用UNKNOWN解除或交易批准。
+
+| 接口 | 权限和行为 |
+|---|---|
+| `GET /research-failures` | owner/researcher/viewer/research_worker/evaluator可读；返回items与限定scope，按需登记原终态历史失败，不由文本自行证明研究结论 |
+| `GET /research-batches/{id}/failure-review` | 同上；返回related_failures、evidence_delta、current_evidence、blocked_reason、family_budget、binding_sha256、当前approval、approval_history、consumption与existing_job_id；输入不能复核仍可显式返回blocked_reason并保留历史 |
+| `POST /research-batches/{id}/failure-review/approve` | owner-only，必须Idempotency-Key；body `{reason, confirmation:"APPROVE_ONE_NEW_EVALUATION_KEEP_HISTORY"}`。201返回不可变批准；不创建任务或预留 |
+| 原 `POST /research-batches/{id}/runs` | 保持现有鉴权；有job返回原job，无job时在同事务内先核来源、相关失败、明确批准及32次固定家族累计容量，再预留、入队和保存消费。直接调用不能绕过新门禁 |
+
+`family_budget`的limit/used/required/available单位是候选准入次数，used保守累计原reserved，actual=NULL保留为未知，不能解释成已知零人民币。方法族按strategy/component匹配，重新评价还要求原候选/成本/协议相同、同参考版本且旧经济/时点行保留、新增日期满足原样本前提。任何永久holdout日期重叠（包含已暴露）均拒绝。新批准不覆盖STOP、时钟、租约、数据撤回与其它预算。
+
+典型409码：`RESEARCH_FAILURE_REVIEW_REQUIRED`、`RESEARCH_FAILURE_NO_NEW_EVIDENCE`、`RESEARCH_FAILURE_FAMILY_BUDGET`、`RESEARCH_FAILURE_PROTECTED_DATA`、`RESEARCH_FAILURE_SCHEMA`、`RESEARCH_FAILURE_INTEGRITY`。权限不足403；schema/数据错误不能降级为已核验。研究结论固定INCONCLUSIVE。
+
+业务提交与HTTP幂等缓存分属事务。崩溃后原键可能仍UNKNOWN/PENDING；先GET批准/批次/消费确认业务身份，不能宣称原键必定自动重放。消费的batch、approval、job唯一约束在同事务内生效；已提交的旧批准不是对当前条件永久有效的许可。业务表、迁移和单位详见CONT35/SCHEMA.md与RUNBOOK。

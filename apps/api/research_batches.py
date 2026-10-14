@@ -206,6 +206,8 @@ def run_batch(batch_id: str, request: Request):
             _assert_identity(manifest)
         except ValueError as exc:
             fail('RESEARCH_ENVIRONMENT_CHANGED', str(exc))
+        from .research_failures import admission, consume
+        admission(c, request.app.state.var_dir, row)
         budget = _budget(c, batch_id)
         needed = manifest['budgets']['max_candidates']
         if budget['status'] != 'UNRESERVED' or budget['limit_attempts'] - budget['reserved_attempts'] < needed:
@@ -214,6 +216,7 @@ def run_batch(batch_id: str, request: Request):
                   (needed, now(), batch_id))
         job = enqueue(request, 'research_batch', {'batch_id': batch_id})
         c.execute("UPDATE research_batches SET status='QUEUED',job_id=? WHERE id=?", (job['id'], batch_id))
+        consume(c, batch_id, job['id'])
         return {**job, 'job_id': job['id'], 'batch_id': batch_id, 'existing': False}
 
 

@@ -50,7 +50,7 @@ def create_app(var_dir=None):
     app.state.tokens=tokens_for(app.state.var_dir) if release_context is None else release_context.credentials
     app.state.mutation_lock=asyncio.Lock()
     app.state.allowed_origins={'http://127.0.0.1:8000','http://localhost:8000','http://127.0.0.1:5173','http://localhost:5173'}
-    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','minute_research','walkforward_research','research_batches','connectors','document_jobs','document_checkpoints','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
+    for name in ('platform','operational_observations','operational_metrics','evidence_index','jobs','reference_data','data','raw_inputs','library','library_governance','quant','research_config','model_config','ledger','budgets','training_recovery','models','data_withdrawals','data_quarantine','prediction_lineage','portfolio_research','research_views','comparison_research','minute_research','walkforward_research','research_batches','research_failures','connectors','document_jobs','document_checkpoints','library_acquisition','library_retrieval','library_lineage','library_translations','library_identity','library_parse_mapping','shadow_runtime'):
         module=importlib.import_module('apps.api.'+name)
         if release_context is None and not catalog_blocked:
             for method in ('init_db','init_storage'):

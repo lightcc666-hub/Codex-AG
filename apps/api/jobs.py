@@ -244,4 +244,7 @@ def complete(job_id:str,body:Completion,request:Request):
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
         event(c,job_id,state,{'fence':body.fence})
+        if row['kind']=='research_batch':
+            from .research_failures import record_terminal
+            record_terminal(c,request.app.state.var_dir,job_id)
     return get_job(job_id,request)

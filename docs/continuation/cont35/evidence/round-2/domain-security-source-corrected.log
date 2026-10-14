@@ -1,0 +1,33 @@
+........................F........................................        [100%]
+=================================== FAILURES ===================================
+_ test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change _
+
+client = <starlette.testclient.TestClient object at 0x7efedba349e0>
+golden = <function golden.<locals>.make at 0x7efebb7d4360>
+
+    def test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change(client,golden):
+        first=golden(5);second=golden(5)
+        assert run(client,first).status_code==202 and run(client,second).status_code==202
+        job1=claim(client)
+        claimed=write(client,'/internal/jobs/claim',{'worker_id':'independent-second-worker'},role='research_worker')
+        assert claimed.status_code==200,claimed.text
+        job2=claimed.json()['job'];assert job2['id']!=job1['id']
+        finish(client,job1,error='ValueError: RESEARCH_SAMPLE_INSUFFICIENT')
+        new=golden(7)
+        # Pick new evidence that preserves both datasets' same economic rows.
+>       decision=approve(client,new);assert decision.status_code==201,decision.text
+E       AssertionError: {"error":{"code":"RESEARCH_FAILURE_NO_NEW_EVIDENCE","message":"当前证据不能批准一次新评价","request_id":"req_ee54722426304b4fa13fb7174c2cad0c","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_ee54722426304b4fa13fb7174c2cad0c"}
+E       assert 409 == 201
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont35_independent.py:242: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont35/evidence/round-2/domain-security-source-corrected.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont35_independent.py::test_qa_new_failure_after_approval_invalidates_failure_set_without_budget_change
+1 failed, 64 passed, 1 warning in 19.95s

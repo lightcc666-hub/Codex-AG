@@ -1,0 +1,130 @@
+{
+  "browser": {
+    "scripts": 32,
+    "flows": 137,
+    "cleanup_confirmed": true
+  },
+  "status": "PASS",
+  "reviewer": "/root/final_qa",
+  "scope": "Frozen CONT35 bounded engineering acceptance; not whole PRD or live readiness",
+  "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+  "source_files": 302,
+  "records": {
+    "final-backend-after-fixture-fix": {
+      "status": "PASS",
+      "errors": [],
+      "unverifiable": [],
+      "scope": "recorded source/dependency/log integrity; not independent review or requirement acceptance",
+      "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+      "elapsed_seconds": 855.23,
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests",
+        "-q",
+        "--junitxml=docs/continuation/cont35/evidence/round-4/final-backend-after-fixture-fix.xml"
+      ]
+    },
+    "final-browser-canonical": {
+      "status": "PASS",
+      "errors": [],
+      "unverifiable": [],
+      "scope": "recorded source/dependency/log integrity; not independent review or requirement acceptance",
+      "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+      "elapsed_seconds": 341.316,
+      "command": [
+        ".venv/bin/python",
+        "scripts/validate-release.py"
+      ]
+    },
+    "final-build-canonical": {
+      "status": "PASS",
+      "errors": [],
+      "unverifiable": [],
+      "scope": "recorded source/dependency/log integrity; not independent review or requirement acceptance",
+      "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+      "elapsed_seconds": 5.753,
+      "command": [
+        "npm",
+        "--prefix",
+        "apps/web",
+        "run",
+        "build"
+      ]
+    },
+    "final-frontend-canonical": {
+      "status": "PASS",
+      "errors": [],
+      "unverifiable": [],
+      "scope": "recorded source/dependency/log integrity; not independent review or requirement acceptance",
+      "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+      "elapsed_seconds": 0.752,
+      "command": [
+        "npm",
+        "--prefix",
+        "apps/web",
+        "test"
+      ]
+    },
+    "final-package-canonical": {
+      "status": "PASS",
+      "errors": [],
+      "unverifiable": [],
+      "scope": "recorded source/dependency/log integrity; not independent review or requirement acceptance",
+      "source_sha256": "49e9bb059711683513e65adbc7d232bbe1e466c9c247f6fe687b69fcb7933bb6",
+      "elapsed_seconds": 4.495,
+      "command": [
+        ".venv/bin/python",
+        "docs/continuation/cont35/evidence/package-exercise-canonical.py",
+        "/workspace/Codex-AG-artifacts/0.35.0-rc.1-engineering-failure-review-canonical.zip"
+      ]
+    }
+  },
+  "backend": {
+    "testcases": 2205,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "independent_cont35": 23,
+    "actual_crash_windows": 2,
+    "suite_seconds": "853.777"
+  },
+  "payload_root_hashes": {
+    "VERSION": "d8206354e63dc5e06d2c5426be44efe5e8534c74da8ab1edb8181e75fc54a13f",
+    "RELEASE.json": "41ae873695062b2959ac742fd068c04481031b8b083a0ab240354640cc5fb71f",
+    "README.md": "ddda51ae16a991ff630a0fa1ba544da24cca6251ba58521332f77733e507c232",
+    "Plan.md": "cf9afaf00f1041c15b4959af059c6d70c147ed9b56ca7d7bcc4c633c71d5a4c6"
+  },
+  "package": {
+    "archive_sha256": "6f73d83ec262b1c87cb3f34297903a8550d084340e5270fdc3657413da554f29",
+    "manifest_sha256": "4f3c0d815aabf37f135c47979d1ffb65f2b73b40a56494111b24e2742a0110a7",
+    "payload_count": 193,
+    "all_match_workspace": true,
+    "trusted": false
+  },
+  "retained_history": {
+    "cont34": {
+      "final-backend.json": true,
+      "final-backend.log": true,
+      "final-backend.xml": true,
+      "final-release-metadata-recheck.json": true,
+      "final-release-metadata-recheck.log": true,
+      "final-release-metadata-recheck.xml": true
+    },
+    "cont35": {
+      "final-backend.json": true,
+      "final-backend.log": true,
+      "final-backend.xml": true,
+      "release-list-recheck.json": true,
+      "release-list-recheck.log": true,
+      "release-list-recheck.xml": true
+    }
+  },
+  "acceptance_limits": [
+    "E070 only partial; R45 remains partial",
+    "Windows and real external interfaces unverified",
+    "Synthetic data does not establish strategy efficacy or forward observation",
+    "live disabled"
+  ]
+}
