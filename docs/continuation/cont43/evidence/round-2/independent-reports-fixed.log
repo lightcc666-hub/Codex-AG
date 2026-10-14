@@ -1,0 +1,41 @@
+..........F                                                              [100%]
+=================================== FAILURES ===================================
+_________ test_monthly_append_cas_permissions_and_report_immutability __________
+
+client = <starlette.testclient.TestClient object at 0x7fda18de2e40>
+app = <fastapi.applications.FastAPI object at 0x7fda18de3140>
+
+    def test_monthly_append_cas_permissions_and_report_immutability(client,app):
+        _,_,_,body=prepared(client,app);body={**body,'period':'MONTHLY'}
+        preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        original=deepcopy(item['content']);path='/research-reports/'+item['id']+'/monthly-reviews'
+        payload={'expected_head_sha256':None,'assessment':'RESEARCH_FOLLOWUP','findings':'Independent synthetic result remains unqualified','next_actions':'Inspect existing evidence only','reason':'Manual observation without promotion'}
+        rejected=post(client,path,payload,app=app,role='viewer')
+        assert rejected.status_code==403
+        assert client.get('/api/v1'+path).json()['items']==[]
+        first=ok(client,path,payload)
+        assert first['promotion_authorized'] is False
+        stale=post(client,path,{**payload,'reason':'Concurrent stale observation'})
+        assert stale.status_code==409 and stale.json()['error']['code']=='MONTHLY_REVIEW_CHANGED'
+        second=ok(client,path,{**payload,'expected_head_sha256':first['head_sha256'],'assessment':'OBSERVATION_ONLY'})
+>       assert len(second['items'])==2 and second['items'][0]==first['items'][0]
+E       AssertionError: assert (2 == 2 and {'content': {...225001d', ...} == {'content': {..._review', ...}
+E        +  where 2 = len([{'content': {'actor': 'owner', 'assessment': 'RESEARCH_FOLLOWUP', 'created_at': '2026-10-14T11:30:49.355785+00:00', '...9b9cb49f6ccd4d2', 'id': 'pf_research_monthly_review_d8a13eca8bbc2ab7664a8d66', 'kind': 'research_monthly_review', ...}])
+E         
+E         Omitting 5 identical items, use -vv to show
+E         Left contains 1 more item:
+E         {'created_at': '2026-10-14T11:30:49.367481+00:00'}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:77: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont43/evidence/round-2/independent-reports-fixed.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont43_independent_reports.py::test_monthly_append_cas_permissions_and_report_immutability
+1 failed, 10 passed, 1 warning in 2.78s

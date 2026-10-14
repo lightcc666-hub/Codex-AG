@@ -1,0 +1,30 @@
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_combined_monthly_report_reference_cost_views_review_and_reconstruction __
+
+client = <starlette.testclient.TestClient object at 0x7f52444f01a0>
+app = <fastapi.applications.FastAPI object at 0x7f52444f3e60>
+
+    def test_combined_monthly_report_reference_cost_views_review_and_reconstruction(client,app):
+        plan,_,binding,body=prepared(client,app)
+        policy=ok(client,'/research-report-policies',{**POLICY,'benchmark_mode':'EQUAL_WEIGHT','fee_basis':'BEFORE_FEES_DIAGNOSTIC'})
+        ok(client,'/walk-forward-plans/'+plan['id']+'/report-policy',{'policy_id':policy['id'],'expected_head_sha256':binding['head_sha256'],'reason':'Monthly diagnostics with official after-cost retained'})
+        body={**body,'period':'MONTHLY'};preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']});c=item['content'];a=c['analysis']
+        assert c['official_evaluation_fee_basis']=='AFTER_COST' and c['selected_return_view']['fee_basis']=='BEFORE_FEES_DIAGNOSTIC'
+>       assert c['total_return']==a['return_views']['after_cost']['total_return']
+E       AssertionError: assert '0.0526361189...3977750469723' == '0.0526361189...0615797841782'
+E         
+E         - 0.05263611892410480615797841782
+E         + 0.05263611892410480615797841781883962410523651143977750469723
+
+tests/test_cont43_report_journey.py:15: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont43_report_journey.py::test_combined_monthly_report_reference_cost_views_review_and_reconstruction
+1 failed, 1 passed, 1 warning in 3.02s

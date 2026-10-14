@@ -107,3 +107,11 @@ report.reproducibility.checks按臂ledger/unit_nav/spec/stats给MATCH/DIFFERENT/
 - GET `/research-reports`、`/{id}`：不可变历史。GET `/{id}/bundle`：合成DEVELOPMENT训练+报告复现包，16MiB，源资格与原导出守卫保持。
 
 金额字符串为CNY精确分，股数整数；金额归因不等于可加TWR贡献，UNKNOWN保留null和原因。报告时间是固定历史会话标签，不是实际前向发布时间。离线 `scripts/replay-report-bundle.py` 需要独立可信SHA和新输出路径，输出EXACT/DIFFERENT/NOT_RUN/REJECTED及差异分类，whole_experiment_reconstructed=false。没有新增HTTP任意代码/URL执行接口。
+
+## CONT43 报告分析与月度观察（候选，最终验收待完成）
+
+现有研究报告政策新增固定成交路径税费前诊断/正式成本后、参考模式及FIFO初始成本声明；默认正式评价仍成本后。POST/GET `/api/v1/research-report-benchmarks` 登记/读取版本参考，缺轴或晚可用显示UNKNOWN，声明不授予真实来源资格。报告preview/generate仍按source/policy/evaluator摘要CAS，历史内容不回填。
+
+GET/POST `/api/v1/research-reports/{id}/monthly-reviews` 仅固定月报。POST带expected_head_sha256、assessment（OBSERVATION_ONLY/NEEDS_INVESTIGATION/RESEARCH_FOLLOWUP）、findings、next_actions、reason；追加前序、actor、固定报告SHA。冲突409，非月报422，角色/STOP及既有幂等规则继续适用；不晋级、不执行、不改变风险。
+
+报告analysis包含固定口径、同轴诊断参考、换手/集中度、截止FIFO周期、退出证据、成熟标签诊断及当前治理引用。未平/未知成本/左删失样本保留，周期生命周期金额不等于区间收益。税费前不移除滑点也不重新撮合。导出/重建仍DEVELOPMENT且whole_experiment_reconstructed=false；完整字段与持久化边界见docs/continuation/cont43/SCHEMA.md，操作见RUNBOOK.md。

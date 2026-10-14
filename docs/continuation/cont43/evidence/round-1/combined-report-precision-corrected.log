@@ -1,0 +1,45 @@
+F.....                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_combined_monthly_report_reference_cost_views_review_and_reconstruction __
+
+client = <starlette.testclient.TestClient object at 0x7fea712463c0>
+app = <fastapi.applications.FastAPI object at 0x7fea712c7410>
+
+    def test_combined_monthly_report_reference_cost_views_review_and_reconstruction(client,app):
+        plan,_,binding,body=prepared(client,app)
+        policy=ok(client,'/research-report-policies',{**POLICY,'benchmark_mode':'EQUAL_WEIGHT','fee_basis':'BEFORE_FEES_DIAGNOSTIC'})
+        ok(client,'/walk-forward-plans/'+plan['id']+'/report-policy',{'policy_id':policy['id'],'expected_head_sha256':binding['head_sha256'],'reason':'Monthly diagnostics with official after-cost retained'})
+        body={**body,'period':'MONTHLY'};preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']});c=item['content'];a=c['analysis']
+        assert c['official_evaluation_fee_basis']=='AFTER_COST' and c['selected_return_view']['fee_basis']=='BEFORE_FEES_DIAGNOSTIC'
+        assert c['total_return']==a['return_views']['after_cost']['total_return']
+        assert c['selected_return_view']['total_return']==a['return_views']['before_fees_diagnostic']['total_return']
+        assert a['benchmark']['qualification_status']=='SYNTHETIC_ENGINEERING_ONLY' and a['benchmark']['promotion_eligible'] is False
+        assert a['positions']['summary']['open_cycle_count']>=0 and a['daily_operations']['account_snapshot']['nav_cny']
+        path='/research-reports/'+item['id']+'/monthly-reviews'
+>       review=ok(client,path,{'expected_head_sha256':None,'assessment':'NEEDS_INVESTIGATION','findings':'Observed partial exits and unknown authority','next_actions':'Review evidence before any separate future decision','reason':'Independent monthly observation'})
+
+tests/test_cont43_report_journey.py:20: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fea712463c0>
+path = '/research-reports/pf_research_period_report_b29cad49968e3553c339dc2a/monthly-reviews'
+body = {'assessment': 'NEEDS_INVESTIGATION', 'expected_head_sha256': None, 'findings': 'Observed partial exits and unknown authority', 'next_actions': 'Review evidence before any separate future decision', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"ARTIFACT_NOT_PUBLISHED","message":"产物发布意图尚未完成，禁止读取","request_id":"req_e734962fb6414250a3d846216b86fe8f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_e734962fb6414250a3d846216b86fe8f"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont43_report_journey.py::test_combined_monthly_report_reference_cost_views_review_and_reconstruction
+1 failed, 5 passed, 1 warning in 2.93s

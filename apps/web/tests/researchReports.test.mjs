@@ -8,7 +8,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/research-report-render';
 mkdirSync(cache,{recursive:true});
 writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
-for(const [name,ext] of [['ResearchReports','tsx'],['api','ts'],['ui','tsx']]){
+for(const [name,ext] of [['ResearchReports','tsx'],['ReportAnalysis','tsx'],['api','ts'],['ui','tsx']]){
  const compiled=ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}});
  writeFileSync(cache+'/'+name+'.js',compiled.outputText);
 }

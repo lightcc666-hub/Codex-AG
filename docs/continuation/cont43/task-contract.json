@@ -1,0 +1,69 @@
+{
+  "id": "CONT43-S1-REPORT-POSITION-MONTHLY",
+  "requirements": [
+    "P002",
+    "Q19",
+    "Q20",
+    "Q23",
+    "Q24",
+    "Q32"
+  ],
+  "owner": "root",
+  "reviewer": "independent_qa",
+  "inputs": [
+    "PRD.md",
+    "Plan.md",
+    "AGENTS.md",
+    "docs/adr/001-framework.md",
+    "CONTRACT.md",
+    "planning/requirements-before.json"
+  ],
+  "allowed_paths": [
+    "apps/api/report_analysis.py",
+    "apps/api/position_cycles.py",
+    "apps/api/research_report_governance.py",
+    "apps/api/research_report_replay.py",
+    "apps/web",
+    "tests/test_cont43*",
+    "tests/test_cont17_release_independent.py",
+    "scripts",
+    "docs",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "Plan.md"
+  ],
+  "outputs": [
+    "CONTRACT.md complete combined report-position-review journey",
+    "four distinct validation rounds",
+    "private version and main readback"
+  ],
+  "acceptance": [
+    "CONTRACT.md",
+    "independent goldens and negative cases",
+    "isolated no-original-database reconstruction",
+    "one final frozen whole backend run"
+  ],
+  "budget": {
+    "paid_calls": 0,
+    "new_credentials": 0,
+    "validation_rounds": 4,
+    "repair_attempts_per_defect": 3
+  },
+  "stop_conditions": [
+    "unresolved critical correctness or permissions fault in affected scope"
+  ],
+  "dependencies": [
+    "v42 frozen acceptance and private readback completed"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "planning/startup.json",
+    "review/preflight-and-goldens.md",
+    "review/acceptance.md",
+    "review/final-evidence-verification.json",
+    "CHECKPOINT.md"
+  ],
+  "original_S1_status": "PARTIAL",
+  "completion_scope": "BOUNDED_ENGINEERING_JOURNEY_ACCEPTED_PRIVATE_SYNC_RECORDED_SEPARATELY"
+}

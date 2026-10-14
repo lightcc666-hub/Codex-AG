@@ -1,0 +1,61 @@
+.FF                                                                      [100%]
+=================================== FAILURES ===================================
+_ test_cutoff_excluded_snapshot_never_regains_order_evidence[2024-01-06T00:00:00+08:00] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fcbbb2afd40>
+time_value = '2024-01-06T00:00:00+08:00'
+
+    @pytest.mark.parametrize('time_value',['2024-01-06T00:00:00+08:00','not-a-timestamp'])
+    def test_cutoff_excluded_snapshot_never_regains_order_evidence(monkeypatch,time_value):
+        import apps.api.research_report_governance as governance
+        original=governance.build_period_report
+        def late_source(records,*args,**kwargs):
+            records=deepcopy(records)
+            for record in records:record['completed_at']=time_value
+            return original(records,*args,**kwargs)
+        monkeypatch.setattr(governance,'build_period_report',late_source)
+        content=governance.build_research_report(*cutoff_report_fixture())['content']
+        row=content['daily_records'][0]
+        assert set(row['exclusion_reasons']) & {'RESULT_AFTER_REPORT_CUTOFF','SOURCE_TIME_INVALID'}
+>       assert row['orders']==[] and row['fills']==[] and row['ledger']==[] and row['nav'] is None
+E       AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []
+E         
+E         Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:126: AssertionError
+_ test_cutoff_excluded_snapshot_never_regains_order_evidence[not-a-timestamp] __
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fcbbb2b3b90>
+time_value = 'not-a-timestamp'
+
+    @pytest.mark.parametrize('time_value',['2024-01-06T00:00:00+08:00','not-a-timestamp'])
+    def test_cutoff_excluded_snapshot_never_regains_order_evidence(monkeypatch,time_value):
+        import apps.api.research_report_governance as governance
+        original=governance.build_period_report
+        def late_source(records,*args,**kwargs):
+            records=deepcopy(records)
+            for record in records:record['completed_at']=time_value
+            return original(records,*args,**kwargs)
+        monkeypatch.setattr(governance,'build_period_report',late_source)
+        content=governance.build_research_report(*cutoff_report_fixture())['content']
+        row=content['daily_records'][0]
+        assert set(row['exclusion_reasons']) & {'RESULT_AFTER_REPORT_CUTOFF','SOURCE_TIME_INVALID'}
+>       assert row['orders']==[] and row['fills']==[] and row['ledger']==[] and row['nav'] is None
+E       AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []
+E         
+E         Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:126: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont43/evidence/round-2/independent-cutoff-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont43_independent_reports.py::test_cutoff_excluded_snapshot_never_regains_order_evidence[2024-01-06T00:00:00+08:00]
+FAILED tests/test_cont43_independent_reports.py::test_cutoff_excluded_snapshot_never_regains_order_evidence[not-a-timestamp]
+2 failed, 1 passed, 11 deselected, 1 warning in 0.13s

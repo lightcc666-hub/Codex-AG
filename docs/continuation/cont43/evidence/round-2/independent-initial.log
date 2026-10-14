@@ -1,0 +1,57 @@
+......F..........F                                                       [100%]
+=================================== FAILURES ===================================
+________ test_legacy_missing_checkpoints_cannot_be_available_diagnostic ________
+
+    def test_legacy_missing_checkpoints_cannot_be_available_diagnostic():
+        report={'ledger':[],'fills':[],'nav':[],'orders':[],'action_coverage':'LEGACY_UNVERIFIED_ACTION_COVERAGE'}
+        try:value=calc(report,None)
+        except HTTPException:return
+>       assert value['status']=='UNKNOWN'
+E       AssertionError: assert 'AVAILABLE_RE...CH_DIAGNOSTIC' == 'UNKNOWN'
+E         
+E         - UNKNOWN
+E         + AVAILABLE_RESEARCH_DIAGNOSTIC
+
+tests/test_cont43_independent_positions.py:84: AssertionError
+_________ test_monthly_append_cas_permissions_and_report_immutability __________
+
+client = <starlette.testclient.TestClient object at 0x7f7e67fe3d40>
+app = <fastapi.applications.FastAPI object at 0x7f7e67fe3e30>
+
+    def test_monthly_append_cas_permissions_and_report_immutability(client,app):
+        _,_,_,body=prepared(client,app);body={**body,'period':'MONTHLY'}
+        preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        original=deepcopy(item['content']);path='/research-reports/'+item['id']+'/monthly-reviews'
+        payload={'expected_head_sha256':None,'assessment':'RESEARCH_FOLLOWUP','findings':'Independent synthetic result remains unqualified','next_actions':'Inspect existing evidence only','reason':'Manual observation without promotion'}
+        rejected=post(client,path,payload,app=app,role='viewer')
+        assert rejected.status_code==403
+        assert client.get('/api/v1'+path).json()['items']==[]
+>       first=ok(client,path,payload)
+
+tests/test_cont43_independent_reports.py:72: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f7e67fe3d40>
+path = '/research-reports/pf_research_period_report_fb44c6ea9fc84106dd24cdc0/monthly-reviews'
+body = {'assessment': 'RESEARCH_FOLLOWUP', 'expected_head_sha256': None, 'findings': 'Independent synthetic result remains unqualified', 'next_actions': 'Inspect existing evidence only', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"ARTIFACT_NOT_PUBLISHED","message":"产物发布意图尚未完成，禁止读取","request_id":"req_2d007d403167433a9557fdb90ac57a04","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_2d007d403167433a9557fdb90ac57a04"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont43/evidence/round-2/independent-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont43_independent_positions.py::test_legacy_missing_checkpoints_cannot_be_available_diagnostic
+FAILED tests/test_cont43_independent_reports.py::test_monthly_append_cas_permissions_and_report_immutability
+2 failed, 16 passed, 1 warning in 2.42s

@@ -56,13 +56,19 @@ def replay_report_bundle(envelope,*,expected_sha256,current_identity,current_env
                     current_identity=current_identity['training'],current_environment=current_environment)
         if verified['status']!='EXACT':return {**verified,**base,'training_replay':verified}
         from .research_report_governance import build_research_report
+        if 'analysis_context' in source:
+            reference=source['analysis_context'].get('benchmark')
+            if reference is not None and digest(reference['content'])!=reference['content_sha256']:return outcome('REJECTED','REPORT_BENCHMARK_BINDING_ERROR')
+            from .report_analysis import prediction_context
+            wanted=prediction_context(frozen['expected']['training'],original['interval_end'],value['policy']['valuation_cutoff'])
+            if wanted!=source['analysis_context'].get('predictions'):return outcome('REJECTED','REPORT_PREDICTION_BINDING_ERROR')
         equivalent=frozen['expected']
         built=build_research_report(equivalent['arms'],value['policy'],value['report_input'],source,frozen['inputs']['portfolio']['flow_version'])
         actual=built.get('content')
         checks={key:{'status':'MATCH' if key in original and actual is not None and key in actual and digest(original[key])==digest(actual[key]) else 'DIFFERENT' if key in original and actual is not None and key in actual else 'UNKNOWN',
                      'expected_sha256':digest(original[key]) if key in original else None,
                      'actual_sha256':digest(actual[key]) if actual is not None and key in actual else None}
-                for key in ('source','policy','daily_records','total_return','attribution')}
+                for key in ('source','policy','daily_records','total_return','attribution','analysis','selected_return_view')}
         exact=actual is not None and digest(actual)==digest(original)
         return outcome('EXACT' if exact else 'DIFFERENT','NO_DIFFERENCE' if exact else 'SUBSTANTIVE_LOGIC_DIFFERENCE',
             training_replay=verified,checks=checks,expected_sha256=digest(original),actual_sha256=digest(actual),

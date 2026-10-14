@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="11" time="2.783" timestamp="2026-10-14T11:30:46.718261+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont43_independent_reports" name="test_fee_neutral_flow_timing_hand_calculation" time="0.001" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[missing]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[duplicate]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[wrong_axis]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[nonexact]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[unknown]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_ratio_and_difference_distinct_without_authority_upgrade" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[late]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[missing]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[unknown_mode]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_monthly_append_cas_permissions_and_report_immutability" time="2.715"><failure message="AssertionError: assert (2 == 2 and {'content': {...225001d', ...} == {'content': {..._review', ...}&#10; +  where 2 = len([{'content': {'actor': 'owner', 'assessment': 'RESEARCH_FOLLOWUP', 'created_at': '2026-10-14T11:30:49.355785+00:00', '...9b9cb49f6ccd4d2', 'id': 'pf_research_monthly_review_d8a13eca8bbc2ab7664a8d66', 'kind': 'research_monthly_review', ...}])&#10;  &#10;  Omitting 5 identical items, use -vv to show&#10;  Left contains 1 more item:&#10;  {'created_at': '2026-10-14T11:30:49.367481+00:00'}&#10;  Use -v to get more diff)">client = &lt;starlette.testclient.TestClient object at 0x7fda18de2e40&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fda18de3140&gt;
+
+    def test_monthly_append_cas_permissions_and_report_immutability(client,app):
+        _,_,_,body=prepared(client,app);body={**body,'period':'MONTHLY'}
+        preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        original=deepcopy(item['content']);path='/research-reports/'+item['id']+'/monthly-reviews'
+        payload={'expected_head_sha256':None,'assessment':'RESEARCH_FOLLOWUP','findings':'Independent synthetic result remains unqualified','next_actions':'Inspect existing evidence only','reason':'Manual observation without promotion'}
+        rejected=post(client,path,payload,app=app,role='viewer')
+        assert rejected.status_code==403
+        assert client.get('/api/v1'+path).json()['items']==[]
+        first=ok(client,path,payload)
+        assert first['promotion_authorized'] is False
+        stale=post(client,path,{**payload,'reason':'Concurrent stale observation'})
+        assert stale.status_code==409 and stale.json()['error']['code']=='MONTHLY_REVIEW_CHANGED'
+        second=ok(client,path,{**payload,'expected_head_sha256':first['head_sha256'],'assessment':'OBSERVATION_ONLY'})
+&gt;       assert len(second['items'])==2 and second['items'][0]==first['items'][0]
+E       AssertionError: assert (2 == 2 and {'content': {...225001d', ...} == {'content': {..._review', ...}
+E        +  where 2 = len([{'content': {'actor': 'owner', 'assessment': 'RESEARCH_FOLLOWUP', 'created_at': '2026-10-14T11:30:49.355785+00:00', '...9b9cb49f6ccd4d2', 'id': 'pf_research_monthly_review_d8a13eca8bbc2ab7664a8d66', 'kind': 'research_monthly_review', ...}])
+E         
+E         Omitting 5 identical items, use -vv to show
+E         Left contains 1 more item:
+E         {'created_at': '2026-10-14T11:30:49.367481+00:00'}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:77: AssertionError</failure></testcase></testsuite></testsuites>

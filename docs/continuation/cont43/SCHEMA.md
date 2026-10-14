@@ -1,0 +1,11 @@
+# CONT43 模型与持久化边界
+
+沿用现有SQLite对象/追加事件及业务schema5、catalog2；本轮不新增数据库迁移。政策、参考、报告、月评审均为不可变内容对象，绑定或评审通过前序SHA和sequence形成追加链。
+
+ResearchReportPolicy继承既有ReportPolicy，新增fee_basis AFTER_COST/BEFORE_FEES_DIAGNOSTIC、benchmark_mode UNKNOWN/EQUAL_WEIGHT/CASH/EXTERNAL_REFERENCE及cost_policy。FIFO_CENTS_V1初始成本列表逐项event_id/symbol/quantity/cost_cny/reason，未知允许空列表，不默认市值成本。
+
+参考observations含date、十进制字符串daily_return、带时区available_at；return_kind区分价格/总收益，synthetic声明不授予来源资格。analysis含return_views、benchmark、trading、positions、prediction_diagnostics、monthly_governance、daily_operations和warnings。SOURCE截止历史标签不是实际前向发布时点。
+
+月评审仅MONTHLY报告：expected_head_sha256、assessment、findings、next_actions、reason。服务端固定report_id/report_sha256、前序/sequence、actor/created_at，promotion_authorized=false。评审与原报告分离，不原位重写。
+
+旧报告不回填新增analysis；缺失按UNKNOWN。重建仍限定DEVELOPMENT，whole_experiment_reconstructed=false，治理快照不得作为新授权。

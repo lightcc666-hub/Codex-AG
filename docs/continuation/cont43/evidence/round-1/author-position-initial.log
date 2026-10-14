@@ -1,0 +1,34 @@
+..F.                                                                     [100%]
+=================================== FAILURES ===================================
+____________ test_initial_unknown_and_declared_cost_never_use_mark _____________
+
+    def test_initial_unknown_and_declared_cost_never_use_mark():
+        args,actions,flows=golden();actions['actions']=[];flows['flows']=[]
+        args[2]['lots']=[{'lot_id':'initial','symbol':args[0]['rows'][0]['symbol'],'quantity':100,'sellable_quantity':0,'frozen_quantity':100,'acquired_date':'2025-01-01','reference_cost_cny':'123.00'}]
+>       report=run(args,actions,flows,None)
+
+tests/test_cont43_position_cycles.py:44: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_portfolio_exits.py:26: in run
+    target=build_target(*args,action_version=actions,flow_version=flows)
+apps/api/portfolio_engine.py:273: in build_target
+    if not calendar(lot.symbol,lot.acquired_date.isoformat()):fail('INVALID_LOT_TIME','持仓取得日不是已声明开市日')
+apps/api/portfolio_engine.py:186: in calendar
+    if not entry or aware(entry['available_at'])>decision:fail('CALENDAR_COVERAGE_MISSING','日历日期缺失或决策时未知')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'CALENDAR_COVERAGE_MISSING', message = '日历日期缺失或决策时未知'
+
+>   def fail(code,message):raise HTTPException(422,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 422: {'code': 'CALENDAR_COVERAGE_MISSING', 'message': '日历日期缺失或决策时未知'}
+
+apps/api/portfolio_engine.py:14: HTTPException
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont43_position_cycles.py::test_initial_unknown_and_declared_cost_never_use_mark
+1 failed, 3 passed, 1 warning in 0.10s

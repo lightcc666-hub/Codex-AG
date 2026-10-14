@@ -1,4 +1,4 @@
-# A股量化研究与交易系统 · v0.42.0-rc.1（当前候选见 [CONT42 检查点](docs/continuation/cont42/CHECKPOINT.md)）
+# A股量化研究与交易系统 · v0.43.0-rc.1（候选最终验收待完成，见 [CONT43 检查点](docs/continuation/cont43/CHECKPOINT.md)）
 
 # 衡川 · A股量化研究工作台
 
@@ -102,3 +102,10 @@ OpenAPI：`http://127.0.0.1:8000/api/docs`；所有业务路径均为`/api/v1`�
 下载整链包后，在同版代码和锁定依赖的隔离目录执行 `python scripts/replay-report-bundle.py report-bundle.json --expected-sha256 <独立保存的可信摘要> --output attempt-1.json`。输出文件须为新路径以保留每次尝试。软件会实际重训并核验账本，然后重建固定报告；下载并不代表通过。当前只覆盖合成 WALKFORWARD / DEVELOPMENT，FINAL、完整治理及研究准入不重建，其他家族不因此具备此能力。
 
 当前候选的冻结完整验证与独立验收以[CONT42检查点](docs/continuation/cont42/CHECKPOINT.md)为准；元数据指向验收证据，不在生成时自称通过。旧版本与历史失败原件保留。真实影子入口仍仅合成/历史，真实模式需独立开发验收；实盘关闭。
+
+
+## CONT43：周期报告与持仓退出解释（候选）
+
+从已完成的DEVELOPMENT研究进入日周月报告，普通表单固定政策、截止、参考及初始成本声明；预览后生成不可变报告，核对税费前后展示、FIFO持仓周期/退出阻塞与成交，再追加月度观察。正式评价始终成本后，税费前仅固定成交路径诊断；月评审不授予晋级。操作见[运行说明](docs/continuation/cont43/RUNBOOK.md)。
+
+当前最终冻结门禁待执行；不得将既有v42通过结果当作v43通过。历史报告不回填；真实基准资格未知、初始成本未知及未平仓保留。只支持有界开发期家族重建，whole_experiment_reconstructed=false。19/185/26/4状态不变；真实影子守卫及实盘关闭，Windows、真实接口、策略效果与60有效交易日独立待验。

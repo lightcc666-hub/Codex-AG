@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="18" time="2.415" timestamp="2026-10-14T11:29:09.737558+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont43_independent_positions" name="test_fifo_partial_open_then_one_complete_cycle_hand_amounts" time="0.002" /><testcase classname="tests.test_cont43_independent_positions" name="test_interval_clipping_retains_prior_lot_basis" time="0.001" /><testcase classname="tests.test_cont43_independent_positions" name="test_unknown_initial_mixed_cost_never_turns_into_zero_or_win" time="0.001" /><testcase classname="tests.test_cont43_independent_positions" name="test_initial_declaration_cannot_bind_wrong_holding[quantity]" time="0.001" /><testcase classname="tests.test_cont43_independent_positions" name="test_initial_declaration_cannot_bind_wrong_holding[symbol]" time="0.000" /><testcase classname="tests.test_cont43_independent_positions" name="test_initial_declaration_cannot_bind_wrong_holding[event]" time="0.000" /><testcase classname="tests.test_cont43_independent_positions" name="test_legacy_missing_checkpoints_cannot_be_available_diagnostic" time="0.000"><failure message="AssertionError: assert 'AVAILABLE_RE...CH_DIAGNOSTIC' == 'UNKNOWN'&#10;  &#10;  - UNKNOWN&#10;  + AVAILABLE_RESEARCH_DIAGNOSTIC">def test_legacy_missing_checkpoints_cannot_be_available_diagnostic():
+        report={'ledger':[],'fills':[],'nav':[],'orders':[],'action_coverage':'LEGACY_UNVERIFIED_ACTION_COVERAGE'}
+        try:value=calc(report,None)
+        except HTTPException:return
+&gt;       assert value['status']=='UNKNOWN'
+E       AssertionError: assert 'AVAILABLE_RE...CH_DIAGNOSTIC' == 'UNKNOWN'
+E         
+E         - UNKNOWN
+E         + AVAILABLE_RESEARCH_DIAGNOSTIC
+
+tests/test_cont43_independent_positions.py:84: AssertionError</failure></testcase><testcase classname="tests.test_cont43_independent_reports" name="test_fee_neutral_flow_timing_hand_calculation" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[missing]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[duplicate]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[wrong_axis]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[nonexact]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_incomplete_axis_or_unknown_is_not_zero[unknown]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_ratio_and_difference_distinct_without_authority_upgrade" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[late]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[missing]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_reference_missing_or_late_cannot_be_zero_benchmark[unknown_mode]" time="0.000" /><testcase classname="tests.test_cont43_independent_reports" name="test_monthly_append_cas_permissions_and_report_immutability" time="2.280"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;ARTIFACT_NOT_PUBLISHED&quot;,&quot;message&quot;:&quot;产物发布意图尚未完成，禁止读取&quot;,&quot;request_id&quot;:&quot;req_2d007d403167433a9557fdb90ac57a04&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_2d007d403167433a9557fdb90ac57a04&quot;}&#10;assert 409 &lt; 300&#10; +  where 409 = &lt;Response [409 Conflict]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f7e67fe3d40&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f7e67fe3e30&gt;
+
+    def test_monthly_append_cas_permissions_and_report_immutability(client,app):
+        _,_,_,body=prepared(client,app);body={**body,'period':'MONTHLY'}
+        preview=ok(client,'/research-reports/preview',body)
+        item=ok(client,'/research-reports',{**body,'expected_preview_sha256':preview['preview_sha256']})
+        original=deepcopy(item['content']);path='/research-reports/'+item['id']+'/monthly-reviews'
+        payload={'expected_head_sha256':None,'assessment':'RESEARCH_FOLLOWUP','findings':'Independent synthetic result remains unqualified','next_actions':'Inspect existing evidence only','reason':'Manual observation without promotion'}
+        rejected=post(client,path,payload,app=app,role='viewer')
+        assert rejected.status_code==403
+        assert client.get('/api/v1'+path).json()['items']==[]
+&gt;       first=ok(client,path,payload)
+
+tests/test_cont43_independent_reports.py:72: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7f7e67fe3d40&gt;
+path = '/research-reports/pf_research_period_report_fb44c6ea9fc84106dd24cdc0/monthly-reviews'
+body = {'assessment': 'RESEARCH_FOLLOWUP', 'expected_head_sha256': None, 'findings': 'Independent synthetic result remains unqualified', 'next_actions': 'Inspect existing evidence only', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"ARTIFACT_NOT_PUBLISHED","message":"产物发布意图尚未完成，禁止读取","request_id":"req_2d007d403167433a9557fdb90ac57a04","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_2d007d403167433a9557fdb90ac57a04"}
+E       assert 409 &lt; 300
+E        +  where 409 = &lt;Response [409 Conflict]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase></testsuite></testsuites>

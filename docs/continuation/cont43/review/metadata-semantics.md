@@ -1,0 +1,7 @@
+# 发布元数据语义复核
+
+RELEASE.json是现行候选身份及外部验收证据指针，不是不可改变的首次交付记录。README当前版本、VERSION、Plan与发布契约一致指向v43；原始首次交付元数据及v42完整元数据快照均保留。v42快照字节已与固定父提交7099a67读回一致。
+
+原16项scope值逐项保留；本轮新增period_reporting_and_position_cycles_scope，未用新范围覆盖历史功能。检查指针更新为本轮最终单次全后端；不把此前2170通过2失败或定向修复拼接成最终成功。原CONT34六份证据SHA256逐项核验，另有本轮失败清单。
+
+最终源码及VERSION/RELEASE/README/Plan在全集之前冻结；实际成功判定在review/acceptance.md及原始门禁记录，RELEASE自身不提前宣布通过。234状态19/185/26/4不变，实盘关闭、真实前向0天、Windows等未验边界不变。

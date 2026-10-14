@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="3" time="0.126" timestamp="2026-10-14T11:35:28.806952+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont43_independent_reports" name="test_daily_orders_use_observed_prefix_not_terminal_order_state" time="0.003" /><testcase classname="tests.test_cont43_independent_reports" name="test_cutoff_excluded_snapshot_never_regains_order_evidence[2024-01-06T00:00:00+08:00]" time="0.002"><failure message="AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []&#10;  &#10;  Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}&#10;  Use -v to get more diff)">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fcbbb2afd40&gt;
+time_value = '2024-01-06T00:00:00+08:00'
+
+    @pytest.mark.parametrize('time_value',['2024-01-06T00:00:00+08:00','not-a-timestamp'])
+    def test_cutoff_excluded_snapshot_never_regains_order_evidence(monkeypatch,time_value):
+        import apps.api.research_report_governance as governance
+        original=governance.build_period_report
+        def late_source(records,*args,**kwargs):
+            records=deepcopy(records)
+            for record in records:record['completed_at']=time_value
+            return original(records,*args,**kwargs)
+        monkeypatch.setattr(governance,'build_period_report',late_source)
+        content=governance.build_research_report(*cutoff_report_fixture())['content']
+        row=content['daily_records'][0]
+        assert set(row['exclusion_reasons']) &amp; {'RESULT_AFTER_REPORT_CUTOFF','SOURCE_TIME_INVALID'}
+&gt;       assert row['orders']==[] and row['fills']==[] and row['ledger']==[] and row['nav'] is None
+E       AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []
+E         
+E         Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:126: AssertionError</failure></testcase><testcase classname="tests.test_cont43_independent_reports" name="test_cutoff_excluded_snapshot_never_regains_order_evidence[not-a-timestamp]" time="0.003"><failure message="AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []&#10;  &#10;  Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}&#10;  Use -v to get more diff)">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fcbbb2b3b90&gt;
+time_value = 'not-a-timestamp'
+
+    @pytest.mark.parametrize('time_value',['2024-01-06T00:00:00+08:00','not-a-timestamp'])
+    def test_cutoff_excluded_snapshot_never_regains_order_evidence(monkeypatch,time_value):
+        import apps.api.research_report_governance as governance
+        original=governance.build_period_report
+        def late_source(records,*args,**kwargs):
+            records=deepcopy(records)
+            for record in records:record['completed_at']=time_value
+            return original(records,*args,**kwargs)
+        monkeypatch.setattr(governance,'build_period_report',late_source)
+        content=governance.build_research_report(*cutoff_report_fixture())['content']
+        row=content['daily_records'][0]
+        assert set(row['exclusion_reasons']) &amp; {'RESULT_AFTER_REPORT_CUTOFF','SOURCE_TIME_INVALID'}
+&gt;       assert row['orders']==[] and row['fills']==[] and row['ledger']==[] and row['nav'] is None
+E       AssertionError: assert ([{'blocks': [...': 'o4', ...}] == []
+E         
+E         Left contains one more item: {'blocks': [{'date': '2024-01-04', 'reason': 'OBSERVED'}], 'observed_fees_cny': '3', 'observed_filled_quantity': 150, 'order_id': 'o4', ...}
+E         Use -v to get more diff)
+
+tests/test_cont43_independent_reports.py:126: AssertionError</failure></testcase></testsuite></testsuites>
