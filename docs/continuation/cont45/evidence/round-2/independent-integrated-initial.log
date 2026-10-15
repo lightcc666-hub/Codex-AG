@@ -1,0 +1,84 @@
+..............F...F...F....                                              [100%]
+=================================== FAILURES ===================================
+________________ test_adapter_model_predicts_only_test_samples _________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fe81660ce00>
+
+    def test_adapter_model_predicts_only_test_samples(monkeypatch):
+        from apps.api import models, research_evaluation as adapter
+        train = dict(date='2026-01-01', symbol='TRAIN', x=[999], label=999)
+        test = dict(date='2026-01-05', symbol='TEST', x=[2], label=3)
+        class Body:
+            max_seconds = 10
+        monkeypatch.setattr(models.ModelExperiment, 'model_validate', lambda value: Body())
+        monkeypatch.setattr(models, 'feature_rows', lambda *a, **k: ([train, test], [], [], None))
+        monkeypatch.setattr(models, 'labelled_splits', lambda *a, **k: ({'train':[train], 'test':[test]}, None))
+        observed = []
+        def predict(parameters, rows):
+            observed.extend(rows)
+            return [4 for _ in rows]
+        monkeypatch.setattr(models, 'predict_values', predict)
+        value = adapter._model_predictions(dict(config={}, adjustment_context=None, rows=[], session_dates=[]), dict(parameters={}))
+        assert observed == [[2]]
+>       assert len(value) == 1 and value[0]['symbol'] == 'TEST' and value[0]['split'] == 'TEST'
+E       AssertionError: assert (2 == 1)
+E        +  where 2 = len(([{'date': '2026-01-05', 'label': '3', 'sample_id': '8e815f9274c83a58a8b059064f41bffe88f7cbef1c9a564f419be3ee45889e41', 'score': '4.0', ...}], []))
+
+tests/test_cont45_independent_evaluation.py:133: AssertionError
+______ test_derived_bundle_offline_external_anchor_and_deleted_governance ______
+
+client = <starlette.testclient.TestClient object at 0x7fe81660eea0>
+app = <fastapi.applications.FastAPI object at 0x7fe81660e840>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fe816354fb0>
+
+    def test_derived_bundle_offline_external_anchor_and_deleted_governance(client,app,monkeypatch):
+        import json
+        import sqlite3
+        from apps.api.core import digest
+        from apps.api.research_evaluation import verify_value
+        from test_cont44_independent_replay import published_rule
+        from test_portfolio_research import ok
+        original=published_rule(client,app)
+        body={'family':'RULE_BASELINE','source_id':original['bundle']['identifier'],
+              'evaluation_cutoff':'2026-01-07T16:00:00+08:00'}
+        envelope=ok(client,'/research-evaluations/bundle',body)
+        with monkeypatch.context() as patch:
+            patch.setattr(sqlite3,'connect',lambda *a,**k: (_ for _ in ()).throw(AssertionError('offline opened SQLite')))
+            result=verify_value(envelope,envelope['bundle_sha256'])
+>       assert result['status']=='EXACT',result
+E       AssertionError: {'actual_sha256': '4a7ab302616b28958515d6c0f89caefb22013d511d8e2632302cdd430f239edf', 'difference_category': 'DERIVED_...CTS_ARE_NOT_HASH_CHAIN_HISTORY', 'NO_NEW_APPROVAL_OR_REAL_FORWARD_QUALIFICATION'], 'live_authorized': False, ...}, ...}
+E       assert 'DIFFERENT' == 'EXACT'
+E         
+E         - EXACT
+E         + DIFFERENT
+
+tests/test_cont45_independent_evaluation.py:170: AssertionError
+___________ test_withdrawal_preserves_approval_fact_but_blocks_usage ___________
+
+client = <starlette.testclient.TestClient object at 0x7fe8047ae3c0>
+
+    def test_withdrawal_preserves_approval_fact_but_blocks_usage(client):
+        data,version=registered(client)
+        first=event(client,version,'REQUESTED');event(client,version,'RESEARCH_USE_APPROVED',first['head_sha256'])
+        ok(client,'/data/snapshots/'+data['id']+'/withdraw',{'expected_sha256':data['sha256'],'reason':'independent revoked synthetic source'})
+        detail=client.get('/api/v1/research-strategy-versions/'+version['id']).json()
+        assert detail['history']['historical_state']=='RESEARCH_USE_APPROVED'
+>       assert detail['usage_eligibility']['status']=='BLOCKED'
+E       AssertionError: assert 'UNKNOWN' == 'BLOCKED'
+E         
+E         - BLOCKED
+E         + UNKNOWN
+
+tests/test_cont45_independent_governance.py:65: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont45/evidence/round-2/independent-integrated-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont45_independent_evaluation.py::test_adapter_model_predicts_only_test_samples
+FAILED tests/test_cont45_independent_evaluation.py::test_derived_bundle_offline_external_anchor_and_deleted_governance
+FAILED tests/test_cont45_independent_governance.py::test_withdrawal_preserves_approval_fact_but_blocks_usage
+3 failed, 24 passed, 1 warning in 5.20s

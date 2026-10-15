@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="27" time="5.200" timestamp="2026-10-14T13:31:24.146366+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont45_independent_evaluation" name="test_independent_four_security_migration_half_and_perfect_error_zero" time="0.001" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_missing_security_uses_common_three_not_previous_four" time="0.001" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_future_label_keeps_registered_denominator_and_score_group" time="0.001" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_tie_crossing_boundary_is_unknown_without_label_tiebreak" time="0.001" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_constant_score_has_no_fabricated_ic_zero" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_invalid_prediction_inputs_are_rejected[train]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_invalid_prediction_inputs_are_rejected[duplicate_sample]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_invalid_prediction_inputs_are_rejected[duplicate_symbol_day]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_invalid_prediction_inputs_are_rejected[nonfinite]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_invalid_prediction_inputs_are_rejected[axis]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_absent_protocol_is_unknown_and_does_not_mutate_original_rows" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_bad_protocol_or_insufficient_cross_section_never_fabricates_groups[overlap]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_bad_protocol_or_insufficient_cross_section_never_fabricates_groups[bool_count]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_bad_protocol_or_insufficient_cross_section_never_fabricates_groups[too_many_groups]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_adapter_model_predicts_only_test_samples" time="0.001"><failure message="AssertionError: assert (2 == 1)&#10; +  where 2 = len(([{'date': '2026-01-05', 'label': '3', 'sample_id': '8e815f9274c83a58a8b059064f41bffe88f7cbef1c9a564f419be3ee45889e41', 'score': '4.0', ...}], []))">monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fe81660ce00&gt;
+
+    def test_adapter_model_predicts_only_test_samples(monkeypatch):
+        from apps.api import models, research_evaluation as adapter
+        train = dict(date='2026-01-01', symbol='TRAIN', x=[999], label=999)
+        test = dict(date='2026-01-05', symbol='TEST', x=[2], label=3)
+        class Body:
+            max_seconds = 10
+        monkeypatch.setattr(models.ModelExperiment, 'model_validate', lambda value: Body())
+        monkeypatch.setattr(models, 'feature_rows', lambda *a, **k: ([train, test], [], [], None))
+        monkeypatch.setattr(models, 'labelled_splits', lambda *a, **k: ({'train':[train], 'test':[test]}, None))
+        observed = []
+        def predict(parameters, rows):
+            observed.extend(rows)
+            return [4 for _ in rows]
+        monkeypatch.setattr(models, 'predict_values', predict)
+        value = adapter._model_predictions(dict(config={}, adjustment_context=None, rows=[], session_dates=[]), dict(parameters={}))
+        assert observed == [[2]]
+&gt;       assert len(value) == 1 and value[0]['symbol'] == 'TEST' and value[0]['split'] == 'TEST'
+E       AssertionError: assert (2 == 1)
+E        +  where 2 = len(([{'date': '2026-01-05', 'label': '3', 'sample_id': '8e815f9274c83a58a8b059064f41bffe88f7cbef1c9a564f419be3ee45889e41', 'score': '4.0', ...}], []))
+
+tests/test_cont45_independent_evaluation.py:133: AssertionError</failure></testcase><testcase classname="tests.test_cont45_independent_evaluation" name="test_public_proposal_requires_explicit_timezone[2026-01-07]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_public_proposal_requires_explicit_timezone[2026-01-07T16:00:00]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged" time="0.003" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_derived_bundle_offline_external_anchor_and_deleted_governance" time="0.753"><failure message="AssertionError: {'actual_sha256': '4a7ab302616b28958515d6c0f89caefb22013d511d8e2632302cdd430f239edf', 'difference_category': 'DERIVED_...CTS_ARE_NOT_HASH_CHAIN_HISTORY', 'NO_NEW_APPROVAL_OR_REAL_FORWARD_QUALIFICATION'], 'live_authorized': False, ...}, ...}&#10;assert 'DIFFERENT' == 'EXACT'&#10;  &#10;  - EXACT&#10;  + DIFFERENT">client = &lt;starlette.testclient.TestClient object at 0x7fe81660eea0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fe81660e840&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fe816354fb0&gt;
+
+    def test_derived_bundle_offline_external_anchor_and_deleted_governance(client,app,monkeypatch):
+        import json
+        import sqlite3
+        from apps.api.core import digest
+        from apps.api.research_evaluation import verify_value
+        from test_cont44_independent_replay import published_rule
+        from test_portfolio_research import ok
+        original=published_rule(client,app)
+        body={'family':'RULE_BASELINE','source_id':original['bundle']['identifier'],
+              'evaluation_cutoff':'2026-01-07T16:00:00+08:00'}
+        envelope=ok(client,'/research-evaluations/bundle',body)
+        with monkeypatch.context() as patch:
+            patch.setattr(sqlite3,'connect',lambda *a,**k: (_ for _ in ()).throw(AssertionError('offline opened SQLite')))
+            result=verify_value(envelope,envelope['bundle_sha256'])
+&gt;       assert result['status']=='EXACT',result
+E       AssertionError: {'actual_sha256': '4a7ab302616b28958515d6c0f89caefb22013d511d8e2632302cdd430f239edf', 'difference_category': 'DERIVED_...CTS_ARE_NOT_HASH_CHAIN_HISTORY', 'NO_NEW_APPROVAL_OR_REAL_FORWARD_QUALIFICATION'], 'live_authorized': False, ...}, ...}
+E       assert 'DIFFERENT' == 'EXACT'
+E         
+E         - EXACT
+E         + DIFFERENT
+
+tests/test_cont45_independent_evaluation.py:170: AssertionError</failure></testcase><testcase classname="tests.test_cont45_independent_governance" name="test_cas_suspend_and_offline_old_approval_cannot_restore_authority" time="0.783" /><testcase classname="tests.test_cont45_independent_governance" name="test_roles_cannot_register_or_append_even_known_source[viewer]" time="0.406" /><testcase classname="tests.test_cont45_independent_governance" name="test_roles_cannot_register_or_append_even_known_source[researcher]" time="0.413" /><testcase classname="tests.test_cont45_independent_governance" name="test_withdrawal_preserves_approval_fact_but_blocks_usage" time="0.491"><failure message="AssertionError: assert 'UNKNOWN' == 'BLOCKED'&#10;  &#10;  - BLOCKED&#10;  + UNKNOWN">client = &lt;starlette.testclient.TestClient object at 0x7fe8047ae3c0&gt;
+
+    def test_withdrawal_preserves_approval_fact_but_blocks_usage(client):
+        data,version=registered(client)
+        first=event(client,version,'REQUESTED');event(client,version,'RESEARCH_USE_APPROVED',first['head_sha256'])
+        ok(client,'/data/snapshots/'+data['id']+'/withdraw',{'expected_sha256':data['sha256'],'reason':'independent revoked synthetic source'})
+        detail=client.get('/api/v1/research-strategy-versions/'+version['id']).json()
+        assert detail['history']['historical_state']=='RESEARCH_USE_APPROVED'
+&gt;       assert detail['usage_eligibility']['status']=='BLOCKED'
+E       AssertionError: assert 'UNKNOWN' == 'BLOCKED'
+E         
+E         - BLOCKED
+E         + UNKNOWN
+
+tests/test_cont45_independent_governance.py:65: AssertionError</failure></testcase><testcase classname="tests.test_cont45_independent_governance" name="test_external_anchor_rejects_hidden_or_rebound_history[tail]" time="0.561" /><testcase classname="tests.test_cont45_independent_governance" name="test_external_anchor_rejects_hidden_or_rebound_history[subject]" time="0.510" /><testcase classname="tests.test_cont45_independent_governance" name="test_external_anchor_rejects_hidden_or_rebound_history[parent]" time="0.512" /><testcase classname="tests.test_cont45_independent_governance" name="test_idempotent_request_replays_once_and_conflict_does_not_append" time="0.597" /></testsuite></testsuites>

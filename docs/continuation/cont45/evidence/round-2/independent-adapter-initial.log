@@ -1,0 +1,24 @@
+...F                                                                     [100%]
+=================================== FAILURES ===================================
+______ test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged ______
+
+    def test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged():
+        from apps.api.research_evaluation import _ledger_view
+        from test_cont43_independent_positions import ledger_fixture
+        report, flows = ledger_fixture(); before = deepcopy(report)
+        view = _ledger_view(report, flows, None)
+        assert view['fee_basis'] == 'AFTER_COST'
+>       assert view['declared_metrics']['status'] == 'NOT_REGISTERED'
+E       KeyError: 'status'
+
+tests/test_cont45_independent_evaluation.py:149: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont45/evidence/round-2/independent-adapter-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont45_independent_evaluation.py::test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged
+1 failed, 3 passed, 14 deselected, 1 warning in 0.13s

@@ -1,0 +1,40 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______ test_derived_bundle_offline_external_anchor_and_deleted_governance ______
+
+client = <starlette.testclient.TestClient object at 0x7f493c6f7c80>
+app = <fastapi.applications.FastAPI object at 0x7f493c652d80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f493c3f0050>
+
+    def test_derived_bundle_offline_external_anchor_and_deleted_governance(client,app,monkeypatch):
+        import json
+        import sqlite3
+        from apps.api.core import digest
+        from apps.api.research_evaluation import verify_value
+        from test_cont44_independent_replay import published_rule
+        from test_portfolio_research import ok
+        original=published_rule(client,app)
+        body={'family':'RULE_BASELINE','source_id':original['bundle']['identifier'],
+              'evaluation_cutoff':'2026-01-07T16:00:00+08:00'}
+        envelope=ok(client,'/research-evaluations/bundle',body)
+        with monkeypatch.context() as patch:
+            patch.setattr(sqlite3,'connect',lambda *a,**k: (_ for _ in ()).throw(AssertionError('offline opened SQLite')))
+            result=verify_value(envelope,envelope['bundle_sha256'])
+>       assert result['status']=='EXACT',json.dumps(result,ensure_ascii=False,sort_keys=True)
+E       AssertionError: {"actual_sha256": "7aa76676aa955d399e0484076dee9b0a3b5aeffe3e1020b6a5845846bd6dda3c", "difference_category": "DERIVED_METRIC_DIFFERENCE", "differences": ["/metric_views/0/arm:VALUE", "/metric_views/0/legacy_metrics/annualized_return:VALUE", "/metric_views/0/legacy_metrics/annualized_volatility:VALUE", "/metric_views/0/legacy_metrics/final_equity:VALUE", "/metric_views/0/legacy_metrics/max_drawdown:VALUE", "/metric_views/0/legacy_metrics/sharpe:TYPE", "/metric_views/0/legacy_metrics/total_fees:VALUE", "/metric_views/0/legacy_metrics/total_return:VALUE", "/metric_views/0/legacy_metrics/trade_count:VALUE", "/metric_views/0/legacy_metrics/turnover:VALUE", "/metric_views/0/legacy_metrics/win_rate:VALUE", "/metric_views/1/arm:VALUE", "/metric_views/1/legacy_metrics/annualized_return:VALUE", "/metric_views/1/legacy_metrics/annualized_volatility:VALUE", "/metric_views/1/legacy_metrics/final_equity:VALUE", "/metric_views/1/legacy_metrics/max_drawdown:VALUE", "/metric_views/1/legacy_metrics/sharpe:TYPE", "/metric_views/1/legacy_metrics/total_fees:VALUE", "/metric_views/1/legacy_metrics/total_return:VALUE", "/metric_views/1/legacy_metrics/trade_count:VALUE"], "governance": {"checks": {"captured_facts": "MATCH", "inventory": "MATCH", "scope": "MATCH"}, "derived": {"job_facts": {"count": 1, "history_kind": "CURRENT_SQL_FACT_PROJECTION_NOT_HASH_CHAIN", "states": {"SUCCEEDED": 1}}, "trial_accounting": {"budget_remaining": null, "reason": "NO_REGISTERED_TRIAL_PROTOCOL_CAPTURED_FOR_FAMILY", "status": "UNKNOWN", "total_trial_count": null}}, "limitations": ["EXTERNAL_ENVELOPE_SHA_REQUIRED_FOR_ORIGIN", "UNREGISTERED_TRIAL_ABSENCE_NOT_PROVEN", "CURRENT_TASK_FACTS_ARE_NOT_HASH_CHAIN_HISTORY", "NO_NEW_APPROVAL_OR_REAL_FORWARD_QUALIFICATION"], "live_authorized": false, "promotion_authorized": false, "status": "VERIFIED", "whole_governance_reconstructed": false}, "limitations": ["POST_HOC_DIAGNOSTIC_NOT_PREREGISTRATION", "SYNTHETIC_SOFTWARE_ONLY", "LABEL_GROUPS_NOT_TRADABLE_RETURNS", "ACCOUNTING_NOT_CAUSAL_EFFECT", "MARKET_BENCHMARK_QUALIFICATION_UNKNOWN", "NO_AUTOMATIC_PROMOTION"], "live_authorized": false, "numerical": {"actual_sha256": "ae03e4322252f41a13e9fcc4d1d8d5eafd51492959f54cea3e41c82534e94c8a", "difference_category": "NO_DIFFERENCE", "differences": [], "expected_sha256": "ae03e4322252f41a13e9fcc4d1d8d5eafd51492959f54cea3e41c82534e94c8a", "path_limit": 20, "status": "EXACT"}, "promotion_authorized": false, "research_decision": "INCONCLUSIVE", "schema_version": "shared-research-evaluation-v1", "status": "DIFFERENT", "whole_experiment_reconstructed": false}
+E       assert 'DIFFERENT' == 'EXACT'
+E         
+E         - EXACT
+E         + DIFFERENT
+
+tests/test_cont45_independent_evaluation.py:170: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont45/evidence/round-2/independent-derived-diagnosis.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont45_independent_evaluation.py::test_derived_bundle_offline_external_anchor_and_deleted_governance
+1 failed, 18 deselected, 1 warning in 0.94s

@@ -1,0 +1,13 @@
+# CONT45 共享模型与验收边界
+
+无数据库schema迁移，沿用business 5/catalog 2/其余0。research_strategy_version与research_strategy_event使用既有不可变portfolio_objects发布协议；注册、CAS追加、幂等重放与来源检查共享事务。完整subject链检查先于过滤，父版本不继承批准；旧platform REVIEW保持未解析，不伪迁移历史。
+
+shared-research-evaluation-v1固定source_envelope、proposal、result、strategy_history（未选择时显式null）。source先按既有统一复现协议重新计算并核对治理，再从权威输入计算派生视图；新层采用外部SHA绑定canonical_json及显示镜像，禁止删除strategy_history降级。历史版本单独保留，不修改旧已发表报告。源/家族/DEVELOPMENT/所选研究版本严格绑定。
+
+统一不是强行同名：RULE仍是旧模拟半因子换手及正收益日胜率；MODEL仅TEST预测；PORTFOLIO/COMPARISON/WF/period账本共用分币TWR、频率协议、成本及FIFO持仓。周期仅固定区间。缺公司行为/资金流/标签契约继续UNKNOWN，不将模型误差变成组合净值。当前导出只接受既有支持范围内合成无修订来源。
+
+预测协议是明确事后诊断。分组先按登记score再按cutoff遮未来label；并列跨组边界不给虚假排名。共同证券迁移分母单列，缺中间会话不跨日拼接。windows=[]时窗口稳定性UNKNOWN。MODEL/WF原报告predictions是已筛选的有标签测试/OOS诊断样本，不覆盖所有可交易预测；原排除与partition事实同时呈现。
+
+有限研究使用批准只作用于显式选择新注册版本的统一评价入口。它不管理全部旧worker，不替代生产审批、真实数据许可、预算或实盘开关。暂停/退役/撤回阻断新使用；旧导出可证明历史批准，不恢复当前权限。只有实测可解析的组件才能显示RESOLVED；MODEL缺交易策略部分、独立target缺exit继续UNKNOWN。
+
+独立治理导出同样携带canonical_snapshot_json。经过浏览器数字文本转换时，原文SHA和解析摘要必须均等于独立可信摘要，显示镜像仅允许有限数值表示等值；布尔值严格区分。旧无canonical导出仍按原严格对象digest验证，不重新计算或放宽用户可信锚。

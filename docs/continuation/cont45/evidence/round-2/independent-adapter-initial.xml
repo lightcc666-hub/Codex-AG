@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="4" time="0.126" timestamp="2026-10-14T13:29:25.360855+00:00" hostname="7f392ca17c5a"><testcase classname="tests.test_cont45_independent_evaluation" name="test_adapter_model_predicts_only_test_samples" time="0.062" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_public_proposal_requires_explicit_timezone[2026-01-07]" time="0.001" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_public_proposal_requires_explicit_timezone[2026-01-07T16:00:00]" time="0.000" /><testcase classname="tests.test_cont45_independent_evaluation" name="test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged" time="0.003"><failure message="KeyError: 'status'">def test_shared_ledger_keeps_independent_fifo_442_and_source_unchanged():
+        from apps.api.research_evaluation import _ledger_view
+        from test_cont43_independent_positions import ledger_fixture
+        report, flows = ledger_fixture(); before = deepcopy(report)
+        view = _ledger_view(report, flows, None)
+        assert view['fee_basis'] == 'AFTER_COST'
+&gt;       assert view['declared_metrics']['status'] == 'NOT_REGISTERED'
+E       KeyError: 'status'
+
+tests/test_cont45_independent_evaluation.py:149: KeyError</failure></testcase></testsuite></testsuites>

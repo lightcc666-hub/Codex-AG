@@ -1,0 +1,26 @@
+..F................                                                      [100%]
+=================================== FAILURES ===================================
+_ test_withdrawal_preserves_historical_approval_but_blocks_usage_and_new_approval _
+
+registered = (PosixPath('/tmp/pytest-of-agent/pytest-117/test_withdrawal_preserves_hist0'), {'content': {'actor': 'owner', 'created...d0c5c5ad97f6de0c78f26ae5b330146c554fa5384', 'created_at': '2026-10-14T13:32:19.309364+00:00', 'duplicate': False, ...})
+client = <starlette.testclient.TestClient object at 0x7f5bc2de4b60>
+
+    def test_withdrawal_preserves_historical_approval_but_blocks_usage_and_new_approval(registered,client):
+        var,v,body,data=registered;approved(registered)
+        response=write(client,'/datasets/'+data['id']+'/withdraw',{'reason':'Actual source revoked for author validation'})
+>       assert response.status_code in {200,201},response.text
+E       AssertionError: {"error":{"code":"METHOD_NOT_ALLOWED","message":"此接口不支持当前请求方法","request_id":"req_93009d618ba24e9d8ef1c5099755e779","retryable":false,"resource_scope":"本次数据集请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_93009d618ba24e9d8ef1c5099755e779"}
+E       assert 405 in {200, 201}
+E        +  where 405 = <Response [405 Method Not Allowed]>.status_code
+
+tests/test_cont45_strategy_governance.py:70: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont45/evidence/round1/strategy-author-initial.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont45_strategy_governance.py::test_withdrawal_preserves_historical_approval_but_blocks_usage_and_new_approval
+1 failed, 18 passed, 1 warning in 5.37s

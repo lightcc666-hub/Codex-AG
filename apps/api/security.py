@@ -64,6 +64,10 @@ def permitted(role,method,path):
     if re.fullmatch(r'/research-batches/[^/]+/failure-review/approve',path):return role=='owner'
     if path=='/research-failures' or re.fullmatch(r'/research-batches/[^/]+/failure-review',path):
         return read and role in ('owner','researcher','viewer','research_worker','evaluator')
+    if path.startswith('/research-strategy-versions'):
+        if read or path in ('/research-strategy-versions/preview','/research-strategy-versions/verify'):
+            return role in ('owner','researcher') or (read and role=='viewer')
+        return role=='owner'
     if path=='/first-trial/register' and not read:return role=='owner'
     if role=='owner':return True
     if role=='viewer':return read
@@ -107,7 +111,9 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             key=request.headers.get('idempotency-key','')
             if not key or len(key)>160:return fail('IDEMPOTENCY_REQUIRED','写操作需要不超过160字符的幂等键',400)
             body=await request.body()
-            if len(body)>10*1024*1024:return fail('PAYLOAD_TOO_LARGE','请求超过10 MiB限制',413)
+            # Bounded offline bundles have a declared 16 MiB wire contract.
+            limit_mib=16 if subpath in ('/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify') else 10
+            if len(body)>limit_mib*1024*1024:return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
             scope=digest({'actor':role,'key':key})
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)
             # One coordinated write command at a time, including idempotency commit.

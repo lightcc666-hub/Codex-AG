@@ -1,0 +1,13 @@
+# CONT45 当前第四候选元数据独立审计
+
+结论：最终只读核验通过；具体有界验收见[acceptance.md](acceptance.md)，机器读回见[final-evidence-verification.json](final-evidence-verification.json)。源码384文件，SHA `4941c3474da4886c5fa916aed77e124074e3282a9c482d7b7ce4a13e1b3f9c86`。这不是完整S1或原PRD完成声明。
+
+v44 RELEASE快照逐字节等于父提交efc2e308d85f1918cf12b23d38082c9f86899925原件；当前仅更新登记的10个现行字段、增加2个本轮scope，所有其它历史字段保留。原始交付RELEASE及CONT34原失败/定向修复六份摘要均验证未变。前三候选分别132/170/209保留文件及已生成旧包逐项核验，没有把第三候选2668通过1失败拼接为最终通过。
+
+RELEASE候选标记SEE_FINAL_ACCEPTANCE_EVIDENCE是外部验收指针，不是在生成时宣称成功；现由真实第四候选最终证据建立通过。README首行与CONT45入口解释当前能力，CONT42章节的“当前候选”是旧历史措辞，不得覆盖当前指针。历史审计原件保留review/attempt-1与attempt-2，第二候选两文件另有metadata-review-preservation.json SHA清单；本文件是最新读回，不回写旧状态。
+
+234条全JSON与父版本及requirements-before完全相同，CSV逐条ID/状态/scope一致；19 implemented、185 partial、26 not_implemented、4 blocked。库存保留全部234唯一ID；未完215分为69直接、74横向、72后续且互斥穷尽。这是规划索引，不是每条新增深审证明，也不是把74横向全部压到同一版本或将72后续移出范围。internal_work_not_external_only仅禁止未经核实宣称纯外部阻塞，旧engineering_hint须回到原条款和现源码复核。
+
+本轮包实测使用锁定现有venv，源码隔离解包与14项离线重建；fresh_dependencies_installed、independent_virtualenv、api_worker_started、backup_restore_tested均false。CONT44 fresh安装/恢复与CONT41 Linux试验仍是各自历史证据，不包装成本轮新安装。领域测试做过治理备份恢复，不替代本轮发布包安装恢复。
+
+本轮受限研究版本资格仅约束显式带strategy_version_id的评价入口，旧worker非全部受管；旧批准离线验证不恢复当下权限。Windows、真实行情/券商/供应商、真实基准资格、策略效果与自然前向仍未验收；实盘关闭。内部账户补偿/通用负债/净退出PendingExit、跨计划预算与多重比较、完整阶段治理及原矩阵其它条款仍须明确推进，不能只写等待行情。
