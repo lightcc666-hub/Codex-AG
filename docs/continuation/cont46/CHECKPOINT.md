@@ -1,6 +1,6 @@
 # CONT46：跨计划共享研究预算与固定比较集合
 
-状态：候选2最终工程门禁及[独立验收](review/acceptance.md)全部通过，私有同步进行中。原工作区从已发布v0.45提交`63b9734f79ed0f108b152bd88b83ad9139fe3298`继续；2026-10-15 03:44 UTC明确恢复授权有效，历史暂停不是新指令。
+状态：v0.46.0-rc.1有限工程包已通过最终门禁及[独立验收](review/acceptance.md)，私有main与versions/v0.46.0-rc.1已同步并读回。原工作区从已发布v0.45提交`63b9734f79ed0f108b152bd88b83ad9139fe3298`继续；2026-10-15 03:44 UTC明确恢复授权有效，历史暂停不是新指令。
 
 ## 现在可用的有限功能
 
@@ -38,3 +38,7 @@ CONT34原2170通过2失败及两项定向证据、v45三候选及最终成功记
 Q20、S1与全PRD仍partial；完整消融、年度/状态/容量/复杂度、账户成本/补偿、净退出/PendingExit及完整治理仍有内部余项。真实行情授权、真实基准资格UNKNOWN；Windows未验，真实影子适配器未验，真实有效前向观察0，实盘关闭。金额归因不等于因果效果，不自动生成晋级批准。
 
 下一完整账户成本/补偿/PendingExit包已具备[8条黄金旅程合同](planning/next-account-exit-package.md)和[源码实施地图](planning/next-account-exit-implementation-map.md)，尚未实施。当前明确阻塞是磁盘：本次全集前合计约6.29GiB，完成后约2.31GiB，实际消耗约3.98GiB；现有容量不足下一完整验收6GiB启动预算。需新增可写容量且保留原工作区和证据；未删除、购买、增凭据或扩权。详见planning/next-package-capacity-block.json。行情授权等待不被用作内部工程停工理由；下一包待容量就绪继续既有授权。
+
+## 私有同步证据
+
+工程提交`9a6ff7867f37d30796c987814790d467c4536fa4`已原子同步到私有`lightcc666-hub/Codex-AG`的main与versions/v0.46.0-rc.1。通过ls-remote、fetch、逐git blob SHA256读回：395源码、244包载荷及证据/矩阵/说明共1476唯一文件一致，记录见[远端工程读回](review/remote-readback-engineering.json)。随后收据提交仅更新文档；最终远端读回保存在工作区外置交付收据中，避免自引用摘要。
