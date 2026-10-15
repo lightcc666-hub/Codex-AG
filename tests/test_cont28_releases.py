@@ -159,6 +159,10 @@ def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
     entries={}
     for name in ('actual-a','actual-b'):
         contract=schema(); migrations=[]
+        # This fixture packages the current checkout, whose fresh ledger is v1.
+        # Keep schema() and the synthetic legacy controller fixtures at v0.
+        for entry in contract:
+            if entry['database']=='ledger_shadow.sqlite':entry.update(read_versions=[1],write_version=1)
         package_version=version
         tree=checkout
         if name=='actual-b':

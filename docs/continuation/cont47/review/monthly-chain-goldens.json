@@ -1,0 +1,63 @@
+{
+  "status": "FROZEN_EXPECTATIONS_NOT_EXECUTED",
+  "scope": "LOCAL_SIM_NO_EXTERNAL_FLOW_DECLARED_SESSION_CHAIN",
+  "policy": {
+    "calendar_authority": "SYNTHETIC_DECLARED_NOT_EXCHANGE_CERTIFIED",
+    "daily_return": "qualified_nav_t / qualified_nav_previous - 1",
+    "period_return": "product(1 + unrounded_daily_return) - 1",
+    "positive_nav_required": true,
+    "external_flow_supported": false,
+    "max_predecessor_depth": 32,
+    "wire_limit_bytes": 16777216
+  },
+  "fixture": {
+    "calendar": ["2026-01-30", "2026-02-02", "2026-02-03", "2026-02-04", "2026-03-02"],
+    "note": "Deliberately tiny synthetic calendar: February has exactly 3 declared sessions; this cannot certify a complete real exchange month.",
+    "cash_cny": "1000.00",
+    "quantity": 100,
+    "steps": [
+      {"as_of":"2026-01-30","price_cny":"10.00","qualified_nav_cny":"2000.00","daily_return":null,"status":"BASELINE_ONLY"},
+      {"as_of":"2026-02-02","price_cny":"12.00","qualified_nav_cny":"2200.00","daily_return":"0.10","month_to_date_return":"0.10","coverage":"MONTH_TO_DATE_COMPLETE_DECLARED_SESSIONS"},
+      {"as_of":"2026-02-03","price_cny":"9.80","qualified_nav_cny":"1980.00","daily_return":"-0.10","month_to_date_return":"-0.01","coverage":"MONTH_TO_DATE_COMPLETE_DECLARED_SESSIONS"},
+      {"as_of":"2026-02-04","price_cny":"9.80","qualified_nav_cny":"1980.00","daily_return":"0.00","month_to_date_return":"-0.01","coverage":"COMPLETE_MONTH_DECLARED_SESSIONS"}
+    ]
+  },
+  "failure_goldens": [
+    {"case":"missing_Feb03_predecessor","expected":"REJECT_NON_ADJACENT_OR_RETURN_UNKNOWN","not_allowed":"claim complete month by skipping missing session"},
+    {"case":"Feb03_STALE_then_Feb04_current","expected":"MONTH_RETURN_UNKNOWN","not_allowed":"drop stale point and compound remaining observations"},
+    {"case":"Feb03_missing_quote","expected":"QUALIFIED_NAV_AND_RETURN_UNKNOWN"},
+    {"case":"baseline_nav_zero_or_negative","expected":"RETURN_UNKNOWN","not_allowed":"divide or clamp to positive"},
+    {"case":"external_transfer_between_snapshot_heads","expected":"RETURN_UNKNOWN_EXTERNAL_FLOW_UNSUPPORTED","not_allowed":"count flow as profit or silently treat flow as zero"},
+    {"case":"transfer_recorded_with_old_business_day_but_new_event_sequence","expected":"RETURN_UNKNOWN_EXTERNAL_FLOW_UNSUPPORTED","not_allowed":"exclude by date filter instead of event-head interval"},
+    {"case":"different_account_predecessor","expected":"REJECT"},
+    {"case":"same_session_or_future_predecessor","expected":"REJECT"},
+    {"case":"calendar_ends_Feb04_without_next_month_coverage","expected":"NO_COMPLETE_MONTH_CLAIM"},
+    {"case":"Feb03_new_baseline_after_missing_Feb02","expected":"PARTIAL_MONTH_OR_UNKNOWN","not_allowed":"reset baseline then mark full month"},
+    {"case":"depth33_or_wire_over_limit","expected":"REJECT_WITHOUT_TRUNCATION"},
+    {"case":"same_chain_changed_return_or_completeness_and_rehashed","expected":"SEMANTIC_VERIFICATION_REJECT"}
+  ],
+  "cost_only_neutrality": {
+    "reference_delta_cny":"-11000.00",
+    "nav_before_cny":"2000.00",
+    "nav_after_cny":"2000.00",
+    "return":"0.00"
+  },
+  "expense_settlement": {
+    "nav_baseline_cny":"2000.00",
+    "confirmed_expense_cny":"100.00",
+    "nav_after_confirmation_cny":"1900.00",
+    "return_confirmation":"-0.05",
+    "nav_after_settlement_cny":"1900.00",
+    "return_settlement":"0.00"
+  },
+  "retained_external_flow_golden": {
+    "nav_start":"1000.00",
+    "nav_before_flow":"1100.00",
+    "external_contribution":"500.00",
+    "nav_after_flow":"1600.00",
+    "nav_end":"1440.00",
+    "mathematical_twr":"-0.01",
+    "this_local_chain_expected":"UNKNOWN_EXTERNAL_FLOW_UNSUPPORTED",
+    "original_J8_expectation_preserved":true
+  }
+}

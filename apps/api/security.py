@@ -116,7 +116,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             if not key or len(key)>160:return fail('IDEMPOTENCY_REQUIRED','写操作需要不超过160字符的幂等键',400)
             body=await request.body()
             # Bounded offline bundles have a declared 16 MiB wire contract.
-            limit_mib=16 if subpath in ('/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify','/research-campaigns/verify') else 10
+            limit_mib=16 if subpath in ('/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify','/research-campaigns/verify','/accounts/lifecycle/verify','/accounts/monthly-reports/verify') else 10
             if len(body)>limit_mib*1024*1024:return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
             scope=digest({'actor':role,'key':key})
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)

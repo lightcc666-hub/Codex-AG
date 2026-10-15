@@ -1,0 +1,176 @@
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+.....F.................................................................. [ 15%]
+........................................................................ [ 18%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+.....................................................................F.. [ 28%]
+........................................................................ [ 31%]
+........................................................................ [ 33%]
+........................................................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 41%]
+........................................................................ [ 44%]
+........................................................................ [ 46%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 86%]
+........................................................................ [ 88%]
+........................................................................ [ 91%]
+........................................................................ [ 93%]
+........................................................................ [ 96%]
+........................................................................ [ 99%]
+.......................                                                  [100%]
+=================================== FAILURES ===================================
+_ ReleaseOwnershipTests.test_success_checks_all_browser_scripts_and_redacts_token _
+
+self = <test_cont17_release_independent.ReleaseOwnershipTests testMethod=test_success_checks_all_browser_scripts_and_redacts_token>
+
+    def test_success_checks_all_browser_scripts_and_redacts_token(self):
+        result = self.exercise()
+        self.assertEqual(result['exit'], 0)
+>       self.assertEqual(result['browser_calls'], [
+            ['node', 'scripts/' + name] for name in (
+                'browser-test.cjs',
+                'browser-reference-test.cjs',
+                'browser-raw-test.cjs',
+                'browser-evidence-test.cjs',
+                'browser-errors-test.cjs',
+                'browser-versions-test.cjs',
+                'browser-config-test.cjs',
+                'browser-model-config-test.cjs',
+                'browser-prediction-lineage-test.cjs',
+                'browser-quarantine-test.cjs',
+                'browser-portfolio-test.cjs',
+                'browser-actions-test.cjs',
+                'browser-adjustments-test.cjs',
+                'browser-comparison-test.cjs',
+                'browser-walkforward-test.cjs',
+                'browser-walkforward-portfolio-test.cjs',
+                'browser-cont42-research-reports.cjs',
+                'browser-cont43-report-lifecycle.cjs',
+                'browser-metrics-test.cjs',
+                'browser-stress-test.cjs',
+                'browser-research-gate-test.cjs',
+                'browser-shadow-daily-test.cjs',
+                'browser-shadow-continuity-test.cjs',
+                'browser-library-governance.cjs',
+                'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
+                'browser-cont25-translation-lineage.cjs',
+                'browser-cont26-identity.cjs',
+                'browser-cont27-operational-metrics.cjs',
+                'browser-cont29-minute-research.cjs',
+                'browser-cont32-document-checkpoints.cjs',
+                'browser-cont35-failure-review.cjs',
+                'browser-cont36-failure-revisions.cjs',
+                'browser-cont38-experiment-comparison.cjs',
+                'browser-cont39-library-comparability.cjs',
+                'browser-cont34-library-index.cjs',
+                'browser-cont37-job-details.cjs',
+                'browser-cont44-first-trial.cjs',
+                'cont45-browser.mjs',
+                'cont46-browser.mjs',
+                'browser-cont33-queue-clock.cjs',
+            )
+        ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])
+E       AssertionError: Lists differ: [['no[2068 chars]ipts/cont47-browser.mjs'], ['node', 'scripts/b[118 chars]py']] != [['no[2068 chars]ipts/browser-cont33-queue-clock.cjs'], ['/work[78 chars]py']]
+E       
+E       First differing element 40:
+E       ['node', 'scripts/cont47-browser.mjs']
+E       ['node', 'scripts/browser-cont33-queue-clock.cjs']
+E       
+E       First list contains 1 additional elements.
+E       First extra element 42:
+E       ['/workspace/Codex-AG/.venv/bin/python', 'scripts/browser-cont37-storage-diagnostics.py']
+E       
+E       Diff is 2375 characters long. Set self.maxDiff to None to see it.
+
+tests/test_cont17_release_independent.py:83: AssertionError
+_________ test_actual_candidate_http_migration_and_restricted_rollback _________
+
+tmp_path = PosixPath('/workspace/c47-final/candidate-1-backend/py/test_actual_candidate_http_mig0')
+
+    def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
+        """Real copied application variants; no provider, broker, or worker execution."""
+        import shutil
+        from apps.api.main import create_app
+        source=tmp_path/'actual-runtime'; create_app(source)
+        install=tmp_path/'actual-install'; (install/'controller').mkdir(parents=True)
+        checkout=Path(__file__).resolve().parents[1]
+        version=(checkout/'VERSION').read_text().strip()
+        entries={}
+        for name in ('actual-a','actual-b'):
+            contract=schema(); migrations=[]
+            package_version=version
+            tree=checkout
+            if name=='actual-b':
+                tree=tmp_path/'actual-b-source'
+                shutil.copytree(install/'releases/actual-a',tree)
+                package_version='0.28.0-synthetic'
+                (tree/'VERSION').write_text(package_version+'\n')
+                release_meta=json.loads((tree/'RELEASE.json').read_text()); release_meta['version']=package_version
+                (tree/'RELEASE.json').write_text(json.dumps(release_meta))
+                # Explicit synthetic code/content variants exercise actual bytes, not a version string alone.
+                for rel in ('apps/api/main.py','services/worker/main.py'):
+                    with (tree/rel).open('a') as stream:stream.write('\n# CONT28 synthetic release B identity fixture\n')
+                with (tree/'apps/web/dist/index.html').open('a') as stream:stream.write('\n<!-- CONT28 synthetic release B identity fixture -->\n')
+                for entry in contract:
+                    if entry['database']=='business.sqlite':entry.update(read_versions=[0,1],write_version=1)
+                migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
+            archive=tmp_path/(name+'.zip')
+            result=p.build_package(tree,archive,release_id=name,application_version=package_version,schema_contract=contract,config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
+            entries[name]={**{k:result[k] for k in ('archive_sha256','manifest_sha256','source_identity_sha256')},'approved':True,'application_version':package_version,'approval_provenance_ref':'local-synthetic-application-rehearsal-not-production'}
+            (install/'controller/approved-builds.json').write_text(json.dumps({'format_version':1,'entries':entries}))
+            p.register_package(install,archive,name)
+>       initial=c.initialize_installation(install,approved_release_id='actual-a',source_runtime=source,operation_id='actual-init',idempotency_key='actual-init')
+
+tests/test_cont28_releases.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:618: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:460: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:208: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont28_packages.py::test_invalid_zip_or_manifest_is_rejected[duplicate]
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'RELEASE.json'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont47/evidence/candidate-1/round-4/final-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont17_release_independent.py::ReleaseOwnershipTests::test_success_checks_all_browser_scripts_and_redacts_token
+FAILED tests/test_cont28_releases.py::test_actual_candidate_http_migration_and_restricted_rollback
+2 failed, 2757 passed, 2 warnings in 1385.38s (0:23:05)
+round=4 exit=1 elapsed=1386.901s

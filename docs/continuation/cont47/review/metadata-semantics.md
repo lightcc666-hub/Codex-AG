@@ -1,0 +1,7 @@
+# 发布元数据历史语义核对
+
+当前读取v46 RELEASE.json、README当前候选入口、原始docs/releases/original-delivered-RELEASE.json引用及release_packages契约。RELEASE是当前不可变候选的版本/源码/能力边界声明，verification_status为SEE_FINAL_ACCEPTANCE_EVIDENCE，不以预写PASS冒充最终运行结果。
+
+v47更新前完整字节另存planning/RELEASE-v46-before-update.json；旧版本checks/source/version不覆盖原历史文件。既有能力scope字段继续保留，本包新增account_lifecycle_scope。ledger schema从历史0正式迁移至1，schema_package_scope须单列ledger，other_databases仍0。当前版本/源码/根文档修正必须先于同一最终单次后端全集；结果写外部验收，不再为写通过数修改已验证根元数据。
+
+矩阵234条19/185/26/4不变。当前账户无外部流月度链为有限合成会话能力，不替代原有研究资金流TWR，不声称完整S1/Q19验收。Windows、真实接口、行情授权、真实前向时间分别保持未知/未验；实盘关闭。

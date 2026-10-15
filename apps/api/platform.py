@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, ConfigDict
-from .core import db,database,now,uid,digest,runtime_state,audit,lock_for,storage_coordinator
+from .core import db,database,now,uid,digest,runtime_state,audit,lock_for,storage_coordinator,account_coordinator
 from .versioning import current_version,require_version,advance_version
 
 router=APIRouter()
@@ -45,28 +45,32 @@ class Reason(BaseModel):
 
 @router.post('/runtime-controls/stop')
 def stop(body:Reason,request:Request):
-    with db(request) as c:
-        c.execute('UPDATE runtime_controls SET stopped=1,reason=?,updated_at=? WHERE id=1',(body.reason,now()))
-        advance_version(c,'runtime',current_version(c,'runtime'))
-    result=controls(request);result['gateway_confirmation']='NOT_APPLICABLE_SHADOW_ONLY';return result
+    with account_coordinator(request.app.state.var_dir):
+        with db(request) as c:
+            c.execute('UPDATE runtime_controls SET stopped=1,reason=?,updated_at=? WHERE id=1',(body.reason,now()))
+            advance_version(c,'runtime',current_version(c,'runtime'))
+        result=controls(request);result['gateway_confirmation']='NOT_APPLICABLE_SHADOW_ONLY';return result
 
 @router.post('/runtime-controls/resume')
 def resume(body:Reason,request:Request):
-    path=request.app.state.var_dir/'ledger_shadow.sqlite'
-    if path.exists():
-        with database(request.app.state.var_dir,'ledger_shadow.sqlite') as c:
-            names={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if 'accounts' in names:
-                # Actual schema may use flags; ledger guard also verifies persisted restrictions.
-                columns={r[1] for r in c.execute('PRAGMA table_info(accounts)')}
-                if 'restricted' in columns and c.execute('SELECT 1 FROM accounts WHERE restricted=1').fetchone():
-                    raise HTTPException(409,{'code':'RECONCILIATION_REQUIRED','message':'账户尚有对账差异，无法恢复'})
-    with db(request) as c:
-        old=dict(c.execute('SELECT stopped,reason FROM runtime_controls WHERE id=1').fetchone())
-        version=require_version(c,'runtime',request,body.expected_version,old,{'stopped':0,'reason':body.reason},'runtime')
-        c.execute('UPDATE runtime_controls SET stopped=0,reason=?,updated_at=? WHERE id=1',(body.reason,now()))
-        advance_version(c,'runtime',version)
-    return controls(request)
+    with account_coordinator(request.app.state.var_dir):
+        path=request.app.state.var_dir/'ledger_shadow.sqlite'
+        if path.exists():
+            with database(request.app.state.var_dir,'ledger_shadow.sqlite') as c:
+                names={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if 'accounts' in names:
+                    # Actual schema may use flags; ledger guard also verifies persisted restrictions.
+                    columns={r[1] for r in c.execute('PRAGMA table_info(accounts)')}
+                    if 'restricted' in columns and c.execute('SELECT 1 FROM accounts WHERE restricted=1').fetchone():
+                        raise HTTPException(409,{'code':'RECONCILIATION_REQUIRED','message':'账户尚有对账差异，无法恢复'})
+                    from .ledger_lifecycle import validate_resume
+                    validate_resume(c)
+        with db(request) as c:
+            old=dict(c.execute('SELECT stopped,reason FROM runtime_controls WHERE id=1').fetchone())
+            version=require_version(c,'runtime',request,body.expected_version,old,{'stopped':0,'reason':body.reason},'runtime')
+            c.execute('UPDATE runtime_controls SET stopped=0,reason=?,updated_at=? WHERE id=1',(body.reason,now()))
+            advance_version(c,'runtime',version)
+        return controls(request)
 
 DEFAULTS={'project_name':'衡川量化研究','timezone':'Asia/Shanghai','mode':'research','onboarding_complete':False,'live_enabled':False,'providers':{'market_data':'NOT_CONFIGURED','llm':'NOT_CONFIGURED','broker':'DISABLED'}}
 

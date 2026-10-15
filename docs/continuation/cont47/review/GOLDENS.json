@@ -1,0 +1,387 @@
+{
+  "status": "FROZEN_EXPECTATIONS_NOT_EXECUTED",
+  "mode": "LOCAL_SIM",
+  "transport": "LOCAL_ASYNC_SIMULATOR",
+  "authority": "root final direct adjudication: INITIAL_TRANSFER primary; bonus zero-cost new lot; gross100 tax20",
+  "units": {
+    "money": "CNY exact 2-decimal strings; storage integer cents",
+    "quantity": "integer shares",
+    "rounding": "ROUND_HALF_UP cents; final FIFO residual exact"
+  },
+  "policy": {
+    "commission_rate": "0.0003",
+    "minimum_commission": "5.00",
+    "sell_stamp_rate": "0.0005",
+    "fees": "cumulative per order delta, not minimum fee per fill",
+    "basis": "FIFO; actual trade cost separate from signed reference cost",
+    "bonus_basis": "original lot unchanged; new bonus lot actual/reference cost zero",
+    "qualification": "synthetic declared, not official broker policy"
+  },
+  "journeys": [
+    {
+      "id": "J1",
+      "name": "来源批次/并行预约/待撤",
+      "steps": [
+        {
+          "event": "INITIAL_TRANSFER",
+          "quantity": 1000,
+          "trade_cost": "10000.00",
+          "cash": "20000.00",
+          "requires": "source evidence; no invented fill; prior sellable session"
+        },
+        {
+          "event": "BUY500@10",
+          "notional": "5000.00",
+          "commission": "5.00",
+          "cash": "14995.00",
+          "quantity": 1500,
+          "trade_cost": "15005.00"
+        },
+        {
+          "event": "reserve700_then_competing400",
+          "first_reserved": 700,
+          "second": "REJECT",
+          "old_available": 300
+        },
+        {
+          "event": "SELL600@9_on_first_order",
+          "notional": "5400.00",
+          "commission": "5.00",
+          "stamp": "2.70",
+          "net_cash": "5392.30",
+          "fifo_consumed": "6000.00",
+          "trade_realized": "-607.70",
+          "cash": "20387.30",
+          "quantity": 900,
+          "trade_cost": "9005.00",
+          "frozen_quantity": 100,
+          "sellable_quantity": 300,
+          "today_buy_quantity": 500
+        },
+        {
+          "event": "cancel_request_then_confirm",
+          "request_frozen": 100,
+          "confirmation_frozen": 0,
+          "confirmation_sellable": 400,
+          "extra_fee": "0.00"
+        },
+        {
+          "event": "value_all_remaining@9",
+          "market_value": "8100.00",
+          "nav": "28487.30",
+          "unrealized": "-905.00",
+          "total_pnl": "-1512.70"
+        }
+      ],
+      "assertions": [
+        "Initial transfer is synthetic declared external inventory, never a simulated fill or unexplained trade profit.",
+        "T+1 requires registered session transition, not midnight/date-string alone.",
+        "A distinct compatibility setup BUY1000@10 has cost10005; consumed6003, realized-610.70, remaining9007, unrealized-907; do not mix fixtures."
+      ]
+    },
+    {
+      "id": "J2",
+      "name": "签名参考成本补偿",
+      "steps": [
+        {
+          "event": "independent_initial_transfer",
+          "quantity": 1000,
+          "trade_cost": "10000.00",
+          "reference_cost": "10000.00"
+        },
+        {
+          "event": "reference_delta",
+          "delta": "-11000.00",
+          "reference_cost": "-1000.00",
+          "cash_delta": "0.00",
+          "nav_delta": "0.00"
+        },
+        {
+          "event": "SELL600@9",
+          "actual_consumed": "6000.00",
+          "reference_adjustment_consumed": "-6600.00",
+          "reference_consumed": "-600.00",
+          "trade_realized": "-607.70",
+          "reference_realized": "5992.30",
+          "remaining_quantity": 400,
+          "remaining_trade_cost": "4000.00",
+          "remaining_adjustment": "-4400.00",
+          "remaining_reference_cost": "-400.00"
+        }
+      ],
+      "assertions": [
+        "Same business key same payload is exactly one event; changed payload conflicts; new key stale head conflicts.",
+        "Owner and evidence/approval identity required; worker/researcher/viewer denied.",
+        "After sale, blindly reversing full11000 would erase consumed allocation: reject or explicit residual-only compensating event with original link.",
+        "Pure reference changes do not alter cash, quantity, NAV, trade realized PnL or TWR."
+      ]
+    },
+    {
+      "id": "J3",
+      "name": "确认负债/结算/反向补偿",
+      "steps": [
+        {
+          "event": "start",
+          "cash": "1000.00",
+          "liabilities": "0.00",
+          "nav": "1000.00"
+        },
+        {
+          "event": "confirm100",
+          "cash": "1000.00",
+          "liabilities": "100.00",
+          "nav": "900.00"
+        },
+        {
+          "event": "settle40",
+          "cash": "960.00",
+          "liabilities": "60.00",
+          "nav": "900.00"
+        },
+        {
+          "event": "reverse_unsettled60",
+          "cash": "960.00",
+          "liabilities": "0.00",
+          "nav": "960.00"
+        },
+        {
+          "event": "alternative_full_settlement_from_confirm100",
+          "cash": "900.00",
+          "liabilities": "0.00",
+          "nav": "900.00"
+        }
+      ],
+      "assertions": [
+        "Alternative is a fresh branch, not another settlement after reversal.",
+        "Already settled40 cannot be refunded by liability reversal; duplicate source/event is rejected/idempotent.",
+        "External training cost UNKNOWN remains UNKNOWN, never zero or an invented account liability.",
+        "Frozen cash remains inside cash, never deducted from NAV again; settlement cannot consume reserved cash."
+      ]
+    },
+    {
+      "id": "J4",
+      "name": "证券级净退出",
+      "steps": [
+        {
+          "quantity": 1000,
+          "risk_target": 700,
+          "strategy_target": 1000,
+          "existing_sell_remaining": 300,
+          "net_target": 1000,
+          "max_new_order": 700,
+          "opposite_buy": "BLOCKED_WHILE_EXIT_ACTIVE"
+        }
+      ],
+      "assertions": [
+        "Priority permission/trust then forced risk then strategy then rebalance; retain every reason and version.",
+        "Targets are total desired reductions from one bound position baseline, not additive1700.",
+        "After600 fills and100 remains reserved, remaining400 permits at most300 new; repeated polls cannot restore original target1000 or resend.",
+        "UNKNOWN/CANCEL_REQUESTED reservations count fully; no order on stale price, STOP or insufficient trusted inventory."
+      ]
+    },
+    {
+      "id": "J5",
+      "name": "跌停/停牌/跨期限",
+      "steps": [
+        {
+          "event": "trigger_session_S0",
+          "quantity": 1000,
+          "reference_price": "10.00",
+          "waiting_sessions": 0
+        },
+        {
+          "event": "S1_limit_down",
+          "price": "9.00",
+          "market_value": "9000.00",
+          "waiting_sessions": 1
+        },
+        {
+          "event": "S2_limit_down",
+          "price": "8.10",
+          "market_value": "8100.00",
+          "waiting_sessions": 2
+        },
+        {
+          "event": "S3_halt",
+          "last_mark": "8.10",
+          "last_mark_value": "8100.00",
+          "valuation_status": "STALE",
+          "qualified_nav": null,
+          "waiting_sessions": 3
+        },
+        {
+          "event": "S4_halt_repeat_polls",
+          "waiting_sessions": 4,
+          "remaining_quantity": 1000
+        },
+        {
+          "event": "S5_resume",
+          "current_price": "8.00",
+          "quantity": 1000,
+          "first_reference_price": "10.00",
+          "waiting_sessions": 5
+        }
+      ],
+      "assertions": [
+        "Calendar sessions advance wait once; weekends/repeated polls do not.",
+        "No synthetic fills at first trigger10 or intraday low; resumed quote/current control revalidated.",
+        "Unexecuted positions remain economic exposure, stale mark explicitly distinguished from qualified NAV."
+      ]
+    },
+    {
+      "id": "J6",
+      "name": "部分成交/权益/再触发",
+      "steps": [
+        {
+          "event": "initial_transfer",
+          "cash": "20000.00",
+          "quantity": 1000,
+          "trade_cost": "10000.00"
+        },
+        {
+          "event": "register_bonus20_and_dividend100_tax20_at_price9",
+          "position_value": "9000.00",
+          "bonus_receivable_value": "180.00",
+          "cash_receivable": "100.00",
+          "liability": "20.00",
+          "nav": "29260.00",
+          "sellable_bonus": 0,
+          "original_trade_cost": "10000.00",
+          "bonus_trade_cost": "0.00"
+        },
+        {
+          "event": "sell600@9_orderA",
+          "net_cash": "5392.30",
+          "cash": "25392.30",
+          "trade_realized": "-607.70",
+          "original_remaining": 400,
+          "original_cost": "4000.00",
+          "bonus_receivable_quantity": 20,
+          "nav": "29252.30"
+        },
+        {
+          "event": "sell400@9_separate_orderB",
+          "commission": "5.00",
+          "stamp": "1.80",
+          "net_cash": "3593.20",
+          "cash": "28985.50",
+          "trade_realized": "-406.80",
+          "original_remaining": 0,
+          "bonus_receivable_quantity": 20,
+          "cycle": "OPEN",
+          "nav": "29245.50"
+        },
+        {
+          "event": "credit_cash_dividend",
+          "cash": "29065.50",
+          "cash_receivable": "0.00",
+          "liability": "0.00",
+          "nav": "29245.50"
+        },
+        {
+          "event": "credit_bonus_at_allowed_session",
+          "quantity": 20,
+          "trade_cost": "0.00",
+          "reference_cost": "0.00",
+          "bonus_receivable_quantity": 0,
+          "nav": "29245.50",
+          "max_new_exit_quantity": 20
+        },
+        {
+          "event": "sell20@9_orderC",
+          "commission": "5.00",
+          "stamp": "0.09",
+          "net_cash": "174.91",
+          "cash": "29240.41",
+          "trade_realized": "174.91",
+          "quantity": 0,
+          "cycle": "CLOSED",
+          "nav": "29240.41"
+        }
+      ],
+      "assertions": [
+        "One source key per action; retries/credits do not create another entitlement, cash payment or lot.",
+        "Cost stays on original shares; no proportional cost reallocation, no invented bonus fill.",
+        "Complete cost conservation:10000=6000+4000+0; total trading realized-839.59 plus net dividend80=-759.59 versus initial30000 at10.",
+        "Values use explicitly supplied synthetic current quote9; price adjustment is not generated by dividend/bonus event, no causal performance claim.",
+        "No premature closure with pending shares/cash rights; registration snapshots record-date beneficiary, later sells cannot erase entitlement."
+      ]
+    },
+    {
+      "id": "J7",
+      "name": "STOP/UNKNOWN/故障/竞态",
+      "steps": [
+        {
+          "event": "reserve_sell700",
+          "reserved": 700,
+          "order_count": 1
+        },
+        {
+          "event": "dispatch_ACK_LOST",
+          "local_status": "UNKNOWN",
+          "remote_status": "ACCEPTED",
+          "reserved": 700,
+          "order_count": 1
+        },
+        {
+          "event": "STOP_then_fill600@9",
+          "reserved": 100,
+          "net_cash": "5392.30",
+          "order_count": 1
+        },
+        {
+          "event": "cancel_request",
+          "reserved": 100
+        },
+        {
+          "event": "cancel_confirmation",
+          "reserved": 0,
+          "STOP": "PERSISTED"
+        }
+      ],
+      "assertions": [
+        "Before commit fault: no event and no reservation; after commit response loss: original business/client identity resolves exactly once.",
+        "STOP blocks new dispatch/orders; query, unique existing fills, cancel confirmation and authorized factual correction remain possible.",
+        "No risk-increasing compensation under a cost-only label; restrictions are reason-specific, ordinary reconciliation MATCH cannot clear UNKNOWN/STOP.",
+        "Same-head competing adjustments: one commit one stale conflict, never both silently applied.",
+        "Core shared coordinator lock order must cover STOP generation check and ledger commit; do not claim cross-database transaction."
+      ]
+    },
+    {
+      "id": "J8",
+      "name": "历史月报/重放/恢复",
+      "steps": [
+        {
+          "event": "TWR_start",
+          "nav": "1000.00"
+        },
+        {
+          "event": "first_subperiod_end_before_external_flow",
+          "nav": "1100.00",
+          "return": "0.10"
+        },
+        {
+          "event": "external_contribution500",
+          "nav": "1600.00"
+        },
+        {
+          "event": "second_subperiod_end",
+          "nav": "1440.00",
+          "return": "-0.10"
+        },
+        {
+          "event": "period_compounding",
+          "twr": "-0.01",
+          "naive_daily_sum": "0.00"
+        }
+      ],
+      "assertions": [
+        "Only use this TWR fixture through explicitly supported external-flow reporting input; do not invent unimplemented account cash-deposit API.",
+        "Restore reproduces cash/quantity/frozen/cost/reference/receivable/liability/lot origin/restrictions/order remote-state/PendingExit and protocol identically.",
+        "Independent reducer checks economics not only event hashes: omit/modify compensation, tax, remaining exit, failure or source identity and reject against external anchor.",
+        "Historical report SHA stays fixed after new correction; current qualification separate; offline verification grants no execution or advancement approval.",
+        "Unknown quote/tax/cost must remain null/UNKNOWN; original234 stays whole-scope partial and real forward observation0."
+      ]
+    }
+  ]
+}

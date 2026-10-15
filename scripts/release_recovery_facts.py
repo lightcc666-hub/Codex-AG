@@ -20,7 +20,7 @@ MAX_FILES=20000
 MAX_FILE_BYTES=128*1024*1024
 MAX_TOTAL_BYTES=512*1024*1024
 ASSET_ROOTS=('datasets','raw_inputs','research_library','artifacts','experiments','models','artifact_staging','artifact_objects','artifact_manifests','artifact_quarantine','artifact_migration_snapshots')
-CONTROL_FILES={'auth_tokens.json','.application-binding.json','processes.json','release-stop.json','release-worker.json','lifecycle.lock','manifest.json'}
+CONTROL_FILES={'auth_tokens.json','.application-binding.json','processes.json','release-stop.json','release-worker.json','lifecycle.lock','.account-write.lock','manifest.json'}
 CONTROL_DIRS={'logs','backups'}
 REQUIRED={
  'business.sqlite':{'jobs','job_events','api_idempotency','runtime_controls','budgets','budget_reservations','training_attempts','training_reservations','training_process_bindings','training_reconciliations','shadow_accounts','shadow_daily_runs','shadow_events'},
@@ -164,6 +164,13 @@ def _add(output,code,scope,count=1,message=None):
 
 
 def _required(rows,output,connections):
+    ledger_connection=connections.get('ledger_shadow.sqlite')
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0]==1:
+        try:
+            from apps.api.ledger_lifecycle_schema import validate_schema
+            validate_schema(ledger_connection)
+        except Exception:
+            _add(output,'RECOVERY_REQUIRED_LIFECYCLE_SCHEMA_INVALID','ledger_shadow.sqlite')
     for db,required in REQUIRED.items():
         if db not in rows:_add(output,'RECOVERY_REQUIRED_DATABASE_MISSING',db);continue
         for table in sorted(required-set(rows[db])):_add(output,'RECOVERY_REQUIRED_TABLE_MISSING',db+':'+table)
@@ -197,7 +204,7 @@ def _required(rows,output,connections):
     return bool(output)
 
 
-def _ledger(rows):
+def _ledger(rows,connections=None):
     """Reconstruct cash, stock and freezes from actual immutable event bodies."""
     output=[];summaries=[]
     if 'ledger_shadow.sqlite' not in rows:return [{'code':'LEDGER_MISSING','scope':'ledger_shadow.sqlite','count':1,'message':'Ledger database unavailable'}],[]
@@ -208,6 +215,23 @@ def _ledger(rows):
         _add(output,'LEDGER_ORPHAN_ACCOUNT',collection,sum(r['account_id'] not in accounts for r in tables[collection]))
     for account_id,account in accounts.items():
         scope='ledger_shadow.sqlite:account:'+account_id;issues=[];cash=0;frozen=0;quantity={};frozen_quantity={};previous='';event_fill_ids=[]
+        lifecycle_accounts={r['account_id'] for r in tables.get('ledger_account_protocols',[])}
+        if account_id in lifecycle_accounts:
+            try:
+                from apps.api.ledger_lifecycle_replay import build_lifecycle_bundle,verify_lifecycle_bundle
+                if not connections:raise ValueError('Lifecycle needs a read-only source connection')
+                bundle=build_lifecycle_bundle(connections['ledger_shadow.sqlite'],account_id)
+                result=verify_lifecycle_bundle(bundle['snapshot'],bundle['expected_sha256'])
+                if result['status']!='VERIFIED_HISTORICAL_ACCOUNTING':raise ValueError('Lifecycle replay failed')
+                from apps.api.ledger_monthly_reports import build_monthly_history
+                build_monthly_history(connections['ledger_shadow.sqlite'],account_id)
+                summaries.append({'account_id':account_id,'status':'EXACT','scope':'FULL_LOCAL_ACCOUNT_LIFECYCLE',
+                                  'event_head_sha256':bundle['snapshot']['event_head_sha256'],
+                                  'replay_sha256':bundle['expected_sha256'],'issues':[]})
+            except Exception:
+                _add(output,'LIFECYCLE_REPLAY_MISMATCH',scope)
+                summaries.append({'account_id':account_id,'status':'MISMATCH','issues':['LIFECYCLE_REPLAY_MISMATCH']})
+            continue
         events=sorted((r for r in tables['ledger_events'] if r['account_id']==account_id),key=lambda r:r['sequence'])
         allowed={'ACCOUNT_OPENED','ORDER_ACCEPTED','FILL','CANCEL_CONFIRMED','RECONCILIATION'}
         if not events or events[0]['event_type']!='ACCOUNT_OPENED':issues.append('OPEN_EVENT_MISSING')
@@ -305,8 +329,8 @@ def _ledger(rows):
 
 def reconcile_ledger(runtime):
     try:
-        with _snapshot(runtime) as (_,_,rows,_):
-            issues,summaries=_ledger(rows)
+        with _snapshot(runtime) as (_,connections,rows,_):
+            issues,summaries=_ledger(rows,connections)
             return {'status':'MISMATCH' if issues else 'EXACT','accounts':summaries,'blockers':issues}
     except (sqlite3.Error,KeyError,TypeError,ValueError) as exc:
         if isinstance(exc,ReleaseError):raise
@@ -426,7 +450,13 @@ def blockers(runtime, cost_settlements=None):
                 if row['account_id'] not in last or (row['created_at'],row['id'])>(last[row['account_id']]['created_at'],last[row['account_id']]['id']):last[row['account_id']]=row
             for account_id,row in last.items():
                 if row['status']!='MATCH' or json.loads(row['differences']):_add(output,'RECOVERY_RECONCILIATION_MISMATCH','account:'+account_id)
-            issues,_=_ledger(rows);output.extend(issues)
+            if 'ledger_account_restrictions' in ledger:
+                counts('ledger_account_restrictions','RECOVERY_ACCOUNT_REASON_RESTRICTED',lambda r:r['status']=='ACTIVE',db='ledger_shadow.sqlite')
+            if 'ledger_exit_intents' in ledger:
+                counts('ledger_exit_intents','RECOVERY_PENDING_EXIT_UNRESOLVED',lambda r:r['status']!='COMPLETED' or r['remaining_qty']!=0,db='ledger_shadow.sqlite')
+            if 'ledger_obligations' in ledger:
+                counts('ledger_obligations','RECOVERY_ACCOUNT_OBLIGATION_UNSETTLED',lambda r:r['remaining']!=0,db='ledger_shadow.sqlite')
+            issues,_=_ledger(rows,connections);output.extend(issues)
             counts('shadow_accounts','RECOVERY_SHADOW_PAUSED_OR_ENABLED',lambda r:r['paused']!=0 or r['enabled']!=0)
             counts('shadow_daily_runs','RECOVERY_SHADOW_RUN_UNRESOLVED',lambda r:r['status'] not in ('COMPLETED','RECONCILED_MISSING'))
             shadow_heads={}

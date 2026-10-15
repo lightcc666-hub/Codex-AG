@@ -1,0 +1,41 @@
+F........                                                                [100%]
+=================================== FAILURES ===================================
+______ test_second_account_opened_cannot_mint_cash_with_rehashed_history _______
+
+client = <starlette.testclient.TestClient object at 0x7fa42b736ea0>
+
+    def test_second_account_opened_cannot_mint_cash_with_rehashed_history(client):
+        account, _ = setup(client)
+        snapshot = capture(client, account)
+        opening = deepcopy(snapshot['ledger_events'][0])
+        opening.update(id='forged_second_open', sequence=snapshot['ledger_events'][-1]['sequence']+1,
+                       cash_delta=100, trade_date=DAYS[0])
+        snapshot['ledger_events'].append(opening)
+        for key in ('cash', 'available_cash', 'available_to_increase_risk_cny'):
+            assert snapshot['account'][key] == '20000.00'
+            snapshot['account'][key] = '20001.00'
+        rechain(snapshot)
+>       reject(verify(client, snapshot))
+
+tests/test_cont47_independent.py:62: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [200 OK]>
+
+    def reject(response):
+>       assert response.status_code in (409, 422), response.text
+E       AssertionError: {"status":"VERIFIED_HISTORICAL_ACCOUNTING","account":{"id":"acc_821bd64d68e848d4bf694cc79ac0a3e2","name":"独立合成账户黄金","environment":"shadow","initial_cash":"20000.00","cash":"20001.00","frozen_cash":"0.00","restricted":false,"last_trade_date":"2026-01-05","created_at":"2026-10-15T06:08:51.198207+00:00","available_cash":"20001.00","positions":[{"symbol":"SH.600000","quantity":1000,"sellable_quantity":0,"frozen_quantity":0,"today_buy_quantity":1000,"lots":[{"id":"lot_b7f50a8e13114cea9854753203df951b","buy_date":"2026-01-05","quantity":1000,"cost":"10000.00","frozen_quantity":0,"fill_id":null}],"cost":"10000.00","average_cost":"10.000000","valuation_status":"COST_ONLY_NO_LIVE_QUOTE","trade_cost_cny":"10000.00","reference_cost_cny":"10000.00","unsettled_quantity":0,"market_value_cny":null}],"orders":[],"as_of":"2026-01-05","simulation":true,"rules_version":"manual-shadow-v1","cost_policy":{"commission_rate":"0.0003","minimum_commission":"5.00","sell_stamp_tax":"0.0005","cost_basis":"FIFO_LOTS"},"limitations":["手工成交模拟，不是实际前向观察或券商回报","仅工作日日期校验，交易所节假日日历与实时行情未接入","未模拟排队、冲击、涨跌停、停牌、公司行为及生产风险限额"],"protocol":{"cost_method":"FIFO_CENTS_V1","transport":"LOCAL_ASYNC_SIMULATOR","session_dates":["2026-01-05","2026-01-06","2026-01-07","2026-01-08","2026-01-09","2026-01-12","2026-01-13","2026-01-14"],"calendar_label":"独立声明的合成会话，非交易所日历","synthetic":true,"account_id":"acc_821bd64d68e848d4bf694cc79ac0a3e2","registered_at":"2026-10-15T06:08:51.225275+00:00","source_authority":"USER_DECLARED_SYNTHETIC","baseline":{"ledger_lot_origins":[],"ledger_reference_adjustments":[],"ledger_obligations":[],"ledger_exit_intents":[],"ledger_simulator_orders":[],"ledger_account_restrictions":[],"lots":[]},"baseline_head":"90c9bdb00920b860b6de4272062811c15285f61610e714d97dba6d425554c029"},"available_to_increase_risk_cny":"20001.00","receivables_cny":"0.00","liabilities_cny":"0.00","unsettled_positions":[],"reference_cost_cny":"10000.00","market_value_cny":null,"nav_cny":null,"restrictions":[],"event_head_sha256":"f59c0d48bd2e5c9b3983e4503e8017d491de347e50c92a8d8e685a39840b2ae6","mode":"LOCAL_ASYNC_SIMULATOR","live_authorized":false},"event_head_sha256":"f59c0d48bd2e5c9b3983e4503e8017d491de347e50c92a8d8e685a39840b2ae6","live_authorized":false,"current_authority_restored":false,"scope":"LOCAL_SIMULATOR_HISTORY_NOT_REAL_FORWARD_EVIDENCE"}
+E       assert 200 in (409, 422)
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests/test_cont47_independent.py:48: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont47/evidence/round-3/independent-attempt1.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont47_independent.py::test_second_account_opened_cannot_mint_cash_with_rehashed_history
+1 failed, 8 passed, 1 warning in 4.64s

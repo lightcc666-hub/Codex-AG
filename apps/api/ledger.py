@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
-from .core import database, db, digest, now, require_running, uid
+from .core import database, db, digest, now, require_running, uid, account_coordinator
 
 router = APIRouter()
 DB_NAME = 'ledger_shadow.sqlite'
@@ -182,8 +182,13 @@ class ReconciliationInput(Input):
 
 
 def init_db(var_dir):
-    with database(var_dir, DB_NAME) as connection:
+    with account_coordinator(var_dir), database(var_dir, DB_NAME) as connection:
+        fresh = not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='accounts'").fetchone()
         schema(connection)
+        if fresh:
+            from .ledger_lifecycle_schema import apply_schema
+            apply_schema(connection)
+            connection.execute('PRAGMA user_version=1')
 
 
 def schema(c):
@@ -263,6 +268,9 @@ def event(c, account_id, event_type, *, order_id=None, symbol=None, trade_date=N
             'cash_delta': cash_delta, 'frozen_cash_delta': frozen_cash_delta,
             'frozen_quantity_delta': frozen_quantity_delta, 'details': details or {},
             'previous_hash': previous['event_hash'] if previous else '', 'created_at': now()}
+    from .ledger_lifecycle import protocol, capture
+    if protocol(c,account_id):
+        body['details']={**body['details'],'lifecycle_state':capture(c,account_id)}
     event_hash = digest(body)
     stored = dict(body, details=json.dumps(body['details'], ensure_ascii=False, sort_keys=True), event_hash=event_hash)
     keys = list(stored)
@@ -300,7 +308,8 @@ def positions(c, account_id, as_of):
         item['quantity'] += lot['quantity']
         item['frozen_quantity'] += lot['frozen']
         item['today_buy_quantity'] += lot['quantity'] if lot['buy_date'] == as_of else 0
-        item['sellable_quantity'] += max(0, lot['quantity'] - lot['frozen']) if lot['buy_date'] < as_of else 0
+        from .ledger_lifecycle import sellable_from
+        item['sellable_quantity'] += max(0, lot['quantity'] - lot['frozen']) if sellable_from(c, lot, as_of) else 0
         item['_cost'] += lot['cost']
         item['lots'].append({'id': lot['id'], 'buy_date': lot['buy_date'], 'quantity': lot['quantity'],
                              'cost': money(lot['cost']), 'frozen_quantity': lot['frozen'], 'fill_id': lot['fill_id']})
@@ -347,7 +356,7 @@ def list_accounts(request: Request):
 
 @router.post('/accounts', status_code=201)
 def create_account(body: AccountInput, request: Request):
-    with db(request, DB_NAME) as c:
+    with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
         schema(c)
         account_id = uid('acc')
         initial = cents(body.initial_cash)
@@ -372,7 +381,7 @@ def get_positions(account_id: str, request: Request, as_of: date | None = None):
 
 @router.post('/accounts/{account_id}/orders', status_code=201)
 def create_order(account_id: str, body: OrderInput, request: Request):
-    with db(request, DB_NAME) as c:
+    with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
         schema(c)
         account = account_row(c, account_id)
         payload_hash = digest(body.model_dump(exclude={'client_order_id'}))
@@ -386,6 +395,8 @@ def create_order(account_id: str, body: OrderInput, request: Request):
         if account['restricted']:
             fail('ACCOUNT_RESTRICTED', '账户存在未解决对账差异，完成一致对账后方可下单')
         ensure_date(account, body.trade_date)
+        from .ledger_lifecycle import assert_order_allowed
+        assert_order_allowed(c, account_id, body.trade_date)
         if body.quote_time:
             timestamp = datetime.fromisoformat(body.quote_time)
             age = (datetime.now(timezone.utc) - timestamp).total_seconds()
@@ -401,6 +412,8 @@ def create_order(account_id: str, body: OrderInput, request: Request):
             if body.quantity % 100:
                 fail('INVALID_LOT_SIZE', '买入数量必须为 100 股的整数倍', 422)
             reserved = notional + fee(notional)
+            from .ledger_lifecycle import assert_buy_budget
+            assert_buy_budget(c,account_id,body.symbol,reserved)
             if reserved > account['cash'] - account['frozen_cash']:
                 fail('INSUFFICIENT_CASH', '可用现金不足，委托预留已包含最低佣金')
         else:
@@ -412,7 +425,9 @@ def create_order(account_id: str, body: OrderInput, request: Request):
                 fail('INVALID_ODD_LOT', '零股卖出必须一次卖出全部剩余可卖数量', 422)
             remaining = body.quantity
             for lot in position['lots']:
-                available = lot['quantity'] - lot['frozen_quantity'] if lot['buy_date'] < body.trade_date else 0
+                from .ledger_lifecycle import sellable_from
+                raw_lot = c.execute('SELECT * FROM lots WHERE id=?',(lot['id'],)).fetchone()
+                available = lot['quantity'] - lot['frozen_quantity'] if sellable_from(c, raw_lot, body.trade_date) else 0
                 take = min(available, remaining)
                 if take:
                     lots.append((lot['id'], take))
@@ -432,6 +447,8 @@ def create_order(account_id: str, body: OrderInput, request: Request):
               frozen_cash_delta=reserved, frozen_quantity_delta=body.quantity if body.side == 'SELL' else 0,
               details={'client_order_id': client_id, 'quantity': body.quantity, 'price': body.price, 'side': body.side,
                        'rules_version': RULES_VERSION, 'input_hash': payload_hash, 'account_snapshot_hash': digest(dict(account))})
+        from .ledger_lifecycle import after_order
+        after_order(c, account_id, order_id)
         return serialize_order(order_row(c, order_id))
 
 
@@ -449,7 +466,7 @@ def list_orders(request: Request, account_id: str | None = None):
 
 @router.post('/orders/{order_id}/fills', status_code=201)
 def fill_order(order_id: str, body: FillInput, request: Request):
-    with db(request, DB_NAME) as c:
+    with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
         schema(c)
         order = order_row(c, order_id)
         account = account_row(c, order['account_id'])
@@ -459,7 +476,10 @@ def fill_order(order_id: str, body: FillInput, request: Request):
             if previous['payload_hash'] != payload_hash:
                 fail('EXECUTION_CONFLICT', '唯一成交标识已用于不同成交内容')
             return {'fill': serialize_fill(previous), 'order': serialize_order(order), 'duplicate': True}
-        if order['status'] not in ('ACCEPTED', 'PARTIALLY_FILLED'):
+        from .ledger_lifecycle import before_fill
+        lifecycle_before = before_fill(c, order)
+        allowed_status = ('ACCEPTED','PARTIALLY_FILLED','UNKNOWN','CANCEL_REQUESTED') if lifecycle_before is not None else ('ACCEPTED','PARTIALLY_FILLED')
+        if order['status'] not in allowed_status:
             fail('ORDER_NOT_FILLABLE', '终态订单不可再添加模拟成交')
         ensure_date(account, body.trade_date)
         if body.trade_date < order['trade_date']:
@@ -526,17 +546,21 @@ def fill_order(order_id: str, body: FillInput, request: Request):
               frozen_quantity_delta=-body.quantity if order['side'] == 'SELL' else 0,
               details={'fill_id': fill_id, 'execution_id': body.execution_id, 'price': body.price,
                        'commission': money(commission), 'stamp_tax': money(stamp_delta), 'realized_pnl': money(realized_pnl)})
+        from .ledger_lifecycle import after_fill
+        after_fill(c, order, fill_id, lifecycle_before)
         return {'fill': serialize_fill(c.execute('SELECT * FROM fills WHERE id=?', (fill_id,)).fetchone()),
                 'order': serialize_order(order_row(c, order_id)), 'duplicate': False}
 
 
 @router.post('/orders/{order_id}/cancel')
 def cancel_order(order_id: str, request: Request):
-    with db(request, DB_NAME) as c:
+    with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
         schema(c)
         order = order_row(c, order_id)
         if order['status'] in ('CANCELLED', 'FILLED'):
             return serialize_order(order)
+        from .ledger_lifecycle import request_cancel
+        if request_cancel(c, order): return serialize_order(order_row(c, order_id))
         remaining = order['quantity'] - order['filled_quantity']
         c.execute('DELETE FROM lot_reservations WHERE order_id=?', (order_id,))
         c.execute('UPDATE accounts SET frozen_cash=frozen_cash-? WHERE id=?', (order['reserved_cash'], order['account_id']))
@@ -545,6 +569,8 @@ def cancel_order(order_id: str, request: Request):
               trade_date=account_row(c, order['account_id'])['last_trade_date'],
               frozen_cash_delta=-order['reserved_cash'], frozen_quantity_delta=-remaining if order['side'] == 'SELL' else 0,
               details={'source': 'manual-local-simulator', 'cancel_request_and_confirmation': 'atomic local simulation only'})
+        from .ledger_lifecycle import after_cancel
+        after_cancel(c, order)
         return serialize_order(order_row(c, order_id))
 
 
@@ -567,7 +593,7 @@ def list_reconciliations(account_id: str, request: Request):
 
 @router.post('/accounts/{account_id}/reconciliations', status_code=201)
 def reconcile(account_id: str, body: ReconciliationInput, request: Request):
-    with db(request, DB_NAME) as c:
+    with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
         schema(c)
         state = snapshot(c, account_id)
         expected = body.model_dump(exclude_none=True)
@@ -590,6 +616,8 @@ def reconcile(account_id: str, body: ReconciliationInput, request: Request):
                   (identity, account_id, status, json.dumps(expected, ensure_ascii=False), json.dumps(actual, ensure_ascii=False),
                    json.dumps(differences, ensure_ascii=False), body.notes, now()))
         c.execute('UPDATE accounts SET restricted=? WHERE id=?', (int(bool(differences)), account_id))
+        from .ledger_lifecycle import protocol, restriction
+        if protocol(c,account_id): restriction(c,account_id,'RECONCILIATION','account',bool(differences))
         event(c, account_id, 'RECONCILIATION', trade_date=state['last_trade_date'], details={'reconciliation_id': identity, 'status': status, 'differences': differences})
         return recon_result(c.execute('SELECT * FROM reconciliations WHERE id=?', (identity,)).fetchone())
 

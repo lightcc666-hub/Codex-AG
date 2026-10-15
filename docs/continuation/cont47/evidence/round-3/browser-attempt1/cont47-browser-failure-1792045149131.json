@@ -1,0 +1,573 @@
+{
+  "message": "Error: /accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/monthly-reports {\"error\":{\"code\":\"INTERNAL_ERROR\",\"message\":\"服务处理失败，结果尚未确认\",\"request_id\":\"req_000c091cb05f4be88df7896c8c4353a8\",\"retryable\":false,\"resource_scope\":\"本次研究账户请求\",\"next_action\":\"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。\"},\"request_id\":\"req_000c091cb05f4be88df7896c8c4353a8\"}",
+  "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+  "responses": [
+    {
+      "label": "创建模拟账户",
+      "path": "/accounts",
+      "status": 201,
+      "value": {
+        "id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "name": "CONT47独立合成账户普通旅程",
+        "environment": "shadow",
+        "initial_cash": "20000.00",
+        "cash": "20000.00",
+        "frozen_cash": "0.00",
+        "restricted": false,
+        "last_trade_date": null,
+        "created_at": "2026-10-15T06:19:03.391515+00:00",
+        "available_cash": "20000.00",
+        "positions": [],
+        "orders": [],
+        "as_of": "2026-10-15",
+        "simulation": true,
+        "rules_version": "manual-shadow-v1",
+        "cost_policy": {
+          "commission_rate": "0.0003",
+          "minimum_commission": "5.00",
+          "sell_stamp_tax": "0.0005",
+          "cost_basis": "FIFO_LOTS"
+        },
+        "limitations": [
+          "手工成交模拟，不是实际前向观察或券商回报",
+          "仅工作日日期校验，交易所节假日日历与实时行情未接入",
+          "未模拟排队、冲击、涨跌停、停牌、公司行为及生产风险限额"
+        ]
+      }
+    },
+    {
+      "label": "提交固定 FIFO 成本与模拟协议",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/lifecycle-protocol",
+      "status": 201,
+      "value": {
+        "protocol": {
+          "session_dates": [
+            "2026-01-05",
+            "2026-01-06",
+            "2026-01-07",
+            "2026-01-08",
+            "2026-01-09",
+            "2026-01-12"
+          ],
+          "calendar_label": "人工声明合成工作日，不是交易所日历",
+          "cost_method": "FIFO_CENTS_V1",
+          "transport": "LOCAL_ASYNC_SIMULATOR",
+          "synthetic": true,
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "registered_at": "2026-10-15T06:19:03.819185+00:00",
+          "source_authority": "USER_DECLARED_SYNTHETIC",
+          "baseline": {
+            "ledger_lot_origins": [],
+            "ledger_reference_adjustments": [],
+            "ledger_obligations": [],
+            "ledger_exit_intents": [],
+            "ledger_simulator_orders": [],
+            "ledger_account_restrictions": [],
+            "lots": []
+          },
+          "baseline_head": "b9709f224503f20365ef094d8e322bef81a34039ad44b00ded903cb878915924"
+        },
+        "business_session": "2026-01-05",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "c39095fbea9d59186f2ce341c4c4af1fff1ac8317292c479d08542a76c2b1026"
+      }
+    },
+    {
+      "label": "提交登记初始来源批次",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/initial-transfers",
+      "status": 201,
+      "value": {
+        "lot_id": "lot_bc34f93133024ef5b86d27b9b2b84674",
+        "business_session": "2026-01-05",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "9d2f1c46d8f2c974ced3ecb68799e5c6e1f593e8446087183a5bbce2f02e1137"
+      }
+    },
+    {
+      "label": "提交参考成本补偿",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/reference-compensations",
+      "status": 201,
+      "value": {
+        "lot_id": "lot_bc34f93133024ef5b86d27b9b2b84674",
+        "reference_delta_cny": "-11000.00",
+        "business_session": "2026-01-05",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "e74f709b45cd03e71f33faa2f3f874333280589e4f80ed9358cbc2a701b27813"
+      }
+    },
+    {
+      "label": "提交确认账户费用负债",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/liabilities",
+      "status": 201,
+      "value": {
+        "liability_id": "obl_037898c8ecec45519f8a89dee3bc46f5",
+        "business_session": "2026-01-05",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "6c1ac93566aad86f0186208f55e7336f18fbfce71fd1e60f71fefeefee9b8789"
+      }
+    },
+    {
+      "label": "提交结算已确认负债",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/liabilities/obl_037898c8ecec45519f8a89dee3bc46f5/settlements",
+      "status": 200,
+      "value": {
+        "liability_id": "obl_037898c8ecec45519f8a89dee3bc46f5",
+        "remaining_cny": "0.00",
+        "business_session": "2026-01-05",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "d7413eadf4637e17222d84dcd7fc2708ae48ac2c9d68fa16b33f1ee666bf36e5"
+      }
+    },
+    {
+      "label": "提交登记公司行为",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/corporate-actions",
+      "status": 201,
+      "value": {
+        "action_id": "action_8c6295a7da4a4f598574b74d29417203",
+        "business_session": "2026-01-06",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "8ccdb9fb58235073802f3850ac42c146f61629337bff236149e52665d666b896"
+      }
+    },
+    {
+      "label": "提交登记公司行为",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/corporate-actions",
+      "status": 201,
+      "value": {
+        "action_id": "action_a033c1525d714e82b321785cc54412f1",
+        "business_session": "2026-01-06",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "0e0bd24d07e8628669c67727d17208d999ef820b682dc829cae1cdc25bf20a00"
+      }
+    },
+    {
+      "label": "提交登记多原因净退出",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/exit-intents",
+      "status": 201,
+      "value": {
+        "intent": {
+          "id": "exit_8534c00504b147aaa6bf695f25bddc12",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "symbol": "SH.600000",
+          "payload": {
+            "symbol": "SH.600000",
+            "trigger_time": "2026-01-06T14:55:00+08:00",
+            "session": "2026-01-06",
+            "reference_price_cny": "9.00",
+            "quote_time": "2026-01-06T15:00:00+08:00",
+            "blocking_reason": "LIMIT_DOWN",
+            "reasons": [
+              {
+                "reason_id": "risk",
+                "category": "FORCED_RISK",
+                "policy_version": "risk-fixed-v1",
+                "desired_qty": 700,
+                "reason": "固定合成风险退出"
+              },
+              {
+                "reason_id": "strategy",
+                "category": "STRATEGY_EXIT",
+                "policy_version": "strategy-fixed-v1",
+                "desired_qty": 1000,
+                "reason": "固定策略清仓"
+              }
+            ],
+            "business_key": "3b03bc65-41af-4a1f-8cd9-34d79d51854f",
+            "expected_head_sha256": "0e0bd24d07e8628669c67727d17208d999ef820b682dc829cae1cdc25bf20a00",
+            "target_qty": 1000,
+            "initial_quantity": 1000,
+            "full_exit": true,
+            "order_ids": [],
+            "last_observation": {
+              "session": "2026-01-06",
+              "reference_price_cny": "9.00",
+              "quote_time": "2026-01-06T15:00:00+08:00",
+              "blocking_reason": "LIMIT_DOWN"
+            },
+            "last_blocking_reason": "LIMIT_DOWN"
+          },
+          "status": "PENDING",
+          "remaining_qty": 1000,
+          "first_trigger_time": "2026-01-06T14:55:00+08:00",
+          "last_evaluated_session": "2026-01-06",
+          "desired_qty": 1000,
+          "eligible_qty": 1000,
+          "blocked_qty": 0,
+          "reserved_qty": 0,
+          "filled_qty": 0,
+          "waiting_sessions": 0,
+          "retry_conditions": [
+            "NEW_SESSION_OR_ACCOUNT_FACT",
+            "CURRENT_DECLARED_QUOTE",
+            "NO_UNRESOLVED_ORDER",
+            "RUNTIME_AUTHORIZED"
+          ],
+          "alert_level": "ACTION_REQUIRED",
+          "remaining_risk_cny": null,
+          "risk_valuation_status": "UNKNOWN_NO_INDEPENDENT_MARK"
+        },
+        "business_session": "2026-01-06",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "e889c3a375b01f4b1ea1445e15743d87b2d3f5958313cd9dc15dd081a200d189"
+      }
+    },
+    {
+      "label": "提交按当前事实重评退出",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/pending-exits/exit_8534c00504b147aaa6bf695f25bddc12/reevaluations",
+      "status": 200,
+      "value": {
+        "intent": {
+          "id": "exit_8534c00504b147aaa6bf695f25bddc12",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "symbol": "SH.600000",
+          "payload": {
+            "symbol": "SH.600000",
+            "trigger_time": "2026-01-06T14:55:00+08:00",
+            "session": "2026-01-06",
+            "reference_price_cny": "9.00",
+            "quote_time": "2026-01-06T15:00:00+08:00",
+            "blocking_reason": "LIMIT_DOWN",
+            "reasons": [
+              {
+                "reason_id": "risk",
+                "category": "FORCED_RISK",
+                "policy_version": "risk-fixed-v1",
+                "desired_qty": 700,
+                "reason": "固定合成风险退出"
+              },
+              {
+                "reason_id": "strategy",
+                "category": "STRATEGY_EXIT",
+                "policy_version": "strategy-fixed-v1",
+                "desired_qty": 1000,
+                "reason": "固定策略清仓"
+              }
+            ],
+            "business_key": "3b03bc65-41af-4a1f-8cd9-34d79d51854f",
+            "expected_head_sha256": "0e0bd24d07e8628669c67727d17208d999ef820b682dc829cae1cdc25bf20a00",
+            "target_qty": 1000,
+            "initial_quantity": 1000,
+            "full_exit": true,
+            "order_ids": [],
+            "last_observation": {
+              "session": "2026-01-07",
+              "reference_price_cny": "8.10",
+              "quote_time": "2026-01-07T15:00:00+08:00",
+              "blocking_reason": "HALTED"
+            },
+            "last_blocking_reason": "HALTED"
+          },
+          "status": "PENDING",
+          "remaining_qty": 1000,
+          "first_trigger_time": "2026-01-06T14:55:00+08:00",
+          "last_evaluated_session": "2026-01-07",
+          "desired_qty": 1000,
+          "eligible_qty": 1000,
+          "blocked_qty": 0,
+          "reserved_qty": 0,
+          "filled_qty": 0,
+          "waiting_sessions": 1,
+          "retry_conditions": [
+            "NEW_SESSION_OR_ACCOUNT_FACT",
+            "CURRENT_DECLARED_QUOTE",
+            "NO_UNRESOLVED_ORDER",
+            "RUNTIME_AUTHORIZED"
+          ],
+          "alert_level": "ACTION_REQUIRED",
+          "remaining_risk_cny": null,
+          "risk_valuation_status": "UNKNOWN_NO_INDEPENDENT_MARK"
+        },
+        "business_session": "2026-01-07",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "2991eb478b8ab23bcfc6767206f3dd7d214ac504b610878f20497c4b10be1390"
+      }
+    },
+    {
+      "label": "提交按当前事实重评退出",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/pending-exits/exit_8534c00504b147aaa6bf695f25bddc12/reevaluations",
+      "status": 200,
+      "value": {
+        "intent": {
+          "id": "exit_8534c00504b147aaa6bf695f25bddc12",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "symbol": "SH.600000",
+          "payload": {
+            "symbol": "SH.600000",
+            "trigger_time": "2026-01-06T14:55:00+08:00",
+            "session": "2026-01-06",
+            "reference_price_cny": "9.00",
+            "quote_time": "2026-01-06T15:00:00+08:00",
+            "blocking_reason": "LIMIT_DOWN",
+            "reasons": [
+              {
+                "reason_id": "risk",
+                "category": "FORCED_RISK",
+                "policy_version": "risk-fixed-v1",
+                "desired_qty": 700,
+                "reason": "固定合成风险退出"
+              },
+              {
+                "reason_id": "strategy",
+                "category": "STRATEGY_EXIT",
+                "policy_version": "strategy-fixed-v1",
+                "desired_qty": 1000,
+                "reason": "固定策略清仓"
+              }
+            ],
+            "business_key": "3b03bc65-41af-4a1f-8cd9-34d79d51854f",
+            "expected_head_sha256": "0e0bd24d07e8628669c67727d17208d999ef820b682dc829cae1cdc25bf20a00",
+            "target_qty": 1000,
+            "initial_quantity": 1000,
+            "full_exit": true,
+            "order_ids": [
+              "ord_c8bca8efaa6147c7bf3dfec56f5e4a90"
+            ],
+            "last_observation": {
+              "session": "2026-01-08",
+              "reference_price_cny": "9.00",
+              "quote_time": "2026-01-08T15:00:00+08:00",
+              "blocking_reason": null
+            },
+            "last_blocking_reason": null
+          },
+          "status": "PENDING",
+          "remaining_qty": 1000,
+          "first_trigger_time": "2026-01-06T14:55:00+08:00",
+          "last_evaluated_session": "2026-01-08",
+          "desired_qty": 1000,
+          "eligible_qty": 0,
+          "blocked_qty": 1000,
+          "reserved_qty": 1000,
+          "filled_qty": 0,
+          "waiting_sessions": 2,
+          "retry_conditions": [
+            "NEW_SESSION_OR_ACCOUNT_FACT",
+            "CURRENT_DECLARED_QUOTE",
+            "NO_UNRESOLVED_ORDER",
+            "RUNTIME_AUTHORIZED"
+          ],
+          "alert_level": "ACTION_REQUIRED",
+          "remaining_risk_cny": null,
+          "risk_valuation_status": "UNKNOWN_NO_INDEPENDENT_MARK"
+        },
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "2b447a1963a0be7aa45ce0de9259ac7031f5c6d5f65c0e45a2f94e2a78ace676"
+      }
+    },
+    {
+      "label": "提交确认模拟传输",
+      "path": "/orders/ord_c8bca8efaa6147c7bf3dfec56f5e4a90/simulator-dispatch",
+      "status": 200,
+      "value": {
+        "order": {
+          "id": "ord_c8bca8efaa6147c7bf3dfec56f5e4a90",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "client_order_id": "exit_8534c00504b147aaa6bf695f25bddc12:0",
+          "symbol": "SH.600000",
+          "side": "SELL",
+          "quantity": 1000,
+          "price": "9.00",
+          "trade_date": "2026-01-08",
+          "filled_quantity": 0,
+          "filled_notional": "0.00",
+          "commission": "0.00",
+          "stamp_tax": "0.00",
+          "reserved_cash": "0.00",
+          "status": "UNKNOWN",
+          "reason": "固定净退出:exit_8534c00504b147aaa6bf695f25bddc12",
+          "created_at": "2026-10-15T06:19:06.889614+00:00",
+          "updated_at": "2026-10-15T06:19:07.299822+00:00",
+          "remaining_quantity": 1000,
+          "environment": "shadow",
+          "simulation": true,
+          "rules_version": "manual-shadow-v1"
+        },
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "88ab5875c1a3e8b6f488a629cd58fecec60555f6dbda645a985ab907b97b0024"
+      }
+    },
+    {
+      "label": "提交查询原模拟订单",
+      "path": "/orders/ord_c8bca8efaa6147c7bf3dfec56f5e4a90/simulator-query",
+      "status": 200,
+      "value": {
+        "order": {
+          "id": "ord_c8bca8efaa6147c7bf3dfec56f5e4a90",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "client_order_id": "exit_8534c00504b147aaa6bf695f25bddc12:0",
+          "symbol": "SH.600000",
+          "side": "SELL",
+          "quantity": 1000,
+          "price": "9.00",
+          "trade_date": "2026-01-08",
+          "filled_quantity": 0,
+          "filled_notional": "0.00",
+          "commission": "0.00",
+          "stamp_tax": "0.00",
+          "reserved_cash": "0.00",
+          "status": "ACCEPTED",
+          "reason": "固定净退出:exit_8534c00504b147aaa6bf695f25bddc12",
+          "created_at": "2026-10-15T06:19:06.889614+00:00",
+          "updated_at": "2026-10-15T06:19:07.601290+00:00",
+          "remaining_quantity": 1000,
+          "environment": "shadow",
+          "simulation": true,
+          "rules_version": "manual-shadow-v1"
+        },
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "42d6ab0a63d87b629dcee9d98d57a6f5e9be0a7d55767cdf9cbd9e2bba61756b"
+      }
+    },
+    {
+      "label": "登记模拟成交",
+      "path": "/orders/ord_c8bca8efaa6147c7bf3dfec56f5e4a90/fills",
+      "status": 201,
+      "value": {
+        "fill": {
+          "id": "fill_2e34199772124da8baa7dfe9fe2d250a",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "order_id": "ord_c8bca8efaa6147c7bf3dfec56f5e4a90",
+          "execution_id": "cont47-browser-unique-600",
+          "quantity": 600,
+          "price": "9.00",
+          "trade_date": "2026-01-08",
+          "commission": "5.00",
+          "stamp_tax": "2.70",
+          "realized_pnl": "-607.70",
+          "created_at": "2026-10-15T06:19:07.755001+00:00",
+          "simulation": true
+        },
+        "order": {
+          "id": "ord_c8bca8efaa6147c7bf3dfec56f5e4a90",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "client_order_id": "exit_8534c00504b147aaa6bf695f25bddc12:0",
+          "symbol": "SH.600000",
+          "side": "SELL",
+          "quantity": 1000,
+          "price": "9.00",
+          "trade_date": "2026-01-08",
+          "filled_quantity": 600,
+          "filled_notional": "5400.00",
+          "commission": "5.00",
+          "stamp_tax": "2.70",
+          "reserved_cash": "0.00",
+          "status": "PARTIALLY_FILLED",
+          "reason": "固定净退出:exit_8534c00504b147aaa6bf695f25bddc12",
+          "created_at": "2026-10-15T06:19:06.889614+00:00",
+          "updated_at": "2026-10-15T06:19:07.755044+00:00",
+          "remaining_quantity": 400,
+          "environment": "shadow",
+          "simulation": true,
+          "rules_version": "manual-shadow-v1"
+        },
+        "duplicate": false
+      }
+    },
+    {
+      "label": "提交确认模拟撤单",
+      "path": "/orders/ord_c8bca8efaa6147c7bf3dfec56f5e4a90/simulator-cancel-confirm",
+      "status": 200,
+      "value": {
+        "order": {
+          "id": "ord_c8bca8efaa6147c7bf3dfec56f5e4a90",
+          "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+          "client_order_id": "exit_8534c00504b147aaa6bf695f25bddc12:0",
+          "symbol": "SH.600000",
+          "side": "SELL",
+          "quantity": 1000,
+          "price": "9.00",
+          "trade_date": "2026-01-08",
+          "filled_quantity": 600,
+          "filled_notional": "5400.00",
+          "commission": "5.00",
+          "stamp_tax": "2.70",
+          "reserved_cash": "0.00",
+          "status": "CANCELLED",
+          "reason": "固定净退出:exit_8534c00504b147aaa6bf695f25bddc12",
+          "created_at": "2026-10-15T06:19:06.889614+00:00",
+          "updated_at": "2026-10-15T06:19:08.084994+00:00",
+          "remaining_quantity": 400,
+          "environment": "shadow",
+          "simulation": true,
+          "rules_version": "manual-shadow-v1"
+        },
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "1cfb4deecd221cf2b675ad5fece4c8be82697337af41411b3537af8c686c6c1a"
+      }
+    },
+    {
+      "label": "提交确认公司行为交付",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/corporate-actions/action_8c6295a7da4a4f598574b74d29417203/credits",
+      "status": 200,
+      "value": {
+        "action_id": "action_8c6295a7da4a4f598574b74d29417203",
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "96cb3a3cc8e5b15598595f45d44649fe9b35c05ff276b00a6b6759f206abd278"
+      }
+    },
+    {
+      "label": "提交确认公司行为交付",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/corporate-actions/action_a033c1525d714e82b321785cc54412f1/credits",
+      "status": 200,
+      "value": {
+        "action_id": "action_a033c1525d714e82b321785cc54412f1",
+        "business_session": "2026-01-08",
+        "account_id": "acc_97cd311863ff4af9b2d1000b8724d1cf",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "f4b5608c8ed9ebd7665185992567a00b92fba7fef14959b5c4fd246650bd2704"
+      }
+    },
+    {
+      "label": "提交固定账户月报",
+      "path": "/accounts/acc_97cd311863ff4af9b2d1000b8724d1cf/monthly-reports",
+      "status": 500,
+      "value": {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "服务处理失败，结果尚未确认",
+          "request_id": "req_000c091cb05f4be88df7896c8c4353a8",
+          "retryable": false,
+          "resource_scope": "本次研究账户请求",
+          "next_action": "请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"
+        },
+        "request_id": "req_000c091cb05f4be88df7896c8c4353a8"
+      }
+    }
+  ],
+  "page_errors": [],
+  "forbidden_requests": []
+}

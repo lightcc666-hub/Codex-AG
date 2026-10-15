@@ -1,6 +1,6 @@
 """Shared storage primitives. API process owns writes; workers return results via API."""
 from __future__ import annotations
-import hashlib, json, sqlite3, threading, uuid
+import hashlib, json, os, sqlite3, threading, time, uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,6 +32,70 @@ def storage_coordinator(var_dir):
     submit writes to the API; this mutex is not a distributed lock.
     """
     return lock_for(Path(var_dir) / '.storage-coordinator')
+
+@contextmanager
+def account_coordinator(var_dir, *, timeout=5.0):
+    """Serialize account facts and STOP admission across local API processes.
+
+    Acquire before any database transaction, in the same thread-lock order as
+    database(). This is admission serialization, not a cross-database commit.
+    Re-entry is scoped to the current thread and PID (including after fork).
+    Linux is exercised in acceptance; Windows remains separately unverified.
+    """
+    directory = Path(var_dir).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    key = (os.getpid(), str(directory))
+    with storage_coordinator(directory):
+        held = getattr(_local, 'account_locks', None)
+        if held is None:
+            held = _local.account_locks = set()
+        if key in held:
+            yield
+            return
+        active = getattr(_local, 'connections', {})
+        if any(Path(path).parent == directory for path in active):
+            raise HTTPException(409, {'code': 'ACCOUNT_LOCK_ORDER_INVALID', 'message': '账户协调必须在数据库事务之前取得'})
+        path = directory / '.account-write.lock'
+        if path.is_symlink():
+            raise HTTPException(409, {'code': 'ACCOUNT_LOCK_INVALID', 'message': '账户协调锁不能是符号链接'})
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        acquired = False
+        try:
+            if os.name == 'nt' and os.fstat(fd).st_size == 0:
+                os.write(fd, b'\0')
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    if os.name == 'posix':
+                        import fcntl
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    elif os.name == 'nt':
+                        import msvcrt
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    else:
+                        raise HTTPException(503, {'code': 'ACCOUNT_PLATFORM_UNSUPPORTED', 'message': '当前平台缺少已支持的账户协调锁'})
+                    acquired = True
+                    break
+                except (BlockingIOError, PermissionError):
+                    if time.monotonic() >= deadline:
+                        raise HTTPException(503, {'code': 'ACCOUNT_COORDINATOR_BUSY', 'message': '账户事实正在处理，请查询原请求结果后重试'})
+                    time.sleep(0.01)
+            held.add(key)
+            try:
+                yield
+            finally:
+                held.remove(key)
+        finally:
+            if acquired:
+                if os.name == 'posix':
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                elif os.name == 'nt':
+                    import msvcrt
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            os.close(fd)
 
 def connect(path):
     path = Path(path)
