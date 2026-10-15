@@ -1,0 +1,92 @@
+{
+  "nodes": [
+    {
+      "id": "baseline",
+      "dependencies": [],
+      "status": "DONE"
+    },
+    {
+      "id": "contract",
+      "dependencies": [
+        "baseline"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "backend",
+      "dependencies": [
+        "contract"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "frontend",
+      "dependencies": [
+        "contract"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "independent_review",
+      "dependencies": [
+        "backend",
+        "frontend"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "domain_security",
+      "dependencies": [
+        "backend",
+        "independent_review"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "user_journey",
+      "dependencies": [
+        "frontend",
+        "domain_security"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "freeze",
+      "dependencies": [
+        "user_journey"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "final_all_checks",
+      "dependencies": [
+        "freeze"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "final_acceptance",
+      "dependencies": [
+        "final_all_checks"
+      ],
+      "status": "DONE"
+    },
+    {
+      "id": "private_sync_readback",
+      "dependencies": [
+        "final_acceptance"
+      ],
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "next_account_exit_contract",
+      "dependencies": [
+        "baseline"
+      ],
+      "status": "DONE"
+    }
+  ],
+  "next_contract_is_design_only": true,
+  "live_trading_authorized": false,
+  "next_implementation_blocker": "planning/next-package-capacity-block.json"
+}

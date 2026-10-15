@@ -12,6 +12,8 @@ from .models import verify_model_report_identity
 from .comparison_engine import ExitPolicy,compare_targets
 from .comparison_evaluation import BenchmarkVersion,BootstrapSpec,evaluate_comparison,VERSION
 from .research_metrics import MetricsSpec,VERSION as METRICS_VERSION
+from . import research_campaign as campaign
+from .research_campaign import CampaignBinding
 router=APIRouter()
 
 def review_overlay(var,result,inputs):
@@ -20,7 +22,7 @@ def review_overlay(var,result,inputs):
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','research_metrics.py')
+    names=('research_campaign.py','research_campaign_statistics.py','comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','research_metrics.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment_identity():
     root=Path(__file__).resolve().parents[2]
@@ -42,6 +44,7 @@ def init_db(var):
 
 class ComparisonInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
+    campaign:CampaignBinding|None=None
     name:str=Field(min_length=1,max_length=120)
     hypothesis:str=Field(min_length=1,max_length=2000)
     target_id:str=Field(min_length=1,max_length=100)
@@ -117,6 +120,7 @@ def create_comparison(body:ComparisonInput,request:Request):
              'scope_key':digest({'dataset':inputs['dataset_content'],'start':common['start_date'],'end':common['end_date']})}
     with db(request) as c:
         obj=store_object(var,'comparison',content)
+        campaign.bind_plan(c,var,'COMPARISON',obj,body.campaign)
         c.execute('INSERT OR IGNORE INTO comparison_registrations VALUES(?,?,?,?,?)',(obj['id'],content['scope_key'],common['start_date'],common['end_date'],content['method_timing']['proposal_created_at']))
     return obj
 
@@ -150,7 +154,7 @@ def comparisons(request:Request,limit:int=Query(100,ge=1,le=200)):return _list(r
 @router.get('/portfolio-comparisons/{identifier}')
 def comparison(identifier:str,request:Request):
     var=request.app.state.var_dir;obj=read_object(var,identifier,'comparison');attempts,scope=_history(var,identifier)
-    return review_overlay(var,{**obj,'attempts':attempts,'scope_attempts':scope},obj['content']['target_bindings'])
+    return review_overlay(var,{**obj,'attempts':attempts,'scope_attempts':scope,'campaign_status':campaign.plan_status(var,'COMPARISON',obj)},obj['content']['target_bindings'])
 
 def _queue(identifier,request,kind):
     from .jobs import enqueue,get_job
@@ -165,7 +169,10 @@ def _queue(identifier,request,kind):
         if kind=='REPRODUCE' and not prior:fail('COMPARISON_PRIOR_REPORT_REQUIRED','需要已发表的固定清单报告才能比较复现差异')
         if c.execute("SELECT COUNT(*) FROM jobs WHERE kind='portfolio_comparison' AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')").fetchone()[0]>=2:fail('COMPARISON_QUEUE_BUDGET','最多同时两个有界比较任务')
         stamp=now();payload={'comparison_id':identifier,'attempt_no':len(attempts)+1,'run_kind':kind,'prior_report_id':prior,'requested_at':stamp,'code_sha256':digest(code_identity())}
+        reservation=campaign.prepare_run(c,var,'COMPARISON',obj,kind)
+        if reservation is not None:payload['campaign_reservation']=reservation
         job=enqueue(request,'portfolio_comparison',payload)
+        campaign.commit_run(c,var,reservation,job['id'])
         c.execute('INSERT INTO comparison_runs VALUES(?,?,?,?,?,?)',(identifier,len(attempts)+1,job['id'],kind,prior,stamp))
     return {**job,'job_id':job['id'],'comparison_id':identifier}
 @router.post('/portfolio-comparisons/{identifier}/runs',status_code=202)
@@ -216,6 +223,7 @@ def execute_comparison(payload,var):
     with database(var) as c:
         attempt=c.execute('SELECT * FROM comparison_runs WHERE comparison_id=? AND attempt_no=?',(obj['id'],payload['attempt_no'])).fetchone()
     if not attempt or any(attempt[k]!=payload[k] for k in ('run_kind','prior_report_id')) or attempt['created_at']!=payload['requested_at']:fail('COMPARISON_ATTEMPT_IDENTITY','任务与尝试登记不一致')
+    campaign.verify_run(var,'COMPARISON',obj,payload,attempt['job_id'])
     target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=resolved
     arms=compare_targets(target['target'],batch,rows,reference,rules,config.end_date.isoformat(),[p.model_dump(mode='json') for p in config.exit_policies],action_version=actions,flow_version=flows,deadline=started+config.max_seconds)
     arms,evaluation=evaluate_comparison(arms,rows,flows,config.uncertainty,benchmark['content'] if benchmark else None,metrics_spec=config.metrics)

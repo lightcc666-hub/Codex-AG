@@ -101,6 +101,8 @@ def cancel(job_id:str,request:Request):
         c.execute('UPDATE jobs SET cancel_requested=1,status=?,updated_at=? WHERE id=?',(status,now(),job_id))
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
+        from .research_campaign import record_job_state
+        record_job_state(c,request.app.state.var_dir,job_id)
         event(c,job_id,'CANCEL_REQUESTED',{'safe_point_confirmed':status=='CANCELLED'})
         return decode(c.execute('SELECT * FROM jobs WHERE id=?',(job_id,)).fetchone(),request.app.state.var_dir)
 
@@ -159,6 +161,8 @@ def claim(body:Claim,request:Request):
                 c.execute('UPDATE jobs SET error=? WHERE id=?',('训练进程终止状态未知；保留并发占用，禁止自动重试或视为安全取消',row['id']))
             from .walkforward_research import record_governance_job_terminal
             record_governance_job_terminal(request.app.state.var_dir,row['id'])
+            from .research_campaign import record_job_state
+            record_job_state(c,request.app.state.var_dir,row['id'])
             event(c,row['id'],'LEASE_EXPIRED',{'next_state':state,'fence':row['fence']})
         # Legacy rows remain visible and cannot monopolize the head of the queue.
         for legacy in c.execute("SELECT j.* FROM jobs j LEFT JOIN training_reservations r ON j.id=r.job_id WHERE j.kind='model_train' AND j.status='QUEUED' AND r.job_id IS NULL").fetchall():
@@ -184,6 +188,8 @@ def claim(body:Claim,request:Request):
         if row['kind']=='model_train':
             from .training_recovery import capture_process
             capture_process(c,request.app.state.var_dir,fresh,body.worker_id)
+        from .research_campaign import record_job_state
+        record_job_state(c,request.app.state.var_dir,row['id'])
         event(c,row['id'],'CLAIMED',{'worker':body.worker_id,'attempt':fresh['attempt'],'fence':fresh['fence']})
         return {'job':decode(fresh,request.app.state.var_dir)}
 
@@ -259,6 +265,8 @@ def complete(job_id:str,body:Completion,request:Request):
         c.execute('UPDATE jobs SET status=?,result=?,error=?,lease_until=NULL,updated_at=? WHERE id=?',(state,json.dumps(result,ensure_ascii=False) if result is not None else None,error,now(),job_id))
         from .walkforward_research import record_governance_job_terminal
         record_governance_job_terminal(request.app.state.var_dir,job_id)
+        from .research_campaign import record_job_state
+        record_job_state(c,request.app.state.var_dir,job_id)
         event(c,job_id,state,{'fence':body.fence})
         if body.document_diagnostic is not None:
             event(c,job_id,'DOCUMENT_STORAGE_DIAGNOSTIC',{'attempt':row['attempt'],'fence':body.fence,

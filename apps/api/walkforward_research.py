@@ -19,11 +19,13 @@ from . import research_governance as governance
 from .research_governance import GovernanceSpec
 from .research_access import bounded_access,record_event,state,lineage
 from .portfolio_engine import aware
+from . import research_campaign as campaign
+from .research_campaign import CampaignBinding
 router=APIRouter()
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def code_identity():
-    names=('research_gate.py','research_training_replay.py','research_stress.py','research_governance.py','research_replay.py','research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
+    names=('research_campaign.py','research_campaign_statistics.py','research_gate.py','research_training_replay.py','research_stress.py','research_governance.py','research_replay.py','research_metrics.py','walkforward_predictions.py','walkforward_portfolio_engine.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_research.py','walkforward_engine.py','research_access.py','models.py','data.py','reference_data.py','research_adjustments.py','research_views.py','jobs.py','security.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment():
     import platform
@@ -96,6 +98,7 @@ class PortfolioProtocol(Strict):
     schedule:PortfolioSchedule
 
 class PlanInput(Strict):
+    campaign:CampaignBinding|None=None
     portfolio:PortfolioProtocol|None=None
     metrics:MetricsSpec|None=None
     stress:StressSpec|None=None
@@ -224,6 +227,7 @@ def create_plan(body:PlanInput,request:Request):
              'budget':{'max_folds':len(body.plan.folds),'max_candidates_per_fold':len(model.candidate_alphas),'max_candidate_fits':len(body.plan.folds)*len(model.candidate_alphas),'max_seconds_per_task':body.max_seconds,'max_rows':20000,'paid_calls':0,'external_calls':0,'max_final_reservations_per_plan':1}}
     with db(request) as c:
         obj=store_object(var,'wf_plan',content)
+        campaign.bind_plan(c,var,'WALKFORWARD',obj,body.campaign)
         if body.governance is not None:governance.register_protocol(var,obj['id'],body.governance)
         c.execute('INSERT INTO walkforward_registrations VALUES(?,?,?,?,?,?,?,?)',(obj['id'],body.dataset_id,meta['content_sha256'],meta['start_date'],str(body.plan.folds[-1].test.end),str(body.plan.final_holdout.start),str(body.plan.final_holdout.end),content['created_at']))
         record_event(var,'PLAN_REGISTERED',plan_id=obj['id'],dataset_id=body.dataset_id,start_date=meta['start_date'],end_date=str(body.plan.final_holdout.end),actor=request.state.actor,details={'manifest_sha256':obj['content_sha256'],'selection_rule':content['selection_rule'],'research_source':content['config']['research_source']})
@@ -243,7 +247,7 @@ def _attempts(var,identifier):
 @router.get('/walk-forward-plans/{identifier}')
 def detail(identifier:str,request:Request):
     var=request.app.state.var_dir;obj=read_object(var,identifier,'wf_plan');attempts=_attempts(var,identifier)
-    return _overlay(var,{**obj,'development_attempts':[a for a in attempts if a['phase']=='DEVELOPMENT'],'final_attempts':[a for a in attempts if a['phase']=='FINAL'],'selection':_selection(var,identifier),'access_state':state(var,identifier),'governance':governance.summarize(var,identifier) if obj['content']['config'].get('governance') else None},obj)
+    return _overlay(var,{**obj,'campaign_status':campaign.plan_status(var,'WALKFORWARD',obj),'development_attempts':[a for a in attempts if a['phase']=='DEVELOPMENT'],'final_attempts':[a for a in attempts if a['phase']=='FINAL'],'selection':_selection(var,identifier),'access_state':state(var,identifier),'governance':governance.summarize(var,identifier) if obj['content']['config'].get('governance') else None},obj)
 
 def _report(var,identifier,phase,required=True):
     with database(var) as c:row=c.execute('SELECT report_id FROM walkforward_reports WHERE plan_id=? AND phase=?',(identifier,phase)).fetchone()
@@ -300,7 +304,10 @@ def _queue(identifier,request,phase,selection_id=None):
                            start_date=str(config.plan.final_holdout.start) if phase=='FINAL' else str(config.plan.folds[0].train.start),end_date=str(config.plan.final_holdout.end) if phase=='FINAL' else str(config.plan.folds[-1].test.end),actor=request.state.actor,
                            details={'selection_id':selection_id,'previous_overlapping_final_reservations':prior['overlapping_final_reservations'],'legacy_overlapping_reservations':prior['legacy_overlapping_reservations'],'failed_or_cancelled_attempt_stays_exposed':True})
         payload={'plan_id':identifier,'phase':phase,'selection_id':selection_id,'requested_at':stamp,'reservation_sha256':event['sha256'],'reservation_sequence':event['sequence'],'code_sha256':digest(code_identity()),'access_state_before_reservation':prior}
+        reservation=campaign.prepare_run(c,var,'WALKFORWARD',manifest,phase) if phase=='DEVELOPMENT' else None
+        if reservation is not None:payload['campaign_reservation']=reservation
         job=enqueue(request,'walkforward_development' if phase=='DEVELOPMENT' else 'walkforward_final',payload)
+        campaign.commit_run(c,var,reservation,job['id'])
         c.execute('INSERT INTO walkforward_runs VALUES(?,?,?,?)',(identifier,phase,job['id'],stamp))
         if phase=='DEVELOPMENT' and config.governance is not None:
             for candidate in candidate_family(config):
@@ -342,6 +349,7 @@ def _execute(payload,var,phase):
     if payload['phase']!=phase or payload['code_sha256']!=digest(code_identity()):fail('WALKFORWARD_JOB_IDENTITY','任务阶段或代码身份不一致')
     with database(var) as c:attempt=c.execute('SELECT * FROM walkforward_runs WHERE plan_id=? AND phase=?',(obj['id'],phase)).fetchone()
     if not attempt or attempt['requested_at']!=payload['requested_at']:fail('WALKFORWARD_ATTEMPT_HISTORY','任务与永久预约不一致')
+    if phase=='DEVELOPMENT':campaign.verify_run(var,'WALKFORWARD',obj,payload,attempt['job_id'])
     history=lineage(var,obj['id'])['events'];reservation=next((e for e in history if e['sequence']==payload['reservation_sequence']),None)
     if not reservation or reservation['sha256']!=payload['reservation_sha256'] or reservation['kind']!=('FINAL_ACCESS_RESERVED' if phase=='FINAL' else 'DEVELOPMENT_ACCESS_RESERVED'):fail('WALKFORWARD_RESERVATION_INTEGRITY','访问预约不存在或不一致')
     from .data import load_rows

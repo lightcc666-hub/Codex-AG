@@ -66,6 +66,7 @@ try:
     # First trial intentionally seals a fresh global holdout; run after legacy raw-data journeys.
     if not code:code=subprocess.call(['node','scripts/browser-cont44-first-trial.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/cont45-browser.mjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/cont46-browser.mjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont33-queue-clock.cjs'],cwd=ROOT,env=env)
 finally:
     stopped=lifecycle('stop');code=code or stopped

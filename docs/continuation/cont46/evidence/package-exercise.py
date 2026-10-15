@@ -1,0 +1,120 @@
+"""CONT46 isolated package bytes and offline CLI checks. Reuses locked venv.
+Preparation only until root explicitly invokes it. No service, install, deletion,
+or live runtime mutation. Trusted anchors must be supplied separately in --inputs.
+"""
+import argparse,datetime,hashlib,json,os,re,shutil,subprocess,sys,tempfile,zipfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[4]
+PYTHON=ROOT/'.venv/bin/python'
+FAMILIES={'RULE_BASELINE','MODEL','PORTFOLIO','COMPARISON','WALKFORWARD','PERIOD_REPORT'}
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def write_new(p,value):
+    with p.open('x',encoding='utf-8') as f:json.dump(value,f,ensure_ascii=False,indent=2);f.write('\n')
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('archive',type=Path);p.add_argument('--inputs',type=Path,required=True)
+    p.add_argument('--output-dir',type=Path,required=True)
+    p.add_argument('--temp-root',type=Path,default=Path('/workspace/c46pkg'))
+    a=p.parse_args();a.archive=a.archive.resolve();a.inputs=a.inputs.resolve();a.output_dir=a.output_dir.resolve();a.temp_root=a.temp_root.resolve()
+    if a.archive.exists() or a.output_dir.exists():raise SystemExit('Output already exists; retain it, choose a new attempt')
+    if a.temp_root!=Path('/workspace/c46pkg'):raise SystemExit('This reviewed bounded harness uses only /workspace/c46pkg')
+    if shutil.disk_usage('/workspace').free<0.5*1024**3:raise SystemExit('Less than declared 0.5GiB package budget; nothing started')
+    if (ROOT/'VERSION').read_text().strip()!='0.46.0-rc.1':raise SystemExit('CONT46 metadata not frozen')
+    raw=a.inputs.read_bytes()
+    if len(raw)>1024**2:raise SystemExit('Input manifest exceeds bound')
+    inputs=json.loads(raw);cases=inputs['cases'];assert isinstance(cases,list) and len(cases)<=16
+    keys=set();families=set();kinds=set()
+    for case in cases:
+        assert case['kind'] in {'UNIFIED','EVALUATION','STRATEGY','CAMPAIGN'}
+        assert re.fullmatch('[a-zA-Z0-9_-]{1,80}',case['name']) and case['name'] not in keys
+        assert re.fullmatch('[0-9a-f]{64}',case['expected_sha256'])
+        assert isinstance(case.get('anchor_origin'),str) and case['anchor_origin'].strip(), 'Record independent browser summary or retained trusted digest origin'
+        path=Path(case['path']).resolve();assert path.is_file() and path.stat().st_size<=32*1024**2
+        case['path']=str(path);keys.add(case['name']);kinds.add(case['kind'])
+        if case['kind']=='UNIFIED':assert case['family'] in FAMILIES;families.add(case['family'])
+    complete=families==FAMILIES and {'EVALUATION','STRATEGY','CAMPAIGN'}<=kinds
+    if not complete:raise SystemExit('Six UNIFIED families plus derived EVALUATION, STRATEGY and CAMPAIGN anchors are required; no tests started')
+    sys.path.insert(0,str(ROOT))
+    from scripts import release_packages as packages
+    a.temp_root.mkdir(exist_ok=True);folder=Path(tempfile.mkdtemp(prefix='p-',dir=a.temp_root));checkout=folder/'app';checkout.mkdir();(folder/'tmp').mkdir()
+    a.output_dir.mkdir(parents=True)
+    record={'status':'RUNNING','scope':'ISOLATED_PACKAGE_BYTES_AND_OFFLINE_CLI_REUSED_LOCKED_ENVIRONMENT',
+      'started_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'fresh_dependencies_installed':False,
+      'reused_python':str(PYTHON),'independent_virtualenv':False,'api_worker_started':False,'backup_restore_tested':False,
+      'runtime_root':str(folder),'input_manifest_sha256':hashlib.sha256(raw).hexdigest(),'requested_full_scope':True,
+      'live_enabled':False,'cases':[]}
+    write_new(a.output_dir/'inputs.json',inputs)
+    try:
+        inspection=packages.build_package(ROOT,a.archive,release_id='cont46-shared-campaign-budget',application_version='0.46.0-rc.1',
+            schema_contract=[{'database':n,'read_versions':[v],'write_version':v,'version_basis':'SQLITE_PRAGMA_USER_VERSION'} for n,v in [('artifact_publication.sqlite',0),('business.sqlite',5),('ledger_shadow.sqlite',0),('research_catalog.sqlite',2)]],
+            config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]})
+        write_new(a.output_dir/'package-inspection.json',inspection)
+        rows=inspection['manifest']['file_manifest'];assert len(rows)>=230,'Unexpected missing package payload'
+        with zipfile.ZipFile(a.archive) as archive:
+            for row in rows:
+                name=row['path'];target=checkout/name;assert target.resolve().is_relative_to(checkout)
+                content=archive.read(name);assert len(content)==row['size'] and hashlib.sha256(content).hexdigest()==row['sha256']
+                assert (ROOT/name).read_bytes()==content,'Source payload changed during packaging'
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with target.open('xb') as stream:stream.write(content)
+                assert sha(target)==row['sha256']
+        env={**os.environ,'PYTHONPATH':str(checkout),'PYTHONNOUSERSITE':'1','PYTHONDONTWRITEBYTECODE':'1',
+             'ASHARE_VAR_DIR':str(folder/'unused-runtime'),'TMPDIR':str(folder/'tmp'),'TEMP':str(folder/'tmp'),'TMP':str(folder/'tmp')}
+        def run(name,command,timeout=600):
+            with (a.output_dir/(name+'.log')).open('x') as log:
+                result=subprocess.run(command,cwd=checkout,env=env,stdout=log,stderr=subprocess.STDOUT,timeout=timeout)
+            assert result.returncode==0,f'{name} failed; preserve its log'
+        # This import is checked inside the extracted source, with original venv dependencies.
+        probe="""import json,pathlib;from scripts.release_packages import environment_contract
+import apps.api.research_evaluation as evaluation
+import apps.api.research_strategy_governance as governance
+import apps.api.research_campaign as campaign
+root=pathlib.Path.cwd().resolve()
+assert pathlib.Path(evaluation.__file__).resolve().is_relative_to(root)
+assert pathlib.Path(governance.__file__).resolve().is_relative_to(root)
+assert pathlib.Path(campaign.__file__).resolve().is_relative_to(root)
+print(json.dumps({'environment_contract':environment_contract((root/'requirements.lock').read_bytes()),'source_isolated':True}))
+"""
+        run('isolated-import-and-lockeddeps',[str(PYTHON),'-c',probe])
+        observed=json.loads((a.output_dir/'isolated-import-and-lockeddeps.log').read_text())
+        assert observed['environment_contract']==inspection['manifest']['environment_contract']
+        for case in cases:
+            input_path=folder/(case['name']+'-input.json');shutil.copyfile(case['path'],input_path)
+            output=a.output_dir/(case['name']+'-result.json')
+            if case['kind'] in ('UNIFIED','EVALUATION'):
+                script='replay-experiment-bundle.py' if case['kind']=='UNIFIED' else 'replay-research-evaluation.py'
+                run(case['name'],[str(PYTHON),str(checkout/'scripts'/script),str(input_path),'--expected-sha256',case['expected_sha256'],'--output',str(output)])
+                expected='EXACT'
+            elif case['kind']=='CAMPAIGN':
+                run(case['name'],[str(PYTHON),str(checkout/'scripts/replay-research-campaign.py'),str(input_path),'--expected-sha256',case['expected_sha256'],'--output',str(output)])
+                expected='VERIFIED_HISTORICAL_ACCOUNTING'
+            else:
+                code="""import json,sys;from pathlib import Path
+from apps.api.research_strategy_governance import verify_strategy_history
+value=json.loads(Path(sys.argv[1]).read_text());snapshot=value.get('snapshot',value)
+r=verify_strategy_history(snapshot,sys.argv[2])
+with Path(sys.argv[3]).open('x') as f:json.dump(r,f,ensure_ascii=False,indent=2)
+print(json.dumps({'status':r['status'],'scope':'CAPTURED_HISTORY_ONLY_NO_CURRENT_AUTHORITY'}))
+sys.exit(0 if r['status']=='VERIFIED' else 1)
+"""
+                run(case['name'],[str(PYTHON),'-c',code,str(input_path),case['expected_sha256'],str(output)]);expected='VERIFIED'
+            result=json.loads(output.read_text());assert result['status']==expected
+            if case['kind']=='CAMPAIGN':
+                assert result['current_authority_restored'] is False and result['live_authorized'] is False
+                assert result['original_experiment_reexecuted'] is False and result['decision']=='INCONCLUSIVE'
+                assert result['summary']['hypothesis_count']==2 and result['summary']['used']['logical_runs']==1
+                assert len(result['summary']['members'])==2
+            record['cases'].append({'name':case['name'],'kind':case['kind'],'family':case.get('family'),'status':result['status'],
+                'input_file_sha256':sha(input_path),'expected_sha256':case['expected_sha256'],'anchor_origin':case['anchor_origin'],'result_sha256':sha(output)})
+        # Recheck exact package sources at completion; no inherited v44 evidence substitutes this run.
+        assert all(sha(ROOT/r['path'])==r['sha256'] and sha(checkout/r['path'])==r['sha256'] for r in rows)
+        record.update(status='PASS',archive_sha256=sha(a.archive),payload_count=len(rows),
+                      payload_bytes=sum(r['size'] for r in rows),six_family_verified=families==FAMILIES,
+                      derived_evaluation_verified='EVALUATION' in kinds,strategy_snapshot_verified='STRATEGY' in kinds,campaign_history_verified='CAMPAIGN' in kinds)
+    except BaseException as exc:
+        record.update(status='FAIL',error_type=type(exc).__name__,error=str(exc)[:1000]);raise
+    finally:
+        record['finished_at']=datetime.datetime.now(datetime.timezone.utc).isoformat();record['free_tmp_bytes']=shutil.disk_usage('/tmp').free
+        write_new(a.output_dir/'package-result.json',record)
+    print(json.dumps({k:record[k] for k in ('status','payload_count','six_family_verified','derived_evaluation_verified','strategy_snapshot_verified','campaign_history_verified')}))
+if __name__=='__main__':main()

@@ -1,0 +1,36 @@
+{
+  "recorded_at": "2026-10-15T03:53:06.175186+00:00",
+  "scope": "AUTHOR_TARGETED_NOT_FINAL_FULL_SUITE",
+  "runs": [
+    {
+      "command": ".venv/bin/python -m pytest tests/test_research_campaign.py -q --basetemp=/workspace/c46-campaign-author",
+      "log": "campaign-author-attempt1.log",
+      "exit_code": 1,
+      "result": "5 passed, 1 failed: injection expected exception but middleware returned HTTP500"
+    },
+    {
+      "command": ".venv/bin/python -m pytest tests/test_research_campaign.py -q --basetemp=/workspace/c46-campaign-author2",
+      "log": "campaign-author-attempt2.log",
+      "exit_code": 0,
+      "result": "6 passed; corrected test to assert real HTTP500 plus SQL rollback"
+    },
+    {
+      "command": ".venv/bin/python -m pytest tests/test_research_campaign.py -q --basetemp=/workspace/c46-campaign-author3",
+      "log": "campaign-author-attempt3.log",
+      "exit_code": 0,
+      "result": "7 passed; includes actual comparison primary/reproduce and final author hardening"
+    }
+  ],
+  "current_source_sha256": {
+    "apps/api/research_campaign.py": "d13032eac0a5f2285dffd2d8306fe3dccbdf3f486fce7d3595f0212e14095134",
+    "apps/api/research_campaign_statistics.py": "6bae0e3b1230e90a9f863565d33fc6c9db7abac3cefed14bd37eca4e804480f6",
+    "tests/test_research_campaign.py": "3ee17c26e9594f1672ea5293fe812db1a20d96e14085534348f4274e6d666970",
+    "docs/continuation/cont46/CONTRACT.md": "d675f2ee33b1ffeb23b84041af2390fb5f0940ec7c3f897a39bc83ad2cd1b78b"
+  },
+  "historical_source_snapshots": "Not separately captured for attempt1/2; retained exact logs and temp directories, do not claim source hash for prior runs",
+  "historical_temp_preserved": [
+    "/workspace/c46-campaign-author",
+    "/workspace/c46-campaign-author2",
+    "/workspace/c46-campaign-author3"
+  ]
+}

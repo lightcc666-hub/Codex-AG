@@ -1,0 +1,31 @@
+..F...                                                                   [100%]
+=================================== FAILURES ===================================
+______________ test_enqueue_failure_rolls_back_budget_and_access _______________
+
+client = <starlette.testclient.TestClient object at 0x7f44309e40e0>
+app = <fastapi.applications.FastAPI object at 0x7f4430902a80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4430a15af0>
+
+    def test_enqueue_failure_rolls_back_budget_and_access(client, app, monkeypatch):
+        campaign, body, _, _ = setup_campaign(client, app, count=1)
+        plan = bind(client, campaign, body, 'm0')
+        import apps.api.jobs as jobs
+        original = jobs.enqueue
+        def broken(*args, **kwargs):
+            original(*args, **kwargs)
+            raise RuntimeError('injected after enqueue before commit')
+        with monkeypatch.context() as patch:
+            patch.setattr(jobs, 'enqueue', broken)
+>           with pytest.raises(RuntimeError): post(client, '/walk-forward-plans/'+plan['id']+'/development-runs', {})
+E           Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/test_research_campaign.py:67: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_research_campaign.py::test_enqueue_failure_rolls_back_budget_and_access
+1 failed, 5 passed, 1 warning in 3.80s
