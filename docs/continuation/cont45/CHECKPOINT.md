@@ -19,3 +19,9 @@
 最终日志/XML、三次失败候选及历史CONT34六份证据保留并经独立核验。包SHA256 `4bc2894265f795a90038e8fc4746cca4f43a76fd101f7f5b890e2f1d7c257734`。详见review/acceptance.md及review/final-evidence-verification.json。
 
 原234准确矩阵仍19 implemented /185 partial /26 not_implemented /4 blocked。跨计划研究预算/多重推断、完整账户补偿与跨路径退出/生产治理等内部余项见review/s1-gap-audit.md。真实基准/行情授权UNKNOWN，Windows及真实接口未验，真实影子接入仍需功能验收，真实有效观察0交易日，实盘关闭。
+
+## 私有远端工程提交核验
+
+2026-10-15：工程提交 `13df7250f0fffaaf3b96148b486b022f527d4d74` 已原子同步 main 与 versions/v0.45.0-rc.1。通过ls-remote→fetch→按提交逐blob SHA256核验1302份唯一文件，含384份冻结源与237份发布载荷，结果PASS。完整记录review/remote-readback-engineering.json。随后文档回执提交只补此读回证据，不改变已验收源或根发布载荷；最终分支提交将再次外部读回。
+
+原始下载CSV含原生CRLF，证据不做空白格式化；产品源码与发布说明的git diff --check通过。
