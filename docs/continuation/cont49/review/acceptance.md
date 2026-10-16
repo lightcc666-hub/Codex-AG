@@ -34,3 +34,7 @@ v3 实际 exit 0，workspace verification.json 为 PASSED_PRESERVATION。独立�
 保全只是本地 workspace 副本，不是异地备份。样本恢复不是数据库/WAL 联合恢复、应用完整重启或全系统无写者证明；proc 640 项不可读的可见性限制如实保留。详细独立结果见 `runtime-preservation-final-readback.json`。此前“归档待完成”记录已由本节真实结果关闭。
 
 因此本轮有限工程包验收通过，可进入 root 已授权的私有版本同步及远端读回；同步成功必须另有实际远端证据。
+
+## 私有同步与读回（root，07:45 UTC）
+
+验收提交78080947f81436a12fa3ac423326bd12725a6763已原子同步私有main与versions/v0.49.0-rc.1。再次ls-remote和显式refspec fetch读回，两分支均指向该提交；445源码和冻结metadata逐字重算与最终候选一致，详见remote-readback.json。上文“远端待同步”为当时状态，此记录补足交付事实；运行现场归档未上传GitHub。本次后续补交仅回读文档，不改产品源码、发布元数据或验收结论。

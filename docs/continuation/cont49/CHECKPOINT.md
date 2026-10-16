@@ -82,3 +82,7 @@ v2前置清单估算失败日志保留；独审v3只按实际序列化精确计�
 ## 有限独立验收通过，待远端读回
 
 非作者campaign_review实核最终工程门禁、445源码及元数据、workspace归档/manifest和8样本内容元数据，review/acceptance.md已判本轮LOCAL_SIM有限工程包PASS；remote尚待实际同步。Git准备仅纳入当前包源码/构建/证据，排除原有CONT47四个未提交文件和所有外部运行目录/归档。容量预估新增Git对象约38.7MB并保留8MiB余量后可保持512MiB reserve；实际暂存后workspace552,148,992B。全项目未完成、无实盘或外部资格提升。
+
+## 私有同步与读回（root，07:45 UTC）
+
+验收提交78080947f81436a12fa3ac423326bd12725a6763已原子同步私有main与versions/v0.49.0-rc.1。再次ls-remote和显式refspec fetch读回，两分支均指向该提交；445源码和冻结metadata逐字重算与最终候选一致，详见review/remote-readback.json。上文“远端待同步”为当时状态，此记录补足交付事实；运行现场归档未上传GitHub。本次后续补交仅回读文档，不改产品源码、发布元数据或验收结论。
