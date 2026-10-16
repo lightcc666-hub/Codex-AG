@@ -117,3 +117,7 @@ I4在候选5手算链路PASS；真实基准UNKNOWN、金额非因果、真实前
 完整原始目录/tmp/c48-final-secondary/candidate-5-backend仍在，已归档/workspace/cont48-runtime-retention/candidate5-backend-final/runtime.tar.zst：33746659B，SHA cb93b7b0a45f08fab26f991312799007b5f59e02cdfcc3b8f83090b979854721。127576成员/99715普通文件/1158符号链接/69硬链接组全流内容与元数据一致、源前后重哈希未变。归档与SQLite主/WAL/SHM的文件保全不等于完整运行重启或数据库健康验证；单环境副本风险仍在。
 
 候选5前端40、发布预检4（最终再次4）、构建、全browser、独立手算I4及修复1完整18项隔离包均通过，精确source一致。旧62失败、82定向修复、浏览器失败和旧包identity拒绝均原样保留。仅本包有限Linux合成/历史研究到账户模拟验收，不代表全S1/234完成；真实资格UNKNOWN、Windows未验、前向0、实盘关闭。最终独审见review/acceptance.md；当前等待中文提交与私有同步读回。
+
+## 私有同步及远端读回完成
+
+代码与验收提交 `bb7caff6fc9e8f1106bdda2db826016bd955f203` 已原子同步到 lightcc666-hub/Codex-AG 的 main 与 versions/v0.48.0-rc.1。通过远端fetch与refs读取确认同提交，再逐项核验428源码、最终发布payload、独审与全集证据对象SHA；详见evidence/private-sync-code-readback.json。后续同步回执提交仅修改说明与证据，不改变已验收产品或发布元数据。工程环境05:44提示断开未中断原全集，本轮结束无运行中测试。当前有限工程包完成，完整234状态仍19/185/26/4，实盘保持关闭。
