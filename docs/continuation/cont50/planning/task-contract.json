@@ -1,0 +1,52 @@
+{
+  "id": "CONT50-S1-DATA-CONTINUITY",
+  "requirements": [
+    "RQ-Q01",
+    "RQ-Q03",
+    "RQ-Q06",
+    "RQ-Q07",
+    "RQ-Q02",
+    "RQ-Q04",
+    "RQ-Q15",
+    "RQ-Q21"
+  ],
+  "owner": "root",
+  "reviewer": "campaign_review",
+  "inputs": {
+    "baseline_commit": "cbfa2d86af6ec748f3601cabcd3f6ff456a6d2d7",
+    "matrix": "planning/234-capability-overlay.json"
+  },
+  "allowed_paths": [
+    "docs/continuation/cont50/"
+  ],
+  "outputs": [
+    "S1-NEXT-PACKAGE.md",
+    "planning/234-capability-overlay.json",
+    "planning/capacity.json",
+    "review/next-package-review.md"
+  ],
+  "acceptance": "原234ID/status保持、源码缺口有证据、8用户旅程、外部依赖与容量门独立复核；产品验收未启动",
+  "budget": {
+    "workspace_document_bytes": 1048576,
+    "tests_started": false,
+    "cleanup_authorized": false
+  },
+  "stop_conditions": [
+    "workspace余量不得低于512MiB",
+    "无完整测试预算不启动全集",
+    "共享模型未审不修改schema"
+  ],
+  "dependencies": [
+    "data ingestion source/cursor/revision contract review",
+    "adequate full acceptance capacity"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "planning/capacity.json",
+    "../cont49/review/acceptance.md",
+    "review/next-package-review.md"
+  ],
+  "status_scope": "LOW_OCCUPANCY_PLANNING_AND_INDEPENDENT_REVIEW_ONLY",
+  "product_implementation_status": "NOT_STARTED",
+  "full_acceptance_status": "BLOCKED_CAPACITY"
+}
