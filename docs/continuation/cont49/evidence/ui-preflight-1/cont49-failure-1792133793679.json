@@ -1,0 +1,129 @@
+{
+  "message": "TimeoutError: locator.selectOption: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('登记近似政策', { exact: true })\u001b[22m\n",
+  "account_id": "acc_d954b862f1454ea784b269292be07f9b",
+  "responses": [
+    {
+      "label": "创建模拟账户",
+      "url": "/accounts",
+      "status": 201,
+      "request": {
+        "name": "CONT49普通用户纯现金合成账户",
+        "initial_cash": "0",
+        "environment": "shadow"
+      },
+      "value": {
+        "id": "acc_d954b862f1454ea784b269292be07f9b",
+        "name": "CONT49普通用户纯现金合成账户",
+        "environment": "shadow",
+        "initial_cash": "0.00",
+        "cash": "0.00",
+        "frozen_cash": "0.00",
+        "restricted": false,
+        "last_trade_date": null,
+        "created_at": "2026-10-16T06:56:02.806322+00:00",
+        "available_cash": "0.00",
+        "positions": [],
+        "orders": [],
+        "as_of": "2026-10-16",
+        "simulation": true,
+        "rules_version": "manual-shadow-v1",
+        "cost_policy": {
+          "commission_rate": "0.0003",
+          "minimum_commission": "5.00",
+          "sell_stamp_tax": "0.0005",
+          "cost_basis": "FIFO_LOTS"
+        },
+        "limitations": [
+          "手工成交模拟，不是实际前向观察或券商回报",
+          "仅工作日日期校验，交易所节假日日历与实时行情未接入",
+          "未模拟排队、冲击、涨跌停、停牌、公司行为及生产风险限额"
+        ]
+      }
+    },
+    {
+      "label": "提交固定 FIFO 成本与模拟协议",
+      "url": "/accounts/acc_d954b862f1454ea784b269292be07f9b/lifecycle-protocol",
+      "status": 201,
+      "request": {
+        "session_dates": [
+          "2026-01-30",
+          "2026-02-02"
+        ],
+        "calendar_label": "CONT49 self-declared synthetic sessions; not exchange calendar certification",
+        "cost_method": "FIFO_CENTS_V1",
+        "transport": "LOCAL_ASYNC_SIMULATOR",
+        "synthetic": true,
+        "business_key": "15592567-b9b9-489a-9841-0f88429d5b15",
+        "expected_head_sha256": "5dc5dbee9a1738b34e443f0d1e05e3ef6f57abc37d08c09f16337448f575a377"
+      },
+      "value": {
+        "protocol": {
+          "session_dates": [
+            "2026-01-30",
+            "2026-02-02"
+          ],
+          "calendar_label": "CONT49 self-declared synthetic sessions; not exchange calendar certification",
+          "cost_method": "FIFO_CENTS_V1",
+          "transport": "LOCAL_ASYNC_SIMULATOR",
+          "synthetic": true,
+          "account_id": "acc_d954b862f1454ea784b269292be07f9b",
+          "registered_at": "2026-10-16T06:56:03.190157+00:00",
+          "source_authority": "USER_DECLARED_SYNTHETIC",
+          "baseline": {
+            "ledger_lot_origins": [],
+            "ledger_reference_adjustments": [],
+            "ledger_obligations": [],
+            "ledger_exit_intents": [],
+            "ledger_simulator_orders": [],
+            "ledger_account_restrictions": [],
+            "lots": []
+          },
+          "baseline_head": "5dc5dbee9a1738b34e443f0d1e05e3ef6f57abc37d08c09f16337448f575a377"
+        },
+        "business_session": "2026-01-30",
+        "account_id": "acc_d954b862f1454ea784b269292be07f9b",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "df8c8fdd3190685139c015c676813c106fd521cda4ff274174f9236d8350b7ae"
+      }
+    },
+    {
+      "label": "提交登记模拟入出金",
+      "url": "/accounts/acc_d954b862f1454ea784b269292be07f9b/cash-flows",
+      "status": 200,
+      "request": {
+        "direction": "DEPOSIT",
+        "amount_cny": "1000.00",
+        "session": "2026-01-30",
+        "business_time": "2026-01-30T10:00:00+08:00",
+        "source_key": "cont49-initial-capital",
+        "source_evidence_sha256": "18b2426e3583b716535d11e03aad5a70ea092744453a5b84fa06dca9771c0d40",
+        "reason": "CONT49 explicit synthetic capital; never bank transfer",
+        "synthetic": true,
+        "business_key": "41cc7f91-71a6-4c94-a957-9eace7a42c24",
+        "expected_head_sha256": "df8c8fdd3190685139c015c676813c106fd521cda4ff274174f9236d8350b7ae"
+      },
+      "value": {
+        "event_id": "evt_d9f26a772e5a4958be4a04e022783cb4",
+        "direction": "DEPOSIT",
+        "source_key": "cont49-initial-capital",
+        "amount_cny": "1000.00",
+        "cash_delta_cny": "1000.00",
+        "cash_before_cny": "0.00",
+        "cash_after_cny": "1000.00",
+        "protected_cash_cny": "0.00",
+        "previous_head_sha256": "df8c8fdd3190685139c015c676813c106fd521cda4ff274174f9236d8350b7ae",
+        "business_time": "2026-01-30T10:00:00+08:00",
+        "source_authority": "USER_DECLARED_SYNTHETIC",
+        "business_session": "2026-01-30",
+        "account_id": "acc_d954b862f1454ea784b269292be07f9b",
+        "simulation": true,
+        "live_authorized": false,
+        "event_head_sha256": "04d530d54268f64f2d9685d840abb2f9a529d56080833340b896be0c2aa4ae6c"
+      }
+    }
+  ],
+  "page_errors": [],
+  "forbidden": [],
+  "completed_flows": []
+}

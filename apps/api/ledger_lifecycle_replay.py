@@ -28,6 +28,12 @@ def build_lifecycle_bundle(c,account_id):
               'restrictions':state['ledger_account_restrictions'],'lot_reservations':[dict(r) for r in c.execute('SELECT r.* FROM lot_reservations r JOIN orders o ON o.id=r.order_id WHERE o.account_id=? ORDER BY r.order_id,r.lot_id',(account_id,))],
               'command_attempts':[dict(r) for r in c.execute('SELECT * FROM ledger_command_attempts WHERE account_id=? ORDER BY sequence',(account_id,))],
               'event_head_sha256':lc.head(c,account_id), 'current_authority_restored':False}
+    if c.execute('PRAGMA user_version').fetchone()[0] in (3,4):
+        from .ledger_cash_flow_schema import validate_schema as validate_flows
+        validate_flows(c)
+        snapshot['schema_version']='ledger-lifecycle-v2'
+        snapshot['cash_flow_sources']=[dict(r) for r in c.execute('SELECT * FROM ledger_cash_flow_sources WHERE account_id=? ORDER BY source_key',(account_id,))]
+        snapshot['cash_flow_commands']=[dict(r) for r in c.execute('SELECT r.* FROM ledger_lifecycle_requests r JOIN ledger_cash_flow_sources s ON s.account_id=r.account_id AND s.business_key=r.business_key WHERE r.account_id=? ORDER BY r.business_key',(account_id,))]
     verify_lifecycle_bundle(snapshot,digest(snapshot))
     return _bounded({'snapshot':snapshot,'expected_sha256':digest(snapshot),'canonical_snapshot_json':json.dumps(snapshot,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)})
 
@@ -67,8 +73,10 @@ def _validate_account_opening(snapshot):
 
 def verify_lifecycle_bundle(snapshot,expected_sha256):
     _bounded(snapshot)
-    if snapshot.get('schema_version')!='ledger-lifecycle-v1' or digest(snapshot)!=expected_sha256:lc.fail('LIFECYCLE_BUNDLE_IDENTITY')
+    if snapshot.get('schema_version') not in {'ledger-lifecycle-v1','ledger-lifecycle-v2'} or digest(snapshot)!=expected_sha256:lc.fail('LIFECYCLE_BUNDLE_IDENTITY')
     _validate_account_opening(snapshot)
+    from .ledger_cash_flow_replay import verify_cash_flow_history
+    verify_cash_flow_history(snapshot)
     account=snapshot['account'];account_id=account['id'];protocol=snapshot['protocol']
     audit_head=None
     for number,row in enumerate(snapshot['command_attempts'],1):
@@ -215,6 +223,7 @@ def _independent_replay(snapshot):
              'CORPORATE_ACTION_RECORDED','CORPORATE_ACTION_CREDITED','SIMULATOR_ORDER_PENDING','LIFECYCLE_FILL_APPLIED',
              'SIMULATOR_CANCEL_REQUESTED','SIMULATOR_CANCEL_CONFIRMED','SIMULATOR_DISPATCH','SIMULATOR_QUERY','SIMULATOR_CANCEL_CONFIRM',
              'EXIT_INTENT_REGISTERED','EXIT_REEVALUATED'}
+    if snapshot['schema_version']=='ledger-lifecycle-v2': allowed.update({'DEPOSIT','WITHDRAWAL'})
     def rounding(numerator,denominator):
         return int((Decimal(numerator)/Decimal(denominator)).quantize(Decimal('1'),rounding=ROUND_HALF_UP))
     def held_quantity(symbol):return sum(x['quantity'] for x in lots.values() if x['symbol']==symbol)
@@ -230,13 +239,16 @@ def _independent_replay(snapshot):
         if kind not in allowed:lc.fail('LIFECYCLE_UNSUPPORTED_EVENT')
         if asynchronous and (day is None or day not in days or (first_session is not None and day<first_session)):lc.fail('LIFECYCLE_BUSINESS_SESSION')
         if asynchronous:first_session=day
-        monetary={'ACCOUNT_OPENED','FILL','LIABILITY_SETTLED','CORPORATE_ACTION_CREDITED'}
+        monetary={'ACCOUNT_OPENED','FILL','LIABILITY_SETTLED','CORPORATE_ACTION_CREDITED','DEPOSIT','WITHDRAWAL'}
         quantity_kinds={'FILL','INITIAL_TRANSFER','CORPORATE_ACTION_CREDITED'}
         if kind not in monetary and event['cash_delta'] or kind not in quantity_kinds and event['quantity_delta']:lc.fail('LIFECYCLE_EVENT_DELTA_KIND')
         if kind not in {'ORDER_ACCEPTED','FILL','CANCEL_CONFIRMED'} and (event['frozen_cash_delta'] or event['frozen_quantity_delta']):lc.fail('LIFECYCLE_EVENT_DELTA_KIND')
         if kind=='LIFECYCLE_PROTOCOL':
             asynchronous=True;first_session=day
             if day not in days:lc.fail('LIFECYCLE_BUSINESS_SESSION')
+        elif kind=='WITHDRAWAL':
+            if any(v=='ACTIVE' for v in restriction_states.values()) or any(v=='UNKNOWN' for v in states.values()):
+                lc.fail('CASH_FLOW_HISTORICAL_RESTRICTION')
         elif kind=='INITIAL_TRANSFER':
             identifier=details['lot_id'];raw=raw_lots.get(identifier)
             if raw is None or raw['fill_id'] is not None or identifier in lots:lc.fail('LIFECYCLE_TRANSFER_IDENTITY')

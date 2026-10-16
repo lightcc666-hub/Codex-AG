@@ -1,0 +1,125 @@
+{
+  "id": "CONT49-LOCAL-ACCOUNT-FLOWS-PERIOD-REPORTS",
+  "requirements": [
+    "RQ-Q19",
+    "RQ-Q20",
+    "RQ-Q23",
+    "RQ-Q25",
+    "RQ-Q27",
+    "RQ-Q28",
+    "RQ-Q32",
+    "RQ-Q26"
+  ],
+  "owner": "root",
+  "reviewer": "campaign_review (implementation review pending); campaign_contract (read-only gap assessment complete)",
+  "inputs": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/task_contract.schema.json",
+    "agents/workflow.yaml",
+    "docs/adr/001-framework.md",
+    "docs/PROJECT-DELIVERY-PLAN.md",
+    "docs/requirements-audit.json",
+    "docs/continuation/cont48/review/acceptance.md",
+    "apps/api/ledger_monthly_reports.py",
+    "apps/api/portfolio_evaluation.py"
+  ],
+  "allowed_paths": [
+    "docs/continuation/cont49",
+    "docs/PROJECT-DELIVERY-PLAN.md",
+    "apps/api/ledger_period_returns.py",
+    "tests/test_cont49_period_returns.py",
+    "apps/api/ledger_cash_flows.py",
+    "apps/api/ledger_cash_flow_schema.py",
+    "apps/api/ledger_cash_flow_replay.py",
+    "apps/api/ledger_lifecycle_replay.py",
+    "apps/api/ledger.py",
+    "apps/api/main.py",
+    "apps/api/research_simulation_bindings.py",
+    "scripts/application_releases.py",
+    "scripts/release_recovery_facts.py",
+    "tests/test_cont49_cash_flows.py",
+    "tests/test_cont49_migration_replay.py",
+    "apps/api/ledger_account_valuation.py",
+    "apps/api/ledger_period_reports.py",
+    "apps/api/ledger_period_schema.py",
+    "apps/api/security.py",
+    "apps/web/src/AccountPeriodReports.tsx",
+    "apps/web/src/AccountLifecycle.tsx",
+    "apps/web/tests",
+    "tests/test_cont49_period_reports.py",
+    "tests/test_cont49_valuation_independent.py",
+    "scripts/replay-account-bundle.py",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "tests/test_cont49_long_history.py",
+    "tests/test_cont49_release_recovery.py",
+    "tests/test_cont28_runtime.py",
+    "tests/test_cont28_releases.py",
+    "tests/test_cont48_admission_recovery.py",
+    "tests/test_cont48_release_fixture_compatibility.py",
+    "tests/test_cont17_release_independent.py",
+    "scripts/validate-release.py",
+    "scripts/cont49-browser.cjs",
+    "docs/releases/v0.49.0-rc.1.md"
+  ],
+  "outputs": [
+    "Bounded contract and implementation map",
+    "Independent golden specification",
+    "Capacity decision",
+    "Account period report full package, final source-bound acceptance and private sync"
+  ],
+  "acceptance": [
+    "Original 234 requirements retained",
+    "No prior report version overwritten",
+    "Implementation and final full verification remain pending"
+  ],
+  "budget": {
+    "planning_new_bytes_max": 1048576,
+    "test_budget": "Stage3 targeted after stable source; final all applicable suites only after freeze and per-mount preflight",
+    "full_backend_floor_bytes": 6442450944,
+    "full_package_planning_bytes": 8589934592,
+    "targeted_test_max_bytes": 134217728,
+    "targeted_test_wall_seconds": 120,
+    "stage2_test_budget": {
+      "tmp_max_bytes": 134217728,
+      "workspace_max_new_bytes": 16777216,
+      "reserve_each_mount_bytes": 536870912,
+      "wall_seconds": 120
+    },
+    "stage3_test_budget": {
+      "tmp_max_bytes": 268435456,
+      "workspace_max_new_bytes": 33554432,
+      "reserve_each_mount_bytes": 536870912,
+      "wall_seconds": 180
+    },
+    "final_per_mount_planning": {
+      "workspace_reserve": 536870912,
+      "workspace_logs_archive_allowance": 268435456,
+      "tmp_backend_peak_plan": 5905580032,
+      "tmp_browser_package_plan": 1342177280,
+      "tmp_reserve": 536870912,
+      "notes": "Historical backend actual 4812218368B; additional stage3 scenes retained. Refresh df before each phase. No deletion."
+    }
+  },
+  "stop_conditions": [
+    "No deletion authorization",
+    "No full test until capacity allocation passes",
+    "No release without independent review and final applicable full suite"
+  ],
+  "dependencies": [
+    "Existing locked Linux environment",
+    "Capacity for final verification",
+    "Financial event and report graph contract review before source implementation",
+    "Financial semantics reviewed by root; endpoint/replay integration design independently supplied by cost_settlement; pure component is untrusted until ledger derivation is connected",
+    "Stage2 endpoint fields agreed with cost_settlement; formal v3 migration and historical bundle v2, old bundle v1 retained; no RELEASE metadata change or final release claim"
+  ],
+  "status": "IN_PROGRESS",
+  "evidence": [
+    "baseline-capacity.json",
+    "S1-NEXT-PACKAGE.md"
+  ]
+}

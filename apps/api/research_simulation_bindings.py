@@ -65,9 +65,16 @@ class ApplyInput(Strict):
 def check_schema(c):
     from .research_simulation_schema import validate_schema
     try:
-        if c.execute('PRAGMA user_version').fetchone()[0] != 2:
+        version = c.execute('PRAGMA user_version').fetchone()[0]
+        if version not in (2, 3, 4):
             raise ValueError('unsupported ledger schema version')
         validate_schema(c)
+        if version in (3,4):
+            from .ledger_cash_flow_schema import validate_schema as validate_flows
+            validate_flows(c)
+        if version==4:
+            from .ledger_period_schema import validate_schema as validate_periods
+            validate_periods(c)
     except (ValueError, sqlite3.DatabaseError) as exc:
         fail('SIMULATION_SCHEMA_MIGRATION_REQUIRED','绑定需要正式v2结构与约束验证；请使用迁移/恢复流程')
 

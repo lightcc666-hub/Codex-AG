@@ -176,17 +176,27 @@ def _compatibility(package, runtime, *, target=False):
     if actual.get('research_catalog.sqlite') == 2:
         from apps.api.library_index_health import validate_schema
         with sqlite3.connect((runtime/'research_catalog.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('ledger_shadow.sqlite') in (1, 2):
+    if actual.get('ledger_shadow.sqlite') in (1, 2, 3, 4):
         from apps.api.ledger_lifecycle_schema import validate_schema
         with sqlite3.connect((runtime/'ledger_shadow.sqlite').as_uri()+'?mode=ro',uri=True) as c:
             validate_schema(c)
-    if actual.get('ledger_shadow.sqlite') == 2:
+    if actual.get('ledger_shadow.sqlite') in (2, 3, 4):
         from apps.api.research_simulation_schema import validate_schema as validate_bindings
         with sqlite3.connect((runtime/'ledger_shadow.sqlite').as_uri()+'?mode=ro',uri=True) as c:
             validate_bindings(c)
+    if actual.get('ledger_shadow.sqlite') in (3, 4):
+        from apps.api.ledger_cash_flow_schema import validate_schema as validate_flows
+        with sqlite3.connect((runtime/'ledger_shadow.sqlite').as_uri()+'?mode=ro',uri=True) as c:
+            validate_flows(c)
+    if actual.get('ledger_shadow.sqlite') == 4:
+        from apps.api.ledger_period_schema import validate_schema as validate_periods
+        with sqlite3.connect((runtime/'ledger_shadow.sqlite').as_uri()+'?mode=ro',uri=True) as c:
+            validate_periods(c)
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
+            *[{'registered_id': 'ledger-period-reports-v1', 'database': 'ledger_shadow.sqlite', 'from_version': v, 'to_version': 4, 'reversible': True} for v in (2, 3)],
+            *[{'registered_id': 'ledger-cash-flows-v1', 'database': 'ledger_shadow.sqlite', 'from_version': v, 'to_version': 3, 'reversible': True} for v in (0, 1, 2)],
             *[{'registered_id': 'research-simulation-bindings-v1', 'database': 'ledger_shadow.sqlite', 'from_version': v, 'to_version': 2, 'reversible': True} for v in (0, 1)],
             {'registered_id': 'ledger-lifecycle-v1', 'database': 'ledger_shadow.sqlite', 'from_version': 0, 'to_version': 1, 'reversible': True},
             {'registered_id': 'research-failure-revisions-v1', 'database': 'business.sqlite', 'from_version': 4, 'to_version': 5, 'reversible': True},
@@ -351,6 +361,12 @@ def _migration(package, runtime, activation):
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
+                if migration['registered_id'] == 'ledger-period-reports-v1':
+                    from apps.api.ledger_period_schema import validate_schema
+                    validate_schema(c)
+                if migration['registered_id'] == 'ledger-cash-flows-v1':
+                    from apps.api.ledger_cash_flow_schema import validate_schema
+                    validate_schema(c)
                 if migration['registered_id'] == 'research-simulation-bindings-v1':
                     from apps.api.research_simulation_schema import validate_schema
                     validate_schema(c)
@@ -385,6 +401,24 @@ def _migration(package, runtime, activation):
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'ledger-period-reports-v1':
+                from apps.api.ledger_cash_flow_schema import apply_schema as apply_flows
+                from apps.api.ledger_period_schema import apply_schema, validate_schema
+                if current==2: apply_flows(c)
+                apply_schema(c)
+                c.execute('PRAGMA user_version=4')
+                validate_schema(c)
+                continue
+            if migration['registered_id'] == 'ledger-cash-flows-v1':
+                from apps.api.ledger_lifecycle_schema import apply_schema as apply_lifecycle
+                from apps.api.research_simulation_schema import apply_schema as apply_bindings
+                from apps.api.ledger_cash_flow_schema import apply_schema, validate_schema
+                if current == 0: apply_lifecycle(c)
+                if current in (0, 1): apply_bindings(c)
+                apply_schema(c)
+                c.execute('PRAGMA user_version=3')
+                validate_schema(c)
+                continue
             if migration['registered_id'] == 'research-simulation-bindings-v1':
                 from apps.api.ledger_lifecycle_schema import apply_schema as apply_lifecycle
                 from apps.api.research_simulation_schema import apply_schema, validate_schema

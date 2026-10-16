@@ -1,0 +1,32 @@
+....................F.............                                       [100%]
+=================================== FAILURES ===================================
+____________ test_event_receipt_failure_rolls_back_money_and_source ____________
+
+client = <starlette.testclient.TestClient object at 0x7f2eabde82c0>
+app = <fastapi.applications.FastAPI object at 0x7f2eabde9640>
+account = 'acc_cd405600a2534f31a1e99b3b745dd69f'
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f2eabbed100>
+
+    def test_event_receipt_failure_rolls_back_money_and_source(client,app,account,monkeypatch):
+        from apps.api import ledger_lifecycle as lc
+        original=lc._finish
+        def injected(*args,**kw):
+            value=original(*args,**kw)
+            raise RuntimeError('receipt write injected loss')
+        request=body(client,account)
+        with monkeypatch.context() as patch:
+            patch.setattr(lc,'_finish',injected)
+>           with pytest.raises(RuntimeError):flow(client,account,request)
+E           Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/test_cont49_migration_replay.py:89: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont49/evidence/cash-flow-attempt-1/result.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont49_migration_replay.py::test_event_receipt_failure_rolls_back_money_and_source
+1 failed, 33 passed, 1 warning in 6.54s

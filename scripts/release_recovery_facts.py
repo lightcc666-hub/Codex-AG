@@ -165,18 +165,30 @@ def _add(output,code,scope,count=1,message=None):
 
 def _required(rows,output,connections):
     ledger_connection=connections.get('ledger_shadow.sqlite')
-    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0] in (1,2):
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0] in (1,2,3,4):
         try:
             from apps.api.ledger_lifecycle_schema import validate_schema
             validate_schema(ledger_connection)
         except Exception:
             _add(output,'RECOVERY_REQUIRED_LIFECYCLE_SCHEMA_INVALID','ledger_shadow.sqlite')
-    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0]==2:
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0] in (2,3,4):
         try:
             from apps.api.research_simulation_schema import validate_schema as validate_bindings
             validate_bindings(ledger_connection)
         except Exception:
             _add(output,'RECOVERY_REQUIRED_BINDING_SCHEMA_INVALID','ledger_shadow.sqlite')
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0] in (3,4):
+        try:
+            from apps.api.ledger_cash_flow_schema import validate_schema as validate_flows
+            validate_flows(ledger_connection)
+        except Exception:
+            _add(output,'RECOVERY_REQUIRED_CASH_FLOW_SCHEMA_INVALID','ledger_shadow.sqlite')
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0]==4:
+        try:
+            from apps.api.ledger_period_schema import validate_schema as validate_periods
+            validate_periods(ledger_connection)
+        except Exception:
+            _add(output,'RECOVERY_REQUIRED_PERIOD_SCHEMA_INVALID','ledger_shadow.sqlite')
     for db,required in REQUIRED.items():
         if db not in rows:_add(output,'RECOVERY_REQUIRED_DATABASE_MISSING',db);continue
         for table in sorted(required-set(rows[db])):_add(output,'RECOVERY_REQUIRED_TABLE_MISSING',db+':'+table)
@@ -238,6 +250,12 @@ def _ledger(rows,connections=None):
                 if result['status']!='VERIFIED_HISTORICAL_ACCOUNTING':raise ValueError('Lifecycle replay failed')
                 from apps.api.ledger_monthly_reports import build_monthly_history
                 build_monthly_history(connections['ledger_shadow.sqlite'],account_id)
+                if 'ledger_period_reports' in tables:
+                    from apps.api.ledger_period_reports import load_report, validate_policy_history
+                    validate_policy_history(connections['ledger_shadow.sqlite'],account_id)
+                    for report in tables['ledger_period_reports']:
+                        if report['account_id']==account_id:
+                            load_report(connections['ledger_shadow.sqlite'],account_id,report['id'])
                 binding_count=0
                 if 'research_simulation_bindings' in tables:
                     from apps.api.research_simulation_replay import build_binding_bundle

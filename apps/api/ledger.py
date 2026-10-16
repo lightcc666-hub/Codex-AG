@@ -190,7 +190,11 @@ def init_db(var_dir):
             apply_schema(connection)
             from .research_simulation_schema import apply_schema as apply_bindings
             apply_bindings(connection)
-            connection.execute('PRAGMA user_version=2')
+            from .ledger_cash_flow_schema import apply_schema as apply_cash_flows
+            apply_cash_flows(connection)
+            from .ledger_period_schema import apply_schema as apply_periods
+            apply_periods(connection)
+            connection.execute('PRAGMA user_version=4')
 
 
 def schema(c):

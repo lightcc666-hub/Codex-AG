@@ -6,7 +6,7 @@ import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/cont47-account-render';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
-for(const [name,ext]of [['AccountLifecycle','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+for(const [name,ext]of [['AccountLifecycle','tsx'],['AccountPeriodReports','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
 const require=createRequire(import.meta.url),{LifecycleCommand,SimulatorOrderActions}=require('../'+cache+'/AccountLifecycle.js');
 test('signed reference-cost money pattern accepts exact cents but rejects exponent and excess scale',()=>{
  const html=renderToStaticMarkup(React.createElement(LifecycleCommand,{accountId:'acc-a',title:'参考成本补偿',path:'/accounts/acc-a/reference-compensations',fields:[{key:'delta_reference_cost_cny',label:'签名参考成本变动 / 元',type:'money'}],approval:true,onDone:()=>{throw Error('Render cannot write');}}));

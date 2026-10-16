@@ -1,4 +1,4 @@
-"""Verify a captured local-account or monthly-history bundle; restore no authority."""
+"""Verify a captured local-account or period/monthly-history bundle; restore no authority."""
 import argparse
 import json
 import sys
@@ -20,7 +20,17 @@ def main():
         raise SystemExit('Output exists; preserve previous evidence')
     value = json.loads(args.bundle.read_text(encoding='utf-8'))
     snapshot = value.get('snapshot', value)
-    if snapshot.get('format_version') == 'local-account-month-history-v1':
+    if snapshot.get('format_version') in {'local-account-period-v1', 'local-account-period-history-v1'} and 'canonical_snapshot_json' in value:
+        from apps.api.ledger_period_reports import canonical
+        if value['canonical_snapshot_json'] != canonical(snapshot):
+            raise SystemExit('Period canonical bytes differ from snapshot')
+    if snapshot.get('format_version') == 'local-account-period-v1':
+        from apps.api.ledger_period_reports import verify_period_report
+        result = verify_period_report(snapshot, args.expected_sha256)
+    elif snapshot.get('format_version') == 'local-account-period-history-v1':
+        from apps.api.ledger_period_reports import verify_period_history
+        result = verify_period_history(snapshot, args.expected_sha256)
+    elif snapshot.get('format_version') == 'local-account-month-history-v1':
         result = verify_monthly_history(snapshot, args.expected_sha256)
     elif snapshot.get('format_version') == 'local-account-month-v1':
         result = verify_monthly_report(snapshot, args.expected_sha256)
@@ -33,7 +43,7 @@ def main():
         json.dump(result, stream, ensure_ascii=False, indent=2)
         stream.write('\n')
     print(json.dumps({'status':result['status'],'current_authority_restored':False,'live_authorized':False}))
-    if result['status'] not in {'VERIFIED_HISTORICAL_ACCOUNTING','VERIFIED_HISTORICAL_ACCOUNT_REPORT','VERIFIED_HISTORICAL_ACCOUNT_MONTH_HISTORY'}:
+    if result['status'] not in {'VERIFIED_HISTORICAL_ACCOUNTING','VERIFIED_HISTORICAL_ACCOUNT_REPORT','VERIFIED_HISTORICAL_ACCOUNT_MONTH_HISTORY','VERIFIED_HISTORICAL_PERIOD_REPORT','VERIFIED_HISTORICAL_PERIOD_REPORT_HISTORY'}:
         raise SystemExit(1)
 
 

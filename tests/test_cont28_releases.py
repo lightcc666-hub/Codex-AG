@@ -154,17 +154,17 @@ def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
     from apps.api.main import create_app
     source=tmp_path/'actual-runtime'; create_app(source)
     with sqlite3.connect(source/'ledger_shadow.sqlite') as conn:
-        assert conn.execute('PRAGMA user_version').fetchone()[0]==2
+        assert conn.execute('PRAGMA user_version').fetchone()[0]==4
     install=tmp_path/'actual-install'; (install/'controller').mkdir(parents=True)
     checkout=Path(__file__).resolve().parents[1]
     version=(checkout/'VERSION').read_text().strip()
     entries={}
     for name in ('actual-a','actual-b'):
         contract=schema(); migrations=[]
-        # This fixture packages the current checkout, whose fresh ledger is v2.
+        # This fixture packages the current checkout, whose fresh ledger is v4.
         # Keep schema() and the synthetic legacy controller fixtures at v0.
         for entry in contract:
-            if entry['database']=='ledger_shadow.sqlite':entry.update(read_versions=[2],write_version=2)
+            if entry['database']=='ledger_shadow.sqlite':entry.update(read_versions=[4],write_version=4)
         package_version=version
         tree=checkout
         if name=='actual-b':

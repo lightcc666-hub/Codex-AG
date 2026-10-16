@@ -149,7 +149,7 @@ def test_consistent_backup_restores_new_directory_without_reviving_withdrawal_st
     assert _retained_rows(restored,aid)==before
     assert withdrawal_status(restored,data['id'])['withdrawn'] is True
     with database(restored,'ledger_shadow.sqlite') as c:
-        assert c.execute('PRAGMA user_version').fetchone()[0]==2
+        assert c.execute('PRAGMA user_version').fetchone()[0]==4
         validate_command_coverage(c,aid)
         evidence=build_binding_bundle(c,aid,bid)
         assert verify_binding_bundle(evidence['snapshot'],evidence['expected_sha256'])['current_authority_restored'] is False
