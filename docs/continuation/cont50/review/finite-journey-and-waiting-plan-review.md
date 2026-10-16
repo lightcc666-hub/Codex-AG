@@ -1,0 +1,23 @@
+# CONT50 六条补验与WAITING修复提案独立审查
+
+仅审准备脚本及未应用patch，未运行测试、未修改冻结产品。六补验脚本读取时SHA256为659ff8df911dc6bc44bbfbf977d01a5c817ec0bbe1b2e9bd8582a4a36767844f，patch为5aa4a0aebf3d4b8a2bbf058397b64e9d787f28149be27ac8fa3251f8f8e803a3。
+
+六例准确覆盖：CSV/Parquet同黄金输入规范化摘要相同且保留不同原件；三页前两页确认、第三页提交前故障停住/超时杀进程后新进程续接；发布域提交前进程终止无快照暴露；EXTEND连续/缺口/旧父head/重复发布；到期阻止新动作但历史页可查且新来源版本不续旧run；更正后旧实验report/result_hash及旧快照不变。
+
+子进程故障是实际domain seam注入阻塞，再实际终止/新进程恢复，未伪造业务结果或WAITING状态。它不是HTTP网络或真实供应商timeout，不能据此宣称供应商恢复验证。schema调用实际validate_schema，但不是管理包5→6迁移试验。
+
+执行前待补：frozen_identity目前只检查冻结清单已列成员摘要，未重枚举检测新增源码、未核package_input_files；应按最终harness完整范围核对。预算限制目前仅说明，必须root独立监督tmp256MiB/workspace2MiB及各512MiB保留空间，不能把此pytest文件单独运行说成具备硬资源限额。现有全集正常运行期间不得启动补验。
+
+WAITING patch静态方向认可：新增owner-only pause，以CAS保留页前缀、计划与计数；仅有剩余额度的RECEIVING进入WAITING/PAGE_OPERATOR_PAUSED；resume严格要求该原因、有效资格、剩余页及原预算，不清零。控制receipt先查保证重复旧pause不会把已恢复运行再次暂停；security精准regex及UI动作同步。未知动作显式拒绝。
+
+该方案只修复本地人工暂停/显式续作，不提供资源故障自动分类、供应商限流恢复；新候选合同应明示此边界，不能将原资源等待承诺视为已全部关闭。新增两例静态测试覆盖预算/旧收据/权限/CAS/撤回/取消，仍建议新候选使用真实API pause→实际重启→resume核持久性，禁止手工写WAITING。当前候选缺陷仍阻塞发布，当前全集证据保持原冻结身份；patch应用后需新候选完整验收，不拼接冒称旧全集通过修复版。
+
+## 后续准备读回
+
+补验fixture已增加freeze文件bytes摘要、完整源scope重枚举及已冻结runner的package_input_map，先前遗漏关闭。新run-finite-bounded.py具共享锁、唯一补验脚本、预快照与前置容量门及0.5秒观测，仍需把超限/源码漂移强制变为非零结果、完成时再判实际预算并纳入监督器自身摘要，不能只返回child退出码；已通知root，当前不签执行通过。
+
+WAITING新版patch增加只对已观察PARQUET_TIMEOUT、本页/接收状态/剩余额度符合时进入持久WAITING，原预算不退款，resume只允许明确原因。新增测试真实启动被注入的sleep子进程、实际超时kill/reap，再新Python进程读持久状态并resume，随后真实受限Parquet解码。此为真实子进程超时故障注入，不是自然发生Arrow超时或真实供应商限流，测试叙述须保持这一边界。该patch尚未应用或测试，当前冻结候选的发布阻塞不因此消失。
+
+## 监督器最终读回
+
+已确认run-finite-bounded.py将自身hash纳入运行前快照；有效PASS同时要求child退出0、无termination_reason、源码不变、终态tmp≤256MiB/workspace≤2MiB且双挂载≥512MiB，任一不满足退出1。此前三项监督缺口关闭。审核脚本SHA256为`ef6888d60c30ac067d98785c562154b877e066f6fb7a8df215283c7da217614f`。可在当前全集终态、无运行测试、共享锁与实际预算前置门通过后，用普通非优化Python执行唯一补验脚本；不是最终全量回归替代。轮询容量限制为best-effort，非文件系统quota；所有输出和失败现场保留。本审查没有启动补验或改冻结源码。

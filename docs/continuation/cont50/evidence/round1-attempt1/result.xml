@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="9" skipped="0" tests="39" time="7.373" timestamp="2026-10-16T09:26:18.084312+00:00" hostname="182b21f8cd44"><testcase classname="tests.test_cont50_data_continuity" name="test_pages_resume_receipts_and_exact_publication" time="0.403"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;PAGE_INTEGRITY&quot;,&quot;message&quot;:&quot;规范化页与接收事实不一致&quot;,&quot;request_id&quot;:&quot;req_99541a48aefb41148b31a451a5a2f5cb&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_99541a48aefb41148b31a451a5a2f5cb&quot;}&#10;assert 409 in (200, 201)&#10; +  where 409 = &lt;Response [409 Conflict]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d453d520&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d467a6f0&gt;
+
+    def test_pages_resume_receipts_and_exact_publication(client, app):
+        source, rows = setup_source(client)
+        run, contents, _ = plan_run(client, source, [[r] for r in rows])
+        late = post(client, f'/data/paged-runs/{run["id"]}/pages/1', page_body(contents[1], 1))
+        assert late.status_code == 409
+        first = ok(post(client, f'/data/paged-runs/{run["id"]}/pages/0', page_body(contents[0], 0)))
+        replay = ok(post(client, f'/data/paged-runs/{run["id"]}/pages/0', page_body(contents[0], 0)))
+        assert replay['duplicate'] and replay['received_at'] == first['received_at']
+        wrong = page_body(contents[0] + b' ', 0)
+        assert post(client, f'/data/paged-runs/{run["id"]}/pages/0', wrong).status_code == 409
+        for i in (1, 2):
+            ok(post(client, f'/data/paged-runs/{run["id"]}/pages/{i}', page_body(contents[i], i)))
+&gt;       published = ok(post(client, f'/data/paged-runs/{run["id"]}/publish'))
+
+tests/test_cont50_data_continuity.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = &lt;Response [409 Conflict]&gt;
+
+    def ok(response):
+&gt;       assert response.status_code in (200, 201), response.text
+E       AssertionError: {"error":{"code":"PAGE_INTEGRITY","message":"规范化页与接收事实不一致","request_id":"req_99541a48aefb41148b31a451a5a2f5cb","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_99541a48aefb41148b31a451a5a2f5cb"}
+E       assert 409 in (200, 201)
+E        +  where 409 = &lt;Response [409 Conflict]&gt;.status_code
+
+tests/test_cont50_data_continuity.py:21: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_continuity" name="test_withdrawn_receipt_is_history_not_permission" time="0.389" /><testcase classname="tests.test_cont50_data_continuity" name="test_correction_keeps_old_snapshot_and_separates_coverage" time="0.251"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;PAGE_INTEGRITY&quot;,&quot;message&quot;:&quot;规范化页与接收事实不一致&quot;,&quot;request_id&quot;:&quot;req_3aaee12a0818470b99587b0b68998cd4&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_3aaee12a0818470b99587b0b68998cd4&quot;}&#10;assert 409 in (200, 201)&#10; +  where 409 = &lt;Response [409 Conflict]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d4323050&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d272be90&gt;
+
+    def test_correction_keeps_old_snapshot_and_separates_coverage(client, app):
+        source, rows = setup_source(client)
+        initial, contents, _ = plan_run(client, source, [rows])
+        accept_all(client, initial, contents)
+&gt;       published = ok(post(client, f'/data/paged-runs/{initial["id"]}/publish'))
+
+tests/test_cont50_data_continuity.py:102: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = &lt;Response [409 Conflict]&gt;
+
+    def ok(response):
+&gt;       assert response.status_code in (200, 201), response.text
+E       AssertionError: {"error":{"code":"PAGE_INTEGRITY","message":"规范化页与接收事实不一致","request_id":"req_3aaee12a0818470b99587b0b68998cd4","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_3aaee12a0818470b99587b0b68998cd4"}
+E       assert 409 in (200, 201)
+E        +  where 409 = &lt;Response [409 Conflict]&gt;.status_code
+
+tests/test_cont50_data_continuity.py:21: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_continuity" name="test_publish_receipt_crash_recovers_without_new_publication" time="0.333"><failure message="Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;">client = &lt;starlette.testclient.TestClient object at 0x7fc0d1739fa0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d1950a40&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d1857d40&gt;
+
+    def test_publish_receipt_crash_recovers_without_new_publication(client, app, monkeypatch):
+        source, rows = setup_source(client)
+        run, contents, _ = plan_run(client, source, [rows])
+        accept_all(client, run, contents)
+        def crash(stage):
+            if stage == 'after_publication_commit':
+                raise RuntimeError('simulated lost response after committed publication')
+        monkeypatch.setattr(paging, '_fault', crash)
+&gt;       with pytest.raises(RuntimeError):
+E       Failed: DID NOT RAISE &lt;class 'RuntimeError'&gt;
+
+tests/test_cont50_data_continuity.py:128: Failed</failure></testcase><testcase classname="tests.test_cont50_data_continuity" name="test_budget_cannot_reset_and_cancel_receipt_replays" time="0.391" /><testcase classname="tests.test_cont50_data_continuity" name="test_fixed_plan_and_schema_reject_partial" time="0.316" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_exact_decimal_and_iso_normalization" time="0.384" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table0]" time="0.116" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table1]" time="0.165" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table2]" time="0.115" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table3]" time="0.165" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table4]" time="0.216" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table5]" time="0.115" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table6]" time="0.165" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table7]" time="0.167" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_footer_bomb_and_input_limit" time="0.178" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_many_rowgroups" time="0.173" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_compressed_output_expansion" time="0.778" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_unsupported_platform_fails_closed" time="0.000" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_timeout_is_explicit" time="0.000" /><testcase classname="tests.test_cont50_parquet" name="test_upload_accepts_parquet_declaration" time="0.000" /><testcase classname="tests.test_cont50_parquet_process" name="test_actual_extension_metadata_rejected_without_filesystem_effect" time="0.167" /><testcase classname="tests.test_cont50_parquet_process" name="test_failed_api_decode_retains_original_hash_and_attempt" time="0.450"><failure message="KeyError: 'detail'">client = &lt;starlette.testclient.TestClient object at 0x7fc0d1a82a80&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d1bd5ca0&gt;
+
+    def test_failed_api_decode_retains_original_hash_and_attempt(client, app):
+        fixture = demo_payload().model_dump(mode='json')
+        reference = send(client, '/api/v1/data/reference-versions', reference_payload(fixture))
+        original = extension_original()
+        checksum = hashlib.sha256(original).hexdigest()
+        raw = send(client, '/api/v1/data/raw-files', {
+            'file_name': 'inert-extension.parquet', 'format': 'parquet',
+            'content_base64': base64.b64encode(original).decode(),
+            'source': 'synthetic fixture', 'license': 'synthetic software verification only',
+            'synthetic': True,
+        })
+        datasets_before = client.get('/api/v1/datasets').json()
+        response = client.post('/api/v1/data/normalization-runs', json={
+            'raw_file_id': raw['id'], 'name': 'extension rejection evidence',
+            'reference_version_id': reference['id'],
+            'units': {'volume': 'shares', 'amount': 'CNY', 'price': 'CNY_PER_SHARE'},
+        }, headers={'Idempotency-Key': str(uuid.uuid4())})
+        assert response.status_code == 422, response.text
+&gt;       assert response.json()['detail']['code'] == 'PARQUET_RESOURCE_OR_FORMAT_REJECTED'
+E       KeyError: 'detail'
+
+tests/test_cont50_parquet_process.py:65: KeyError</failure></testcase><testcase classname="tests.test_cont50_parquet_process" name="test_real_child_timeout_kills_and_reaps_process" time="0.252" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_preserves_history_and_replay_is_read_only" time="0.008" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_failure_rolls_back_new_tables_and_version" time="0.005" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_rejects_missing_historical_schema_without_repair" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_version_stamp_cannot_hide_missing_paging_structure" time="0.004" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change0]" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change1]" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change2]" time="0.002" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change3]" time="0.002" /><testcase classname="tests.test_cont50_release_schema" name="test_managed_runtime_requires_exact_version_without_silent_upgrade" time="0.006" /><testcase classname="tests.test_cont50_release_schema" name="test_manifest_registration_and_target_schema_validation" time="0.011" /><testcase classname="tests.test_cont50_data_replay" name="test_complete_originals_pit_and_existing_rule_report_without_database[False]" time="0.229"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;UNKNOWN_FIELDS&quot;,&quot;message&quot;:&quot;输入含未知字段或非原始成交额字段&quot;,&quot;request_id&quot;:&quot;req_85e64d64fc984570b4e4d28337b240ac&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_85e64d64fc984570b4e4d28337b240ac&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d41c1fa0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d41afef0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d4534770&gt;
+correction = False
+
+    @pytest.mark.parametrize('correction', [False, True])
+    def test_complete_originals_pit_and_existing_rule_report_without_database(client, app, monkeypatch, correction):
+&gt;       envelope = prepare(client, app, correction=correction, research=True)
+
+tests/test_cont50_data_replay.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fc0d41c1fa0&gt;
+path = '/data/paged-runs/pagerun_983d54eab02448d4a0d0ee6b81079212/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_85e64d64fc984570b4e4d28337b240ac","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_85e64d64fc984570b4e4d28337b240ac"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_replay" name="test_complete_originals_pit_and_existing_rule_report_without_database[True]" time="0.221"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;UNKNOWN_FIELDS&quot;,&quot;message&quot;:&quot;输入含未知字段或非原始成交额字段&quot;,&quot;request_id&quot;:&quot;req_5f66f838fe1c493cba2e418b44e086d8&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_5f66f838fe1c493cba2e418b44e086d8&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d41232c0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d4534cb0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d16de480&gt;
+correction = True
+
+    @pytest.mark.parametrize('correction', [False, True])
+    def test_complete_originals_pit_and_existing_rule_report_without_database(client, app, monkeypatch, correction):
+&gt;       envelope = prepare(client, app, correction=correction, research=True)
+
+tests/test_cont50_data_replay.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fc0d41232c0&gt;
+path = '/data/paged-runs/pagerun_f4e4c21e2d8f476c8ae70b95ac6e2c68/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_5f66f838fe1c493cba2e418b44e086d8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_5f66f838fe1c493cba2e418b44e086d8"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_replay" name="test_rehashed_missing_page_parent_source_and_publication_attacks" time="0.343"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;UNKNOWN_FIELDS&quot;,&quot;message&quot;:&quot;输入含未知字段或非原始成交额字段&quot;,&quot;request_id&quot;:&quot;req_e2bc9fc67abe47ea98fb861918eda8a8&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_e2bc9fc67abe47ea98fb861918eda8a8&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d17e0350&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d16dd400&gt;
+
+    def test_rehashed_missing_page_parent_source_and_publication_attacks(client, app):
+&gt;       envelope = prepare(client, app, correction=True)
+
+tests/test_cont50_data_replay.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fc0d17e0350&gt;
+path = '/data/paged-runs/pagerun_f551579754994048a0e7ff6bc309bd51/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_e2bc9fc67abe47ea98fb861918eda8a8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_e2bc9fc67abe47ea98fb861918eda8a8"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_replay" name="test_bounded_package_and_environment_mismatch" time="0.230"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;UNKNOWN_FIELDS&quot;,&quot;message&quot;:&quot;输入含未知字段或非原始成交额字段&quot;,&quot;request_id&quot;:&quot;req_66bdee3cf47a4e58be391757414c19f8&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_66bdee3cf47a4e58be391757414c19f8&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d4139fa0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d42d67e0&gt;
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d452fdd0&gt;
+
+    def test_bounded_package_and_environment_mismatch(client, app, monkeypatch):
+&gt;       envelope = prepare(client, app)
+
+tests/test_cont50_data_replay.py:99: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fc0d4139fa0&gt;
+path = '/data/paged-runs/pagerun_ff320aa07fb54b6eb8239d4a8c50557b/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_66bdee3cf47a4e58be391757414c19f8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_66bdee3cf47a4e58be391757414c19f8"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_replay" name="test_download_api_cli_and_no_overwrite" time="0.305"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;UNKNOWN_FIELDS&quot;,&quot;message&quot;:&quot;输入含未知字段或非原始成交额字段&quot;,&quot;request_id&quot;:&quot;req_308266bbe6f0469b9a65ff6359fb1086&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_308266bbe6f0469b9a65ff6359fb1086&quot;}&#10;assert 422 &lt; 300&#10; +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7fc0d4321fa0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7fc0d274d460&gt;
+tmp_path = PosixPath('/tmp/cont50-round1-attempt1/py/test_download_api_cli_and_no_o0')
+
+    def test_download_api_cli_and_no_overwrite(client, app, tmp_path):
+&gt;       envelope = prepare(client, app)
+
+tests/test_cont50_data_replay.py:109: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7fc0d4321fa0&gt;
+path = '/data/paged-runs/pagerun_008e696a99bc4d918e824c35b10d480a/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_308266bbe6f0469b9a65ff6359fb1086","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_308266bbe6f0469b9a65ff6359fb1086"}
+E       assert 422 &lt; 300
+E        +  where 422 = &lt;Response [422 Unprocessable Entity]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase></testsuite></testsuites>

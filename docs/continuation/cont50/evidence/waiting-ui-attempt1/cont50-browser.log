@@ -1,0 +1,48 @@
+
+/workspace/Codex-AG/apps/web/node_modules/.pnpm/playwright@1.56.1/node_modules/playwright/lib/matchers/expect.js:221
+        return matcher.call(target, ...args);
+                       ^
+
+Je [Error]: expect(locator).toBeEnabled() failed
+
+Locator:  getByRole('button', { name: '按原预算显式续作', exact: true })
+Expected: enabled
+Received: disabled
+Timeout:  5000ms
+
+Call log:
+  - Expect "to.be.enabled" with timeout 5000ms
+  - waiting for getByRole('button', { name: '按原预算显式续作', exact: true })
+    9 × locator resolved to <button disabled class="button secondary">按原预算显式续作</button>
+      - unexpected value "disabled"
+
+    at Proxy.<anonymous> (/workspace/Codex-AG/apps/web/node_modules/.pnpm/playwright@1.56.1/node_modules/playwright/lib/matchers/expect.js:221:24)
+    at file:///workspace/Codex-AG/apps/web/tests/cont50-data-continuity-browser.mjs:78:75 {
+  matcherResult: {
+    message: 'expect(locator).toBeEnabled() failed\n' +
+      '\n' +
+      "Locator:  getByRole('button', { name: '按原预算显式续作', exact: true })\n" +
+      'Expected: enabled\n' +
+      'Received: disabled\n' +
+      'Timeout:  5000ms\n' +
+      '\n' +
+      'Call log:\n' +
+      '  - Expect "to.be.enabled" with timeout 5000ms\n' +
+      "  - waiting for getByRole('button', { name: '按原预算显式续作', exact: true })\n" +
+      '    9 × locator resolved to <button disabled class="button secondary">按原预算显式续作</button>\n' +
+      '      - unexpected value "disabled"\n',
+    pass: false,
+    actual: 'disabled',
+    name: 'toBeEnabled',
+    expected: 'enabled',
+    log: [
+      '  - Expect "to.be.enabled" with timeout 5000ms',
+      "  - waiting for getByRole('button', { name: '按原预算显式续作', exact: true })",
+      '    9 × locator resolved to <button disabled class="button secondary">按原预算显式续作</button>',
+      '      - unexpected value "disabled"'
+    ],
+    timeout: 5000
+  }
+}
+
+Node.js v24.19.0

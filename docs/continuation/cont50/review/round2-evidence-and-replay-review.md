@@ -1,0 +1,11 @@
+# CONT50 第二轮证据及离线完整链独立审查
+
+实际读回round2-domain-attempt1的result.json、pytest.log、JUnit和source.tar.gz：退出0、177通过、0失败、1个Starlette依赖弃用警告，source_unchanged=true。逐项核归档覆盖记录中的全部源码文件且SHA一致；归档SHA256为f6163d80ed1f0e7e12863954ebd4f36bc886748e7060f1ddd9a72a12b51b4fdc。独立测试文件JUnit实际8例通过，先前口头报9为计数错误，应以8为准。本轮仅定向领域与兼容验证，不是最终全包。
+
+data_continuity_replay静态审查：从原件/声明/服务端接收事实重新规范化，验证全页清单、游标、计数、父链、参考数据派生字段、内容身份、固定发布意图/收据、覆盖与更正序号及PIT选择；研究部分绑定已发布报告manifest、代码依赖环境和治理主体，再计算数值。测试已覆盖原件完整链、报告、无DB核验、重hash删页/换父链/来源及reference字段篡改、下载与CLI不覆盖、历史撤回审计不恢复执行。外部可信SHA必需，UNKNOWN、INCONCLUSIVE、非实盘和非真实前向声明保留；不能称无外部锚自证真实性。
+
+权限继承：GET分页/bundle允许owner/researcher/viewer，worker不因旧读权限获得新写权；verify POST只允许owner/researcher；导出allow_withdrawn用于历史审计，新增实验仍由来源当前准入阻止。这些范围与当前实现一致，不把离线EXACT当来源许可或晋级批准。
+
+仍有一个封存读取顺序阻塞：data.get_dataset_manifest调用verify_dataset_lineage，而后者调用collect_pages并json.loads全部normalized blob；load_rows随后才检查read_bounds/分页封存拒绝。manifest GET或bundle前置校验因此会在拒绝前语义读取封存页。建议拆分纯receipt/plan/intent元数据校验与完整页语义校验，后者仅在准入后加载/发布执行。需检查blob/decode调用的反例，不能仅以最终HTTP409认定未读取。已通知root；当前177通过不能覆盖或关闭此项。
+
+本审查未重新启动测试、未改产品。先前域幂等、schema约束、真实双进程协调及独立PIT黄金在本轮已有运行通过证据；最终冻结后的完整适用回归、浏览器、隔离包仍由root后续执行并绑定版本。

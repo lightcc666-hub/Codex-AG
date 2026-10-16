@@ -1,0 +1,66 @@
+// Source-reported synthetic literature statements; no investment evaluation or external calls.
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
+const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
+const FIELDS=['market','universe','delisted_samples','frequency','label','prediction_time','adjustment','split','fees','slippage','capital_constraints','benchmark','data_period','out_of_sample'];
+const INVESTMENT_ONLY=['market','universe','delisted_samples','label','prediction_time','adjustment','fees','slippage','capital_constraints','benchmark'];
+const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+const sha=v=>crypto.createHash('sha256').update(canonical(v)).digest('hex');
+(async()=>{
+ const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
+ const tokens=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))),headers={Authorization:'Bearer '+tokens.owner};
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:1500,height:1100},locale:'zh-CN'}),errors=[],flows=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(p+' '+r.status()+' '+await r.text());return r.json();}
+ async function post(p,data={},status=201,token=tokens.owner){const r=await page.request.post(base+'/api/v1'+p,{headers:{Authorization:'Bearer '+token,'Idempotency-Key':crypto.randomUUID()},data});if(r.status()!==status)throw Error(p+' '+r.status()+' '+await r.text());return r.json();}
+ async function unknown(){for(const key of FIELDS){await page.getByLabel(key+' 状态',{exact:true}).selectOption('UNKNOWN');await page.getByLabel(key+' 缺失或不适用理由',{exact:true}).fill('自著合成资料此项尚未登记可核验口径；保持未知，不按零处理。');}}
+ async function reported(key,value,evidence){await page.getByLabel(key+' 状态',{exact:true}).selectOption('REPORTED');await page.getByLabel(key+' 口径值',{exact:true}).fill(value);await page.getByLabel(key+' 证据引用',{exact:true}).selectOption([evidence]);await page.getByLabel(key+' 声明来源',{exact:true}).selectOption('SOURCE_REPORTED');}
+ async function metric(index,type,baseline,candidate,unit,evidence){await page.getByRole('button',{name:'添加报告指标',exact:true}).click();await page.getByLabel('指标 '+index+' 类型',{exact:true}).selectOption(type);for(const [label,value]of [['基线值',baseline],['候选值',candidate],['单位',unit],['评价窗口','自著合成示例固定窗口2025-Q1'],['定义','仅逐字登记原文报告的指标；不是本系统实测，也不证明收益有效。']])await page.getByLabel('指标 '+index+' '+label,{exact:true}).fill(value);await page.getByLabel('指标 '+index+' 证据引用',{exact:true}).selectOption([evidence]);}
+ async function save(item,observation){await page.getByLabel('可比性观察',{exact:true}).fill(observation);await page.getByLabel('保存审查理由',{exact:true}).fill('明确追加自著合成资料审查，保留全部旧卡与评分，不采用或启动实验。');await page.getByLabel('我确认只追加来源声明与可比性审查，不排名、不批准或启动实验',{exact:true}).check();const wait=page.waitForResponse(r=>r.url().endsWith('/research-items/'+item.id+'/comparability-cards')&&r.request().method()==='POST');await page.getByRole('button',{name:'保存固定可比性审查',exact:true}).click();const r=await wait;expect(r.status()).toBe(201);return r.json();}
+ try{
+  const control=await get('/runtime-controls'),jobsBefore=(await get('/jobs?summary=true')).items.map(j=>j.id).sort(),tag='CONT39 '+crypto.randomUUID().slice(0,8);
+  const item=await post('/research-items/imports',{title:tag+' 自著合成可比性资料',kind:'method',source_url:'https://example.com/cont39/'+tag.replace(' ','-'),external_id:tag,abstract:'软件验收自著合成声明，不是真实论文、市场证据或策略评价。',license:'SELF-AUTHORED'});
+  const source=await post('/research-items/'+item.id+'/versions',{version:'self-authored-synthetic-v1',content:'Self-authored synthetic investment example A: market CN_MAINBOARD, frequency DAILY. In synthetic window 2025-Q1, reported IC changes from 0.01 to 0.03, while reported net return changes from 0.02 to 0.01. These statements are fixtures, not measured strategy performance.\n\nSelf-authored synthetic investment example B: market US_EQUITIES, frequency MINUTE. Its figures cannot be ranked directly against example A.\n\nSelf-authored synthetic engineering tool example: parse success rate improves from 0.80 to 0.95 in synthetic window 2025-Q1. No investment return is claimed.',license:'SELF-AUTHORED'});
+  const evidence=[];for(const segment of source.segments)evidence.push(await post('/research-items/'+item.id+'/evidence',{version_id:source.id,anchor:segment.anchor,quote:segment.original,claim:'逐字绑定自著合成段落，仅软件引用验收，不表示独立事实核验。',claim_type:'AUTHOR_CLAIM'}));
+  const missing=Object.fromEntries(['relevance','method','data','reproducibility','complementarity','integration','risk'].map(k=>[k,'未完成实际研究评价，保留未知']));
+  const legacy=await post('/research-items/'+item.id+'/reviews',{decision:'NEEDS_EVIDENCE',evidence:[evidence[0].id],notes:'旧七维评审必须保持；可比性卡不得修改评分或采用状态。',score_missing_reasons:missing});
+  const original=await get('/research-items/'+item.id),legacySnapshot=original.reviews.find(r=>r.id===legacy.id),originalStatus={status:original.status,review_status:original.review_status,evidence_level:original.evidence_level};
+  await page.goto(base);await page.getByPlaceholder('粘贴本地访问令牌').fill(tokens.owner);await page.getByRole('button',{name:'连接工作台',exact:true}).click();await page.goto(base+'/#library?id='+item.id);
+  await page.getByLabel('审查原文版本',{exact:true}).selectOption(source.id);await unknown();
+  const first=await save(item,'初始卡未登记可比口径，全部UNKNOWN；不能把缺失成本默认为零。');
+  expect(first.sequence).toBe(1);expect(first.predecessor_id).toBe(null);for(const field of Object.values(first.fields)){expect(field.status).toBe('UNKNOWN');expect(field.value).toBe(null);expect(field.missing_reason.length).toBeGreaterThan(0);}expect(first.fields.fees.value).not.toBe('0');
+  flows.push('all-fourteen-unknown-fields-saved-with-reasons-not-zero-cost');
+  async function revise(card){await expect(page.getByLabel('比较审查卡 A',{exact:true}).locator('option[value="'+card.id+'"]')).toHaveCount(1);await page.getByRole('button',{name:'核对历史并以当前头建立修订',exact:true}).click();}
+  await revise(first);await reported('market','CN_MAINBOARD',evidence[0].id);await reported('frequency','DAILY',evidence[0].id);await metric(1,'IC','0.01','0.03','coefficient',evidence[0].id);await metric(2,'NET_RETURN','0.02','0.01','fraction',evidence[0].id);
+  const financial=await save(item,'原文合成报告IC上升但净收益下降；这是合法负面来源观察，不是本项目复现。');expect(financial.predecessor_id).toBe(first.id);expect(financial.source_reported_observations).toContain('IC_UP_NET_NOT_IMPROVED');expect(financial.metric_authority).toBe('SOURCE_REPORTED_NOT_PROJECT_MEASUREMENT');
+  await expect(page.getByText(financial.id+' · 修订 2 · INVESTMENT_RESEARCH',{exact:true})).toBeVisible();await page.getByText(financial.id+' · 修订 2 · INVESTMENT_RESEARCH',{exact:true}).click();
+  await expect(page.getByText('来源报告负面观察：IC 上升，但成本后收益未改善。不是本项目实测结论。',{exact:true})).toBeVisible();
+  flows.push('source-reported-IC-up-net-not-improved-retained-as-negative-observation');
+  const anchor=page.locator('#comparability-evidence-'+evidence[0].id);await anchor.locator('summary').first().click();await expect(anchor.locator('blockquote')).toHaveText(source.segments[0].original);
+  flows.push('fixed-evidence-anchor-and-exact-original-quote-readable');
+  await revise(financial);await reported('market','US_EQUITIES',evidence[1].id);await reported('frequency','MINUTE',evidence[1].id);
+  // B has no reported metric values; do not carry example A's metrics into B.
+  await page.getByRole('button',{name:'移除草稿指标 2',exact:true}).click();await page.getByRole('button',{name:'移除草稿指标 1',exact:true}).click();
+  const other=await save(item,'另一合成例为美国股票分钟频率；与中国日线口径不同，不直接排名。');expect(other.reported_metrics).toEqual([]);expect(other.predecessor_id).toBe(financial.id);
+  await expect(page.getByLabel('比较审查卡 A',{exact:true}).locator('option[value="'+other.id+'"]')).toHaveCount(1);await page.getByLabel('比较审查卡 A',{exact:true}).selectOption(financial.id);await page.getByLabel('比较审查卡 B',{exact:true}).fill(other.id);
+  const comparisonResponse=page.waitForResponse(r=>r.url().includes('/research-comparability?')&&r.request().method()==='GET');await page.getByRole('button',{name:'比较两张固定审查卡',exact:true}).click();const comparisonHttp=await comparisonResponse;expect(comparisonHttp.status()).toBe(200);const comparison=await comparisonHttp.json();
+  expect(comparison.items).toHaveLength(2);expect(comparison.ranking_allowed).toBe(false);expect(comparison.conclusion).toBe('INCONCLUSIVE');expect(comparison.blockers.map(b=>b.code)).toEqual(expect.arrayContaining(['MARKET_DIFFERENT','FREQUENCY_DIFFERENT']));expect(comparison.comparison_fields.find(f=>f.field==='fees').status).toBe('UNKNOWN');
+  const compareRegion=page.getByRole('region',{name:'文献可比性诊断结果',exact:true});await expect(compareRegion).toBeVisible();await expect(compareRegion.getByText('排名允许：false',{exact:false})).toBeVisible();await expect(compareRegion.getByRole('row').filter({hasText:'CN_MAINBOARD'})).toContainText('US_EQUITIES');await expect(compareRegion.getByRole('row').filter({hasText:'DAILY'})).toContainText('MINUTE');
+  flows.push('cross-market-and-frequency-cards-compared-with-blockers-no-ranking');
+  await revise(other);await page.getByLabel('审查用途',{exact:true}).selectOption('ENGINEERING_TOOL');await unknown();
+  for(const key of INVESTMENT_ONLY){await page.getByLabel(key+' 状态',{exact:true}).selectOption('NOT_APPLICABLE');await page.getByLabel(key+' 缺失或不适用理由',{exact:true}).fill('本卡仅评价合成解析工具，投资口径不适用；不要求收益。');}
+  await metric(1,'PARSE_SUCCESS_RATE','0.80','0.95','fraction',evidence[2].id);const engineering=await save(item,'按原文报告解析成功率评价工程工具，不要求投资收益，不自动采用。');
+  expect(engineering.purpose).toBe('ENGINEERING_TOOL');expect(engineering.reported_metrics.map(m=>m.metric)).toEqual(['PARSE_SUCCESS_RATE']);expect(engineering.fields.fees.status).toBe('NOT_APPLICABLE');expect(engineering.reported_metrics.some(m=>['NET_RETURN','IC','SHARPE','ANNUAL_RETURN'].includes(m.metric))).toBe(false);
+  flows.push('engineering-tool-card-uses-engineering-metric-without-investment-return');
+  const history=await get('/research-items/'+item.id+'/comparability-cards');expect(history.head_version).toBe(4);expect(history.items.map(c=>c.id)).toEqual([first.id,financial.id,other.id,engineering.id]);for(const saved of [first,financial,other,engineering]){const retained=history.items.find(c=>c.id===saved.id);expect(retained.content_sha256).toBe(saved.content_sha256);assert.deepStrictEqual(retained.fields,saved.fields);assert.deepStrictEqual(retained.reported_metrics,saved.reported_metrics);}
+  flows.push('four-append-only-revisions-preserve-original-hashes-fields-and-metrics');
+  const forbidden={version_id:source.id,expected_version:4,predecessor_id:engineering.id,purpose:engineering.purpose,fields:engineering.fields,reported_metrics:engineering.reported_metrics,observation:'viewer cannot create this card',reason:'read only role negative test'};
+  await post('/research-items/'+item.id+'/comparability-cards',forbidden,403,tokens.viewer);const viewerRead=await page.request.get(base+'/api/v1/research-items/'+item.id+'/comparability-cards',{headers:{Authorization:'Bearer '+tokens.viewer}});expect(viewerRead.status()).toBe(200);expect((await viewerRead.json()).head_version).toBe(4);
+  flows.push('viewer-can-read-history-but-write-is-rejected');
+  await page.reload();await expect(page.getByText(engineering.id+' · 修订 4 · ENGINEERING_TOOL',{exact:true})).toBeVisible();await expect(page.getByText(first.id+' · 修订 1 · INVESTMENT_RESEARCH',{exact:true})).toBeVisible();
+  const final=await get('/research-items/'+item.id),oldReview=final.reviews.find(r=>r.id===legacy.id);expect(sha(oldReview)).toBe(sha(legacySnapshot));assert.deepStrictEqual({status:final.status,review_status:final.review_status,evidence_level:final.evidence_level},originalStatus);expect((await get('/jobs?summary=true')).items.map(j=>j.id).sort()).toEqual(jobsBefore);
+  flows.push('reload-restores-history-without-changing-original-review-or-queue');
+  const after=await get('/runtime-controls');expect(after.stopped).toBe(control.stopped);expect(after.live_enabled).toBe(false);expect(errors).toEqual([]);flows.push('STOP-and-live-unchanged');
+  await page.screenshot({path:path.join(out,'cont39-library-comparability-browser.png'),fullPage:true});fs.writeFileSync(path.join(out,'cont39-library-comparability-browser-summary.json'),JSON.stringify({status:'PASS',data_scope:'SELF_AUTHORED_SYNTHETIC_SOURCE_DECLARATIONS_NOT_PROJECT_MEASUREMENT',flows,item_id:item.id,source_id:source.id,source_sha256:source.sha256,evidence_ids:evidence.map(e=>e.id),card_ids:history.items.map(c=>c.id),card_hashes:history.items.map(c=>c.content_sha256),legacy_review_sha256:sha(legacySnapshot),comparison,page_errors:errors},null,2));console.log('PASS CONT39 source comparability cards; '+flows.length+' flows');
+ }catch(e){await page.screenshot({path:path.join(out,'cont39-library-comparability-failure.png'),fullPage:true});throw e;}finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exit(1)});

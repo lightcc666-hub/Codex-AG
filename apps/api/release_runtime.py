@@ -128,6 +128,12 @@ def schema_versions(var_dir, contract):
             raise ReleaseRuntimeError('RELEASE_SCHEMA_UNAVAILABLE')
         with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as conn:
             version = conn.execute('PRAGMA user_version').fetchone()[0]
+            if name == 'business.sqlite' and version == 6:
+                from .data_continuity import validate_schema
+                try:
+                    validate_schema(conn)
+                except Exception as exc:
+                    raise ReleaseRuntimeError('RELEASE_SCHEMA_INVALID') from exc
         if version not in item['read_versions'] or version != item['write_version']:
             raise ReleaseRuntimeError('RELEASE_SCHEMA_INCOMPATIBLE')
         versions[name] = version

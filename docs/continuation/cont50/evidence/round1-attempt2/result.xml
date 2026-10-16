@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="44" time="14.149" timestamp="2026-10-16T09:28:29.641503+00:00" hostname="182b21f8cd44"><testcase classname="tests.test_cont50_data_continuity" name="test_pages_resume_receipts_and_exact_publication" time="0.642" /><testcase classname="tests.test_cont50_data_continuity" name="test_withdrawn_receipt_is_history_not_permission" time="0.292" /><testcase classname="tests.test_cont50_data_continuity" name="test_correction_keeps_old_snapshot_and_separates_coverage" time="0.548" /><testcase classname="tests.test_cont50_data_continuity" name="test_publish_receipt_crash_recovers_without_new_publication" time="0.489" /><testcase classname="tests.test_cont50_data_continuity" name="test_budget_cannot_reset_and_cancel_receipt_replays" time="0.304" /><testcase classname="tests.test_cont50_data_continuity" name="test_fixed_plan_and_schema_reject_partial" time="0.223" /><testcase classname="tests.test_cont50_data_continuity" name="test_real_process_page_commit_loss_retains_raw_first_reception" time="0.736"><failure message="sqlite3.OperationalError: no such column: sha256">client = &lt;starlette.testclient.TestClient object at 0x7f7d39383830&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f7d304937d0&gt;
+
+    def test_real_process_page_commit_loss_retains_raw_first_reception(client, app):
+        source, rows = setup_source(client)
+        run, contents, _ = plan_run(client, source, [rows])
+        body = page_body(contents[0], 0)
+        crash_process(app.state.var_dir, run['id'], 'before_page_commit', body)
+        before = paging.get_run(app.state.var_dir, run['id'])
+        assert before['next_sequence'] == 0 and before['processing_attempts'] == 1
+&gt;       retained = paging.records(app.state.var_dir, 'raw_files')
+
+tests/test_cont50_data_continuity.py:194: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/data_continuity.py:123: in records
+    return [read(var, table, identifier) for identifier in ids]
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var = PosixPath('/tmp/cont50-round1-attempt2/py/test_real_process_page_commit_0')
+table = 'raw_files', identifier = 'raw_4fbe56c313be6a430bd442e5'
+
+    def read(var, table, identifier, *, optional=False):
+        with sqlite3.connect((Path(var).resolve() / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as c:
+&gt;           row = c.execute(f'SELECT metadata,sha256 FROM {table} WHERE id=?', (identifier,)).fetchone()
+E           sqlite3.OperationalError: no such column: sha256
+
+apps/api/data_continuity.py:109: OperationalError</failure></testcase><testcase classname="tests.test_cont50_data_continuity" name="test_real_process_publish_commit_loss_reconciles_after_source_withdrawal" time="0.690" /><testcase classname="tests.test_cont50_data_continuity" name="test_schema_same_named_noop_trigger_and_erased_marker_refuse" time="0.180" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_exact_decimal_and_iso_normalization" time="0.232" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table0]" time="0.118" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table1]" time="0.116" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table2]" time="0.115" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table3]" time="0.216" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table4]" time="0.116" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table5]" time="0.115" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table6]" time="0.115" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_unsafe_or_ambiguous_schema[table7]" time="0.168" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_footer_bomb_and_input_limit" time="0.118" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_many_rowgroups" time="0.118" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_rejects_compressed_output_expansion" time="0.707" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_unsupported_platform_fails_closed" time="0.001" /><testcase classname="tests.test_cont50_parquet" name="test_parquet_timeout_is_explicit" time="0.000" /><testcase classname="tests.test_cont50_parquet" name="test_upload_accepts_parquet_declaration" time="0.000" /><testcase classname="tests.test_cont50_parquet_process" name="test_actual_extension_metadata_rejected_without_filesystem_effect" time="0.167" /><testcase classname="tests.test_cont50_parquet_process" name="test_failed_api_decode_retains_original_hash_and_attempt" time="0.524" /><testcase classname="tests.test_cont50_parquet_process" name="test_real_child_timeout_kills_and_reaps_process" time="0.252" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_preserves_history_and_replay_is_read_only" time="0.008" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_failure_rolls_back_new_tables_and_version" time="0.006" /><testcase classname="tests.test_cont50_release_schema" name="test_upgrade_rejects_missing_historical_schema_without_repair" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_version_stamp_cannot_hide_missing_paging_structure" time="0.005" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change0]" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change1]" time="0.003" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change2]" time="0.002" /><testcase classname="tests.test_cont50_release_schema" name="test_unregistered_inverse_or_shortcut_cannot_touch_evidence[change3]" time="0.002" /><testcase classname="tests.test_cont50_release_schema" name="test_managed_runtime_requires_exact_version_without_silent_upgrade" time="0.006" /><testcase classname="tests.test_cont50_release_schema" name="test_manifest_registration_and_target_schema_validation" time="0.011" /><testcase classname="tests.test_cont50_data_replay" name="test_complete_originals_pit_and_existing_rule_report_without_database[False]" time="0.709" /><testcase classname="tests.test_cont50_data_replay" name="test_complete_originals_pit_and_existing_rule_report_without_database[True]" time="1.116" /><testcase classname="tests.test_cont50_data_replay" name="test_rehashed_missing_page_parent_source_and_publication_attacks" time="1.771" /><testcase classname="tests.test_cont50_data_replay" name="test_bounded_package_and_environment_mismatch" time="0.500" /><testcase classname="tests.test_cont50_data_replay" name="test_download_api_cli_and_no_overwrite" time="0.646"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;IDEMPOTENCY_REQUIRED&quot;,&quot;message&quot;:&quot;写操作需要不超过160字符的幂等键&quot;,&quot;request_id&quot;:&quot;req_85d132178a10400a8a7389bc8cc349a5&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;当前请求涉及的资源&quot;,&quot;next_action&quot;:&quot;请刷新当前资源并检查输入；其他资源查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_85d132178a10400a8a7389bc8cc349a5&quot;}&#10;assert (400 == 200)&#10; +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f7d306c5f40&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f7d30798b90&gt;
+tmp_path = PosixPath('/tmp/cont50-round1-attempt2/py/test_download_api_cli_and_no_o0')
+
+    def test_download_api_cli_and_no_overwrite(client, app, tmp_path):
+        envelope = prepare(client, app)
+        run_id = envelope['bundle']['evidence']['run']['id']
+        response = client.get('/api/v1/data/paged-runs/' + run_id + '/bundle', params={'cutoff': '2025-01-06T23:59:59+08:00'})
+        assert response.status_code == 200, response.text
+        assert response.headers['content-disposition'].startswith('attachment;')
+        downloaded = response.json()
+        response = client.post('/api/v1/data/continuity-replay/verify', json={'envelope': downloaded, 'expected_sha256': downloaded['bundle_sha256']})
+&gt;       assert response.status_code == 200 and response.json()['status'] == 'EXACT', response.text
+E       AssertionError: {"error":{"code":"IDEMPOTENCY_REQUIRED","message":"写操作需要不超过160字符的幂等键","request_id":"req_85d132178a10400a8a7389bc8cc349a5","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_85d132178a10400a8a7389bc8cc349a5"}
+E       assert (400 == 200)
+E        +  where 400 = &lt;Response [400 Bad Request]&gt;.status_code
+
+tests/test_cont50_data_replay.py:119: AssertionError</failure></testcase><testcase classname="tests.test_cont50_data_replay" name="test_rehashed_rule_subject_and_expected_results_rejected" time="1.148" /><testcase classname="tests.test_cont50_data_replay" name="test_withdrawn_source_historical_audit_export_does_not_restore_execution" time="0.659"><failure message="KeyError: 'detail'">client = &lt;starlette.testclient.TestClient object at 0x7f7d391edf40&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f7d304bbaa0&gt;
+
+    def test_withdrawn_source_historical_audit_export_does_not_restore_execution(client, app):
+        envelope = prepare(client, app)
+        evidence = envelope['bundle']['evidence']
+        ok(client, '/data/source-versions/' + evidence['source']['id'] + '/withdraw', {'reason': '停止后仅保留历史审计'})
+        exported = replay.export_bundle(SimpleNamespace(app=app), evidence['run']['id'], cutoffs=['2025-01-06T23:59:59+08:00'])
+        assert exported['bundle']['evidence']['source_events'][-1]['state'] == 'REVOKED'
+        result = replay.verify(exported, exported['bundle_sha256'])
+        assert result['status'] == 'EXACT', result
+        assert result['qualification'] == 'UNKNOWN' and result['live_authorized'] is False
+        assert 'AUDIT_EXPORT_DOES_NOT_GRANT_CURRENT_ELIGIBILITY' in result['limitations']
+        response = post(client, '/experiments', {'name': '不允许恢复执行', 'dataset_id': evidence['snapshot']['metadata']['id']})
+        assert response.status_code == 409, response.text
+&gt;       assert response.json()['detail']['code'] == 'SOURCE_UNAVAILABLE'
+E       KeyError: 'detail'
+
+tests/test_cont50_data_replay.py:155: KeyError</failure></testcase></testsuite></testsuites>

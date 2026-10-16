@@ -124,6 +124,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'cont47-browser.mjs',
                 'cont48-browser.cjs',
                 'cont49-browser.cjs',
+                'cont50-browser.mjs',
                 'browser-cont33-queue-clock.cjs',
             )
         ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])

@@ -1,0 +1,267 @@
+F.FF..................F...........FFFFF                                  [100%]
+=================================== FAILURES ===================================
+_______________ test_pages_resume_receipts_and_exact_publication _______________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d453d520>
+app = <fastapi.applications.FastAPI object at 0x7fc0d467a6f0>
+
+    def test_pages_resume_receipts_and_exact_publication(client, app):
+        source, rows = setup_source(client)
+        run, contents, _ = plan_run(client, source, [[r] for r in rows])
+        late = post(client, f'/data/paged-runs/{run["id"]}/pages/1', page_body(contents[1], 1))
+        assert late.status_code == 409
+        first = ok(post(client, f'/data/paged-runs/{run["id"]}/pages/0', page_body(contents[0], 0)))
+        replay = ok(post(client, f'/data/paged-runs/{run["id"]}/pages/0', page_body(contents[0], 0)))
+        assert replay['duplicate'] and replay['received_at'] == first['received_at']
+        wrong = page_body(contents[0] + b' ', 0)
+        assert post(client, f'/data/paged-runs/{run["id"]}/pages/0', wrong).status_code == 409
+        for i in (1, 2):
+            ok(post(client, f'/data/paged-runs/{run["id"]}/pages/{i}', page_body(contents[i], i)))
+>       published = ok(post(client, f'/data/paged-runs/{run["id"]}/publish'))
+
+tests/test_cont50_data_continuity.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [409 Conflict]>
+
+    def ok(response):
+>       assert response.status_code in (200, 201), response.text
+E       AssertionError: {"error":{"code":"PAGE_INTEGRITY","message":"规范化页与接收事实不一致","request_id":"req_99541a48aefb41148b31a451a5a2f5cb","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_99541a48aefb41148b31a451a5a2f5cb"}
+E       assert 409 in (200, 201)
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont50_data_continuity.py:21: AssertionError
+__________ test_correction_keeps_old_snapshot_and_separates_coverage ___________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d4323050>
+app = <fastapi.applications.FastAPI object at 0x7fc0d272be90>
+
+    def test_correction_keeps_old_snapshot_and_separates_coverage(client, app):
+        source, rows = setup_source(client)
+        initial, contents, _ = plan_run(client, source, [rows])
+        accept_all(client, initial, contents)
+>       published = ok(post(client, f'/data/paged-runs/{initial["id"]}/publish'))
+
+tests/test_cont50_data_continuity.py:102: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [409 Conflict]>
+
+    def ok(response):
+>       assert response.status_code in (200, 201), response.text
+E       AssertionError: {"error":{"code":"PAGE_INTEGRITY","message":"规范化页与接收事实不一致","request_id":"req_3aaee12a0818470b99587b0b68998cd4","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_3aaee12a0818470b99587b0b68998cd4"}
+E       assert 409 in (200, 201)
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont50_data_continuity.py:21: AssertionError
+_________ test_publish_receipt_crash_recovers_without_new_publication __________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d1739fa0>
+app = <fastapi.applications.FastAPI object at 0x7fc0d1950a40>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d1857d40>
+
+    def test_publish_receipt_crash_recovers_without_new_publication(client, app, monkeypatch):
+        source, rows = setup_source(client)
+        run, contents, _ = plan_run(client, source, [rows])
+        accept_all(client, run, contents)
+        def crash(stage):
+            if stage == 'after_publication_commit':
+                raise RuntimeError('simulated lost response after committed publication')
+        monkeypatch.setattr(paging, '_fault', crash)
+>       with pytest.raises(RuntimeError):
+E       Failed: DID NOT RAISE <class 'RuntimeError'>
+
+tests/test_cont50_data_continuity.py:128: Failed
+___________ test_failed_api_decode_retains_original_hash_and_attempt ___________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d1a82a80>
+app = <fastapi.applications.FastAPI object at 0x7fc0d1bd5ca0>
+
+    def test_failed_api_decode_retains_original_hash_and_attempt(client, app):
+        fixture = demo_payload().model_dump(mode='json')
+        reference = send(client, '/api/v1/data/reference-versions', reference_payload(fixture))
+        original = extension_original()
+        checksum = hashlib.sha256(original).hexdigest()
+        raw = send(client, '/api/v1/data/raw-files', {
+            'file_name': 'inert-extension.parquet', 'format': 'parquet',
+            'content_base64': base64.b64encode(original).decode(),
+            'source': 'synthetic fixture', 'license': 'synthetic software verification only',
+            'synthetic': True,
+        })
+        datasets_before = client.get('/api/v1/datasets').json()
+        response = client.post('/api/v1/data/normalization-runs', json={
+            'raw_file_id': raw['id'], 'name': 'extension rejection evidence',
+            'reference_version_id': reference['id'],
+            'units': {'volume': 'shares', 'amount': 'CNY', 'price': 'CNY_PER_SHARE'},
+        }, headers={'Idempotency-Key': str(uuid.uuid4())})
+        assert response.status_code == 422, response.text
+>       assert response.json()['detail']['code'] == 'PARQUET_RESOURCE_OR_FORMAT_REJECTED'
+E       KeyError: 'detail'
+
+tests/test_cont50_parquet_process.py:65: KeyError
+_ test_complete_originals_pit_and_existing_rule_report_without_database[False] _
+
+client = <starlette.testclient.TestClient object at 0x7fc0d41c1fa0>
+app = <fastapi.applications.FastAPI object at 0x7fc0d41afef0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d4534770>
+correction = False
+
+    @pytest.mark.parametrize('correction', [False, True])
+    def test_complete_originals_pit_and_existing_rule_report_without_database(client, app, monkeypatch, correction):
+>       envelope = prepare(client, app, correction=correction, research=True)
+
+tests/test_cont50_data_replay.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc0d41c1fa0>
+path = '/data/paged-runs/pagerun_983d54eab02448d4a0d0ee6b81079212/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_85e64d64fc984570b4e4d28337b240ac","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_85e64d64fc984570b4e4d28337b240ac"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_ test_complete_originals_pit_and_existing_rule_report_without_database[True] __
+
+client = <starlette.testclient.TestClient object at 0x7fc0d41232c0>
+app = <fastapi.applications.FastAPI object at 0x7fc0d4534cb0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d16de480>
+correction = True
+
+    @pytest.mark.parametrize('correction', [False, True])
+    def test_complete_originals_pit_and_existing_rule_report_without_database(client, app, monkeypatch, correction):
+>       envelope = prepare(client, app, correction=correction, research=True)
+
+tests/test_cont50_data_replay.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc0d41232c0>
+path = '/data/paged-runs/pagerun_f4e4c21e2d8f476c8ae70b95ac6e2c68/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_5f66f838fe1c493cba2e418b44e086d8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_5f66f838fe1c493cba2e418b44e086d8"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+_______ test_rehashed_missing_page_parent_source_and_publication_attacks _______
+
+client = <starlette.testclient.TestClient object at 0x7fc0d17e0350>
+app = <fastapi.applications.FastAPI object at 0x7fc0d16dd400>
+
+    def test_rehashed_missing_page_parent_source_and_publication_attacks(client, app):
+>       envelope = prepare(client, app, correction=True)
+
+tests/test_cont50_data_replay.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc0d17e0350>
+path = '/data/paged-runs/pagerun_f551579754994048a0e7ff6bc309bd51/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_e2bc9fc67abe47ea98fb861918eda8a8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_e2bc9fc67abe47ea98fb861918eda8a8"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+________________ test_bounded_package_and_environment_mismatch _________________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d4139fa0>
+app = <fastapi.applications.FastAPI object at 0x7fc0d42d67e0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc0d452fdd0>
+
+    def test_bounded_package_and_environment_mismatch(client, app, monkeypatch):
+>       envelope = prepare(client, app)
+
+tests/test_cont50_data_replay.py:99: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc0d4139fa0>
+path = '/data/paged-runs/pagerun_ff320aa07fb54b6eb8239d4a8c50557b/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_66bdee3cf47a4e58be391757414c19f8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_66bdee3cf47a4e58be391757414c19f8"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+____________________ test_download_api_cli_and_no_overwrite ____________________
+
+client = <starlette.testclient.TestClient object at 0x7fc0d4321fa0>
+app = <fastapi.applications.FastAPI object at 0x7fc0d274d460>
+tmp_path = PosixPath('/tmp/cont50-round1-attempt1/py/test_download_api_cli_and_no_o0')
+
+    def test_download_api_cli_and_no_overwrite(client, app, tmp_path):
+>       envelope = prepare(client, app)
+
+tests/test_cont50_data_replay.py:109: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont50_data_replay.py:42: in prepare
+    run, publication = publish_pages(client, source['id'], rows)
+tests/test_cont50_data_replay.py:29: in publish_pages
+    ok(client, f"/data/paged-runs/{run['id']}/pages/{i}", {'input_cursor': f'page-{i}', 'format': 'json', 'content_base64': base64.b64encode(value).decode()})
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc0d4321fa0>
+path = '/data/paged-runs/pagerun_008e696a99bc4d918e824c35b10d480a/pages/0'
+body = {'content_base64': 'W3sic3ltYm9sIjogIlNILjYwMDAwMCIsICJkYXRlIjogIjIwMjUtMDEtMDIiLCAib3BlbiI6ICIxMC4wMCIsICJoaWdoIjogIj...hcmVzIiwgImNvbXBhbnlfYWN0aW9uIjogIk5PTkUiLCAiYW1vdW50IjogIjEwMDAwMDAwIn1d', 'format': 'json', 'input_cursor': 'page-0'}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"UNKNOWN_FIELDS","message":"输入含未知字段或非原始成交额字段","request_id":"req_308266bbe6f0469b9a65ff6359fb1086","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_308266bbe6f0469b9a65ff6359fb1086"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont50/evidence/round1-attempt1/result.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont50_data_continuity.py::test_pages_resume_receipts_and_exact_publication
+FAILED tests/test_cont50_data_continuity.py::test_correction_keeps_old_snapshot_and_separates_coverage
+FAILED tests/test_cont50_data_continuity.py::test_publish_receipt_crash_recovers_without_new_publication
+FAILED tests/test_cont50_parquet_process.py::test_failed_api_decode_retains_original_hash_and_attempt
+FAILED tests/test_cont50_data_replay.py::test_complete_originals_pit_and_existing_rule_report_without_database[False]
+FAILED tests/test_cont50_data_replay.py::test_complete_originals_pit_and_existing_rule_report_without_database[True]
+FAILED tests/test_cont50_data_replay.py::test_rehashed_missing_page_parent_source_and_publication_attacks
+FAILED tests/test_cont50_data_replay.py::test_bounded_package_and_environment_mismatch
+FAILED tests/test_cont50_data_replay.py::test_download_api_cli_and_no_overwrite
+9 failed, 30 passed, 1 warning in 7.37s

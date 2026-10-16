@@ -1,0 +1,71 @@
+--- a/apps/web/tests/cont50-data-continuity-browser.mjs
++++ b/apps/web/tests/cont50-data-continuity-browser.mjs
+@@ -40,6 +40,59 @@
+   await expect(page.getByRole('button', {name: '提交下一页原文件', exact: true})).toBeEnabled();
+   await post('提交下一页原文件', '/data/paged-runs/' + run.id + '/pages/0');
+   await expect(page.getByText('已确认 1 / 3 页 · 10 行', {exact: true})).toBeVisible();
++  // Reach WAITING through the real owner UI, then explicitly continue the same run.
++  // Reload the browser after pausing; process restart remains a separate backend test.
++  const beforePause = await refreshRun(run.id);
++  assert.equal(beforePause.status, 'RECEIVING');
++  assert.equal(beforePause.next_sequence, 1); assert.equal(beforePause.accepted_rows, 10);
++  assert.equal(beforePause.processing_attempts, 1); assert.equal(beforePause.receipts.length, 1);
++  const progressKeys = ['spec', 'request_hash', 'plan_sha256', 'source_sha256', 'source_event_id', 'parent_sha256', 'converter_sha256', 'next_sequence', 'confirmed_cursor', 'accepted_rows', 'accepted_bytes', 'processing_attempts', 'receipts', 'attempts', 'publication_intent'];
++  const preservedProgress = item => Object.fromEntries(progressKeys.map(key => [key, item[key]]));
++  const governanceToggle = page.locator('summary').filter({hasText: /^取消、显式续作与来源治理$/});
++  await governanceToggle.click();
++  await page.getByLabel('分页治理理由', {exact: true}).fill('合成验收：第1页确认后主动暂停，保留原计划、收据与处理预算');
++  // Preserve explicit synthetic originals before reload. Every byte digest must match
++  // the browser-frozen plan; regeneration is never accepted on a name-only match.
++  const fixtureDays = [];
++  for (let date = new Date('2025-01-02T00:00:00Z'); fixtureDays.length < 30; date.setUTCDate(date.getUTCDate() + 1)) {
++    if (date.getUTCDay() !== 0 && date.getUTCDay() !== 6) fixtureDays.push(date.toISOString().slice(0, 10));
++  }
++  const fixtureRows = fixtureDays.map((date, i) => ({symbol: 'SH.600000', date, open: (10 + i / 100).toFixed(2), high: (10.3 + i / 100).toFixed(2), low: (9.9 + i / 100).toFixed(2), close: (10.2 + i / 100).toFixed(2), volume: 10000, amount: (102000 + i * 100).toFixed(2), available_at: date + 'T15:01:00+08:00', revision: 1}));
++  const recoveryFiles = [0, 1, 2].map(sequence => {
++    const bytes = Buffer.from(JSON.stringify(fixtureRows.slice(sequence * 10, sequence * 10 + 10)));
++    assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), run.spec.pages[sequence].raw_sha256);
++    const filename = path.join(out, 'cont50-ui-reload-original-page-' + sequence + '.json');
++    fs.writeFileSync(filename, bytes, {flag: 'wx'}); return filename;
++  });
++  const pauseReceipt = await post('暂停接收并保留进度', '/data/paged-runs/' + run.id + '/pause');
++  assert.equal(pauseReceipt.status, 'WAITING');
++  await page.reload();
++  await page.getByLabel('读取既有分页运行', {exact: true}).selectOption(run.id);
++  await expect(page.getByRole('button', {name: '提交下一页原文件', exact: true})).toBeVisible();
++  await governanceToggle.click();
++  const waiting = await refreshRun(run.id);
++  assert.equal(waiting.status, 'WAITING'); assert.equal(waiting.error_code, 'PAGE_OPERATOR_PAUSED');
++  assert.deepEqual(preservedProgress(waiting), preservedProgress(beforePause));
++  await expect(page.getByRole('button', {name: '提交下一页原文件', exact: true})).toBeDisabled();
++  await expect(page.getByRole('button', {name: '暂停接收并保留进度', exact: true})).toBeDisabled();
++  await expect(page.getByRole('button', {name: '按原预算显式续作', exact: true})).toBeEnabled();
++  const retainedPage = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/data/paged-runs/' + run.id + '/pages/0'));
++  await page.getByRole('button', {name: '查询第 1 页收据', exact: true}).click();
++  const retainedResponse = await retainedPage; assert.ok(retainedResponse.ok());
++  assert.deepEqual(await retainedResponse.json(), beforePause.receipts[0]);
++  await page.getByLabel('分页治理理由', {exact: true}).fill('合成验收：按相同冻结计划与剩余预算显式续作，不重置计数');
++  const resumeReceipt = await post('按原预算显式续作', '/data/paged-runs/' + run.id + '/resume');
++  assert.equal(resumeReceipt.status, 'RECEIVING');
++  const afterResume = await refreshRun(run.id);
++  assert.equal(afterResume.status, 'RECEIVING');
++  assert.deepEqual(preservedProgress(afterResume), preservedProgress(beforePause));
++  await expect(page.getByRole('button', {name: '按原预算显式续作', exact: true})).toBeDisabled();
++  await expect(page.getByRole('button', {name: '提交下一页原文件', exact: true})).toBeEnabled();
++  await page.getByLabel('恢复用原页文件', {exact: true}).setInputFiles(recoveryFiles);
++  await expect(page.getByText('恢复文件摘要已计算，尚未提交。', {exact: true})).toBeVisible();
++  save('cont50-ui-pause-resume-progress.json', {before: beforePause, pause_receipt: pauseReceipt, waiting, resume_receipt: resumeReceipt, after: afterResume, preserved_fields: progressKeys, old_pause_receipt_replay: 'BACKEND_TEST_ONLY_NO_UI_ENTRY', browser_reload: true, restored_file_sha256: run.spec.pages.map(item => item.raw_sha256), process_restart: false});
++  // Close the same disclosure so the later source-withdrawal journey opens it normally.
++  await governanceToggle.click();
+   // Real backend commits page 2; only response delivery is interrupted. No mocked success.
+   let dropped = false;
+   const page2url = '**/api/v1/data/paged-runs/' + run.id + '/pages/1';
+@@ -133,7 +186,7 @@
+   await page.getByRole('button', {name: '打开已发布快照用于研究', exact: true}).click();
+   await expect(page.getByRole('button', {name: '用于新实验', exact: true})).toBeVisible();
+   assert.deepEqual(errors, []);
+-  save('cont50-ui-summary.json', {status: 'PASS', actual_backend: true, mode: 'SYNTHETIC_PAGED', synthetic: true, qualification: 'UNKNOWN', source_id: source.id, run_id: run.id, dataset_id: published.dataset_id, experiment_id: experiment.id, report_status: report.status, bundle_sha256: anchor, report_replay_status: verified.research.status, full_process_restart_tested_here: false, flows: ['ordinary-source-declaration-with-explicit-units', 'browser-sha-three-page-frozen-plan', 'real-commit-response-loss-receipt-query-and-same-request-replay', 'single-durable-publication', 'reload-and-downloaded-receipts', 'source-withdrawal-retains-historical-publication', 'actual-worker-fixed-rule-report-and-download', 'complete-original-page-pit-report-bundle-download', 'external-anchor-numerical-and-governance-verification', 'wrong-anchor-rejection'], page_errors: errors});
++  save('cont50-ui-summary.json', {status: 'PASS', actual_backend: true, mode: 'SYNTHETIC_PAGED', synthetic: true, qualification: 'UNKNOWN', source_id: source.id, run_id: run.id, dataset_id: published.dataset_id, experiment_id: experiment.id, report_status: report.status, bundle_sha256: anchor, report_replay_status: verified.research.status, full_process_restart_tested_here: false, flows: ['ordinary-source-declaration-with-explicit-units', 'browser-sha-three-page-frozen-plan', 'owner-ui-pause-browser-reload-explicit-resume-and-original-file-reattachment-preserve-budget', 'real-commit-response-loss-receipt-query-and-same-request-replay', 'single-durable-publication', 'reload-and-downloaded-receipts', 'source-withdrawal-retains-historical-publication', 'actual-worker-fixed-rule-report-and-download', 'complete-original-page-pit-report-bundle-download', 'external-anchor-numerical-and-governance-verification', 'wrong-anchor-rejection'], page_errors: errors});
+   console.log('PASS CONT50 ordinary synthetic paging, response-loss recovery, durable publish and historical evidence');
+ } catch (error) {
+   await page.screenshot({path: path.join(out, 'cont50-ui-failure.png'), fullPage: true});

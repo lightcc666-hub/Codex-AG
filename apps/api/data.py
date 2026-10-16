@@ -192,7 +192,7 @@ def _write_parquet(path: Path, rows: list[dict]):
         failure("PARQUET_VALIDATION", "写入行数核对失败", 500)
 
 
-def publish_dataset(request: Request, body: DatasetImport, normalization_lineage=None):
+def publish_dataset(request: Request, body: DatasetImport, normalization_lineage=None, paged_ingestion_lineage=None):
     timestamp, run_id = now(), uid("ing")
     rows, quality = canonical_rows(body.rows, timestamp)
     schema_version = "daily-bar-v2" if any("amount_cny" in row for row in rows) else SCHEMA_VERSION
@@ -210,7 +210,7 @@ def publish_dataset(request: Request, body: DatasetImport, normalization_lineage
         raise HTTPException(422, {"code": "DATA_QUALITY_FAILED", "message": "数据质量门禁未通过，未发布快照", "run_id": run_id, "quality_report": quality})
     # Reception time is audit provenance, excluded from identity for repeat imports without asserted reception time.
     identity_rows = [{k: v for k, v in row.items() if k != "ingested_at"} | ({"ingested_at": row["ingested_at"]} if bar.ingested_at else {}) for row, bar in zip(rows, sorted(body.rows, key=lambda b: (b.date, b.symbol, b.revision)))]
-    content_sha = digest({**({"normalization_lineage": normalization_lineage} if normalization_lineage else {}), **({"reference_version_id": reference["id"], "reference_sha256": reference["content_sha256"]} if reference else {}), "source": body.source, "license": body.license, "synthetic": body.synthetic, "schema": schema_version, "rows": identity_rows})
+    content_sha = digest({**({"normalization_lineage": normalization_lineage} if normalization_lineage else {}), **({"paged_ingestion_lineage": paged_ingestion_lineage} if paged_ingestion_lineage else {}), **({"reference_version_id": reference["id"], "reference_sha256": reference["content_sha256"]} if reference else {}), "source": body.source, "license": body.license, "synthetic": body.synthetic, "schema": schema_version, "rows": identity_rows})
     dataset_id = "ds_" + content_sha[:24]
     with db(request) as conn:
         ensure_schema(conn)
@@ -248,6 +248,10 @@ def publish_dataset(request: Request, body: DatasetImport, normalization_lineage
             if normalization_lineage:
                 metadata["normalization_lineage"] = normalization_lineage
                 metadata["manifest"]["normalization_lineage"] = normalization_lineage
+            if paged_ingestion_lineage:
+                metadata["paged_ingestion_lineage"] = paged_ingestion_lineage
+                metadata["manifest"]["paged_ingestion_lineage"] = paged_ingestion_lineage
+                metadata["parent_dataset_id"] = paged_ingestion_lineage.get("parent_dataset_id")
             if reference:
                 metadata["manifest"].update(reference_version_id=reference["id"], reference_sha256=reference["content_sha256"],
                     universe_version=reference["master_version"], calendar_version=reference["calendar_version"],
@@ -307,6 +311,9 @@ def get_dataset_manifest(var_dir: str | Path, dataset_id: str, *, allow_withdraw
         if result.get("normalization_lineage") and not result.get("quarantine_identity"):
             from .raw_inputs import verify_dataset_lineage
             verify_dataset_lineage(var_dir, result)
+        if result.get("paged_ingestion_lineage") and not result.get("quarantine_identity"):
+            from .data_continuity import verify_dataset_lineage
+            verify_dataset_lineage(var_dir, result)
         if result.get("quarantine_identity"):
             from .data_quarantine import verify_derivation
             verify_derivation(var_dir,result)
@@ -331,7 +338,7 @@ def load_rows(var_dir: str | Path, dataset_id: str, as_of: str | datetime | None
     from .research_access import read_bounds
     research_bound=read_bounds(var_dir,meta,as_of)
     filters=[('date','>=',research_bound['start']),('date','<=',research_bound['end'])] if research_bound else None
-    if research_bound and meta.get('normalization_lineage'):
+    if research_bound and (meta.get('normalization_lineage') or meta.get('paged_ingestion_lineage')):
         failure('WALKFORWARD_NORMALIZED_INPUT_UNSUPPORTED','封存读取暂不支持需要全行语义复核的规范化派生快照',409)
     rows = pq.read_table(path,filters=filters).to_pylist() if filters else pq.read_table(path).to_pylist()
     if (pq.read_metadata(path).num_rows if research_bound else len(rows)) != meta["row_count"]:
@@ -344,6 +351,9 @@ def load_rows(var_dir: str | Path, dataset_id: str, as_of: str | datetime | None
         from .raw_inputs import normalized_rows_hash
         if normalized_rows_hash(rows) != meta["normalization_lineage"]["normalized_rows_sha256"]:
             failure("NORMALIZATION_INTEGRITY", "标准化快照与固定换算结果不一致", 409)
+    if meta.get("paged_ingestion_lineage") and not meta.get("quarantine_identity"):
+        from .data_continuity import verify_dataset_rows
+        verify_dataset_rows(var_dir, meta, rows)
     if not include_excluded and meta.get("excluded_ranges"):
         from .data_quarantine import filter_rows
         rows=filter_rows(rows,meta)

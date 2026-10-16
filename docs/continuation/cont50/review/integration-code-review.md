@@ -1,0 +1,21 @@
+# CONT50 集成非作者静态审查
+
+审查范围security.py、data.py、release_runtime.py、scripts/application_releases.py及正在写入的data_continuity.py相关定义。未运行测试、未修改产品。实现仍在进行，下述待关闭项不构成最终通过。
+
+security精确POST路由表达式没有把其它端点纳入幂等豁免；认证、角色、Origin、请求大小、必需Idempotency-Key及审计保留。但create_source/change_source当前不消费请求key，仅内容身份/最新事件去重：同key异body可产生另一source；withdraw→restore后重放原withdraw无法返回原历史成功。所有豁免控制动作需持久actor/key/route/request_hash/response收据，并在当前资格判断前返回历史事实；否则仅豁免真正具备域收据的路由。create_run当前request_key全局唯一，须明确角色作用域，不能默默改变旧(actor,key)语义。
+
+data.py新增血缘进入dataset内容身份及manifest，父dataset绑定，load_rows增加语义校验，research_bound对分页和旧normalization同样拒绝，方向正确。封存守卫不能只在load_rows路径有效：get_dataset_manifest新verify_dataset_lineage不得为了元数据核验提前读取越界全行。具体新验证器仍待完成后审查。
+
+迁移注册限定business5→6并先验证旧v5家族，已有v6也验证，采用备份分支回退而非逆DDL删除新证据，方向正确。待关闭：
+
+- data_continuity.validate_schema当前仅校列名/触发器名/唯一索引，未校PK、NOT NULL及触发器SQL；同名no-op trigger可通过准入。须明确契约并验证实质约束，不把名字存在当不可变性证明。
+- init_storage直接create_schema，main非release旧runtime也调用，会增加页表却保持旧user_version。需区分fresh bootstrap与已有v5，已有运行必须正式迁移或阻断，不能绕开发布契约。
+- read()另开SQLite只读连接，看不到调用方未提交business事务内容；后续发布/接收原子事务内验证必须避免错误地把已写未提交事实判缺失。
+
+旧normalization转换器摘要变化的重放限制另见parquet-code-review.md。独立数值/PIT黄金见independent-golden.md；这些均不是执行通过证据。
+
+## 实施修订读回（独立测试尚未运行）
+
+已读回security对domain路由持久登记actor+key及完整请求fingerprint，同key异请求拒绝，PENDING/已完成均重新进入域收据；source事件重放遍历历史已提交链；run key加actor作用域。先前幂等缺口在静态实现上关闭，独立用例继续验证。schema改为精确规范化DDL及全触发器集合校验，增加初始化marker，非零user_version不自动create；先前同名no-op和旧schema悄悄补表缺口在静态实现上关闭。仍不得据此省去正式迁移、恢复及产品级测试。
+
+新增独占测试tests/test_cont50_independent.py：同key异body/跨动作、撤回恢复后历史重放、来源/主数据/转换器血缘重hash篡改、真实双进程发布、真实撤回与页提交先后顺序、两证券三日API/PIT手算、发布源撤回后的当前准入与历史读取。这里只做AST语法读取，未执行测试，运行由root统一记录。

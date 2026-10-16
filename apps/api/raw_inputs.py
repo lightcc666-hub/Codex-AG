@@ -26,7 +26,7 @@ def reject(code, message, status=409):
 class RawUpload(BaseModel):
     model_config = ConfigDict(extra='forbid')
     file_name: str = Field(min_length=1, max_length=240)
-    format: Literal['csv', 'json']
+    format: Literal['csv', 'json', 'parquet']
     content_base64: str = Field(min_length=1, max_length=4*((MAX_BYTES+2)//3))
     source: str = Field(min_length=1, max_length=300)
     license: str = Field(min_length=1, max_length=1000)
@@ -162,7 +162,7 @@ def convert(raw, content, body):
 
 
 def converter_hash():
-    return digest({name: digest((Path(__file__).parent/name).read_bytes()) for name in ('raw_normalization.py', 'data.py', 'raw_inputs.py')})
+    return digest({name: digest((Path(__file__).parent/name).read_bytes()) for name in ('raw_normalization.py', 'data.py', 'raw_inputs.py', 'raw_parquet.py')})
 
 
 def verify_dataset_lineage(var_dir, dataset):

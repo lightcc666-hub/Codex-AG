@@ -52,6 +52,17 @@ def dataset_dependencies(var_dir,dataset_id):
 def assert_dataset_active(var_dir,dataset_id):
     for identifier in dataset_dependencies(var_dir,dataset_id):
         if withdrawal_status(var_dir,identifier)['withdrawn']:fail('DATASET_REVOKED','数据快照或祖先已撤回，禁止新增运行；历史报告保留并待重评')
+        # A published paging snapshot retains its source declaration. Withdrawal
+        # or expiry blocks new consumption, without rewriting historical bytes.
+        path = Path(var_dir).resolve()/'business.sqlite'
+        with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
+            row = c.execute('SELECT metadata FROM datasets WHERE id=?',(identifier,)).fetchone()
+        lineage = json.loads(row[0]).get('paged_ingestion_lineage') if row else None
+        if lineage:
+            from .data_continuity import source_state
+            _, state = source_state(var_dir, lineage['source_version_id'])
+            if state['state'] != 'ACTIVE' or state['expired']:
+                fail('SOURCE_UNAVAILABLE','分页快照来源已撤回或声明到期，禁止新增研究；历史证据保留')
 
 def impact_overlay(var_dir,obj,dataset_ids):
     ids=set()

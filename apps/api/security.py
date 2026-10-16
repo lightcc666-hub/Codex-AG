@@ -56,6 +56,13 @@ def permitted(role,method,path):
     if method=='POST' and re.fullmatch(r'/data/snapshots/[^/]+/(withdraw|restore|publish)',path):return role=='owner'
     if path.startswith('/data/quarantine-drafts') and not read:return role=='owner'
     if method=='POST' and re.fullmatch(r'/jobs/[^/]+/resume-document',path):return role=='owner'
+    if path.startswith('/data/source-versions'):
+        return role=='owner' or (read and role in ('researcher','viewer'))
+    if path == '/data/continuity-replay/verify':
+        return role in ('owner','researcher')
+    if path.startswith('/data/paged-runs'):
+        if path.endswith(('/cancel','/resume','/pause')) and not read:return role=='owner'
+        return role in ('owner','researcher') or (read and role=='viewer')
     if path.startswith('/internal/'):
         return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|document-checkpoints/(read|write)))',path))
     if method=='POST' and re.fullmatch(r'/walk-forward-plans/[^/]+/final-evaluations',path):return role in ('owner','evaluator')
@@ -121,12 +128,45 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             if not key or len(key)>160:return fail('IDEMPOTENCY_REQUIRED','写操作需要不超过160字符的幂等键',400)
             body=await request.body()
             # Bounded offline bundles have a declared 16 MiB wire contract.
-            limit_mib=16 if subpath in ('/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify','/research-campaigns/verify','/accounts/lifecycle/verify','/accounts/period-reports/verify','/accounts/monthly-reports/verify','/research-bindings/verify','/research-bindings/integration-verify') else 10
+            limit_mib=16 if subpath in ('/data/continuity-replay/verify','/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify','/research-campaigns/verify','/accounts/lifecycle/verify','/accounts/period-reports/verify','/accounts/monthly-reports/verify','/research-bindings/verify','/research-bindings/integration-verify') else 10
             if len(body)>limit_mib*1024*1024:return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
             scope=digest({'actor':role,'key':key})
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)
             # One coordinated write command at a time, including idempotency commit.
             async with request.app.state.mutation_lock:
+                # Paging owns durable semantic receipts. A transport PENDING cache
+                # would otherwise prevent reconciliation after a committed page or
+                # publication loses its HTTP response. Keep authentication, body
+                # bounds and audit; only these exact routes use domain receipts.
+                paging_command = bool(re.fullmatch(
+                    r'/data/(?:source-versions(?:/[^/]+/(?:withdraw|restore))?'
+                    r'|paged-runs(?:/[^/]+/(?:pages/[0-9]+|publish|cancel|resume|pause))?)', subpath))
+                if request.method == 'POST' and paging_command:
+                    with database(request.app.state.var_dir) as c:
+                        previous = c.execute('SELECT request_hash FROM api_idempotency WHERE scope=?', (scope,)).fetchone()
+                        if previous and previous['request_hash'] != fingerprint:
+                            return fail('IDEMPOTENCY_CONFLICT', '同一幂等键不能用于不同请求', 409)
+                        if not previous:
+                            c.execute('INSERT INTO api_idempotency VALUES(?,?,?,?,?)',
+                                      (scope, fingerprint, 0, json.dumps({'state': 'PENDING', 'path': subpath,
+                                       'idempotency_owner': 'data-continuity-v1'}), now()))
+                    # PENDING and completed transport records both re-enter the
+                    # domain: immutable receipts resolve the actual outcome.
+                    response = await call_next(request)
+                    raw = b''.join([chunk async for chunk in response.body_iterator])
+                    try: result = json.loads(raw)
+                    except (ValueError, UnicodeError): result = None
+                    if result is not None and response.status_code < 500:
+                        with database(request.app.state.var_dir) as c:
+                            c.execute('UPDATE api_idempotency SET status=?,response=? WHERE scope=?',
+                                      (response.status_code, json.dumps(result, ensure_ascii=False), scope))
+                    audit(request.app.state.var_dir, role, request.method, subpath,
+                          {'status': response.status_code, 'request_id': request_id,
+                           'idempotency_owner': 'data-continuity-v1'})
+                    headers = dict(response.headers)
+                    headers.update({'X-Request-ID': request_id, 'X-Content-Type-Options': 'nosniff'})
+                    from starlette.responses import Response
+                    return Response(raw, status_code=response.status_code, headers=headers, media_type=response.media_type)
                 if re.fullmatch(r'/research-import-conflicts/[^/]+/decisions',subpath):
                     from .library_index_health import require_healthy,validate_catalog_schema,LibraryIndexFault
                     try:

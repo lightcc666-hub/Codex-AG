@@ -1,0 +1,23 @@
+{
+  "approved_for_bounded_cleanup": true,
+  "authorization": "Sentinel_6aeaf7f610f48191a9731794f9c1feaf",
+  "reviewer": "cleanup_review (not cleanup.py author)",
+  "at": "2026-10-16T12:19:00.505728+00:00",
+  "preflight_sha256": "d0546d8248b0d9e2152c314d7a7310cd057b7c688ba84e067ff14af600c25f07",
+  "cleanup_script_sha256": "2f39b9e64e53a24266641cc7909953255ba53defc22fbf4593c3794f6bc91cb7",
+  "preflight_script_sha256": "de3bb1b9dbf4d7d137c59ba9d41632195f00e6c4ec5feddaa7feb1af69783f0c",
+  "conditions": [
+    "Execute only these reviewed three exact roots once under c48-verify.lock; any receipt blocks rerun",
+    "Repeat all fingerprint, protected, process and archive gates immediately before deleting; unknown live visibility gaps block",
+    "Preserve all retained archives, new recovery samples, logs, code, current dependencies and unrelated directories",
+    "Shared old dependency hardlinks may change nlink/ctime only by exactly previously removed approved links; all other metadata/content remains fixed",
+    "After deletion read actual capacity against original per-mount gates plus unchanged preparation reserves; capacity failure grants no extra cleanup"
+  ],
+  "preflight_result": "Single run exit 0; 132650 source/archive members, 69 hardlinks, old and newly recovered 8 samples, 13860 dependency members and 42 retained evidence files verified; 28449 protected files unchanged",
+  "deleted_by_reviewer": false,
+  "limitations": [
+    "Host/wrapper FD visibility remains partial",
+    "Not full application or SQLite/WAL restart",
+    "All backups single environment; no offsite copy"
+  ]
+}

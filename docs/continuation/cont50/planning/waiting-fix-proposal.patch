@@ -1,0 +1,201 @@
+--- a/apps/api/data_continuity.py
++++ b/apps/api/data_continuity.py
+@@ -501,6 +501,14 @@
+             if not receipt(var, run_id, sequence, optional=True):
+                 attempt.update(status='REJECTED', finished_at=now(), error_code=code)
+                 record_attempt(c, attempt, update=True)
++                # Only the decoder's observed, killed/reaped child timeout is
++                # a known local transient. Never retry integrity/format errors.
++                current = get_run(var, run_id)
++                if (body.format == 'parquet' and code == 'PARQUET_TIMEOUT' and
++                        current['status'] == 'RECEIVING' and current['next_sequence'] == sequence and
++                        current['processing_attempts'] < current['spec']['max_attempts']):
++                    current.update(status='WAITING', error_code='PARQUET_TIMEOUT')
++                    put(c, 'page_runs', current, update=True)
+         raise
+ 
+ 
+@@ -743,11 +751,20 @@
+             if run['status'] in ('PUBLISHED', 'PUBLISHING', 'CANCELLED', 'FAILED'):
+                 fail('PAGE_CONTROL_CONFLICT', '当前状态不能取消')
+             run.update(status='CANCELLED', finished_at=now())
++        elif action == 'pause':
++            if run['status'] != 'RECEIVING' or run['processing_attempts'] >= run['spec']['max_attempts']:
++                fail('PAGE_CONTROL_CONFLICT', '只有仍有处理预算的接收中运行可以主动暂停')
++            run.update(status='WAITING', error_code='PAGE_OPERATOR_PAUSED')
++        elif action == 'resume':
++            eligible(var, run)
++            if (run['status'] != 'WAITING' or run.get('error_code') not in ('PAGE_OPERATOR_PAUSED', 'PARQUET_TIMEOUT') or
++                    run['processing_attempts'] >= run['spec']['max_attempts'] or
++                    run['accepted_bytes'] >= run['spec']['max_raw_bytes'] or
++                    run['next_sequence'] >= len(run['spec']['pages'])):
++                fail('PAGE_CONTROL_CONFLICT', '只能恢复主动暂停或已知解码超时且仍有原预算的运行；不能恢复终态或重置额度')
++            run.update(status='RECEIVING', error_code=None)
+         else:
+-            eligible(var, run)
+-            if run['status'] != 'WAITING' or run['processing_attempts'] >= run['spec']['max_attempts']:
+-                fail('PAGE_CONTROL_CONFLICT', '不能恢复终态或重置已耗尽预算')
+-            run.update(status='RECEIVING', error_code=None)
++            fail('PAGE_CONTROL_CONFLICT', '未知运行控制动作')
+         put(c, 'page_runs', run, update=True)
+         result = {'id': identifier, 'identity': identity, 'run_id': run_id, 'status': run['status'], 'run_sha256': digest(run), 'created_at': now(), 'automatic_resume': False}
+         put(c, 'page_controls', result)
+@@ -764,3 +781,9 @@
+ @coordinated_mutation
+ def resume_run(run_id: str, body: RunControl, request: Request):
+     return control(request.app.state.var_dir, run_id, body, 'resume')
++
++
++@router.post('/data/paged-runs/{run_id}/pause')
++@coordinated_mutation
++def pause_run(run_id: str, body: RunControl, request: Request):
++    return control(request.app.state.var_dir, run_id, body, 'pause')
+--- a/apps/api/security.py
++++ b/apps/api/security.py
+@@ -61,7 +61,7 @@
+     if path == '/data/continuity-replay/verify':
+         return role in ('owner','researcher')
+     if path.startswith('/data/paged-runs'):
+-        if path.endswith(('/cancel','/resume')) and not read:return role=='owner'
++        if path.endswith(('/cancel','/resume','/pause')) and not read:return role=='owner'
+         return role in ('owner','researcher') or (read and role=='viewer')
+     if path.startswith('/internal/'):
+         return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|document-checkpoints/(read|write)))',path))
+@@ -140,7 +140,7 @@
+                 # bounds and audit; only these exact routes use domain receipts.
+                 paging_command = bool(re.fullmatch(
+                     r'/data/(?:source-versions(?:/[^/]+/(?:withdraw|restore))?'
+-                    r'|paged-runs(?:/[^/]+/(?:pages/[0-9]+|publish|cancel|resume))?)', subpath))
++                    r'|paged-runs(?:/[^/]+/(?:pages/[0-9]+|publish|cancel|resume|pause))?)', subpath))
+                 if request.method == 'POST' and paging_command:
+                     with database(request.app.state.var_dir) as c:
+                         previous = c.execute('SELECT request_hash FROM api_idempotency WHERE scope=?', (scope,)).fetchone()
+--- a/apps/web/src/DataContinuity.tsx
++++ b/apps/web/src/DataContinuity.tsx
+@@ -146,7 +146,8 @@
+       <button className="button secondary" disabled={busy} onClick={() => download(`paged-run-${d.id}.json`, JSON.stringify(d, null, 2))}>下载运行与收据记录</button>
+       {d.publication_receipt && published && <button className="button secondary" onClick={() => onPublished(published)}>打开已发布快照用于研究</button>}</div>
+       <details className="editor-details"><summary>取消、显式续作与来源治理</summary><Field label="分页治理理由"><input aria-label="分页治理理由" disabled={locked} value={reason} onChange={e => setReason(e.target.value)}/></Field>
+-        {(['cancel', 'resume'] as const).map(action => <button key={action} className="button secondary" disabled={locked || !reason.trim() || !d.run_sha256 || (action === 'resume' ? d.status !== 'WAITING' : !['RECEIVING', 'WAITING', 'READY_TO_PUBLISH'].includes(d.status))} onClick={() => void act(async () => {await write(`/data/paged-runs/${encode(d.id)}/${action}`, {expected_state: d.status, expected_sha256: d.run_sha256, reason}); refresh();}, action === 'cancel' ? '取消已记录；历史收据保留。' : '显式续作已记录；预算不会重置。')}>{action === 'cancel' ? '取消此运行并保留证据' : '按原预算显式续作'}</button>)}
++        <p className="hint">主动暂停或受限Parquet解码超时会保留已确认页与原预算，需显式续作。预算耗尽不能重置；不代表供应商限流恢复。</p>
++        {(['pause', 'cancel', 'resume'] as const).map(action => <button key={action} className="button secondary" disabled={locked || !reason.trim() || !d.run_sha256 || (action === 'pause' ? d.status !== 'RECEIVING' || d.processing_attempts >= d.spec.max_attempts : action === 'resume' ? d.status !== 'WAITING' || !['PAGE_OPERATOR_PAUSED', 'PARQUET_TIMEOUT'].includes(d.error_code) || d.processing_attempts >= d.spec.max_attempts || d.accepted_bytes >= d.spec.max_raw_bytes || d.current_eligibility === 'BLOCKED' : !['RECEIVING', 'WAITING', 'READY_TO_PUBLISH'].includes(d.status))} onClick={() => void act(async () => {await write(`/data/paged-runs/${encode(d.id)}/${action}`, {expected_state: d.status, expected_sha256: d.run_sha256, reason}); refresh();}, action === 'pause' ? '主动暂停已记录；确认游标与预算保留。' : action === 'cancel' ? '取消已记录；历史收据保留。' : '显式续作已记录；预算不会重置。')}>{action === 'pause' ? '暂停接收并保留进度' : action === 'cancel' ? '取消此运行并保留证据' : '按原预算显式续作'}</button>)}
+         {(['withdraw', 'restore'] as const).map(action => <button key={action} className="button secondary" disabled={locked || !reason.trim() || (action === 'withdraw' ? d.source_governance?.state !== 'ACTIVE' : d.source_governance?.state !== 'REVOKED')} onClick={() => void act(async () => {await write(`/data/source-versions/${encode(d.spec.source_version_id)}/${action}`, {expected_event_id: d.source_governance?.event_id ?? null, reason}); refresh();}, '来源治理事件已记录；历史收据不消失，也不自动恢复旧运行。')}>{action === 'withdraw' ? '撤回该来源的新动作资格' : '恢复来源声明（不续作旧运行）'}</button>)}
+       </details><JsonDetails title="固定计划、预算、发布与覆盖证据" value={d}/>{d.publication_receipt && published && <ContinuityReplay key={d.id} runId={d.id} datasetId={published}/>}</>}
+     {receipt && <JsonDetails title="已读取的原页收据" value={receipt}/>}
+--- a/tests/test_cont50_data_continuity.py
++++ b/tests/test_cont50_data_continuity.py
+@@ -257,3 +257,114 @@
+     assert denied.value.status_code == 409
+     assert denied.value.detail['code'] == 'WALKFORWARD_NORMALIZED_INPUT_UNSUPPORTED'
+     assert attempted_arrays == []
++
++
++
++def test_operator_pause_resume_preserves_committed_prefix_and_budget(client):
++    source, rows = setup_source(client)
++    run, contents, _ = plan_run(client, source, [[rows[0]], rows[1:]])
++    first = ok(post(client, f'/data/paged-runs/{run["id"]}/pages/0', page_body(contents[0], 0)))
++    path = f'/data/paged-runs/{run["id"]}'
++    before = client.get(PREFIX + path).json()
++    fixed = ('spec', 'request_hash', 'plan_sha256', 'confirmed_cursor', 'next_sequence', 'accepted_rows', 'accepted_bytes', 'processing_attempts')
++    command = {'expected_state': before['status'], 'expected_sha256': before['run_sha256'], 'reason': 'operator needs a bounded break'}
++    paused = ok(post(client, path + '/pause', command))
++    waiting = client.get(PREFIX + path).json()
++    assert waiting['status'] == 'WAITING' and waiting['error_code'] == 'PAGE_OPERATOR_PAUSED'
++    assert {k: waiting[k] for k in fixed} == {k: before[k] for k in fixed}
++    assert post(client, path + '/pages/1', page_body(contents[1], 1)).status_code == 409
++    assert ok(post(client, path + '/pages/0', page_body(contents[0], 0)))['id'] == first['id']
++    resume = {'expected_state': waiting['status'], 'expected_sha256': waiting['run_sha256'], 'reason': 'explicitly continue original plan'}
++    resumed = ok(post(client, path + '/resume', resume))
++    current = client.get(PREFIX + path).json()
++    assert current['status'] == 'RECEIVING'
++    assert {k: current[k] for k in fixed} == {k: before[k] for k in fixed}
++    assert ok(post(client, path + '/resume', resume))['id'] == resumed['id']
++    assert ok(post(client, path + '/pause', command))['id'] == paused['id']
++    assert client.get(PREFIX + path).json()['status'] == 'RECEIVING'  # old receipt never re-pauses
++    ok(post(client, path + '/pages/1', page_body(contents[1], 1)))
++    ok(post(client, path + '/publish'))
++
++
++def test_pause_resume_roles_cas_withdrawal_and_terminal_states(client, app):
++    source, rows = setup_source(client)
++    run, _, _ = plan_run(client, source, [rows])
++    path = f'/data/paged-runs/{run["id"]}'
++    command = {'expected_state': run['status'], 'expected_sha256': run['run_sha256'], 'reason': 'explicit pause'}
++    denied = client.post(PREFIX + path + '/pause', json=command, headers={'Authorization': 'Bearer ' + app.state.tokens['researcher'], 'Idempotency-Key': str(uuid.uuid4())})
++    assert denied.status_code == 403
++    ok(post(client, path + '/pause', command))
++    assert post(client, path + '/pause', {**command, 'reason': 'stale new command'}).status_code == 409
++    waiting = client.get(PREFIX + path).json()
++    resume = {'expected_state': waiting['status'], 'expected_sha256': waiting['run_sha256'], 'reason': 'resume after revoke must fail'}
++    ok(post(client, f'/data/source-versions/{source["id"]}/withdraw', {'expected_event_id': None, 'reason': 'stop source'}))
++    assert post(client, path + '/resume', resume).status_code == 409
++    ok(post(client, path + '/cancel', resume))
++    cancelled = client.get(PREFIX + path).json()
++    assert cancelled['status'] == 'CANCELLED'
++    assert post(client, path + '/resume', {'expected_state': cancelled['status'], 'expected_sha256': cancelled['run_sha256'], 'reason': 'no terminal resurrection'}).status_code == 409
++
++
++
++def test_real_parquet_timeout_waiting_survives_new_process_and_bounded_resume(client, app, monkeypatch):
++    import io
++    import subprocess
++    import sys
++    import pyarrow as pa
++    import pyarrow.parquet as pq
++    from apps.api import raw_parquet
++    source, rows = setup_source(client)
++    output = io.BytesIO()
++    pq.write_table(pa.Table.from_pylist(rows), output)
++    raw = output.getvalue()
++    spec = {'source_version_id': source['id'], 'name': 'bounded decoder timeout', 'scope_id': 'timeout-scope', 'start_date': min(r['date'] for r in rows), 'end_date': max(r['date'] for r in rows), 'max_attempts': 2, 'pages': [{'sequence': 0, 'input_cursor': 'c0', 'next_cursor': None, 'raw_sha256': digest(raw), 'declared_rows': len(rows), 'format': 'parquet', 'is_last': True}]}
++    run = ok(post(client, '/data/paged-runs', spec))
++    path = f'/data/paged-runs/{run["id"]}'
++    payload = {'input_cursor': 'c0', 'format': 'parquet', 'content_base64': base64.b64encode(raw).decode()}
++    real_run, real_popen = subprocess.run, subprocess.Popen
++    children = []
++    def track(*args, **kwargs):
++        child = real_popen(*args, **kwargs)
++        children.append(child)
++        return child
++    def bounded_timeout(command, **kwargs):
++        assert command[0] == sys.executable and command[1] == '-I' and command[-1] == '--decode'
++        assert kwargs['timeout'] == 15
++        kwargs['timeout'] = 0.25
++        return real_run([sys.executable, '-I', '-c', 'import time;time.sleep(30)'], **kwargs)
++    with monkeypatch.context() as patcher:
++        patcher.setattr(raw_parquet.subprocess, 'Popen', track)
++        patcher.setattr(raw_parquet.subprocess, 'run', bounded_timeout)
++        failed = post(client, path + '/pages/0', payload)
++    assert failed.status_code == 422 and failed.json()['error']['code'] == 'PARQUET_TIMEOUT'
++    assert children and all(child.poll() is not None for child in children)
++    waiting = client.get(PREFIX + path).json()
++    assert waiting['status'] == 'WAITING' and waiting['error_code'] == 'PARQUET_TIMEOUT'
++    assert waiting['processing_attempts'] == 1 and waiting['next_sequence'] == 0 and waiting['accepted_rows'] == 0
++    assert waiting['receipts'] == [] and waiting['publication_intent'] is None
++    assert waiting['attempts'][0]['status'] == 'REJECTED'
++    assert waiting['attempts'][0]['error_code'] == 'PARQUET_TIMEOUT'
++    # A genuinely new process reopens durable state, sees WAITING and issues the
++    # same domain control used by the authenticated HTTP route. No DB injection.
++    script = """
++import json,sys
++from types import SimpleNamespace
++from apps.api import data_continuity as p
++from apps.api.core import digest
++item=json.load(sys.stdin)
++run=p.get_run(item['var'],item['run_id'])
++assert run['status']=='WAITING' and run['error_code']=='PARQUET_TIMEOUT'
++assert run['processing_attempts']==1 and run['next_sequence']==0
++request=SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(var_dir=item['var'])))
++p.resume_run(run['id'],p.RunControl(expected_state='WAITING',expected_sha256=digest(run),reason='explicit bounded restart continuation'),request)
++print('NEW_PROCESS_WAITING_AND_RESUME_CONFIRMED')
++"""
++    child = real_run([sys.executable, '-c', script], input=json.dumps({'var': str(app.state.var_dir), 'run_id': run['id']}), text=True, capture_output=True, timeout=30)
++    assert child.returncode == 0 and 'NEW_PROCESS_WAITING_AND_RESUME_CONFIRMED' in child.stdout, child.stderr
++    resumed = client.get(PREFIX + path).json()
++    assert resumed['status'] == 'RECEIVING' and resumed['processing_attempts'] == 1
++    assert resumed['spec'] == waiting['spec'] and resumed['confirmed_cursor'] == waiting['confirmed_cursor']
++    ok(post(client, path + '/pages/0', payload))  # real protected decoder, no timeout substitution
++    completed = client.get(PREFIX + path).json()
++    assert completed['processing_attempts'] == 2 and completed['accepted_rows'] == len(rows)
++    ok(post(client, path + '/publish'))

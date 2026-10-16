@@ -1,0 +1,71 @@
+{
+  "id": "CONT50-DATA-CONTINUITY-IMPLEMENTATION",
+  "requirements": [
+    "RQ-Q01",
+    "RQ-Q03",
+    "RQ-Q06",
+    "RQ-Q07",
+    "RQ-Q02",
+    "RQ-Q04",
+    "RQ-Q15",
+    "RQ-Q21"
+  ],
+  "owner": "root",
+  "reviewer": "cleanup_review",
+  "inputs": {
+    "baseline": "cbfa2d86af6ec748f3601cabcd3f6ff456a6d2d7",
+    "contract": "DATA-PAGE-CONTRACT.md"
+  },
+  "allowed_paths": [
+    "apps/api/",
+    "apps/web/src/",
+    "apps/web/tests/",
+    "tests/test_cont50*",
+    "scripts/",
+    "docs/continuation/cont50/",
+    "VERSION",
+    "RELEASE.json",
+    "README.md",
+    "Plan.md"
+  ],
+  "outputs": [
+    "paged import API and UI",
+    "bounded Parquet decoding",
+    "schema6 migration",
+    "offline anchored lineage/report verification",
+    "final release evidence"
+  ],
+  "acceptance": "Eight bounded journeys and four distinct validation stages followed by final frozen-source applicable suites; full PRD remains partial",
+  "budget": {
+    "directional_tmp_bytes": 268435456,
+    "directional_workspace_bytes": 2097152,
+    "final_tmp_bytes": 7247757312,
+    "final_workspace_bytes": 1342177280,
+    "reserve_each_bytes": 536870912,
+    "cleanup_authorization_consumed": true
+  },
+  "stop_conditions": [
+    "no extra deletion",
+    "any active duplicate test",
+    "insufficient per-mount budget",
+    "critical defect or unresolved independent review"
+  ],
+  "dependencies": [
+    "reviewed page contract",
+    "independent review",
+    "schema6 registered"
+  ],
+  "status": "IN_PROGRESS",
+  "evidence": [
+    "cleanup-0910/cont50-cleanup-receipt.json"
+  ],
+  "agents": {
+    "root": "integration,security,final evidence",
+    "cont50_contract": "data_continuity.py and tests",
+    "parquet_author": "raw decoder and tests",
+    "cont50_release": "managed migration and tests",
+    "cont50_ui": "new component and browser script",
+    "cont50_replay": "new offline verifier and tests",
+    "cleanup_review": "independent review"
+  }
+}

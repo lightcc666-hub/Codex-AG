@@ -102,8 +102,12 @@ def unique_object(pairs):
 
 
 def read_rows(content, format):
+    if format == 'parquet':
+        from .raw_parquet import decode_parquet
+        yield from decode_parquet(content)
+        return
     if format not in ('csv', 'json'):
-        reject('UNSUPPORTED_FORMAT', '只支持 csv 或 JSON 数组格式')
+        reject('UNSUPPORTED_FORMAT', '只支持 csv、JSON 数组或受限 Parquet 格式')
     if not isinstance(content, bytes):
         reject('INVALID_CONTENT', '原始输入必须为字节')
     try:

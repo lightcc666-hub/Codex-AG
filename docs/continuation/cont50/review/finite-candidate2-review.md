@@ -1,0 +1,13 @@
+# 候选2六旅程补验静态独审
+
+独审 cleanup_review；2026-10-16。仅阅读源码和冻结清单，没有运行测试、PLAN命令或启动服务；当前后端全集继续。
+
+测试文件 SHA256 `15e3163a7e0fdea36e7f15c655b9c764b2c5e716d13502abe6ec7501e5413f4c`。冻结清单实际 SHA256 `b443c76325243850bc4ad188ceb1b75c4a20a1d8b6ac16107547b6fec4ca28bb`，458文件源码身份 `4248105afc544a5206436634089ee594e9f03a906189c6d06d0191a1e4eefa29`。
+
+相对候选1测试只修改冻结清单路径、固定身份及被调用的候选2库存函数路径，六旅程语义未修改：CSV/Parquet相同黄金值；第三页真实进程故障后续作；提交前崩溃；EXTEND连续/过时父级/重复；来源过期；更正后旧报告不变。进程故障注入仍不代表真实供应商网络超时或授权行情。
+
+测试session fixture在前后重枚举完整源文件名单并核hash，独立调用已核hash的候选2runner检查package_input_files，metadata和harness逐项绑定。新固定输出目录保留候选1证据；runner默认仅PLAN，显式execute方可运行，同c48-verify.lock禁止与现有全集同时运行。监督器自身也进入本次快照。声明仅补验，不替代修复后最终全集。
+
+初审runner SHA256 `8baa2131473e2015748983d0e6210dd372313e7495c28d4eb35ebbeca4742b6b`。已请作者修复预算精度：used统计应包含目录并按inode去重；snapshot/started写完应在Popen之前再次核预算与512MiB双挂载reserve；终态receipt写完再次核reserve。初审此状态待修读回，不启动补验。监督轮询仍是尽力停止，不是内核硬配额。
+
+最终读回：runner SHA256 **`eb4a00865123e8501acdca67d23107f5b655a47bd874bb14ec2403612f0adf40`**，上述三项均已修复。used以lstat计目录/文件并按dev/ino去重且不跟随symlink；Popen前复核初始化实际占用与双reserve；最终receipt后复核全预算及reserve，失败非零退出；终态冻结验证异常亦保存FAIL结果。测试文件hash未变。静态阻塞闭合，可由root在当前全集终态、互斥锁和预算全部满足时单次显式执行。独审没有运行测试，本结论不是运行通过证据。
