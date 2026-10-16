@@ -165,12 +165,18 @@ def _add(output,code,scope,count=1,message=None):
 
 def _required(rows,output,connections):
     ledger_connection=connections.get('ledger_shadow.sqlite')
-    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0]==1:
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0] in (1,2):
         try:
             from apps.api.ledger_lifecycle_schema import validate_schema
             validate_schema(ledger_connection)
         except Exception:
             _add(output,'RECOVERY_REQUIRED_LIFECYCLE_SCHEMA_INVALID','ledger_shadow.sqlite')
+    if ledger_connection is not None and ledger_connection.execute('PRAGMA user_version').fetchone()[0]==2:
+        try:
+            from apps.api.research_simulation_schema import validate_schema as validate_bindings
+            validate_bindings(ledger_connection)
+        except Exception:
+            _add(output,'RECOVERY_REQUIRED_BINDING_SCHEMA_INVALID','ledger_shadow.sqlite')
     for db,required in REQUIRED.items():
         if db not in rows:_add(output,'RECOVERY_REQUIRED_DATABASE_MISSING',db);continue
         for table in sorted(required-set(rows[db])):_add(output,'RECOVERY_REQUIRED_TABLE_MISSING',db+':'+table)
@@ -213,6 +219,13 @@ def _ledger(rows,connections=None):
     accounts={r['id']:r for r in tables['accounts']};orders={r['id']:r for r in tables['orders']};fills={r['id']:r for r in tables['fills']};lots={r['id']:r for r in tables['lots']}
     for collection in ('orders','fills','lots','ledger_events','reconciliations'):
         _add(output,'LEDGER_ORPHAN_ACCOUNT',collection,sum(r['account_id'] not in accounts for r in tables[collection]))
+    if 'research_simulation_commands' in tables:
+        from apps.api.research_simulation_bindings import validate_command_coverage
+        for aid in accounts:
+            try:
+                validate_command_coverage(connections['ledger_shadow.sqlite'],aid)
+            except Exception:
+                _add(output,'SIMULATION_COMMAND_REPLAY_MISMATCH','ledger_shadow.sqlite:account:'+aid)
     for account_id,account in accounts.items():
         scope='ledger_shadow.sqlite:account:'+account_id;issues=[];cash=0;frozen=0;quantity={};frozen_quantity={};previous='';event_fill_ids=[]
         lifecycle_accounts={r['account_id'] for r in tables.get('ledger_account_protocols',[])}
@@ -225,9 +238,16 @@ def _ledger(rows,connections=None):
                 if result['status']!='VERIFIED_HISTORICAL_ACCOUNTING':raise ValueError('Lifecycle replay failed')
                 from apps.api.ledger_monthly_reports import build_monthly_history
                 build_monthly_history(connections['ledger_shadow.sqlite'],account_id)
+                binding_count=0
+                if 'research_simulation_bindings' in tables:
+                    from apps.api.research_simulation_replay import build_binding_bundle
+                    for record in tables['research_simulation_bindings']:
+                        if record['account_id']==account_id:
+                            build_binding_bundle(connections['ledger_shadow.sqlite'],account_id,record['id'])
+                            binding_count+=1
                 summaries.append({'account_id':account_id,'status':'EXACT','scope':'FULL_LOCAL_ACCOUNT_LIFECYCLE',
                                   'event_head_sha256':bundle['snapshot']['event_head_sha256'],
-                                  'replay_sha256':bundle['expected_sha256'],'issues':[]})
+                                  'replay_sha256':bundle['expected_sha256'],'verified_research_bindings':binding_count,'current_authority_restored':False,'issues':[]})
             except Exception:
                 _add(output,'LIFECYCLE_REPLAY_MISMATCH',scope)
                 summaries.append({'account_id':account_id,'status':'MISMATCH','issues':['LIFECYCLE_REPLAY_MISMATCH']})

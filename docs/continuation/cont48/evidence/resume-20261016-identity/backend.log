@@ -1,0 +1,43 @@
+..F                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_same_path_generation_change_invalidates_unconsumed_binding ________
+
+client = <starlette.testclient.TestClient object at 0x7f7d1817e3c0>
+app = <fastapi.applications.FastAPI object at 0x7f7d18115b20>
+bound_input = ('acc_f594db0ea55d4f46bd1b199d03efd995', {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report...bc7a59269049d64b995bc9845f3d6e9e19a9c42e1', 'created_at': '2026-10-16T02:16:43.185817+00:00', 'duplicate': False, ...})
+
+    def test_same_path_generation_change_invalidates_unconsumed_binding(client,app,bound_input):
+        # Exercise identity admission with explicit generation metadata, not a claim of
+        # a complete managed installation or operating-system anti-rollback security.
+        aid,body,_=bound_input;path=app.state.var_dir/BINDING
+        path.write_text(json.dumps({'runtime_generation':'test-generation-before'}))
+>       binding,registration=register(client,aid,body);before=_retained_rows(app.state.var_dir,aid)
+
+tests/test_cont48_runtime_identity.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont48_bindings.py:34: in register
+    preview=ok(client,'/accounts/'+aid+'/research-bindings/preview',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f7d1817e3c0>
+path = '/accounts/acc_f594db0ea55d4f46bd1b199d03efd995/research-bindings/preview'
+body = {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report_id': 'pf_report_00226fcf510f7bf64ce4fa0d...26fcf510f7bf64ce4fa0de6a31f0825905743c3400145b3d786f018e1c192', 'run_id': 'job_4ea591cda7dd48c8b10455bd6ffda18a', ...}}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_593a94af46ad4976828a30233bb024c1","retryable":false,"resource_scope":"本次研究账户请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_593a94af46ad4976828a30233bb024c1"}
+E       assert 500 < 300
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont48/evidence/resume-20261016-identity/backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont48_runtime_identity.py::test_same_path_generation_change_invalidates_unconsumed_binding
+1 failed, 2 passed, 1 warning in 5.55s

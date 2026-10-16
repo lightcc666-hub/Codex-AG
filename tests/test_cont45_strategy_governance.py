@@ -166,7 +166,7 @@ def test_no_portfolio_walkforward_is_explicit_missing_exit_and_risk(client,app):
     assert preview['manifest']['components']['portfolio']['status']=='UNKNOWN'
 
 
-def test_comparison_five_arm_components_and_target_missing_exit_are_distinct(client,app):
+def test_comparison_five_arm_and_v2_fixed_target_none_exit_are_distinct(client,app):
     from test_comparison_research import prepare_comparison
     comparison,body,_=prepare_comparison(client,app)
     for family,identifier in [('COMPARISON',comparison['id']),('PORTFOLIO',body['target_id'])]:
@@ -175,10 +175,59 @@ def test_comparison_five_arm_components_and_target_missing_exit_are_distinct(cli
         if family=='COMPARISON':
             assert p['manifest']['components']['exit']['value']['scope']=='FIVE_ARM_COMPARISON_NOT_ONE_STRATEGY'
             assert len(p['manifest']['components']['exit']['value']['arm_ids'])==5
-        else:assert p['manifest']['components']['exit']['status']=='UNKNOWN'
+        else:
+            assert p['manifest']['component_resolution_version']==2
+            assert p['manifest']['components']['exit']=={'status':'RESOLVED','value':{
+                'scope':'FIXED_TARGET_SIMULATION_NOT_WHOLE_STRATEGY','candidate_policy':'NONE',
+                'basis':'portfolio_research.execute_portfolio passes no exit_policy'}}
+            assert p['manifest']['whole_strategy_manifest'] is False
         version=g.register_version(app.state.var_dir,g.RegisterInput(**source.model_dump(),expected_source_sha256=p['source_sha256']),family,'owner')
         req=append(app.state.var_dir,version,'REQUESTED','request');append(app.state.var_dir,version,'RESEARCH_USE_APPROVED','approve',req['head_sha256'])
         value=g.usage_eligibility(app.state.var_dir,version['id'])
-        assert value['status']==('APPROVED_CURRENT' if family=='COMPARISON' else 'UNKNOWN'),value
+        assert value['status']=='APPROVED_CURRENT',value
+        assert value['external_qualification']=='UNKNOWN'
+        assert value['live_authorized'] is False and value['promotion_authorized'] is False
         package=g.export_strategy_history(app.state.var_dir,version['id'])
         assert g.verify_strategy_history(package['snapshot'],package['sha256'])['status']=='VERIFIED'
+
+
+def test_legacy_v1_portfolio_unknown_is_not_reinterpreted_by_new_v2_preview(client,app,monkeypatch):
+    """Construct the historical v1 shape; never rewrite a persisted old manifest."""
+    from test_comparison_research import prepare_comparison
+    _,inputs,_=prepare_comparison(client,app)
+    var=app.state.var_dir
+    source=g.SourceInput(family='PORTFOLIO',source_id=inputs['target_id'])
+    current_preview=g.preview_value
+    def historical_preview(var,body):
+        preview=copy.deepcopy(current_preview(var,body))
+        manifest=preview['manifest']
+        del manifest['component_resolution_version']
+        manifest['components']['exit']={'status':'UNKNOWN','value':None}
+        preview['manifest_sha256']=digest(manifest)
+        return preview
+    with monkeypatch.context() as fixture:
+        fixture.setattr(g,'preview_value',historical_preview)
+        p=g.preview_value(var,source)
+        legacy=g.register_version(var,g.RegisterInput(**source.model_dump(),expected_source_sha256=p['source_sha256']),'legacy-v1-portfolio','owner')
+    req=append(var,legacy,'REQUESTED','legacy-request')
+    append(var,legacy,'RESEARCH_USE_APPROVED','legacy-approved',req['head_sha256'])
+    old=g.export_strategy_history(var,legacy['id'])
+    assert 'component_resolution_version' not in old['snapshot']['version']['content']['manifest']
+    assert g.usage_eligibility(var,legacy['id'])['status']=='UNKNOWN'
+    with pytest.raises(HTTPException):g.require_usage_eligible(var,legacy['id'])
+    assert g.verify_strategy_history(old['snapshot'],old['sha256'])['status']=='VERIFIED'
+    p=g.preview_value(var,source)
+    assert p['manifest']['component_resolution_version']==2
+    new=g.register_version(var,g.RegisterInput(**source.model_dump(),expected_source_sha256=p['source_sha256']),'new-v2-portfolio','owner')
+    assert new['id']!=legacy['id']
+    assert g.usage_eligibility(var,new['id'])['status']=='BLOCKED'
+    req=append(var,new,'REQUESTED','v2-request')
+    assert g.usage_eligibility(var,new['id'])['status']=='BLOCKED'
+    append(var,new,'RESEARCH_USE_APPROVED','v2-approved',req['head_sha256'])
+    eligibility=g.require_usage_eligible(var,new['id'])
+    assert eligibility['status']=='APPROVED_CURRENT'
+    assert eligibility['external_qualification']=='UNKNOWN'
+    assert not eligibility['live_authorized'] and not eligibility['promotion_authorized']
+    assert g.export_strategy_history(var,legacy['id'])==old
+    assert g.usage_eligibility(var,legacy['id'])['status']=='UNKNOWN'
+    with pytest.raises(HTTPException):g.require_usage_eligible(var,legacy['id'])

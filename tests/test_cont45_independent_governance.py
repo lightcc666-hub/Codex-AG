@@ -159,11 +159,18 @@ def test_fixed_component_bindings_and_missing_exit_are_not_relabelled_complete(c
         assert exit_value['declared_exit_policies']==source['config']['exit_policies']
         assert exit_value['candidate_policy']=='NONE'
     else:
-        assert m['components']['exit']=={'status':'UNKNOWN','value':None}
+        assert m['component_resolution_version']==2
+        assert m['components']['exit']=={'status':'RESOLVED','value':{
+            'scope':'FIXED_TARGET_SIMULATION_NOT_WHOLE_STRATEGY','candidate_policy':'NONE',
+            'basis':'portfolio_research.execute_portfolio passes no exit_policy'}}
+        assert m['whole_strategy_manifest'] is False
+        assert m['live_authorized'] is False and m['promotion_authorized'] is False
     version=ok(client,'/research-strategy-versions',{**identity,'expected_source_sha256':preview['source_sha256']})
     requested=event(client,version,'REQUESTED');event(client,version,'RESEARCH_USE_APPROVED',requested['head_sha256'])
     usage=gov.usage_eligibility(app.state.var_dir,version['id'])
-    assert usage['status']==('APPROVED_CURRENT' if family=='COMPARISON' else 'UNKNOWN')
+    assert usage['status']=='APPROVED_CURRENT'
+    assert usage['external_qualification']=='UNKNOWN'
+    assert usage['live_authorized'] is False and usage['promotion_authorized'] is False
     exported=gov.export_strategy_history(app.state.var_dir,version['id'])
     assert gov.verify_strategy_history(exported['snapshot'],exported['sha256'])['status']=='VERIFIED'
     damaged=deepcopy(exported['snapshot'])

@@ -3,6 +3,7 @@
 No source notice runs code, mutates historical approvals, or authorizes trading.
 """
 from __future__ import annotations
+from .admission import coordinated_mutation
 import json
 from pathlib import Path
 from typing import Literal
@@ -141,6 +142,7 @@ class ExperimentLink(Strict):
 
 
 @router.post('/research-items/{item_id}/experiment-links',status_code=201)
+@coordinated_mutation
 def create_experiment_link(item_id:str,body:ExperimentLink,request:Request):
     _write_role(request)
     from . import library_governance as governance
@@ -216,6 +218,7 @@ class ChangeReview(Strict):
 
 
 @router.post('/research-items/{item_id}/source-changes',status_code=201)
+@coordinated_mutation
 def create_source_change(item_id:str,body:SourceChange,request:Request):
     _write_role(request)
     if len(set(body.affected_version_ids))!=len(body.affected_version_ids): fail('DUPLICATE_VERSION','影响版本不得重复',422)
@@ -261,6 +264,7 @@ def source_changes(item_id:str,request:Request):
 
 
 @router.post('/source-changes/{identifier}/decisions',status_code=201)
+@coordinated_mutation
 def decide_source_change(identifier:str,body:ChangeDecision,request:Request):
     _write_role(request,owner=True)
     with db(request,CATALOG) as c:
@@ -326,6 +330,7 @@ def source_change_impact(identifier:str,request:Request):
 
 
 @router.post('/source-changes/{identifier}/reviews',status_code=201)
+@coordinated_mutation
 def review_source_change(identifier:str,body:ChangeReview,request:Request):
     _write_role(request,owner=True)
     with db(request,CATALOG) as c:

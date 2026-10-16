@@ -196,7 +196,7 @@ def create_backup(var_dir):
     # SQLite guards also exclude a separately launched local writer; workers use
     # the API and never compete with this writer. An offline CLI holds lifecycle.
     var_dir=Path(var_dir)
-    with storage_coordinator(var_dir), ExitStack() as stack:
+    with account_coordinator(var_dir), storage_coordinator(var_dir), ExitStack() as stack:
         guards=[]
         for path in sorted(var_dir.glob('*.sqlite')):
             stack.enter_context(lock_for(path))

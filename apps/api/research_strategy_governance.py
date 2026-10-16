@@ -1,5 +1,6 @@
 """Append-only governance of explicitly registered research versions, never execution authority."""
 from __future__ import annotations
+from .admission import coordinated_mutation
 import json
 import hashlib
 import sqlite3
@@ -97,9 +98,10 @@ def _source(var, family, identifier):
     return {'family':family,'source_id':identifier,'source_sha256':sha,'content':content}
 
 
-def _components(source, resolved_plan=None, resolved_rules=None, resolved_model=None):
+def _components(source, resolved_plan=None, resolved_rules=None, resolved_model=None, *, resolution_version=1):
+    if type(resolution_version) is not int or resolution_version not in (1,2):raise ValueError("COMPONENT_RESOLUTION_VERSION")
     if source['family']=='PERIOD_REPORT' and resolved_plan is not None:
-        return _components(resolved_plan)
+        return _components(resolved_plan,resolution_version=resolution_version)
     c = source['content']; family = source['family']
     values = {k:None for k in COMPONENTS}
     if family == 'RULE_BASELINE':
@@ -118,6 +120,8 @@ def _components(source, resolved_plan=None, resolved_rules=None, resolved_model=
             frequency=common.get('frequency') if family=='COMPARISON' else (policy or {}).get('fill_model'),
             code=c.get('code_identity') if family=='COMPARISON' else c.get('engine_sha256'),
             dependencies=c.get('environment') if family=='COMPARISON' else model.get('environment'))
+        if family=='PORTFOLIO' and resolution_version==2:
+            values['exit']={'scope':'FIXED_TARGET_SIMULATION_NOT_WHOLE_STRATEGY','candidate_policy':'NONE','basis':'portfolio_research.execute_portfolio passes no exit_policy'}
         if family=='COMPARISON':
             values['exit']={'scope':'FIVE_ARM_COMPARISON_NOT_ONE_STRATEGY', 'candidate_policy': 'NONE',
                 'declared_exit_policies':c.get('config',{}).get('exit_policies'),'arm_ids':common.get('arm_ids')}
@@ -166,7 +170,7 @@ def preview_value(var, body:SourceInput):
     if parent and parent['content']['manifest']['family'] != body.family: fail('STRATEGY_PARENT_FAMILY')
     manifest = {'schema_version':SCHEMA,'family':body.family,'source_id':body.source_id,
         'source_sha256':source['source_sha256'],'source':source,'component_scope':body.component_scope,
-        'components':_components(source,resolved_plan,resolved_rules,resolved_model),'resolved_plan':resolved_plan,
+        'component_resolution_version':2,'components':_components(source,resolved_plan,resolved_rules,resolved_model,resolution_version=2),'resolved_plan':resolved_plan,
         'resolved_rules':resolved_rules,'resolved_model':resolved_model,
         'dataset_ids':sorted(set(_dataset_ids(source)+(_dataset_ids(resolved_plan) if resolved_plan else []))),
         'parent_version_id':body.parent_version_id,'parent_sha256':parent['content_sha256'] if parent else None,
@@ -221,7 +225,7 @@ def _derive(version,events):
         if model['family']!='MODEL' or digest(model['content'])!=model['source_sha256'] or model['content']['config']['dataset_id']!=bindings['training_dataset_id']:raise ValueError('MODEL_BINDING')
         if source['family']=='COMPARISON' and model['source_id']!=c['model_diagnostics']['model_id']:raise ValueError('COMPARISON_MODEL_BINDING')
     elif rules is not None or model is not None:raise ValueError('UNEXPECTED_COMPONENTS')
-    if manifest['components']!=_components(source,resolved,rules,model) or manifest['dataset_ids']!=ids:raise ValueError('COMPONENT_BINDING')
+    if manifest['components']!=_components(source,resolved,rules,model,resolution_version=manifest.get('component_resolution_version',1)) or manifest['dataset_ids']!=ids:raise ValueError('COMPONENT_BINDING')
     if reg['actor']!='owner' or not reg['idempotency_key'] or reg['request'] != RegisterInput.model_validate(reg['request']).model_dump(mode='json'):raise ValueError('REGISTRATION_ACTOR_OR_REQUEST')
     if any(reg['request'][k]!=manifest[k] for k in ('family','source_id','component_scope','parent_version_id')) or reg['request']['expected_source_sha256']!=manifest['source_sha256']:raise ValueError('REGISTRATION_BINDING')
     previous=None;state=None;keys=set()
@@ -311,6 +315,7 @@ def require_usage_eligible(var,identifier):
     return value
 
 
+@coordinated_mutation
 def register_version(var,body:RegisterInput,key,actor):
     if actor!='owner':fail('STRATEGY_GOVERNANCE_OWNER_REQUIRED',status=403)
     require_running(var)
@@ -329,6 +334,7 @@ def register_version(var,body:RegisterInput,key,actor):
     return result
 
 
+@coordinated_mutation
 def append_event(var,identifier,body:EventInput,key,actor):
     if actor!='owner':fail('STRATEGY_GOVERNANCE_OWNER_REQUIRED',status=403)
     require_running(var)
@@ -398,10 +404,12 @@ def verify_strategy_history(snapshot,expected_sha256=None,*,canonical_snapshot_j
 
 
 @router.post('/research-strategy-versions/preview')
+@coordinated_mutation
 def preview(body:SourceInput,request:Request):return preview_value(request.app.state.var_dir,body)
 @router.post('/research-strategy-versions/verify')
 def verify(body:VerifyInput):return verify_strategy_history(body.snapshot,body.expected_sha256,canonical_snapshot_json=body.canonical_snapshot_json)
 @router.post('/research-strategy-versions',status_code=201)
+@coordinated_mutation
 def register(body:RegisterInput,request:Request):return register_version(request.app.state.var_dir,body,_key(request),_owner(request))
 @router.get('/research-strategy-versions')
 def versions(request:Request,limit:int=Query(100,ge=1,le=200)):
@@ -411,6 +419,7 @@ def detail(identifier:str,request:Request):
     var=request.app.state.var_dir
     return {'version':read_object(var,identifier,VERSION_KIND),'history':history_value(var,identifier),'usage_eligibility':usage_eligibility(var,identifier)}
 @router.post('/research-strategy-versions/{identifier}/events',status_code=201)
+@coordinated_mutation
 def event(identifier:str,body:EventInput,request:Request):return append_event(request.app.state.var_dir,identifier,body,_key(request),_owner(request))
 @router.get('/research-strategy-versions/{identifier}/history/export')
 def export(identifier:str,request:Request):return export_strategy_history(request.app.state.var_dir,identifier)

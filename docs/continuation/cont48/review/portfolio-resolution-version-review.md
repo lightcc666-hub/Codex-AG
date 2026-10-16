@@ -1,0 +1,11 @@
+# PORTFOLIO v2 component-resolution compatibility decision
+
+Final full run reported 2,739 passed / 62 failed. This review addresses only two legacy governance expectations; it does not classify or close the other failures. No tests/services run by reviewer.
+
+CONT45 CONTRACT explicitly limits governance to research use: no shadow, live, funds, license or budget authority, and no historical backfill. PRD requires component identity/version tracking and separate research/adoption/live decisions. CONT48's frozen contract adds explicit application of the original PORTFOLIO target to LOCAL_SIM, without scaling or choosing a winning arm. The actual fixed-target portfolio research call has no exit-policy argument. Therefore a new component-resolution version may state that this fixed target has no exit overlay; it must not claim a complete strategy's exit logic is known.
+
+Decision: updating newly generated v2 preview expectations from UNKNOWN to the exact RESOLVED declaration is legitimate only with the exact scope `FIXED_TARGET_SIMULATION_NOT_WHOLE_STRATEGY`, candidate policy `NONE`, whole_strategy_manifest=false, external qualification UNKNOWN and live/promotion false. It changes the eligibility of a newly registered, explicitly requested and explicitly owner-approved local research version. It does not retroactively approve existing v1 registrations.
+
+Modified only the two assigned test files. New-v2 assertions check the entire scoped NONE declaration and retained authority boundaries, rather than accepting any RESOLVED value. Added historical-v1 regression constructing the old missing-version-field manifest shape, persisting and explicitly approving it, then verifying usage stays UNKNOWN and require_usage rejects before and after a separate new-v2 registration/approval. Its exported history must stay exactly unchanged and independently verifiable. The fixture is explicitly constructed historical shape, not claimed as a recovered published artifact. New-v2 remains BLOCKED before explicit request/approval.
+
+No production guard weakened. The preserved failing final run remains the baseline evidence; a new final full regression is still required after all validated corrections.

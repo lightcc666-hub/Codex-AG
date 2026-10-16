@@ -1,0 +1,1851 @@
+........................................................................ [  2%]
+........................................................................ [  5%]
+........................................................................ [  7%]
+........................................................................ [ 10%]
+........................................................................ [ 12%]
+........................................................................ [ 15%]
+........................................................................ [ 17%]
+........................................................................ [ 20%]
+....F....F...............FFFFF......FFFFFFF............................. [ 23%]
+........................................................................ [ 25%]
+.................F.FFFF..............................................F.. [ 28%]
+FFF...........................F......................................... [ 30%]
+................................................FFFFFFFFFFF....FFFFFFFFF [ 33%]
+.......FFFFFF...............FF....FFFFFFF............................... [ 35%]
+........................................................................ [ 38%]
+...................................F.................................... [ 41%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 48%]
+........................................................................ [ 51%]
+........................................................................ [ 53%]
+........................................................................ [ 56%]
+............................................F......................F.... [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 64%]
+........................................................................ [ 66%]
+........................................................................ [ 69%]
+........................................................................ [ 71%]
+........................................................................ [ 74%]
+........................................................................ [ 77%]
+........................................................................ [ 79%]
+........................................................................ [ 82%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+........................................................................ [ 95%]
+........................................................................ [ 97%]
+.................................................................        [100%]
+=================================== FAILURES ===================================
+_ test_independent_only_explicit_selection_imports_and_three_distinct_keys_do_not_duplicate _
+
+client = <starlette.testclient.TestClient object at 0x7f6c5841e270>
+app = <fastapi.applications.FastAPI object at 0x7f6c58689ee0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c584149b0>
+
+    def test_independent_only_explicit_selection_imports_and_three_distinct_keys_do_not_duplicate(client,app,monkeypatch):
+        result=published(client,app,monkeypatch,payload=repos(repo(110,'golden/first'),repo(220,'golden/second')))
+        selected=result['items'][1]['record_id']
+        path='/connectors/searches/'+result['search_id']+'/imports'
+        ids=[]
+        for _ in range(3):
+            response=post(client,path,{'record_ids':[selected],'result_sha256':result['result_sha256']})
+>           assert response.status_code==200,response.text
+E           AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_aa1e6ab04d5c47d88f9eb53c1af5a90b","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_aa1e6ab04d5c47d88f9eb53c1af5a90b"}
+E           assert 409 == 200
+E            +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_independent.py:24: AssertionError
+________ test_independent_same_title_different_stable_ids_stay_separate ________
+
+client = <starlette.testclient.TestClient object at 0x7f6c6af23710>
+app = <fastapi.applications.FastAPI object at 0x7f6c583d0d70>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c58574fe0>
+
+    def test_independent_same_title_different_stable_ids_stay_separate(client,app,monkeypatch):
+        result=published(client,app,monkeypatch,payload=repos(repo(301,'same/title'),repo(302,'same/title')))
+>       response=select(client,result);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_d5a6d07e56cf42ffa64b69e4613d5875","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_d5a6d07e56cf42ffa64b69e4613d5875"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_independent.py:64: AssertionError
+____________ test_selected_import_replays_without_more_source_rows _____________
+
+client = <starlette.testclient.TestClient object at 0x7f6c6afae270>
+app = <fastapi.applications.FastAPI object at 0x7f6c680892e0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c68081dc0>
+
+    def test_selected_import_replays_without_more_source_rows(client,app,monkeypatch):
+        value=published(client,app,monkeypatch)
+        for i in range(3):
+>           result=select(client,value);assert result.status_code==200,result.text
+E           AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_d4e6d073a4bc4506848e133a3a37194c","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_d4e6d073a4bc4506848e133a3a37194c"}
+E           assert 409 == 200
+E            +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:46: AssertionError
+___________ test_cross_search_same_source_bytes_reuses_source_record ___________
+
+client = <starlette.testclient.TestClient object at 0x7f6c58511910>
+app = <fastapi.applications.FastAPI object at 0x7f6c583fb2f0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69c28470>
+
+    def test_cross_search_same_source_bytes_reuses_source_record(client,app,monkeypatch):
+>       first=select(client,published(client,app,monkeypatch)).json()['items'][0]
+E       KeyError: 'items'
+
+tests/test_cont24_retrieval.py:55: KeyError
+______________ test_doi_cross_source_and_arxiv_versions_retained _______________
+
+client = <starlette.testclient.TestClient object at 0x7f6c69e41d60>
+app = <fastapi.applications.FastAPI object at 0x7f6c686a2180>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c6b1353d0>
+
+    def test_doi_cross_source_and_arxiv_versions_retained(client,app,monkeypatch):
+>       first=select(client,published(client,app,monkeypatch,'arxiv',atom(1,('2401.12345v1',)))).json()['items'][0]
+E       KeyError: 'items'
+
+tests/test_cont24_retrieval.py:60: KeyError
+_____________ test_renamed_repo_is_conflict_same_numeric_identity ______________
+
+client = <starlette.testclient.TestClient object at 0x7f6c582d6270>
+app = <fastapi.applications.FastAPI object at 0x7f6c583fa4e0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c681c7230>
+
+    def test_renamed_repo_is_conflict_same_numeric_identity(client,app,monkeypatch):
+>       first=select(client,published(client,app,monkeypatch)).json()['items'][0]
+E       KeyError: 'items'
+
+tests/test_cont24_retrieval.py:69: KeyError
+____________ test_partial_terminal_search_import_and_server_cursor _____________
+
+client = <starlette.testclient.TestClient object at 0x7f6c686b5610>
+app = <fastapi.applications.FastAPI object at 0x7f6c58409a00>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c58194140>
+
+    def test_partial_terminal_search_import_and_server_cursor(client,app,monkeypatch):
+        payload={'total_count':2,'incomplete_results':False,'items':[{'id':42,'full_name':'example/research','default_branch':'main'}]}
+        value=published(client,app,monkeypatch,payload=payload,max_results=1)
+        assert value['job_status']=='FAILED' and value['result']['status']=='PARTIAL'
+>       assert select(client,value).status_code==200
+E       AssertionError: assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+E        +    where <Response [409 Conflict]> = select(<starlette.testclient.TestClient object at 0x7f6c686b5610>, {'imports': [], 'items': [{'imported': None, 'record': {'abstract': None, 'adopted': False, 'assets': [], 'authors': [...8b645aad92bd4829c46f7229e38af282a50c'}], 'job_id': 'job_6a89a9c83f0d46958e3e50e448cd5ca6', 'job_status': 'FAILED', ...})
+
+tests/test_cont24_retrieval.py:79: AssertionError
+____ test_all_existing_normalized_adapter_shapes_import_as_metadata[arxiv] _____
+
+client = <starlette.testclient.TestClient object at 0x7f6c582d6960>
+app = <fastapi.applications.FastAPI object at 0x7f6c58458f80>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c416e8b60>
+source = 'arxiv'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_21e49b8272e140eebfd69b23f11a012b","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_21e49b8272e140eebfd69b23f11a012b"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+___ test_all_existing_normalized_adapter_shapes_import_as_metadata[crossref] ___
+
+client = <starlette.testclient.TestClient object at 0x7f6c58651910>
+app = <fastapi.applications.FastAPI object at 0x7f6c416c5370>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69ec59d0>
+source = 'crossref'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_7223e46860404990b39d3703a9961290","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_7223e46860404990b39d3703a9961290"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+___ test_all_existing_normalized_adapter_shapes_import_as_metadata[openalex] ___
+
+client = <starlette.testclient.TestClient object at 0x7f6c69ccf770>
+app = <fastapi.applications.FastAPI object at 0x7f6c69e77170>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c586aa240>
+source = 'openalex'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_15e588a8f8b94d3fa2d004a8abd02f68","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_15e588a8f8b94d3fa2d004a8abd02f68"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+_ test_all_existing_normalized_adapter_shapes_import_as_metadata[semantic_scholar] _
+
+client = <starlette.testclient.TestClient object at 0x7f6c6adae540>
+app = <fastapi.applications.FastAPI object at 0x7f6c6adac140>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c58645160>
+source = 'semantic_scholar'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_6ee074c55f7746869fb98e8ce5600d68","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_6ee074c55f7746869fb98e8ce5600d68"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+____ test_all_existing_normalized_adapter_shapes_import_as_metadata[github] ____
+
+client = <starlette.testclient.TestClient object at 0x7f6c68018f80>
+app = <fastapi.applications.FastAPI object at 0x7f6c68771910>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c41667f20>
+source = 'github'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_8c952ee797ed463895f67991cde17243","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_8c952ee797ed463895f67991cde17243"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+__ test_all_existing_normalized_adapter_shapes_import_as_metadata[openreview] __
+
+client = <starlette.testclient.TestClient object at 0x7f6c680ad8e0>
+app = <fastapi.applications.FastAPI object at 0x7f6c680ae8a0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c686cc860>
+source = 'openreview'
+
+    @pytest.mark.parametrize('source',connectors.SOURCES)
+    def test_all_existing_normalized_adapter_shapes_import_as_metadata(client,app,monkeypatch,source):
+        value=published(client,app,monkeypatch,source)
+>       response=select(client,value);assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_187eb85db1a0417d8b0714cfa80d8d4f","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_187eb85db1a0417d8b0714cfa80d8d4f"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:112: AssertionError
+______ test_selected_batch_invalid_normalized_metadata_is_422_and_atomic _______
+
+client = <starlette.testclient.TestClient object at 0x7f6c69dbef30>
+app = <fastapi.applications.FastAPI object at 0x7f6c686cf410>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c58587080>
+
+    def test_selected_batch_invalid_normalized_metadata_is_422_and_atomic(client,app,monkeypatch):
+        payload={'total_count':2,'incomplete_results':False,'items':[
+            {'id':601,'full_name':'valid/first','default_branch':'main'},
+            {'id':602,'full_name':'x'*1200,'default_branch':'main'}]}
+        value=published(client,app,monkeypatch,payload=payload)
+        response=select(client,value)
+>       assert response.status_code==422,response.text
+E       AssertionError: {"error":{"code":"ACCOUNT_LOCK_ORDER_INVALID","message":"账户协调必须在数据库事务之前取得","request_id":"req_fb140e4a98fb4e30ba8aabf4dd5121e8","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_fb140e4a98fb4e30ba8aabf4dd5121e8"}
+E       assert 409 == 422
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_cont24_retrieval.py:122: AssertionError
+_ test_actual_process_switch_retains_real_budget_facts_and_blocks_recovery_writes _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_process_switch_ret0')
+
+    def test_actual_process_switch_retains_real_budget_facts_and_blocks_recovery_writes(tmp_path):
+        """Real HTTP/API/worker and real budget producers; no candidate probe stub."""
+        import httpx
+        from scripts import release_processes as process
+        from tests.test_cont28_runtime import make_install
+>       install, source, initial = make_install(tmp_path)
+
+tests/test_cont28_independent.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_actual_orphan_candidate_is_identified_stopped_and_journal_closed _____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_orphan_candidate_i0')
+
+    def test_actual_orphan_candidate_is_identified_stopped_and_journal_closed(tmp_path):
+        import subprocess,sys,socket
+        import psutil
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+>       install,_,initial=make_install(tmp_path)
+
+tests/test_cont28_independent.py:263: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_____ test_candidate_receipt_disk_failure_does_not_leave_untracked_process _____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_candidate_receipt_disk_fa0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c5867ea80>
+
+    def test_candidate_receipt_disk_failure_does_not_leave_untracked_process(tmp_path,monkeypatch):
+        import psutil
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+>       install,_,initial=make_install(tmp_path)
+
+tests/test_cont28_independent.py:323: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__ test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent ___
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_candidate_crash_between_s0')
+
+    def test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent(tmp_path):
+        import subprocess,sys,time
+        import psutil
+        from tests.test_cont28_runtime import make_install
+>       install,_,initial=make_install(tmp_path)
+
+tests/test_cont28_independent.py:355: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_actual_active_startup_failure_cleans_api_and_keeps_recovery_gate _____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_active_startup_fai0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69f1b080>
+
+    def test_actual_active_startup_failure_cleans_api_and_keeps_recovery_gate(tmp_path,monkeypatch):
+        import psutil,socket
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+>       install,_,initial=make_install(tmp_path)
+
+tests/test_cont28_independent.py:403: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_________ test_actual_candidate_http_migration_and_restricted_rollback _________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_candidate_http_mig0')
+
+    def test_actual_candidate_http_migration_and_restricted_rollback(tmp_path):
+        """Real copied application variants; no provider, broker, or worker execution."""
+        import shutil
+        from apps.api.main import create_app
+        source=tmp_path/'actual-runtime'; create_app(source)
+        install=tmp_path/'actual-install'; (install/'controller').mkdir(parents=True)
+        checkout=Path(__file__).resolve().parents[1]
+        version=(checkout/'VERSION').read_text().strip()
+        entries={}
+        for name in ('actual-a','actual-b'):
+            contract=schema(); migrations=[]
+            # This fixture packages the current checkout, whose fresh ledger is v1.
+            # Keep schema() and the synthetic legacy controller fixtures at v0.
+            for entry in contract:
+                if entry['database']=='ledger_shadow.sqlite':entry.update(read_versions=[1],write_version=1)
+            package_version=version
+            tree=checkout
+            if name=='actual-b':
+                tree=tmp_path/'actual-b-source'
+                shutil.copytree(install/'releases/actual-a',tree)
+                package_version='0.28.0-synthetic'
+                (tree/'VERSION').write_text(package_version+'\n')
+                release_meta=json.loads((tree/'RELEASE.json').read_text()); release_meta['version']=package_version
+                (tree/'RELEASE.json').write_text(json.dumps(release_meta))
+                # Explicit synthetic code/content variants exercise actual bytes, not a version string alone.
+                for rel in ('apps/api/main.py','services/worker/main.py'):
+                    with (tree/rel).open('a') as stream:stream.write('\n# CONT28 synthetic release B identity fixture\n')
+                with (tree/'apps/web/dist/index.html').open('a') as stream:stream.write('\n<!-- CONT28 synthetic release B identity fixture -->\n')
+                for entry in contract:
+                    if entry['database']=='business.sqlite':entry.update(read_versions=[0,1],write_version=1)
+                migrations=[{'registered_id':'application-release-history-v1','database':'business.sqlite','from_version':0,'to_version':1,'reversible':True}]
+            archive=tmp_path/(name+'.zip')
+            result=p.build_package(tree,archive,release_id=name,application_version=package_version,schema_contract=contract,config_contract={'format_version':1,'required_keys':[],'forbidden_keys':[]},migrations=migrations)
+            entries[name]={**{k:result[k] for k in ('archive_sha256','manifest_sha256','source_identity_sha256')},'approved':True,'application_version':package_version,'approval_provenance_ref':'local-synthetic-application-rehearsal-not-production'}
+            (install/'controller/approved-builds.json').write_text(json.dumps({'format_version':1,'entries':entries}))
+            p.register_package(install,archive,name)
+>       initial=c.initialize_installation(install,approved_release_id='actual-a',source_runtime=source,operation_id='actual-init',idempotency_key='actual-init')
+
+tests/test_cont28_releases.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+___ test_actual_two_application_versions_workers_offline_guard_and_rollback ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_two_application_ve0')
+
+    def test_actual_two_application_versions_workers_offline_guard_and_rollback(tmp_path):
+>       install,source,initial=make_install(tmp_path)
+
+tests/test_cont28_runtime.py:57: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+___ test_candidate_and_transaction_gates_are_before_business_initialization ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_candidate_and_transaction0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69c298e0>
+
+    def test_candidate_and_transaction_gates_are_before_business_initialization(tmp_path,monkeypatch):
+>       install,source,initial=make_install(tmp_path)
+
+tests/test_cont28_runtime.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__________ test_real_research_task_report_and_assets_survive_upgrade ___________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_real_research_task_report0')
+
+    def test_real_research_task_report_and_assets_survive_upgrade(tmp_path):
+        import time
+>       install,source,initial=make_install(tmp_path)
+
+tests/test_cont28_runtime.py:112: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__________ test_actual_failed_start_waits_for_terminated_owned_child ___________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_failed_start_waits0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c581952e0>
+
+    def test_actual_failed_start_waits_for_terminated_owned_child(tmp_path,monkeypatch):
+        import json,os,signal,socket,threading
+        from tests.test_cont28_runtime import make_install
+        from scripts import release_processes as process
+        from scripts import application_releases as controller
+>       install,_,initial=make_install(tmp_path)
+
+tests/test_cont29_independent.py:269: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_recovery_exact_37_cent_fa0')
+
+    def test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent(tmp_path):
+>       install,rolled,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
+
+tests/test_cont30_independent.py:56: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+________ test_existing_global_stop_is_preserved_not_a_recovery_dead_end ________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_existing_global_stop_is_p0')
+
+    def test_existing_global_stop_is_preserved_not_a_recovery_dead_end(tmp_path):
+        def stop(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                db.execute("UPDATE runtime_controls SET stopped=1,reason='original protective stop' WHERE id=1")
+>       install,_,_=installation_after_rollback(tmp_path,stop)
+
+tests/test_cont30_independent.py:84: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_approval_rechecks_actual_facts_and_private_credential_binding[active_fact] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_approval_rechecks_actual_0')
+mutation = 'active_fact'
+
+    @pytest.mark.parametrize('mutation',['active_fact','retained_asset','credentials'])
+    def test_approval_rechecks_actual_facts_and_private_credential_binding(tmp_path,mutation):
+>       install,rolled,original=installation_after_rollback(tmp_path)
+
+tests/test_cont30_independent.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_approval_rechecks_actual_facts_and_private_credential_binding[retained_asset] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_approval_rechecks_actual_1')
+mutation = 'retained_asset'
+
+    @pytest.mark.parametrize('mutation',['active_fact','retained_asset','credentials'])
+    def test_approval_rechecks_actual_facts_and_private_credential_binding(tmp_path,mutation):
+>       install,rolled,original=installation_after_rollback(tmp_path)
+
+tests/test_cont30_independent.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_approval_rechecks_actual_facts_and_private_credential_binding[credentials] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_approval_rechecks_actual_2')
+mutation = 'credentials'
+
+    @pytest.mark.parametrize('mutation',['active_fact','retained_asset','credentials'])
+    def test_approval_rechecks_actual_facts_and_private_credential_binding(tmp_path,mutation):
+>       install,rolled,original=installation_after_rollback(tmp_path)
+
+tests/test_cont30_independent.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____________ test_unknown_125_cent_cost_cannot_be_approved_as_zero _____________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_unknown_125_cent_cost_can0')
+
+    def test_unknown_125_cent_cost_cannot_be_approved_as_zero(tmp_path):
+        def unknown(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                db.execute("UPDATE budgets SET reserved_cents=125 WHERE category='independent'")
+                db.execute("INSERT INTO budget_reservations VALUES('independent-pending','independent',125,NULL,'RESERVED','2026-10-01T00:00:00+00:00')")
+>       install,_,original=installation_after_rollback(tmp_path,unknown,add_budget_limit)
+
+tests/test_cont30_independent.py:118: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__________ test_preview_digest_does_not_expose_controller_credentials __________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_preview_digest_does_not_e0')
+
+    def test_preview_digest_does_not_expose_controller_credentials(tmp_path):
+>       install,_,_=installation_after_rollback(tmp_path)
+
+tests/test_cont30_independent.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_candidate_failure_preserves_restricted_pointer_and_original_facts ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_candidate_failure_preserv0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c582038f0>
+
+    def test_candidate_failure_preserves_restricted_pointer_and_original_facts(tmp_path,monkeypatch):
+>       install,_,original=installation_after_rollback(tmp_path,add_settled_cost,add_budget_limit)
+
+tests/test_cont30_independent.py:141: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__________ test_package_schema_compatibility_cannot_be_approved_away ___________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_package_schema_compatibil0')
+
+    def test_package_schema_compatibility_cannot_be_approved_away(tmp_path):
+>       install,_,_=installation_after_rollback(tmp_path)
+
+tests/test_cont30_independent.py:155: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_recovery_budget_authority_change_requires_separate_decision[raise_limit] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_recovery_budget_authority0')
+change = 'raise_limit'
+
+    @pytest.mark.parametrize('change',['raise_limit','new_category'])
+    def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
+        def changed(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
+                else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
+>       install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
+
+tests/test_cont30_independent.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_recovery_budget_authority_change_requires_separate_decision[new_category] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_recovery_budget_authority1')
+change = 'new_category'
+
+    @pytest.mark.parametrize('change',['raise_limit','new_category'])
+    def test_recovery_budget_authority_change_requires_separate_decision(tmp_path,change):
+        def changed(runtime):
+            with closed_database(runtime/'business.sqlite') as db:
+                if change=='raise_limit':db.execute("UPDATE budgets SET limit_cents=100000 WHERE category='independent'")
+                else:db.execute("INSERT INTO budgets VALUES('new-authority',1000,0,0)")
+>       install,_,_=installation_after_rollback(tmp_path,changed,add_budget_limit)
+
+tests/test_cont30_independent.py:169: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+______ test_actual_cli_preview_read_approve_idempotent_no_automatic_start ______
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_cli_preview_read_a0')
+
+    def test_actual_cli_preview_read_approve_idempotent_no_automatic_start(tmp_path):
+>       install, _, _ = rolled_install(tmp_path)
+
+tests/test_cont30_process_recovery.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery[POINTER_PREPARED] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_abrupt_process_exit_prese0')
+event = 'POINTER_PREPARED'
+
+    @pytest.mark.parametrize('event', ['POINTER_PREPARED', 'POINTER_COMMITTED'])
+    def test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery(tmp_path, event):
+>       install, rolled, original = rolled_install(tmp_path)
+
+tests/test_cont30_process_recovery.py:48: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery[POINTER_COMMITTED] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_abrupt_process_exit_prese1')
+event = 'POINTER_COMMITTED'
+
+    @pytest.mark.parametrize('event', ['POINTER_PREPARED', 'POINTER_COMMITTED'])
+    def test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery(tmp_path, event):
+>       install, rolled, original = rolled_install(tmp_path)
+
+tests/test_cont30_process_recovery.py:48: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_actual_recovery_restores_report_and_serves_readable_api_with_stop ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_actual_recovery_restores_0')
+
+    def test_actual_recovery_restores_report_and_serves_readable_api_with_stop(tmp_path):
+        import httpx
+        from scripts.release_processes import start_active, stop_active
+        def report(var):
+            (var/'experiments').mkdir(exist_ok=True)
+            (var/'experiments/retained-report.json').write_text('{"scope":"SYNTHETIC","result":"INCONCLUSIVE"}')
+>       install, rolled, later = rolled_install(tmp_path, report)
+
+tests/test_cont30_recovery.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+______ test_failed_recovery_retains_restricted_state_and_no_success[copy] ______
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_failed_recovery_retains_r0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69ec4f80>
+point = 'copy'
+
+    @pytest.mark.parametrize('point', ['copy', 'candidate', 'after_pointer'])
+    def test_failed_recovery_retains_restricted_state_and_no_success(tmp_path, monkeypatch, point):
+>       install, rolled, later = rolled_install(tmp_path)
+
+tests/test_cont30_recovery.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+___ test_failed_recovery_retains_restricted_state_and_no_success[candidate] ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_failed_recovery_retains_r1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c583f7c50>
+point = 'candidate'
+
+    @pytest.mark.parametrize('point', ['copy', 'candidate', 'after_pointer'])
+    def test_failed_recovery_retains_restricted_state_and_no_success(tmp_path, monkeypatch, point):
+>       install, rolled, later = rolled_install(tmp_path)
+
+tests/test_cont30_recovery.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_failed_recovery_retains_restricted_state_and_no_success[after_pointer] __
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_failed_recovery_retains_r2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69d75940>
+point = 'after_pointer'
+
+    @pytest.mark.parametrize('point', ['copy', 'candidate', 'after_pointer'])
+    def test_failed_recovery_retains_restricted_state_and_no_success(tmp_path, monkeypatch, point):
+>       install, rolled, later = rolled_install(tmp_path)
+
+tests/test_cont30_recovery.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+______ test_recovery_requires_specific_rollback_and_explicit_confirmation ______
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_recovery_requires_specifi0')
+
+    def test_recovery_requires_specific_rollback_and_explicit_confirmation(tmp_path):
+        from tests.test_cont28_runtime import make_install
+>       install, _, _ = make_install(tmp_path)
+
+tests/test_cont30_recovery.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_________ test_complete_nonterminal_job_cannot_be_discarded_to_resume __________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_complete_nonterminal_job_0')
+
+    def test_complete_nonterminal_job_cannot_be_discarded_to_resume(tmp_path):
+        def queued(var):
+            with sqlite3.connect(var/'business.sqlite') as db:
+                db.execute("INSERT INTO jobs(id,kind,payload,status,created_at,updated_at) VALUES('pending-research','backtest','{}','QUEUED','2026-10-01','2026-10-01')")
+            db.close()  # A context manager commits but does not close SQLite.
+>       install, _, later = rolled_install(tmp_path, queued)
+
+tests/test_cont30_recovery.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__ test_cost_cli_then_abrupt_publication_recovery_retains_exact_cost_and_stop __
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_cost_cli_then_abrupt_publ0')
+
+    def test_cost_cli_then_abrupt_publication_recovery_retains_exact_cost_and_stop(tmp_path):
+>       install, rolled, original = rolled_install(tmp_path, seed_completed_training)
+
+tests/test_cont31_cost_cli_process.py:17: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_qa_pointer_write_without_commit_event_recovers_to_stopped_fresh_generation _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_pointer_write_without_0')
+
+    def test_qa_pointer_write_without_commit_event_recovers_to_stopped_fresh_generation(tmp_path):
+>       install, rolled, original = installation_after_rollback(tmp_path)
+
+tests/test_cont31_independent.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_qa_interrupted_publication_changed_evidence_never_admits[published_cost] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_interrupted_publicatio0')
+mutation = 'published_cost'
+
+    @pytest.mark.parametrize('mutation', ['published_cost', 'old_source', 'credential', 'activation_binding'])
+    def test_qa_interrupted_publication_changed_evidence_never_admits(tmp_path, mutation):
+>       install, rolled, original = installation_after_rollback(tmp_path)
+
+tests/test_cont31_independent.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__ test_qa_interrupted_publication_changed_evidence_never_admits[old_source] ___
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_interrupted_publicatio1')
+mutation = 'old_source'
+
+    @pytest.mark.parametrize('mutation', ['published_cost', 'old_source', 'credential', 'activation_binding'])
+    def test_qa_interrupted_publication_changed_evidence_never_admits(tmp_path, mutation):
+>       install, rolled, original = installation_after_rollback(tmp_path)
+
+tests/test_cont31_independent.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__ test_qa_interrupted_publication_changed_evidence_never_admits[credential] ___
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_interrupted_publicatio2')
+mutation = 'credential'
+
+    @pytest.mark.parametrize('mutation', ['published_cost', 'old_source', 'credential', 'activation_binding'])
+    def test_qa_interrupted_publication_changed_evidence_never_admits(tmp_path, mutation):
+>       install, rolled, original = installation_after_rollback(tmp_path)
+
+tests/test_cont31_independent.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_qa_interrupted_publication_changed_evidence_never_admits[activation_binding] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_interrupted_publicatio3')
+mutation = 'activation_binding'
+
+    @pytest.mark.parametrize('mutation', ['published_cost', 'old_source', 'credential', 'activation_binding'])
+    def test_qa_interrupted_publication_changed_evidence_never_admits(tmp_path, mutation):
+>       install, rolled, original = installation_after_rollback(tmp_path)
+
+tests/test_cont31_independent.py:78: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown[False] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_offline_37_cent_settle0')
+crash_after_settlement = False
+
+    @pytest.mark.parametrize('crash_after_settlement',[False,True])
+    def test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown(tmp_path,crash_after_settlement):
+        from scripts import release_training_cost as settlement
+        from apps.api import training_cost_settlement as cost
+>       install,rolled,original=installation_after_rollback(tmp_path,seed_completed_training)
+
+tests/test_cont31_independent.py:191: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown[True] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_qa_offline_37_cent_settle1')
+crash_after_settlement = True
+
+    @pytest.mark.parametrize('crash_after_settlement',[False,True])
+    def test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown(tmp_path,crash_after_settlement):
+        from scripts import release_training_cost as settlement
+        from apps.api import training_cost_settlement as cost
+>       install,rolled,original=installation_after_rollback(tmp_path,seed_completed_training)
+
+tests/test_cont31_independent.py:191: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont30_independent.py:27: in installation_after_rollback
+    install,_,_=make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_closed_failure_can_be_reviewed_and_reapproved_without_rewriting_history _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_closed_failure_can_be_rev0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c580cd2e0>
+
+    def test_closed_failure_can_be_reviewed_and_reapproved_without_rewriting_history(tmp_path, monkeypatch):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_interrupted_publication_fails_closed_on_changed_evidence[runtime] ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_interrupted_publication_f0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69da9610>
+tamper = 'runtime'
+
+    @pytest.mark.parametrize('tamper', ['runtime', 'credentials', 'original', 'proof_missing', 'binding'])
+    def test_interrupted_publication_fails_closed_on_changed_evidence(tmp_path, monkeypatch, tamper):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+__ test_interrupted_publication_fails_closed_on_changed_evidence[credentials] __
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_interrupted_publication_f1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c585d0dd0>
+tamper = 'credentials'
+
+    @pytest.mark.parametrize('tamper', ['runtime', 'credentials', 'original', 'proof_missing', 'binding'])
+    def test_interrupted_publication_fails_closed_on_changed_evidence(tmp_path, monkeypatch, tamper):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+___ test_interrupted_publication_fails_closed_on_changed_evidence[original] ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_interrupted_publication_f2')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c681f2b70>
+tamper = 'original'
+
+    @pytest.mark.parametrize('tamper', ['runtime', 'credentials', 'original', 'proof_missing', 'binding'])
+    def test_interrupted_publication_fails_closed_on_changed_evidence(tmp_path, monkeypatch, tamper):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_interrupted_publication_fails_closed_on_changed_evidence[proof_missing] _
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_interrupted_publication_f3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69fb4560>
+tamper = 'proof_missing'
+
+    @pytest.mark.parametrize('tamper', ['runtime', 'credentials', 'original', 'proof_missing', 'binding'])
+    def test_interrupted_publication_fails_closed_on_changed_evidence(tmp_path, monkeypatch, tamper):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_interrupted_publication_fails_closed_on_changed_evidence[binding] ____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_interrupted_publication_f4')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c69c28e90>
+tamper = 'binding'
+
+    @pytest.mark.parametrize('tamper', ['runtime', 'credentials', 'original', 'proof_missing', 'binding'])
+    def test_interrupted_publication_fails_closed_on_changed_evidence(tmp_path, monkeypatch, tamper):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:53: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+____ test_repeated_publication_interruptions_keep_transitive_source_proofs _____
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_repeated_publication_inte0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f6c6808ef90>
+
+    def test_repeated_publication_interruptions_keep_transitive_source_proofs(tmp_path, monkeypatch):
+>       install, rolled, original = interrupted_install(tmp_path, monkeypatch)
+
+tests/test_cont31_publication_recovery.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont31_publication_recovery.py:13: in interrupted_install
+    install, rolled, original = rolled_install(tmp_path)
+tests/test_cont30_recovery.py:11: in rolled_install
+    install, _, _ = make_install(tmp_path)
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+___________ test_real_managed_blocked_keeps_activation_and_api_only ____________
+
+tmp_path = PosixPath('/tmp/c48-final-secondary/final-backend/py/test_real_managed_blocked_keep0')
+
+    def test_real_managed_blocked_keeps_activation_and_api_only(tmp_path):
+        from tests.test_cont28_runtime import make_install
+>       install, _, initial = make_install(tmp_path)
+
+tests/test_cont33_clock_lifecycle.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont28_runtime.py:52: in make_install
+    initial=controller.initialize_installation(install,approved_release_id='fixture-a',source_runtime=source,operation_id='initialize',idempotency_key='initialize')
+scripts/application_releases.py:634: in wrapped
+    return function(install_root, *args, **kwargs)
+scripts/application_releases.py:476: in initialize_installation
+    package = _package(root, approved_release_id); _compatibility(package, source)
+scripts/application_releases.py:213: in _compatibility
+    _fail('SCHEMA_MISMATCH', 'Database user_version is incompatible: ' + entry['database'])
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SCHEMA_MISMATCH'
+message = 'Database user_version is incompatible: ledger_shadow.sqlite'
+
+    def _fail(code, message):
+>       raise ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Database user_version is incompatible: ledger_shadow.sqlite
+
+scripts/application_releases.py:21: ReleaseError
+_ test_fixed_component_bindings_and_missing_exit_are_not_relabelled_complete[PORTFOLIO] _
+
+client = <starlette.testclient.TestClient object at 0x7f6c58647320>
+app = <fastapi.applications.FastAPI object at 0x7f6c680e3020>
+family = 'PORTFOLIO'
+
+    @pytest.mark.parametrize('family',['COMPARISON','PORTFOLIO'])
+    def test_fixed_component_bindings_and_missing_exit_are_not_relabelled_complete(client,app,family):
+        from test_comparison_research import prepare_comparison
+        comparison,body,_=prepare_comparison(client,app)
+        identifier=comparison['id'] if family=='COMPARISON' else body['target_id']
+        identity={'family':family,'source_id':identifier}
+        before_jobs=None
+        with database(app.state.var_dir) as c:before_jobs=c.execute('SELECT COUNT(*) FROM jobs').fetchone()[0]
+        preview=ok(client,'/research-strategy-versions/preview',identity);m=preview['manifest'];source=m['source']['content']
+        bindings=source['target_bindings'] if family=='COMPARISON' else source['inputs']
+        assert m['resolved_rules']['id']==bindings['rules_id']
+        assert m['resolved_rules']['content_sha256']==source['input_hashes']['rules']
+        assert m['resolved_model']['content']['config']['dataset_id']==bindings['training_dataset_id']
+        with database(app.state.var_dir) as c:
+            model_id=c.execute('SELECT model_id FROM prediction_batches WHERE id=?',(bindings['prediction_batch_id'],)).fetchone()[0]
+        assert m['resolved_model']['source_id']==model_id
+        if family=='COMPARISON':
+            exit_value=m['components']['exit']['value']
+            assert exit_value['scope']=='FIVE_ARM_COMPARISON_NOT_ONE_STRATEGY'
+            assert exit_value['declared_exit_policies']==source['config']['exit_policies']
+            assert exit_value['candidate_policy']=='NONE'
+        else:
+>           assert m['components']['exit']=={'status':'UNKNOWN','value':None}
+E           AssertionError: assert {'status': 'R...LE_STRATEGY'}} == {'status': 'U...'value': None}
+E             
+E             Differing items:
+E             {'value': {'basis': 'portfolio_research.execute_portfolio passes no exit_policy', 'candidate_policy': 'NONE', 'scope': 'FIXED_TARGET_SIMULATION_NOT_WHOLE_STRATEGY'}} != {'value': None}
+E             {'status': 'RESOLVED'} != {'status': 'UNKNOWN'}
+E             Use -v to get more diff
+
+tests/test_cont45_independent_governance.py:162: AssertionError
+___ test_comparison_five_arm_components_and_target_missing_exit_are_distinct ___
+
+client = <starlette.testclient.TestClient object at 0x7f6c69d3b140>
+app = <fastapi.applications.FastAPI object at 0x7f6c69d39490>
+
+    def test_comparison_five_arm_components_and_target_missing_exit_are_distinct(client,app):
+        from test_comparison_research import prepare_comparison
+        comparison,body,_=prepare_comparison(client,app)
+        for family,identifier in [('COMPARISON',comparison['id']),('PORTFOLIO',body['target_id'])]:
+            source=g.SourceInput(family=family,source_id=identifier);p=g.preview_value(app.state.var_dir,source)
+            assert all(v['status']=='RESOLVED' for key,v in p['manifest']['components'].items() if key!='exit')
+            if family=='COMPARISON':
+                assert p['manifest']['components']['exit']['value']['scope']=='FIVE_ARM_COMPARISON_NOT_ONE_STRATEGY'
+                assert len(p['manifest']['components']['exit']['value']['arm_ids'])==5
+>           else:assert p['manifest']['components']['exit']['status']=='UNKNOWN'
+E           AssertionError: assert 'RESOLVED' == 'UNKNOWN'
+E             
+E             - UNKNOWN
+E             + RESOLVED
+
+tests/test_cont45_strategy_governance.py:178: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont28_packages.py::test_invalid_zip_or_manifest_is_rejected[duplicate]
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'RELEASE.json'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont48/evidence/final/round-4/final-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont24_independent.py::test_independent_only_explicit_selection_imports_and_three_distinct_keys_do_not_duplicate
+FAILED tests/test_cont24_independent.py::test_independent_same_title_different_stable_ids_stay_separate
+FAILED tests/test_cont24_retrieval.py::test_selected_import_replays_without_more_source_rows
+FAILED tests/test_cont24_retrieval.py::test_cross_search_same_source_bytes_reuses_source_record
+FAILED tests/test_cont24_retrieval.py::test_doi_cross_source_and_arxiv_versions_retained
+FAILED tests/test_cont24_retrieval.py::test_renamed_repo_is_conflict_same_numeric_identity
+FAILED tests/test_cont24_retrieval.py::test_partial_terminal_search_import_and_server_cursor
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[arxiv]
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[crossref]
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[openalex]
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[semantic_scholar]
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[github]
+FAILED tests/test_cont24_retrieval.py::test_all_existing_normalized_adapter_shapes_import_as_metadata[openreview]
+FAILED tests/test_cont24_retrieval.py::test_selected_batch_invalid_normalized_metadata_is_422_and_atomic
+FAILED tests/test_cont28_independent.py::test_actual_process_switch_retains_real_budget_facts_and_blocks_recovery_writes
+FAILED tests/test_cont28_independent.py::test_actual_orphan_candidate_is_identified_stopped_and_journal_closed
+FAILED tests/test_cont28_independent.py::test_candidate_receipt_disk_failure_does_not_leave_untracked_process
+FAILED tests/test_cont28_independent.py::test_candidate_crash_between_spawn_and_pid_receipt_recovers_launch_intent
+FAILED tests/test_cont28_independent.py::test_actual_active_startup_failure_cleans_api_and_keeps_recovery_gate
+FAILED tests/test_cont28_releases.py::test_actual_candidate_http_migration_and_restricted_rollback
+FAILED tests/test_cont28_runtime.py::test_actual_two_application_versions_workers_offline_guard_and_rollback
+FAILED tests/test_cont28_runtime.py::test_candidate_and_transaction_gates_are_before_business_initialization
+FAILED tests/test_cont28_runtime.py::test_real_research_task_report_and_assets_survive_upgrade
+FAILED tests/test_cont29_independent.py::test_actual_failed_start_waits_for_terminated_owned_child
+FAILED tests/test_cont30_independent.py::test_recovery_exact_37_cent_facts_retained_new_generation_stopped_and_idempotent
+FAILED tests/test_cont30_independent.py::test_existing_global_stop_is_preserved_not_a_recovery_dead_end
+FAILED tests/test_cont30_independent.py::test_approval_rechecks_actual_facts_and_private_credential_binding[active_fact]
+FAILED tests/test_cont30_independent.py::test_approval_rechecks_actual_facts_and_private_credential_binding[retained_asset]
+FAILED tests/test_cont30_independent.py::test_approval_rechecks_actual_facts_and_private_credential_binding[credentials]
+FAILED tests/test_cont30_independent.py::test_unknown_125_cent_cost_cannot_be_approved_as_zero
+FAILED tests/test_cont30_independent.py::test_preview_digest_does_not_expose_controller_credentials
+FAILED tests/test_cont30_independent.py::test_candidate_failure_preserves_restricted_pointer_and_original_facts
+FAILED tests/test_cont30_independent.py::test_package_schema_compatibility_cannot_be_approved_away
+FAILED tests/test_cont30_independent.py::test_recovery_budget_authority_change_requires_separate_decision[raise_limit]
+FAILED tests/test_cont30_independent.py::test_recovery_budget_authority_change_requires_separate_decision[new_category]
+FAILED tests/test_cont30_process_recovery.py::test_actual_cli_preview_read_approve_idempotent_no_automatic_start
+FAILED tests/test_cont30_process_recovery.py::test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery[POINTER_PREPARED]
+FAILED tests/test_cont30_process_recovery.py::test_abrupt_process_exit_preserves_facts_and_requires_explicit_journal_recovery[POINTER_COMMITTED]
+FAILED tests/test_cont30_recovery.py::test_actual_recovery_restores_report_and_serves_readable_api_with_stop
+FAILED tests/test_cont30_recovery.py::test_failed_recovery_retains_restricted_state_and_no_success[copy]
+FAILED tests/test_cont30_recovery.py::test_failed_recovery_retains_restricted_state_and_no_success[candidate]
+FAILED tests/test_cont30_recovery.py::test_failed_recovery_retains_restricted_state_and_no_success[after_pointer]
+FAILED tests/test_cont30_recovery.py::test_recovery_requires_specific_rollback_and_explicit_confirmation
+FAILED tests/test_cont30_recovery.py::test_complete_nonterminal_job_cannot_be_discarded_to_resume
+FAILED tests/test_cont31_cost_cli_process.py::test_cost_cli_then_abrupt_publication_recovery_retains_exact_cost_and_stop
+FAILED tests/test_cont31_independent.py::test_qa_pointer_write_without_commit_event_recovers_to_stopped_fresh_generation
+FAILED tests/test_cont31_independent.py::test_qa_interrupted_publication_changed_evidence_never_admits[published_cost]
+FAILED tests/test_cont31_independent.py::test_qa_interrupted_publication_changed_evidence_never_admits[old_source]
+FAILED tests/test_cont31_independent.py::test_qa_interrupted_publication_changed_evidence_never_admits[credential]
+FAILED tests/test_cont31_independent.py::test_qa_interrupted_publication_changed_evidence_never_admits[activation_binding]
+FAILED tests/test_cont31_independent.py::test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown[False]
+FAILED tests/test_cont31_independent.py::test_qa_offline_37_cent_settlement_restores_without_rewriting_original_unknown[True]
+FAILED tests/test_cont31_publication_recovery.py::test_closed_failure_can_be_reviewed_and_reapproved_without_rewriting_history
+FAILED tests/test_cont31_publication_recovery.py::test_interrupted_publication_fails_closed_on_changed_evidence[runtime]
+FAILED tests/test_cont31_publication_recovery.py::test_interrupted_publication_fails_closed_on_changed_evidence[credentials]
+FAILED tests/test_cont31_publication_recovery.py::test_interrupted_publication_fails_closed_on_changed_evidence[original]
+FAILED tests/test_cont31_publication_recovery.py::test_interrupted_publication_fails_closed_on_changed_evidence[proof_missing]
+FAILED tests/test_cont31_publication_recovery.py::test_interrupted_publication_fails_closed_on_changed_evidence[binding]
+FAILED tests/test_cont31_publication_recovery.py::test_repeated_publication_interruptions_keep_transitive_source_proofs
+FAILED tests/test_cont33_clock_lifecycle.py::test_real_managed_blocked_keeps_activation_and_api_only
+FAILED tests/test_cont45_independent_governance.py::test_fixed_component_bindings_and_missing_exit_are_not_relabelled_complete[PORTFOLIO]
+FAILED tests/test_cont45_strategy_governance.py::test_comparison_five_arm_components_and_target_missing_exit_are_distinct
+62 failed, 2739 passed, 2 warnings in 880.59s (0:14:40)
+round=4 exit=1 elapsed=882.104s

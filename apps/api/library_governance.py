@@ -1,5 +1,6 @@
 """Versioned evidence intake and bounded research-use adoption, not trading approval."""
 from __future__ import annotations
+from .admission import coordinated_mutation
 import json
 from pathlib import Path
 from typing import Annotated, Literal
@@ -115,6 +116,7 @@ def cards(item_id:str,request:Request):
 
 
 @router.post('/research-items/{item_id}/integration-cards',status_code=201)
+@coordinated_mutation
 def create_card(item_id:str,body:IntegrationCard,request:Request):
     with db(request,CATALOG) as c:
         _get(c,'research_item',item_id)
@@ -202,6 +204,7 @@ def _adoption(c,var,identifier):
 
 
 @router.post('/research-items/{item_id}/adoptions',status_code=201)
+@coordinated_mutation
 def create_adoption(item_id:str,body:AdoptionInput,request:Request):
     var=request.app.state.var_dir
     with db(request,CATALOG) as c:
@@ -241,6 +244,7 @@ def get_adoption(identifier:str,request:Request):
 
 
 @router.post('/research-adoptions/{identifier}/decisions',status_code=201)
+@coordinated_mutation
 def decide(identifier:str,body:DecisionInput,request:Request):
     if actor(request)!='owner':fail('LIBRARY_OWNER_REVIEW_REQUIRED','仅owner可审核采用申请',403)
     with db(request,CATALOG) as c:

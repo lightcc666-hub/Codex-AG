@@ -1,0 +1,202 @@
+{
+  "label": "计算并保存目标组合",
+  "url": "/portfolios/targets",
+  "status": 201,
+  "value": {
+    "id": "pf_target_17beac2861016ddfaeb0821f",
+    "kind": "target",
+    "content_sha256": "17beac2861016ddfaeb0821f2981d52e180711a9382b5f388b09ff5aa43a0527",
+    "content": {
+      "target": {
+        "schema_version": "portfolio-cents-v2",
+        "status": "READY",
+        "mode": "HISTORICAL_RESEARCH",
+        "strategy_version": "synthetic-ridge-equal-v1",
+        "decision_time": "2024-04-05T23:59:59+08:00",
+        "valid_until": "2024-04-22T23:59:00+08:00",
+        "prediction_batch_id": "prediction_89ada56766ca497dbbb30a9523497b64",
+        "input_hashes": {
+          "prediction": "bf04622a2556c850cb99872f577fd6c2904e50e13bb850d901da0ceeee7387a2",
+          "policy": "ef9766864bff0ad1389fa92973079180fff979fbd5161caa8f1ea04922bc1312",
+          "account": "60b01287065a36f4d2fd51035a8c98d95d18646680d78f8de52c46c35f4fb023",
+          "rows": "5b0440ddb0f15bafb3d3fb298c1444730edfdabaffc62dd910fb4c962753cc8d",
+          "reference": "b4f31916f833db439a086257f7d752611773a0543a180a3e914b76e0e697de0a",
+          "rules": "29fef81f8bb741a3548701de353451aab14383927b94c7edbc6b2efde792f0de",
+          "actions": "4dced5d4115870f5e7a9429473c835589cccee62f976ac750259972892e28330",
+          "flows": "dd8bb17a9b4af6bf024b4d24df2341fb6ae297c41d6bd94661241ca6cd463228"
+        },
+        "policy": {
+          "id": "synthetic-policy-example",
+          "version": 1,
+          "strategy_version": "synthetic-ridge-equal-v1",
+          "top_n": 2,
+          "allowed_symbols": [
+            "SH.600000",
+            "SH.600036",
+            "SZ.000001"
+          ],
+          "max_weight": "0.40",
+          "cash_buffer": "0.20",
+          "max_participation": "0.001",
+          "slippage_bps": "5",
+          "valid_until": "2024-04-22T23:59:00+08:00",
+          "session_close_time": "15:00",
+          "data_cutoff_time": "23:59",
+          "missing_policy": "BLOCK",
+          "weighting": "EQUAL",
+          "fill_model": "NEXT_SESSION_DAILY_CLOSE_ESTIMATE"
+        },
+        "account": {
+          "id": "synthetic-account-example",
+          "version": 1,
+          "as_of": "2024-04-05T23:59:59+08:00",
+          "cash_cny": "100000.00",
+          "frozen_cash_cny": "0.00",
+          "lots": [],
+          "cashflows": [],
+          "mode": "HISTORICAL_RESEARCH"
+        },
+        "initial_nav_cny": "100000.00",
+        "cash_target": "0.2277784",
+        "unallocated_cash": "22777.84",
+        "estimated_fees_cny": "23.16",
+        "weights": {
+          "SH.600036": "0.39459",
+          "SZ.000001": "0.3774"
+        },
+        "positions": [
+          {
+            "symbol": "SH.600000",
+            "current_quantity": 0,
+            "target_quantity": 0,
+            "locked_quantity": 0,
+            "reference_price_cny": "10.61"
+          },
+          {
+            "symbol": "SH.600036",
+            "current_quantity": 0,
+            "target_quantity": 2100,
+            "locked_quantity": 0,
+            "reference_price_cny": "18.79"
+          },
+          {
+            "symbol": "SZ.000001",
+            "current_quantity": 0,
+            "target_quantity": 1500,
+            "locked_quantity": 0,
+            "reference_price_cny": "25.16"
+          }
+        ],
+        "orders": [
+          {
+            "symbol": "SH.600036",
+            "side": "BUY",
+            "quantity": 2100,
+            "reference_price_cny": "18.79",
+            "estimated_fee_cny": "11.84",
+            "earliest_session": "2024-04-08",
+            "rule_id": "synthetic-mainboard-assumption",
+            "order_id": "target_5bc8519be66955d256426b85_order_1"
+          },
+          {
+            "symbol": "SZ.000001",
+            "side": "BUY",
+            "quantity": 1500,
+            "reference_price_cny": "25.16",
+            "estimated_fee_cny": "11.32",
+            "earliest_session": "2024-04-08",
+            "rule_id": "synthetic-mainboard-assumption",
+            "order_id": "target_5bc8519be66955d256426b85_order_2"
+          }
+        ],
+        "constraints": {
+          "max_weight": "0.40",
+          "cash_buffer": "0.20",
+          "risk_estimate": "NOT_USED_EQUAL_WEIGHT",
+          "external_cashflows": "EXACT_SESSION_CLOSE"
+        },
+        "reason_codes": [
+          "DAILY_CLOSE_CAPACITY_ESTIMATE",
+          "INTEGER_LOT_ROUNDING",
+          "RISK_ESTIMATE_NOT_USED_EQUAL_WEIGHT",
+          "SYNTHETIC_RULES_NOT_EXCHANGE_CERTIFICATION",
+          "UNALLOCATED_CASH_RETAINED"
+        ],
+        "excluded_symbols": [],
+        "action_version": {
+          "id": "synthetic-actions-example",
+          "version": 1,
+          "source_version": "self-authored-empty-events-v1",
+          "synthetic": true,
+          "available_at": "2024-01-02T00:00:00+08:00",
+          "coverage": [
+            {
+              "symbol": "SH.600000",
+              "coverage_start": "2024-01-02",
+              "coverage_end": "2024-04-22",
+              "status": "COMPLETE"
+            },
+            {
+              "symbol": "SH.600036",
+              "coverage_start": "2024-01-02",
+              "coverage_end": "2024-04-22",
+              "status": "COMPLETE"
+            },
+            {
+              "symbol": "SZ.000001",
+              "coverage_start": "2024-01-02",
+              "coverage_end": "2024-04-22",
+              "status": "COMPLETE"
+            }
+          ],
+          "actions": []
+        },
+        "flow_version": {
+          "id": "synthetic-flows-example",
+          "version": 1,
+          "synthetic": true,
+          "coverage_start": "2024-01-02",
+          "coverage_end": "2024-04-22",
+          "completeness": "COMPLETE",
+          "valuation_policy": "EXACT_SESSION_CLOSE",
+          "flows": []
+        },
+        "action_coverage": "EXPLICIT_COMPLETE",
+        "action_source_warnings": [],
+        "portfolio_id": "target_5bc8519be66955d256426b85"
+      },
+      "inputs": {
+        "prediction_batch_id": "prediction_89ada56766ca497dbbb30a9523497b64",
+        "policy_id": "pf_policy_ef9766864bff0ad1389fa929",
+        "account_snapshot_id": "pf_account_60b01287065a36f4d2fd5103",
+        "rules_id": "pf_rules_29fef81f8bb741a3548701de",
+        "action_version_id": "pf_actions_4dced5d4115870f5e7a94294",
+        "flow_version_id": "pf_flows_dd8bb17a9b4af6bf024b4d24",
+        "dataset_id": "ds_4cb3a526fa46eb8a44921aa0",
+        "training_dataset_id": "ds_4cb3a526fa46eb8a44921aa0",
+        "reference_id": "ref_90c7f2b8292fe08d81fc3b14"
+      },
+      "input_hashes": {
+        "prediction": "0d8be94d9a4900e6e90340b047056871ff4f7abbe0a9cd21f16e2fa3db70f5cc",
+        "dataset": "4b84a0d14b224c9a73c2cf3706bf83a5dd6e94cf94ed95892dbdf4477a6e7912",
+        "dataset_content": "4cb3a526fa46eb8a44921aa0dc010292eaa1ff484083865beef8ebf668dd76f6",
+        "reference": "b4f31916f833db439a086257f7d752611773a0543a180a3e914b76e0e697de0a",
+        "policy": "ef9766864bff0ad1389fa92973079180fff979fbd5161caa8f1ea04922bc1312",
+        "account": "60b01287065a36f4d2fd51035a8c98d95d18646680d78f8de52c46c35f4fb023",
+        "rules": "29fef81f8bb741a3548701de353451aab14383927b94c7edbc6b2efde792f0de",
+        "actions": "4dced5d4115870f5e7a9429473c835589cccee62f976ac750259972892e28330",
+        "flows": "dd8bb17a9b4af6bf024b4d24df2341fb6ae297c41d6bd94661241ca6cd463228"
+      },
+      "engine_sha256": "2978b126c4bd83aedae99fcdc7b9c7217e829249f1be23fce4afb9c02156d598",
+      "mode": "research",
+      "trading_authorized": false
+    },
+    "publication_ref": {
+      "publication_id": "pub_1278888aa47340448a4cc3c531a566b7",
+      "path": "artifact_objects/pub_1278888aa47340448a4cc3c531a566b7/payload.json",
+      "sha256": "17beac2861016ddfaeb0821f2981d52e180711a9382b5f388b09ff5aa43a0527",
+      "manifest_path": "artifact_manifests/pub_1278888aa47340448a4cc3c531a566b7.json",
+      "manifest_sha256": "24aa077a87f9db2cdc610a617e48d8ee1c34e8f10e82f60a59535dc521c00106"
+    }
+  }
+}

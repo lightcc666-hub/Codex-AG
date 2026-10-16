@@ -1,0 +1,95 @@
+FFF.                                                                     [100%]
+=================================== FAILURES ===================================
+____ test_binding_consumption_same_transaction_idempotency_stop_and_offline ____
+
+client = <starlette.testclient.TestClient object at 0x7fc7a40de3c0>
+app = <fastapi.applications.FastAPI object at 0x7fc7a4360860>
+bound_input = ('acc_d955efa8ac0f4273bc12f7dce0c2eda0', {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report...577df7ee0681baf5b78426c3e0f37a0641f623a51', 'created_at': '2026-10-15T08:59:59.695295+00:00', 'duplicate': False, ...})
+
+    def test_binding_consumption_same_transaction_idempotency_stop_and_offline(client,app,bound_input):
+>       aid,body,_=bound_input;binding,registration=register(client,aid,body);identifier=binding['binding_id']
+
+tests/test_cont48_bindings.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont48_bindings.py:34: in register
+    preview=ok(client,'/accounts/'+aid+'/research-bindings/preview',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc7a40de3c0>
+path = '/accounts/acc_d955efa8ac0f4273bc12f7dce0c2eda0/research-bindings/preview'
+body = {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report_id': 'pf_report_98e7e6cf81e68a6261bacb6e...7e6cf81e68a6261bacb6ec63c3da30de05ee7f633d2bb53740e7e9fcff52d', 'run_id': 'job_56dbd55a719b4734b57da50dfb66cb40', ...}}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"STRATEGY_RESEARCH_USE_NOT_ELIGIBLE","message":"研究版本治理校验未通过","request_id":"req_6ced53abd06f4a5f9f5730038612b0b8","retryable":false,"resource_scope":"本次研究账户请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_6ced53abd06f4a5f9f5730038612b0b8"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+____________ test_binding_insert_failure_rolls_back_order_and_retry ____________
+
+client = <starlette.testclient.TestClient object at 0x7fc7a412d7c0>
+app = <fastapi.applications.FastAPI object at 0x7fc7a44b0050>
+bound_input = ('acc_00a100a4eecc4538b40345bd2b7f63ac', {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report...90f0744dae4e5760e46da3c1873ae32cbe2ee2c46', 'created_at': '2026-10-15T09:00:01.084351+00:00', 'duplicate': False, ...})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fc7a2183ef0>
+
+    def test_binding_insert_failure_rolls_back_order_and_retry(client,app,bound_input,monkeypatch):
+>       aid,body,_=bound_input;binding,_=register(client,aid,body);identifier=binding['binding_id']
+
+tests/test_cont48_bindings.py:73: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont48_bindings.py:34: in register
+    preview=ok(client,'/accounts/'+aid+'/research-bindings/preview',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc7a412d7c0>
+path = '/accounts/acc_00a100a4eecc4538b40345bd2b7f63ac/research-bindings/preview'
+body = {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report_id': 'pf_report_9a6fc5f4a52c1f67ef04cfa3...fc5f4a52c1f67ef04cfa30611403b2be02693c9e0ef3b108841809e19ebdd', 'run_id': 'job_cf3172a92317485497b6552b299cd1c7', ...}}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"STRATEGY_RESEARCH_USE_NOT_ELIGIBLE","message":"研究版本治理校验未通过","request_id":"req_80a9d9eb779a42bda6e5a8b2249aedf2","retryable":false,"resource_scope":"本次研究账户请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_80a9d9eb779a42bda6e5a8b2249aedf2"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+________ test_unrelated_account_change_and_withdrawal_block_new_consume ________
+
+client = <starlette.testclient.TestClient object at 0x7fc7885cc530>
+app = <fastapi.applications.FastAPI object at 0x7fc7a248f500>
+bound_input = ('acc_55b85b84b9634deb9b969e2d52bd9bff', {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report...8dec005788e5c4bdc999b299ab55f4c5d08f53225', 'created_at': '2026-10-15T09:00:02.245265+00:00', 'duplicate': False, ...})
+
+    def test_unrelated_account_change_and_withdrawal_block_new_consume(client,app,bound_input):
+>       aid,body,dataset=bound_input;binding,_=register(client,aid,body);identifier=binding['binding_id']
+
+tests/test_cont48_bindings.py:91: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont48_bindings.py:34: in register
+    preview=ok(client,'/accounts/'+aid+'/research-bindings/preview',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fc7885cc530>
+path = '/accounts/acc_55b85b84b9634deb9b969e2d52bd9bff/research-bindings/preview'
+body = {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report_id': 'pf_report_c62485e7cbe481d38ad70a84...485e7cbe481d38ad70a84b9f6e4a1c48798d144da5c7b58011ff8a4e5af79', 'run_id': 'job_e8802c55f8c44ae49b12c23b4253674f', ...}}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"STRATEGY_RESEARCH_USE_NOT_ELIGIBLE","message":"研究版本治理校验未通过","request_id":"req_f9efe5e98b984630a91d097e9eaecd1d","retryable":false,"resource_scope":"本次研究账户请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_f9efe5e98b984630a91d097e9eaecd1d"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont48_bindings.py::test_binding_consumption_same_transaction_idempotency_stop_and_offline
+FAILED tests/test_cont48_bindings.py::test_binding_insert_failure_rolls_back_order_and_retry
+FAILED tests/test_cont48_bindings.py::test_unrelated_account_change_and_withdrawal_block_new_consume
+3 failed, 1 passed, 1 warning in 3.82s

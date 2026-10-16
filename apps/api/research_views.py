@@ -1,5 +1,6 @@
 """Immutable causal research views and append-only source eligibility decisions."""
 from __future__ import annotations
+from .admission import coordinated_mutation
 import hashlib
 import json
 from pathlib import Path
@@ -58,6 +59,7 @@ class SourceDecision(BaseModel):
     expected_version:int=Field(ge=0,strict=True)
     reason:str=Field(min_length=1,max_length=1000)
 
+@coordinated_mutation
 def _decision(var, identifier, body, target):
     with database(var) as c:
         obj=read_object(var,identifier,'actions');state=source_status(var,identifier)
@@ -72,10 +74,12 @@ def _decision(var, identifier, body, target):
     return {'source_id':identifier,'source_review':source_status(var,identifier)}
 
 @router.post('/portfolio-actions/{identifier}/withdraw')
+@coordinated_mutation
 def withdraw(identifier:str,body:SourceDecision,request:Request):
     return _decision(request.app.state.var_dir,identifier,body,'WITHDRAWN')
 
 @router.post('/portfolio-actions/{identifier}/restore')
+@coordinated_mutation
 def restore(identifier:str,body:SourceDecision,request:Request):
     return _decision(request.app.state.var_dir,identifier,body,'ACTIVE')
 
@@ -114,6 +118,7 @@ def _sources(var,spec,allow_withdrawn=False):
     return values
 
 @router.post('/research-adjustment-versions',status_code=201)
+@coordinated_mutation
 def create_view(body:ResearchViewCreate,request:Request):
     var=request.app.state.var_dir
     spec=AdjustmentView.model_validate(body.model_dump(exclude={'dataset_id'}))

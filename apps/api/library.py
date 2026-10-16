@@ -4,6 +4,7 @@ Untrusted text is data. Nothing in this module executes repository code, fetches
 arbitrary URLs or fabricates an external-provider success.
 """
 from __future__ import annotations
+from .admission import coordinated_mutation
 
 import difflib
 import hashlib
@@ -255,6 +256,7 @@ def sources(request: Request):
 
 
 @router.post("/sources", status_code=201)
+@coordinated_mutation
 def create_source(body: SourceCreate, request: Request):
     url = safe_url(body.official_url)
     docs = safe_url(body.documentation_url) if body.documentation_url else None
@@ -284,6 +286,7 @@ class ResearchImport(BaseModel):
 
 
 @router.post("/research-items/imports", status_code=201)
+@coordinated_mutation
 def import_item(body: ResearchImport, request: Request):
     source_url = safe_url(body.source_url)
     identity, version = normalize_identity(body.external_id, source_url)
@@ -329,6 +332,7 @@ class BatchResearchImport(BaseModel):
 
 
 @router.post('/research-items/batch-imports')
+@coordinated_mutation
 def batch_import_items(body:BatchResearchImport,request:Request):
     """Each metadata item has its own transaction and explicit disposition."""
     from .errors import error_response
@@ -459,6 +463,7 @@ def store_asset(var_dir: Path, content: str, sha: str) -> str:
 
 
 @router.post("/research-items/{item_id}/versions", status_code=201)
+@coordinated_mutation
 def create_version(item_id: str, body: VersionCreate, request: Request):
     sha = hashlib.sha256(body.content.encode("utf-8")).hexdigest()
     rights = rights_for(body.license, body.rights)
@@ -535,6 +540,7 @@ def translation_quality(original: str, translated: str) -> list[dict]:
 
 
 @router.post("/research-versions/{version_id}/translations", status_code=201)
+@coordinated_mutation
 def create_translation(version_id: str, body: TranslationCreate, request: Request):
     with db(request, CATALOG) as conn:
         ensure_schema(conn)
@@ -588,6 +594,7 @@ class EvidenceCreate(BaseModel):
 
 
 @router.post("/research-items/{item_id}/evidence", status_code=201)
+@coordinated_mutation
 def create_evidence(item_id: str, body: EvidenceCreate, request: Request):
     with db(request, CATALOG) as conn:
         ensure_schema(conn)
@@ -676,6 +683,7 @@ def score_review(scores: dict, score_evidence: dict, gates: dict, missing_reason
 
 
 @router.post("/research-items/{item_id}/reviews", status_code=201)
+@coordinated_mutation
 def create_review(item_id: str, body: ReviewCreate, request: Request):
     scoring = score_review(body.scores, body.score_evidence, body.gates, body.score_missing_reasons)
     with db(request, CATALOG) as conn:
@@ -717,6 +725,7 @@ class RetrievalCreate(BaseModel):
 
 
 @router.post("/retrieval-runs", status_code=202)
+@coordinated_mutation
 def create_retrieval(body: RetrievalCreate, request: Request):
     from .library_retrieval import create_retrieval as create
     return create(body, request)
@@ -733,6 +742,7 @@ class DownloadSubmission(BaseModel):
 
 
 @router.post("/research-versions/{version_id}/downloads", status_code=202)
+@coordinated_mutation
 def download_version(version_id: str, request: Request, body: DownloadSubmission | None = None):
     from .library_acquisition import enqueue_download
     return enqueue_download(version_id, request)

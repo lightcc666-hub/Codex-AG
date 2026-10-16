@@ -188,7 +188,9 @@ def init_db(var_dir):
         if fresh:
             from .ledger_lifecycle_schema import apply_schema
             apply_schema(connection)
-            connection.execute('PRAGMA user_version=1')
+            from .research_simulation_schema import apply_schema as apply_bindings
+            apply_bindings(connection)
+            connection.execute('PRAGMA user_version=2')
 
 
 def schema(c):
@@ -382,75 +384,79 @@ def get_positions(account_id: str, request: Request, as_of: date | None = None):
 @router.post('/accounts/{account_id}/orders', status_code=201)
 def create_order(account_id: str, body: OrderInput, request: Request):
     with account_coordinator(request.app.state.var_dir), db(request, DB_NAME) as c:
-        schema(c)
-        account = account_row(c, account_id)
-        payload_hash = digest(body.model_dump(exclude={'client_order_id'}))
-        client_id = body.client_order_id or uid('client')
-        old = c.execute('SELECT * FROM orders WHERE account_id=? AND client_order_id=?', (account_id, client_id)).fetchone()
-        if old:
-            if old['payload_hash'] != payload_hash:
-                fail('CLIENT_ORDER_CONFLICT', '同一 client_order_id 对应不同订单内容')
-            return serialize_order(old)
-        require_running(request.app.state.var_dir)
-        if account['restricted']:
-            fail('ACCOUNT_RESTRICTED', '账户存在未解决对账差异，完成一致对账后方可下单')
-        ensure_date(account, body.trade_date)
-        from .ledger_lifecycle import assert_order_allowed
-        assert_order_allowed(c, account_id, body.trade_date)
-        if body.quote_time:
-            timestamp = datetime.fromisoformat(body.quote_time)
-            age = (datetime.now(timezone.utc) - timestamp).total_seconds()
-            if age > 300 or age < -5:
-                fail('STALE_QUOTE', '行情超过五分钟或时间倒退/位于未来')
-        price = cents(body.price, positive=True)
-        notional = price * body.quantity
-        if notional > MAX_CENTS:
-            fail('AMOUNT_LIMIT', '模拟单笔金额超过支持上限', 422)
-        reserved = 0
-        lots = []
-        if body.side == 'BUY':
-            if body.quantity % 100:
-                fail('INVALID_LOT_SIZE', '买入数量必须为 100 股的整数倍', 422)
-            reserved = notional + fee(notional)
-            from .ledger_lifecycle import assert_buy_budget
-            assert_buy_budget(c,account_id,body.symbol,reserved)
-            if reserved > account['cash'] - account['frozen_cash']:
-                fail('INSUFFICIENT_CASH', '可用现金不足，委托预留已包含最低佣金')
-        else:
-            held = positions(c, account_id, body.trade_date)
-            position = next((item for item in held if item['symbol'] == body.symbol), None)
-            if not position or body.quantity > position['sellable_quantity']:
-                fail('INSUFFICIENT_SELLABLE', '可卖数量不足；当日买入或已冻结数量不可重复卖出')
-            if body.quantity % 100 and body.quantity != position['sellable_quantity']:
-                fail('INVALID_ODD_LOT', '零股卖出必须一次卖出全部剩余可卖数量', 422)
-            remaining = body.quantity
-            for lot in position['lots']:
-                from .ledger_lifecycle import sellable_from
-                raw_lot = c.execute('SELECT * FROM lots WHERE id=?',(lot['id'],)).fetchone()
-                available = lot['quantity'] - lot['frozen_quantity'] if sellable_from(c, raw_lot, body.trade_date) else 0
-                take = min(available, remaining)
-                if take:
-                    lots.append((lot['id'], take))
-                    remaining -= take
-                if not remaining:
-                    break
-        order_id = uid('ord')
-        at = now()
-        c.execute('''INSERT INTO orders(id,account_id,client_order_id,payload_hash,symbol,side,quantity,price,trade_date,
-                     reserved_cash,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                  (order_id, account_id, client_id, payload_hash, body.symbol, body.side, body.quantity, price,
-                   body.trade_date, reserved, 'ACCEPTED', body.reason, at, at))
-        for lot_id, quantity in lots:
-            c.execute('INSERT INTO lot_reservations VALUES(?,?,?)', (order_id, lot_id, quantity))
-        c.execute('UPDATE accounts SET frozen_cash=frozen_cash+?,last_trade_date=? WHERE id=?', (reserved, body.trade_date, account_id))
-        event(c, account_id, 'ORDER_ACCEPTED', order_id=order_id, symbol=body.symbol, trade_date=body.trade_date,
-              frozen_cash_delta=reserved, frozen_quantity_delta=body.quantity if body.side == 'SELL' else 0,
-              details={'client_order_id': client_id, 'quantity': body.quantity, 'price': body.price, 'side': body.side,
-                       'rules_version': RULES_VERSION, 'input_hash': payload_hash, 'account_snapshot_hash': digest(dict(account))})
-        from .ledger_lifecycle import after_order
-        after_order(c, account_id, order_id)
-        return serialize_order(order_row(c, order_id))
+        return create_order_in_transaction(c, request.app.state.var_dir, account_id, body)
 
+
+def create_order_in_transaction(c, var_dir, account_id, body):
+    """Caller owns account coordinator and ledger transaction; no nested commit."""
+    schema(c)
+    account = account_row(c, account_id)
+    payload_hash = digest(body.model_dump(exclude={'client_order_id'}))
+    client_id = body.client_order_id or uid('client')
+    old = c.execute('SELECT * FROM orders WHERE account_id=? AND client_order_id=?', (account_id, client_id)).fetchone()
+    if old:
+        if old['payload_hash'] != payload_hash:
+            fail('CLIENT_ORDER_CONFLICT', '同一 client_order_id 对应不同订单内容')
+        return serialize_order(old)
+    require_running(var_dir)
+    if account['restricted']:
+        fail('ACCOUNT_RESTRICTED', '账户存在未解决对账差异，完成一致对账后方可下单')
+    ensure_date(account, body.trade_date)
+    from .ledger_lifecycle import assert_order_allowed
+    assert_order_allowed(c, account_id, body.trade_date)
+    if body.quote_time:
+        timestamp = datetime.fromisoformat(body.quote_time)
+        age = (datetime.now(timezone.utc) - timestamp).total_seconds()
+        if age > 300 or age < -5:
+            fail('STALE_QUOTE', '行情超过五分钟或时间倒退/位于未来')
+    price = cents(body.price, positive=True)
+    notional = price * body.quantity
+    if notional > MAX_CENTS:
+        fail('AMOUNT_LIMIT', '模拟单笔金额超过支持上限', 422)
+    reserved = 0
+    lots = []
+    if body.side == 'BUY':
+        if body.quantity % 100:
+            fail('INVALID_LOT_SIZE', '买入数量必须为 100 股的整数倍', 422)
+        reserved = notional + fee(notional)
+        from .ledger_lifecycle import assert_buy_budget
+        assert_buy_budget(c,account_id,body.symbol,reserved)
+        if reserved > account['cash'] - account['frozen_cash']:
+            fail('INSUFFICIENT_CASH', '可用现金不足，委托预留已包含最低佣金')
+    else:
+        held = positions(c, account_id, body.trade_date)
+        position = next((item for item in held if item['symbol'] == body.symbol), None)
+        if not position or body.quantity > position['sellable_quantity']:
+            fail('INSUFFICIENT_SELLABLE', '可卖数量不足；当日买入或已冻结数量不可重复卖出')
+        if body.quantity % 100 and body.quantity != position['sellable_quantity']:
+            fail('INVALID_ODD_LOT', '零股卖出必须一次卖出全部剩余可卖数量', 422)
+        remaining = body.quantity
+        for lot in position['lots']:
+            from .ledger_lifecycle import sellable_from
+            raw_lot = c.execute('SELECT * FROM lots WHERE id=?',(lot['id'],)).fetchone()
+            available = lot['quantity'] - lot['frozen_quantity'] if sellable_from(c, raw_lot, body.trade_date) else 0
+            take = min(available, remaining)
+            if take:
+                lots.append((lot['id'], take))
+                remaining -= take
+            if not remaining:
+                break
+    order_id = uid('ord')
+    at = now()
+    c.execute('''INSERT INTO orders(id,account_id,client_order_id,payload_hash,symbol,side,quantity,price,trade_date,
+                 reserved_cash,status,reason,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+              (order_id, account_id, client_id, payload_hash, body.symbol, body.side, body.quantity, price,
+               body.trade_date, reserved, 'ACCEPTED', body.reason, at, at))
+    for lot_id, quantity in lots:
+        c.execute('INSERT INTO lot_reservations VALUES(?,?,?)', (order_id, lot_id, quantity))
+    c.execute('UPDATE accounts SET frozen_cash=frozen_cash+?,last_trade_date=? WHERE id=?', (reserved, body.trade_date, account_id))
+    event(c, account_id, 'ORDER_ACCEPTED', order_id=order_id, symbol=body.symbol, trade_date=body.trade_date,
+          frozen_cash_delta=reserved, frozen_quantity_delta=body.quantity if body.side == 'SELL' else 0,
+          details={'client_order_id': client_id, 'quantity': body.quantity, 'price': body.price, 'side': body.side,
+                   'rules_version': RULES_VERSION, 'input_hash': payload_hash, 'account_snapshot_hash': digest(dict(account))})
+    from .ledger_lifecycle import after_order
+    after_order(c, account_id, order_id)
+    return serialize_order(order_row(c, order_id))
 
 @router.get('/orders')
 def list_orders(request: Request, account_id: str | None = None):

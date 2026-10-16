@@ -1,4 +1,5 @@
 """Append-only dataset withdrawals; historical artifacts are never rewritten."""
+from .admission import coordinated_mutation
 import json,sqlite3
 from pathlib import Path
 from fastapi import APIRouter,Request,HTTPException
@@ -89,6 +90,7 @@ class Withdrawal(BaseModel):
     expected_event_id:str|None=None
 
 @router.post('/data/snapshots/{dataset_id}/withdraw',status_code=201)
+@coordinated_mutation
 def withdraw(dataset_id:str,body:Withdrawal,request:Request):
     from .data import get_dataset_manifest
     with db(request) as c:
@@ -133,6 +135,7 @@ class Restoration(BaseModel):
     expected_event_id:str
 
 @router.post('/data/snapshots/{dataset_id}/restore',status_code=201)
+@coordinated_mutation
 def restore(dataset_id:str,body:Restoration,request:Request):
     from .data import get_dataset_manifest,load_rows
     var=request.app.state.var_dir

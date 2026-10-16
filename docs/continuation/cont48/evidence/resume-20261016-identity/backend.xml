@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="3" time="5.548" timestamp="2026-10-16T02:16:38.635496+00:00" hostname="182b21f8cd44"><testcase classname="tests.test_cont48_runtime_identity" name="test_zero_binding_old_preview_cannot_register_after_new_directory_restore" time="2.016" /><testcase classname="tests.test_cont48_runtime_identity" name="test_wholly_unconsumed_binding_new_directory_is_history_only" time="2.109" /><testcase classname="tests.test_cont48_runtime_identity" name="test_same_path_generation_change_invalidates_unconsumed_binding" time="1.295"><failure message="AssertionError: {&quot;error&quot;:{&quot;code&quot;:&quot;INTERNAL_ERROR&quot;,&quot;message&quot;:&quot;服务处理失败，结果尚未确认&quot;,&quot;request_id&quot;:&quot;req_593a94af46ad4976828a30233bb024c1&quot;,&quot;retryable&quot;:false,&quot;resource_scope&quot;:&quot;本次研究账户请求&quot;,&quot;next_action&quot;:&quot;请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。&quot;},&quot;request_id&quot;:&quot;req_593a94af46ad4976828a30233bb024c1&quot;}&#10;assert 500 &lt; 300&#10; +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f7d1817e3c0&gt;
+app = &lt;fastapi.applications.FastAPI object at 0x7f7d18115b20&gt;
+bound_input = ('acc_f594db0ea55d4f46bd1b199d03efd995', {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report...bc7a59269049d64b995bc9845f3d6e9e19a9c42e1', 'created_at': '2026-10-16T02:16:43.185817+00:00', 'duplicate': False, ...})
+
+    def test_same_path_generation_change_invalidates_unconsumed_binding(client,app,bound_input):
+        # Exercise identity admission with explicit generation metadata, not a claim of
+        # a complete managed installation or operating-system anti-rollback security.
+        aid,body,_=bound_input;path=app.state.var_dir/BINDING
+        path.write_text(json.dumps({'runtime_generation':'test-generation-before'}))
+&gt;       binding,registration=register(client,aid,body);before=_retained_rows(app.state.var_dir,aid)
+
+tests/test_cont48_runtime_identity.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_cont48_bindings.py:34: in register
+    preview=ok(client,'/accounts/'+aid+'/research-bindings/preview',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = &lt;starlette.testclient.TestClient object at 0x7f7d1817e3c0&gt;
+path = '/accounts/acc_f594db0ea55d4f46bd1b199d03efd995/research-bindings/preview'
+body = {'execution_session': '2025-04-04', 'source': {'family': 'PORTFOLIO', 'report_id': 'pf_report_00226fcf510f7bf64ce4fa0d...26fcf510f7bf64ce4fa0de6a31f0825905743c3400145b3d786f018e1c192', 'run_id': 'job_4ea591cda7dd48c8b10455bd6ffda18a', ...}}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+&gt;       r=post(client,path,body,app,role);assert r.status_code&lt;300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_593a94af46ad4976828a30233bb024c1","retryable":false,"resource_scope":"本次研究账户请求","next_action":"请先查询关联任务与业务对象；结果未确认前保留原幂等键，禁止换键重复提交。其他查询可以继续。"},"request_id":"req_593a94af46ad4976828a30233bb024c1"}
+E       assert 500 &lt; 300
+E        +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code
+
+tests/test_portfolio_research.py:14: AssertionError</failure></testcase></testsuite></testsuites>

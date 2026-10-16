@@ -1,5 +1,6 @@
 """Immutable bilingual editions; review records are role attestations, not human goldens."""
 from __future__ import annotations
+from .admission import coordinated_mutation
 import hashlib
 import json
 import sqlite3
@@ -250,12 +251,14 @@ def _create(c,var,version_id,body,request,provenance=None):
 
 
 @router.post('/research-versions/{version_id}/translation-editions',status_code=201)
+@coordinated_mutation
 def create_edition(version_id:str,body:EditionInput,request:Request):
     _role(request)
     with db(request,CATALOG) as c:return _create(c,request.app.state.var_dir,version_id,body,request)
 
 
 @router.post('/research-versions/{version_id}/translation-editions/from-machine',status_code=201)
+@coordinated_mutation
 def from_machine(version_id:str,body:MachineInput,request:Request):
     _role(request)
     from . import document_jobs as docs
@@ -296,6 +299,7 @@ def edition(identifier:str,request:Request):
 
 
 @router.post('/translation-editions/{identifier}/reviews',status_code=201)
+@coordinated_mutation
 def review(identifier:str,body:ReviewInput,request:Request):
     _role(request)
     with db(request,CATALOG) as c:
@@ -313,6 +317,7 @@ def review(identifier:str,body:ReviewInput,request:Request):
 
 
 @router.post('/translation-editions/{identifier}/withdrawals',status_code=201)
+@coordinated_mutation
 def withdraw(identifier:str,body:WithdrawalInput,request:Request):
     _role(request)
     with db(request,CATALOG) as c:

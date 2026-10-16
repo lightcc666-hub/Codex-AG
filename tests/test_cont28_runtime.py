@@ -15,6 +15,8 @@ def make_install(tmp_path):
     """Mechanical full-source preparation reusable by independent assertions."""
     root=Path(__file__).resolve().parents[1]
     source=tmp_path/'source-runtime';create_app(source)
+    with sqlite3.connect(source/'ledger_shadow.sqlite') as conn:
+        assert conn.execute('PRAGMA user_version').fetchone()[0]==2
     install=tmp_path/'installation';(install/'controller').mkdir(parents=True)
     tree=tmp_path/'release-source-a';tree.mkdir()
     for directory in packages.TREE_ROOTS:
@@ -35,9 +37,9 @@ def make_install(tmp_path):
         (tree/'RELEASE.json').write_text(json.dumps({'version':version,'scope':'SYNTHETIC_LOCAL_COMPLETE_APPLICATION_RELEASE_REHEARSAL','production_deployment':False}))
         schema=[{'database':db,'version_basis':'SQLITE_PRAGMA_USER_VERSION','read_versions':[0],'write_version':0} for db in sorted(packages.DATABASES)]
         # This fixture packages the current checkout, not archived CONT28 code.
-        # Its fresh account schema is v1; the tested business 0 -> 1 migration
+        # Its fresh account schema is v2; the tested business 0 -> 1 migration
         # and retained original-generation assertions remain unchanged.
-        next(row for row in schema if row['database']=='ledger_shadow.sqlite').update(read_versions=[1],write_version=1)
+        next(row for row in schema if row['database']=='ledger_shadow.sqlite').update(read_versions=[2],write_version=2)
         migrations=[]
         if release_id=='fixture-b':
             next(row for row in schema if row['database']=='business.sqlite').update(read_versions=[0,1],write_version=1)

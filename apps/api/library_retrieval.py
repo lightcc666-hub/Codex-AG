@@ -7,6 +7,7 @@ from .core import db, database, digest, now, uid
 from .library import CATALOG, _get, import_item, ResearchImport, normalize_identity, fail, actor
 from .connectors import SearchInput, enqueue_search
 from .jobs import decode
+from .admission import coordinated_mutation
 
 router = APIRouter()
 POLICY = 'selected-search-import-v1'
@@ -71,6 +72,7 @@ def _identities(record):
     return list(dict.fromkeys(normalize_identity(x,record['source_url'])[0] for x in values))
 
 @router.post('/connectors/searches/{search_id}/imports')
+@coordinated_mutation
 def import_selected(search_id:str,body:Selection,request:Request):
     result,job=_published(request,search_id)
     if digest(result)!=body.result_sha256:fail('SEARCH_SNAPSHOT_CONFLICT','检索快照摘要不一致',409)
