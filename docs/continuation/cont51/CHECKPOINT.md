@@ -55,3 +55,9 @@ secondary在任何目标创建前因20MiB清单门槛不足阻断；全八组只
 ## 最终独立验收通过
 
 非作者cleanup_review已签[有限工程验收PASS](review/acceptance.md)：重核冻结466/8metadata/5harness及2044历史记录、完整后端/前端/浏览器/23包；独立解压数据流复核八归档全部可归档成员、metadata、内容hash和链接关系，并核61个两盘恢复样本。唯一socket边界及非完整应用/数据库恢复限制已明示。无未关闭本包工程缺陷；进入私有版本同步，发布结果以随后远端读回为准。
+
+## 私有交付完成
+
+源代码与全部有限验收证据提交42f2ce5c5fb212f42110f64eb0cf317a24408f83已原子同步指定私有lightcc666-hub/Codex-AG的main和versions/v0.51.0-rc.1；git ls-remote确认两ref同提交，授权连接器另读VERSION、RELEASE.json和独审报告，正文与本地逐字相同。证据见[远端读回](planning/remote-readback.json)。随后仅补充本文及交付收据，不改冻结软件/元数据/测试。
+
+本包状态DONE（有限S1内部工程成果），完整234仍19/185/26/4，真实数据资格UNKNOWN、Windows/真实接口/自然前向未验、实盘关闭。不自动开启下一包容量不足的全集，不扩展任何已耗尽删除授权。现有四个CONT47未跟踪文件未提交未改，全部原现场和失败归档保留。

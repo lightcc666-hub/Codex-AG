@@ -162,3 +162,9 @@ CONT48最终同源有限工程包已通过并同步私有main与versions/v0.48.0
 ## CONT51 有限内部工作包
 
 运行前固定MODEL TEST/WALKFORWARD DEVELOPMENT OOS预测诊断，完整入口/失败/独立算术/恢复/包复核的最终候选状态见[CONT51检查点](continuation/cont51/CHECKPOINT.md)。新协议只固定当前运行前输入，不洗白历史暴露或未知真实基准，不自动晋级。原234范围与S1剩余工作包不缩减；S0旧停止措辞继续仅作历史。
+
+## CONT51有限包交付结果（2026-10-17）
+
+MODEL TEST/WALKFORWARD DEVELOPMENT OOS运行前预测诊断与双入口固定复核已完成有限验收并同步私有版本：单次最终后端2978、前端48、完整46 Node+1 Python浏览器/诊断、23项隔离包通过；八组文件证据保全及独审通过，唯一旧socket仅保留元数据，不宣称IPC或完整数据库重启恢复。详见[检查点](continuation/cont51/CHECKPOINT.md)、[试用步骤](continuation/cont51/RUNBOOK.md)和[独审](continuation/cont51/review/acceptance.md)。
+
+以上早期“尚未实施/容量不足”是历史，不覆盖本次交付事实。九大剩余工作包、完整234范围及19/185/26/4口径不变；下一完整成果仍须先按原优先级具体界定并核实峰值预算，不能自动滚动细碎切片或机械重复全集。真实影子入口、行情授权、Windows和至少60有效交易日前向独立待验，实盘关闭。
