@@ -31,3 +31,9 @@ root已提出修订：新增显式archive cap，默认门槛不变；执行前�
 backend归档使用显式1GiB cap，其他归档总0.25GiB；新完整恢复总6.75GiB，依现有allocated而非仅logical估算，原已恢复candidate1/backend不重复制。源归档预算预检冲突已解除。按预算启动全流程可行；压缩比和最终规模仍是受界假设，超cap停止保留失败，不能靠删除恢复GO。
 
 **结论 GO：允许candidate-2重新冻结并开展一次完整适用后端及其余完整验收。** 产品仅已审兼容调用修复，定向6通过已读回；新harness/元数据必须进入新freeze，candidate1失败及旧冻结副本不变。本GO是资源与冻结准备结论，不是candidate2测试通过或发布许可。最终完整保全仍须覆盖全部互不重叠根、两轮失败/开发/新候选/evidence及其全部实际非空内容。
+
+## Git实际落盘后的最终读回
+
+Git对象实际落盘增加约572MB，原件/对象不删除。已独立读回freeze/runner/preserve统一整数55*GiB//2即27.5GiB包络，README与capacity.json/contract一致；16.5GiB分项、完整恢复和archive cap不变。提交3b43d8034becf0e9a1bbe76e409ea0dbb8d854dc读回。最新df workspace18261741568B/tmp9433686016B，仍大于17716740096B完整剩余预算（额外545001472B）。按实际未来写入14.5GiB上界，终态free2692485120B，大于累计cap所隐含最低2506743808B；约185741312B额外累计余量。
+
+**维持candidate-2冻结及全集GO**，新freeze须纳入capacity.json和实施contract，所有Git/证据后续写入也计入累计监控。此为已发生对象落盘的预算更新，不降低完整恢复或保留2GiB门槛，不批准删除或无限重试。最终运行前再按实时free检查，任何超项停止重估。

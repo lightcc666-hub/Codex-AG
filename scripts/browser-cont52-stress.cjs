@@ -1,31 +1,38 @@
 // Explicit synthetic inputs -> fixed predictions -> real worker cost ledger.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
-const {isDeepStrictEqual:equal}=require('util');
 const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
 (async()=>{
  const base=process.env.ASHARE_BROWSER_URL,out=process.env.ASHARE_EVIDENCE_DIR;
  const token=JSON.parse(fs.readFileSync(path.join(process.env.ASHARE_BROWSER_VAR,'auth_tokens.json'))).owner;
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const page=await browser.newPage({viewport:{width:1500,height:1000},locale:'zh-CN'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const headers={Authorization:'Bearer '+token};
- async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(await r.text());return r.json();}
- async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(await r.text());return r.json();}
- async function click(scope,label,suffix){const w=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await scope.getByRole('button',{name:label,exact:true}).click();const r=await w;if(!r.ok())throw Error(await r.text());return r.json();}
+ async function post(p,data){const r=await page.request.post(base+'/api/v1'+p,{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data});if(!r.ok())throw Error(p+' HTTP '+r.status()+' '+await r.text());return r.json();}
+ async function get(p){const r=await page.request.get(base+'/api/v1'+p,{headers});if(!r.ok())throw Error(p+' HTTP '+r.status()+' '+await r.text());return r.json();}
+ async function click(scope,label,suffix){const w=page.waitForResponse(r=>r.url().endsWith(suffix)&&r.request().method()==='POST');await scope.getByRole('button',{name:label,exact:true}).click();const r=await w;if(!r.ok())throw Error(suffix+' HTTP '+r.status()+' '+await r.text());return r.json();}
  try{
-  const demo=await post('/datasets/demo',{});
-  if(!demo)throw Error('Missing explicitly synthetic demo fixture');
-  const raw=await (await page.request.get(base+'/api/v1/datasets/'+demo.id+'/rows',{headers})).json();
-  const allowed=['symbol','date','open','high','low','close','volume','available_at','event_time','revision','trade_status','limit_up_price','limit_down_price','price_type','currency','volume_unit','company_action'];
-  const rows=raw.items.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]])));
-  const dates=[...new Set(rows.map(r=>r.date))].sort();
-  for(const row of rows){row.limit_up_price=Number((row.high*1.2).toFixed(2));row.limit_down_price=Number((row.low*0.8).toFixed(2));if(row.date>dates[68])row.volume=100000;if(row.date===dates[69]){row.trade_status='SUSPENDED';row.volume=0;}}
-  const calendar=[];
-  for(let d=new Date(demo.start_date+'T00:00:00Z');d<=new Date(demo.end_date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1)){
-   for(const exchange of ['SH','SZ'])calendar.push({exchange,date:d.toISOString().slice(0,10),is_open:d.getUTCDay()!==0&&d.getUTCDay()!==6,available_at:'2024-01-01T00:00:00Z',reason:'Synthetic weekday calendar; not exchange evidence'});
+  // Own fixture and independent 2018 interval: global date-overlap seals apply across datasets.
+  // Never read the shared 2025 demo or the CONT51 2023 holdout.
+  // 80 sessions keep the default 80% validation boundary before decision index 68.
+  const symbols=['SH.600000','SH.600036','SZ.000001'],dates=[],rows=[];
+  for(let day=new Date('2018-01-08T00:00:00Z');dates.length<80;day.setUTCDate(day.getUTCDate()+1)){
+   if(day.getUTCDay()===0||day.getUTCDay()===6)continue;
+   const date=day.toISOString().slice(0,10),i=dates.length;dates.push(date);
+   for(const [j,symbol]of symbols.entries()){
+    const close=15+j*6+i*(.021+j*.003)+Math.sin(i/(4+j))*.4,open=close-Math.sin(i)*.04;
+    const high=Math.max(open,close)+.12,low=Math.min(open,close)-.12;
+    rows.push({symbol,date,open:open.toFixed(2),high:high.toFixed(2),low:low.toFixed(2),close:close.toFixed(2),
+     volume:i===69?0:i>68?100000:1200000+i*1000+j*500,available_at:date+'T15:05:00+08:00',
+     trade_status:i===69?'SUSPENDED':'TRADING',limit_up_price:(high*1.2).toFixed(2),limit_down_price:(low*.8).toFixed(2),company_action:'NONE'});
+   }
   }
-  const reference={name:'浏览器合成主数据日历',source:'browser-owned-synthetic-fixture',source_version:'cont02-v1',source_document:'fixture://browser-reference',license:'SELF-AUTHORED',synthetic:true,provenance:'synthetic_fixture',coverage_start:demo.start_date,coverage_end:demo.end_date,calendar,instruments:demo.symbols.map(symbol=>({instrument_id:'ins_'+symbol.replace('.','_'),exchange:symbol.slice(0,2),local_code:symbol.slice(3),listed_at:'2000-01-01',name_history:[{name:'合成证券'+symbol,effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}],status_history:[{status:'TRADING',effective_from:'2000-01-01',effective_to:dates[69],available_at:'2000-01-01T00:00:00Z'},{status:'SUSPENDED',effective_from:dates[69],effective_to:dates[70],available_at:'2000-01-01T00:00:00Z'},{status:'TRADING',effective_from:dates[70],available_at:'2000-01-01T00:00:00Z'}]}))};
-  const refRequest=await page.request.post(base+'/api/v1/data/reference-versions',{headers:{...headers,'Idempotency-Key':crypto.randomUUID()},data:reference});
-  if(refRequest.status()!==201)throw Error(await refRequest.text());const ref=await refRequest.json();
-  const dataset=await post('/datasets/import',{name:'组合研究合成容量与停牌',source:'browser-owned-synthetic-fixture',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows});
+  if(dates.length!==80||rows.length!==240||dates[73]>=dates.at(-1))throw Error('Incomplete owned CONT52 fixture');
+  const calendar=[];
+  for(let day=new Date(dates[0]+'T00:00:00Z');day<=new Date(dates.at(-1)+'T00:00:00Z');day.setUTCDate(day.getUTCDate()+1)){
+   for(const exchange of ['SH','SZ'])calendar.push({exchange,date:day.toISOString().slice(0,10),is_open:day.getUTCDay()!==0&&day.getUTCDay()!==6,available_at:'2017-01-01T00:00:00Z',reason:'CONT52 self-authored weekday calendar; not exchange evidence'});
+  }
+  const reference={name:'CONT52独立合成主数据日历',source:'cont52-owned-synthetic-fixture',source_version:'cont52-v1',source_document:'fixture://cont52/owned-stress',license:'SELF-AUTHORED',synthetic:true,provenance:'synthetic_fixture',coverage_start:dates[0],coverage_end:dates.at(-1),calendar,instruments:symbols.map(symbol=>({instrument_id:'ins_'+symbol.replace('.','_'),exchange:symbol.slice(0,2),local_code:symbol.slice(3),listed_at:'2000-01-01',name_history:[{name:'合成证券'+symbol,effective_from:'2000-01-01',available_at:'2000-01-01T00:00:00Z'}],status_history:[{status:'TRADING',effective_from:'2000-01-01',effective_to:dates[69],available_at:'2000-01-01T00:00:00Z'},{status:'SUSPENDED',effective_from:dates[69],effective_to:dates[70],available_at:'2000-01-01T00:00:00Z'},{status:'TRADING',effective_from:dates[70],available_at:'2000-01-01T00:00:00Z'}]}))};
+  const ref=await post('/data/reference-versions',reference);
+  const dataset=await post('/datasets/import',{name:'CONT52独立合成容量与停牌',source:'cont52-owned-synthetic-fixture',license:'SELF-AUTHORED',synthetic:true,reference_version_id:ref.id,rows});
   const model=await post('/model-experiments',{name:'组合真实worker训练',dataset_id:dataset.id});
   await post('/model-experiments/'+model.id+'/runs',{});
   await expect.poll(async()=> (await get('/model-experiments/'+model.id)).status,{timeout:40000}).toBe('COMPLETED');
@@ -94,6 +101,6 @@ const {chromium,expect}=require('../apps/web/node_modules/@playwright/test');
   const verified=await click(page,'明确执行复现核查','/reconstruction/verify');if(verified.status!=='EXACT'||verified.live_authorized!==false)throw Error('Offline reconstruction failed');
   await page.getByLabel('独立保存的可信 SHA256',{exact:true}).fill('0'.repeat(64));const rejected=await click(page,'明确执行复现核查','/reconstruction/verify');if(rejected.status!=='REJECTED')throw Error('Wrong independent anchor accepted');
   if(errors.length)throw Error(JSON.stringify(errors));
-  fs.writeFileSync(path.join(out,'cont52-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,id:comparison.id,bundle_sha256:bundle.bundle_sha256,comparison_id:comparison.id,synthetic:true,ordinary_stress_form:true,matrix_dimensions:[7,5],verified,rejected,live_enabled:false,limits:['SYNTHETIC_ONLY','NO_REAL_FORWARD','BROWSER_NOT_PROCESS_RECOVERY']},null,2),{flag:'wx'});
+  fs.writeFileSync(path.join(out,'cont52-browser-summary.json'),JSON.stringify({status:'PASS',actual_backend:true,id:comparison.id,bundle_sha256:bundle.bundle_sha256,comparison_id:comparison.id,synthetic:true,ordinary_stress_form:true,fixture:{source:'cont52-owned-synthetic-fixture',sessions:dates.length,rows:rows.length,dataset_id:dataset.id,reference_id:ref.id,start:dates[0],end:dates.at(-1),decision:dates[68],suspension:dates[69],comparison_end:dates[73]},matrix_dimensions:[7,5],verified,rejected,live_enabled:false,limits:['SYNTHETIC_ONLY','NO_REAL_FORWARD','BROWSER_NOT_PROCESS_RECOVERY']},null,2),{flag:'wx'});
  }catch(error){fs.writeFileSync(path.join(out,'cont52-browser-failure-'+Date.now()+'.json'),JSON.stringify({error:String(error),errors}),{flag:'wx'});await page.screenshot({path:path.join(out,'cont52-browser-failure-'+Date.now()+'.png'),fullPage:true}).catch(()=>{});throw error;}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
