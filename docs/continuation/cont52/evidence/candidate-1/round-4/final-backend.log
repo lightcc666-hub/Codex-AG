@@ -1,0 +1,82 @@
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  7%]
+........................................................................ [  9%]
+........................................................................ [ 11%]
+........................................................................ [ 14%]
+........................................................................ [ 16%]
+........................................................................ [ 18%]
+F....................................................................... [ 21%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 28%]
+........................................................................ [ 30%]
+........................................................................ [ 33%]
+........................................................................ [ 35%]
+........................................................................ [ 37%]
+........................................................................ [ 40%]
+........................................................................ [ 42%]
+........................................................................ [ 44%]
+........................................................................ [ 47%]
+........................................................................ [ 49%]
+........................................................................ [ 52%]
+........................................................................ [ 54%]
+........................................................................ [ 56%]
+........................................................................ [ 59%]
+........................................................................ [ 61%]
+........................................................................ [ 63%]
+........................................................................ [ 66%]
+........................................................................ [ 68%]
+........................................................................ [ 71%]
+........................................................................ [ 73%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 80%]
+........................................................................ [ 82%]
+........................................................................ [ 85%]
+........................................................................ [ 87%]
+........................................................................ [ 89%]
+........................................................................ [ 92%]
+........................................................................ [ 94%]
+........................................................................ [ 97%]
+........................................................................ [ 99%]
+..................                                                       [100%]
+=================================== FAILURES ===================================
+___ test_configuration_environment_change_does_not_erase_historical_decision ___
+
+client = <starlette.testclient.TestClient object at 0x7fb79d9c2a80>
+app = <fastapi.applications.FastAPI object at 0x7fb78511adb0>
+adoption_fixture = ({'a_share_migration_status': 'UNVERIFIED', 'abstract': '量化研究方法', 'achieved_evidence_levels': ['E0'], 'asset_status': ...2e4147ae445cf245f72d77d7c15d13a536cceb93e', 'id': 'pf_comparison_5cf0dba8159f318637e990d2', 'kind': 'comparison', ...})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb7853125d0>
+
+    def test_configuration_environment_change_does_not_erase_historical_decision(client,app,adoption_fixture,monkeypatch):
+        application=submit(client,app,adoption_fixture).json()
+        assert decide(client,app,application['id']).status_code==201
+        from apps.api import comparison_research
+        monkeypatch.setattr(comparison_research,'code_identity',lambda:{'changed':'new-content'})
+        response=client.get('/api/v1/research-adoptions/'+application['id'])
+>       assert response.status_code==200,response.text
+E       AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"服务处理失败，结果尚未确认","request_id":"req_d34150018a584a81b4761a458eeb2dea","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请稍后刷新此资源；其他资源查询可以继续。"},"request_id":"req_d34150018a584a81b4761a458eeb2dea"}
+E       assert 500 == 200
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_cont24_governance.py:148: AssertionError
+=============================== warnings summary ===============================
+../cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_adjusted_models.py::test_adjusted_real_model_job_prediction_and_lineage_replay
+tests/test_cont15_independent.py::test_existing_final_attempt_cannot_ignore_conflicting_selection_identity
+  /workspace/cont52-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+tests/test_cont28_packages.py::test_invalid_zip_or_manifest_is_rejected[duplicate]
+  /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/zipfile/__init__.py:1625: UserWarning: Duplicate name: 'RELEASE.json'
+    return self._open_to_write(zinfo, force_zip64=force_zip64)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont52/evidence/candidate-1/round-4/final-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont24_governance.py::test_configuration_environment_change_does_not_erase_historical_decision
+1 failed, 3041 passed, 4 warnings in 1625.24s (0:27:05)

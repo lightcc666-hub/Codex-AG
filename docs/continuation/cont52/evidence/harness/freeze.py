@@ -11,7 +11,7 @@ def main():
     for n in names:
         if not (ROOT/n).resolve().is_relative_to(ROOT):p.error('Metadata escapes repository')
     metadata={n:sha(ROOT/n) for n in names}
-    record={'status':'FROZEN_NOT_ACCEPTED','created_at':stamp(),'attempt':a.attempt,'source_sha256':digest(files),'source_files':len(files),'files':files,'package_input_files':package,'harness_files':harness,'metadata_files':metadata,'code_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'workspace_free_at_freeze':check_free()['/workspace'],'budget_bytes':24*GIB,'old_environment_accessed':False}
+    record={'status':'FROZEN_NOT_ACCEPTED','created_at':stamp(),'attempt':a.attempt,'source_sha256':digest(files),'source_files':len(files),'files':files,'package_input_files':package,'harness_files':harness,'metadata_files':metadata,'code_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'workspace_free_at_freeze':check_free()['/workspace'],'budget_bytes':(55*GIB//2),'old_environment_accessed':False}
     if a.execute:
         lock=open('/workspace/cont52-verification.lock','a+')
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

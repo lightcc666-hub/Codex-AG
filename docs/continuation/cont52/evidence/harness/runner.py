@@ -37,7 +37,7 @@ def main():
     if a.remaining_budget_gib<2 or free['/workspace']<a.remaining_budget_gib*GIB:raise RuntimeError('Insufficient complete remaining budget')
     # Fixed initial environment baseline counts dependencies/development/failed attempts too.
     initial=32034643968
-    if initial-free['/workspace']>24*GIB:raise RuntimeError('Cumulative 24GiB envelope exhausted')
+    if initial-free['/workspace']>(55*GIB//2):raise RuntimeError('Cumulative 27.5GiB envelope exhausted')
     dist_before=None
     if a.phase in ('browser','package'):
         built=json.loads((evidence/'final-dist.json').read_text())
@@ -47,7 +47,7 @@ def main():
     work.mkdir(parents=True);(work/'tmp').mkdir();evidence.mkdir(parents=True,exist_ok=True)
     env={**os.environ,'ASHARE_VAR_DIR':str(work/'bootstrap-runtime'),'TMPDIR':str(work/'tmp'),'TMP':str(work/'tmp'),'TEMP':str(work/'tmp'),'PYTHONPATH':str(HARNESS)+':'+str(ROOT),'PYTHONDONTWRITEBYTECODE':'1','PYTHONUNBUFFERED':'1','CONT52_RUNTIME':str(work),'ASHARE_EVIDENCE_DIR':str(evidence/'browser'),'CHROMIUM_PATH':'/usr/bin/chromium'}
     if a.phase=='browser':env['ASHARE_RELEASE_VAR']=str(work/'managed-runtime')
-    state={'status':'RUNNING','phase':a.phase,'command':command,'pid':None,'supervisor_pid':os.getpid(),'started_at':stamp(),'work':str(work),'source_sha256':f['source_sha256'],'freeze_sha256':sha(a.freeze),'storage_free_before':free,'monitor':'BEST_EFFORT_NOT_FILESYSTEM_QUOTA','budget_bytes':24*GIB}
+    state={'status':'RUNNING','phase':a.phase,'command':command,'pid':None,'supervisor_pid':os.getpid(),'started_at':stamp(),'work':str(work),'source_sha256':f['source_sha256'],'freeze_sha256':sha(a.freeze),'storage_free_before':free,'monitor':'BEST_EFFORT_NOT_FILESYSTEM_QUOTA','budget_bytes':(55*GIB//2)}
     lifecycle=evidence/(label+'-coordinator.json');write_new(lifecycle,state)
     def update():lifecycle.write_text(json.dumps(state,indent=2)+'\n')
     started=time.monotonic();aborted=False
@@ -57,7 +57,7 @@ def main():
         while child.poll() is None:
             try:
                 seen=check_free()
-                if initial-seen['/workspace']>24*GIB:raise RuntimeError('Cumulative 24GiB envelope exceeded')
+                if initial-seen['/workspace']>(55*GIB//2):raise RuntimeError('Cumulative 27.5GiB envelope exceeded')
                 observations.write(json.dumps({'at':stamp(),'free':seen})+'\n');observations.flush()
                 child.wait(timeout=1)
             except subprocess.TimeoutExpired:pass

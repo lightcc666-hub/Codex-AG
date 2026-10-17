@@ -26,6 +26,10 @@ def code_identity(execution_stress=False):
     names=('research_campaign.py','research_campaign_statistics.py','comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','research_metrics.py')
     if execution_stress:names += ('comparison_stress.py','comparison_progress.py','comparison_progress_schema.py','research_stress.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
+def _config_code_identity(config):
+    # Preserve the legacy zero-argument identity provider contract.
+    return code_identity(True) if config.execution_stress is not None else code_identity()
+
 def environment_identity():
     root=Path(__file__).resolve().parents[2]
     return {'dependency_locks':{name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ('requirements.lock','apps/web/pnpm-lock.yaml')},
@@ -119,7 +123,7 @@ def create_comparison(body:ComparisonInput,request:Request):
     inputs={**target['input_hashes'],'target':read_object(var,body.target_id,'target')['content_sha256'],
             'benchmark':benchmark['content_sha256'] if benchmark else None}
     content={'schema_version':'same-condition-comparison-v1','config':body.model_dump(mode='json'),'input_hashes':inputs,
-             'target_bindings':target['inputs'],'common_conditions':common,'code_identity':code_identity(body.execution_stress is not None),'environment':environment_identity(),
+             'target_bindings':target['inputs'],'common_conditions':common,'code_identity':_config_code_identity(body),'environment':environment_identity(),
              'method_timing':{'method_known_at':body.method_known_at.isoformat(),'proposal_created_at':now(),'historical_claim':'POST_HOC_TRANSFER',
                               'blind_test':False,'holdout_access':model.get('holdout'),'assessment':'ALREADY_EXPOSED_HISTORICAL_EXPLORATORY','llm_provider':None,'llm_model':None,'prompt_version':None,'paper_version_date':None,'retrieval_cutoff':None},
              'model_diagnostics':{'model_id':model['id'],'training':model.get('training'),'validation':model.get('validation'),'test':model.get('test'),
@@ -153,7 +157,7 @@ def _history(var,identifier):
 
 def _current(var,identifier):
     obj=read_object(var,identifier,'comparison');content=obj['content'];config=ComparisonInput.model_validate(content['config'])
-    if content['code_identity']!=code_identity(config.execution_stress is not None) or content['environment']!=environment_identity():fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','比较代码或依赖已变化，保留旧版并显式创建新清单')
+    if content['code_identity']!=_config_code_identity(config) or content['environment']!=environment_identity():fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','比较代码或依赖已变化，保留旧版并显式创建新清单')
     resolved=_resolve(var,config);target=resolved[0];benchmark=resolved[-1]
     expected={**target['input_hashes'],'target':read_object(var,config.target_id,'target')['content_sha256'],'benchmark':benchmark['content_sha256'] if benchmark else None}
     if expected!=content['input_hashes']:fail('COMPARISON_INPUT_CHANGED','比较的固定输入摘要已变化')
@@ -179,7 +183,7 @@ def _queue(identifier,request,kind):
         prior=next((r['report_id'] for r in reversed(attempts) if r['report_id']),None)
         if kind=='REPRODUCE' and not prior:fail('COMPARISON_PRIOR_REPORT_REQUIRED','需要已发表的固定清单报告才能比较复现差异')
         if c.execute("SELECT COUNT(*) FROM jobs WHERE kind='portfolio_comparison' AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')").fetchone()[0]>=2:fail('COMPARISON_QUEUE_BUDGET','最多同时两个有界比较任务')
-        stamp=now();payload={'comparison_id':identifier,'attempt_no':len(attempts)+1,'run_kind':kind,'prior_report_id':prior,'requested_at':stamp,'code_sha256':digest(code_identity(config.execution_stress is not None))}
+        stamp=now();payload={'comparison_id':identifier,'attempt_no':len(attempts)+1,'run_kind':kind,'prior_report_id':prior,'requested_at':stamp,'code_sha256':digest(_config_code_identity(config))}
         reservation=campaign.prepare_run(c,var,'COMPARISON',obj,kind)
         if reservation is not None:payload['campaign_reservation']=reservation
         job=enqueue(request,'portfolio_comparison',payload)
@@ -243,7 +247,7 @@ def execute_comparison(payload,var,*,persist_progress=True,progress_transport=No
     from .library_lineage import require_comparison_source_eligible
     require_comparison_source_eligible(var,payload['comparison_id'])
     require_running(var);started=time.monotonic();obj,config,resolved=_current(var,payload['comparison_id']);content=obj['content']
-    if payload.get('code_sha256')!=digest(code_identity(config.execution_stress is not None)):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
+    if payload.get('code_sha256')!=digest(_config_code_identity(config)):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
     with database(var) as c:
         attempt=c.execute('SELECT * FROM comparison_runs WHERE comparison_id=? AND attempt_no=?',(obj['id'],payload['attempt_no'])).fetchone()
     if not attempt or any(attempt[k]!=payload[k] for k in ('run_kind','prior_report_id')) or attempt['created_at']!=payload['requested_at']:fail('COMPARISON_ATTEMPT_IDENTITY','任务与尝试登记不一致')

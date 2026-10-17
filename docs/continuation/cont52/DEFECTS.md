@@ -15,3 +15,7 @@
 定向通过不是最终冻结验收；后续失败、修复与最终收据在CHECKPOINT及review中追加。
 
 - 最终定向attempt1在收集前因默认repo var仍为早先开发schema（无新marker）被拒；保留该现场，改用每次新ASHARE_VAR_DIR，不自动补写标记或删除证据。这是新fail-closed守卫实际拒绝，尚无测试执行。final runner同样固定独立bootstrap runtime。
+
+## Candidate-1 最终全集旧治理兼容回归
+
+2026-10-17：单次完整后端3041通过、1失败（3042总数，无跳过）；旧test_cont24_governance的零参数身份provider被无压力路径新增False实参破坏，历史决定查询返回500。原失败日志/XML/冻结副本和完整现场保留。修复comparison_research统一身份选择器：无压力仍零参，新压力明确True；旧断言不变。round5-compat针对性6通过不计最终全集；必须candidate-2重新冻结和完整验收。
