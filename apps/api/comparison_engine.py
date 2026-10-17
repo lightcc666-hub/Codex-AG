@@ -21,7 +21,7 @@ def _cash_target(target):
     value['portfolio_id']='target_'+digest(value)[:24]
     return value
 
-def compare_targets(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,deadline=None):
+def compare_targets(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,deadline=None,execution_delay_sessions=0,checkpoint=None,on_arm_progress=None):
     """Return exactly five ordered arm dictionaries. Deadline is an optional monotonic time."""
     policy=PortfolioPolicy.model_validate(target['policy']);account=AccountSnapshot.model_validate(target['account'])
     if account.lots or cents(account.frozen_cash_cny)!=0:fail('COMPARISON_FLAT_ACCOUNT_REQUIRED','对照必须使用相同无持仓、无冻结的现金账户')
@@ -55,12 +55,14 @@ def compare_targets(target,batch,rows,reference,rules,end_date,exit_policies,*,a
     for identifier,role,changed,exit_spec in definitions:
         arm={'arm_id':identifier,'role':role,'changed_component':changed,'exit_policy':ExitPolicy.model_validate(exit_spec).model_dump(mode='json'),
              'target':None,'report':None,'status':'FAILED','error':None}
+        if checkpoint is not None:checkpoint()
+        if on_arm_progress is not None:on_arm_progress(identifier,None)
         try:
             if deadline is not None and time.monotonic()>deadline:fail('COMPARISON_RESOURCE_TIMEOUT','比较计算超过预登记资源时限，剩余分支保留为失败')
             if role=='TRADABLE_CONTROL' and equal_failure is not None:raise equal_failure
             chosen=copy.deepcopy(equal_target) if role=='TRADABLE_CONTROL' else _cash_target(target) if role=='CASH_CONTROL' else copy.deepcopy(target)
             arm['target']=chosen
-            arm['report']=simulate_target(chosen,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,exit_policy=exit_spec)
+            arm['report']=simulate_target(chosen,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,exit_policy=exit_spec,**({'execution_delay_sessions':execution_delay_sessions} if execution_delay_sessions else {}))
             arm['status']='COMPLETED'
         except HTTPException as exc:
             detail=exc.detail if isinstance(exc.detail,dict) else {}
@@ -69,5 +71,7 @@ def compare_targets(target,batch,rows,reference,rules,end_date,exit_policies,*,a
             arm['error']={'code':'COMPARISON_ARM_INVALID_INPUT','message':'对照分支输入或数值不满足固定契约','http_status':422}
         except Exception:
             arm['error']={'code':'COMPARISON_ARM_INTERNAL_FAILURE','message':'对照分支执行失败；保留失败分支，不输出内部异常内容','http_status':500}
+        if on_arm_progress is not None:on_arm_progress(identifier,copy.deepcopy(arm))
+        if checkpoint is not None:checkpoint()
         arms.append(arm)
     return arms

@@ -99,6 +99,12 @@ def compute(family,inputs):
         from .comparison_evaluation import evaluate_comparison,BootstrapSpec
         from .comparison_research import ComparisonInput
         config=ComparisonInput.model_validate(inputs['config']).model_dump(mode='json')
+        if config.get('execution_stress'):
+            from .comparison_stress import run_comparison_stress
+            matrix=run_comparison_stress(inputs['target']['target'],inputs['batch'],inputs['rows'],inputs['reference'],inputs['rules'],config['end_date'],config['exit_policies'],
+                action_version=inputs['actions'],flow_version=inputs['flows'],uncertainty=BootstrapSpec.model_validate(config['uncertainty']),
+                benchmark=inputs['benchmark'],metrics_spec=config.get('metrics'),spec=config['execution_stress'],deadline=time.monotonic()+config['max_seconds'])
+            return {'arms':matrix['cases'][0]['arms'],'comparison':matrix['cases'][0]['comparison'],'execution_stress':matrix}
         arms=compare_targets(inputs['target']['target'],inputs['batch'],inputs['rows'],inputs['reference'],inputs['rules'],config['end_date'],config['exit_policies'],action_version=inputs['actions'],flow_version=inputs['flows'],deadline=time.monotonic()+config['max_seconds'])
         arms,evaluation=evaluate_comparison(arms,inputs['rows'],inputs['flows'],BootstrapSpec.model_validate(config['uncertainty']),inputs['benchmark'],metrics_spec=config.get('metrics'))
         return {'arms':arms,'comparison':evaluation}

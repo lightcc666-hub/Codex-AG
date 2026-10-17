@@ -96,12 +96,15 @@ def export_inputs(family,identifier,scope,request):
         from .library_lineage import require_comparison_source_eligible
         require_comparison_source_eligible(var,identifier)
         published=_report(var,identifier)['content']
+        if config.execution_stress:
+            from .comparison_research import validate_complete_stress
+            validate_complete_stress(published.get('execution_stress'))
         if published['status']!='COMPLETED' or any(a['status']!='COMPLETED' for a in published['arms']):fail('RECONSTRUCTION_PUBLISHED_REQUIRED','全部登记分支须已完成；失败历史保留')
         for key in ('dataset_id','training_dataset_id'):dataset(var,target['inputs'][key])
         for item in (reference,actions,flows):synthetic(item)
         if benchmark:synthetic(benchmark['content'])
         return {'target':target,'rows':rows,'reference':reference,'rules':rules,'actions':actions,'flows':flows,'batch':batch,
-            'config':config.model_dump(mode='json'),'benchmark':benchmark['content'] if benchmark else None,'synthetic':True}, {'arms':published['arms'],'comparison':published['comparison']}
+            'config':config.model_dump(mode='json'),'benchmark':benchmark['content'] if benchmark else None,'synthetic':True}, {**{'arms':published['arms'],'comparison':published['comparison']},**({'execution_stress':published['execution_stress']} if config.execution_stress else {})}
     if family=='WALKFORWARD':
         from .walkforward_research import training_replay_bundle,_report
         _report(var,identifier,'DEVELOPMENT')

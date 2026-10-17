@@ -105,7 +105,7 @@ def _plan_scope(family, manifest):
 
 def _charge(family, manifest, run_kind):
     if family == 'COMPARISON' and run_kind in {'PRIMARY', 'REPRODUCE'}:
-        return {'logical_runs': 1, 'candidate_fits': 0, 'comparison_arms': 5,
+        return {'logical_runs': 1, 'candidate_fits': 0, 'comparison_arms': 35 if manifest['content']['config'].get('execution_stress') else 5,
                 'reproductions': int(run_kind == 'REPRODUCE')}
     if family == 'WALKFORWARD' and run_kind == 'DEVELOPMENT':
         config = manifest['content']['config']
@@ -498,6 +498,13 @@ def _validate_report_structure(family, manifest, content):
             policy = ExitPolicy.model_validate(expected.get(arm['arm_id'], NONE)).model_dump(mode='json')
             if arm['exit_policy'] != policy or arm['status'] not in {'COMPLETED', 'FAILED'}:
                 fail('CAMPAIGN_REPORT_ARM_IDENTITY')
+        if manifest['config'].get('execution_stress'):
+            from .comparison_research import validate_complete_stress
+            matrix=content.get('execution_stress');validate_complete_stress(matrix)
+            if matrix['cases'][0]['arms']!=arms or matrix['cases'][0]['comparison']!=content['comparison']:
+                fail('CAMPAIGN_REPORT_ARM_IDENTITY')
+            if content.get('economic_sha256')!=digest({'arms':arms,'comparison':content['comparison'],'execution_stress':matrix}):
+                fail('CAMPAIGN_REPORT_INTEGRITY')
         if content['common_conditions'] != manifest['common_conditions']:
             fail('CAMPAIGN_REPORT_ARM_IDENTITY')
         return

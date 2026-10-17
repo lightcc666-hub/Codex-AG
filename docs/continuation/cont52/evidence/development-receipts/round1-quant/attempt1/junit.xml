@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="4" failures="2" skipped="0" tests="12" time="0.244" timestamp="2026-10-17T11:51:21.308312+00:00" hostname="5d87a755ce85"><testcase classname="tests.test_cont52_stress" name="test_original_baseline_and_complete_matrix" time="0.002"><error message="failed on setup with &quot;KeyError: 'date'&quot;">@pytest.fixture(scope='module')
+&gt;   def result():return run_comparison_stress(**inputs())
+
+tests/test_cont52_stress.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</error></testcase><testcase classname="tests.test_cont52_stress" name="test_actual_cost_delay_and_na_preserved" time="0.000"><error message="failed on setup with &quot;KeyError: 'date'&quot;">@pytest.fixture(scope='module')
+&gt;   def result():return run_comparison_stress(**inputs())
+
+tests/test_cont52_stress.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</error></testcase><testcase classname="tests.test_cont52_stress" name="test_deterministic_without_mutating_inputs" time="0.000"><error message="failed on setup with &quot;KeyError: 'date'&quot;">@pytest.fixture(scope='module')
+&gt;   def result():return run_comparison_stress(**inputs())
+
+tests/test_cont52_stress.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</error></testcase><testcase classname="tests.test_cont52_stress" name="test_abort_has_full_not_executed_and_running_unknown" time="0.002"><failure message="KeyError: 'date'">def test_abort_has_full_not_executed_and_running_unknown():
+        snapshots=[]
+        def persist(snapshot):
+            snapshots.append(snapshot)
+            if any(s['status']=='RUNNING_UNKNOWN' for s in snapshot['slots']):raise RuntimeError('synthetic persistence abort')
+&gt;       with pytest.raises(RuntimeError,match='synthetic persistence abort'):run_comparison_stress(**inputs(),on_progress=persist)
+
+tests/test_cont52_stress.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</failure></testcase><testcase classname="tests.test_cont52_stress" name="test_checkpoints_propagate_and_progress_preserves_completed_arms" time="0.001"><failure message="KeyError: 'date'">def test_checkpoints_propagate_and_progress_preserves_completed_arms():
+        snapshots=[]
+        def persist(snapshot):snapshots.append(snapshot)
+        def cancel():
+            if snapshots and any(s['status']=='COMPLETED' for s in snapshots[-1]['slots']):raise RuntimeError('cancel requested')
+&gt;       with pytest.raises(RuntimeError,match='cancel requested'):run_comparison_stress(**inputs(),on_progress=persist,checkpoint=cancel)
+
+tests/test_cont52_stress.py:76: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</failure></testcase><testcase classname="tests.test_cont52_stress" name="test_numerical_boundaries_and_fail_precedence" time="0.000"><error message="failed on setup with &quot;KeyError: 'date'&quot;">@pytest.fixture(scope='module')
+&gt;   def result():return run_comparison_stress(**inputs())
+
+tests/test_cont52_stress.py:28: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+target = {'account': {'as_of': '2025-01-02T16:00:00+08:00', 'cash_cny': '10005.00', 'cashflows': [], 'frozen_cash_cny': '0.00',...-08', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}, ...}
+batch = {'batch_id': 'prediction-fixture', 'decision_time': '2025-01-02T16:00:00+08:00', 'rows': [{'score': 1, 'symbol': 'SH.600000'}], 'synthetic': True}
+rows = [{'available_at': '2025-01-02T15:05:00+08:00', 'close': '10', 'company_action': 'NONE', 'date': '2025-01-02', ...}, {'...}, {'available_at': '2025-01-08T15:05:00+08:00', 'close': '7.50', 'company_action': 'NONE', 'date': '2025-01-08', ...}]
+reference = {'calendar': [{'available_at': '2025-01-01T00:00:00+08:00', 'date': '2025-01-02', 'exchange': 'SH', 'is_open': True, ....25-01-02', 'instruments': [{'board': 'MAINBOARD', 'currency': 'CNY', 'delisted_at': None, 'exchange': 'SH', ...}], ...}
+rules = {'id': 'rules-fixture', 'provenance': 'SYNTHETIC_ASSUMPTION', 'rules': [{'account_agreement': 'SYNTHETIC_GOLDEN_NOT_RE...allow_odd_lot_full_exit': True, 'available_at': '2025-01-01T00:00:00+08:00', 'board': 'MAINBOARD', ...}], 'version': 1}
+end_date = '2025-01-08'
+exit_policies = [{'id': 'max-holding', 'kind': 'MAX_HOLDING_SESSIONS', 'max_holding_sessions': 2, 'version': 1}, {'drawdown_threshold': '0.05', 'id': 'drawdown', 'kind': 'UNIT_NAV_DRAWDOWN', 'version': 1}]
+
+    def run_comparison_stress(target,batch,rows,reference,rules,end_date,exit_policies,*,action_version,flow_version,
+                              uncertainty,spec,benchmark=None,metrics_spec=None,baseline_arms=None,baseline_comparison=None,
+                              deadline=None,checkpoint=None,on_progress=None):
+        protocol=ComparisonExecutionStressSpec.model_validate(spec).model_dump(mode='json')
+        stress=StressSpec.model_validate(protocol['stress'])
+        source={'target':target,'batch':batch,'rows':rows,'reference':reference,'rules':rules,'end_date':str(end_date),
+                'exit_policies':exit_policies,'actions':action_version,'flows':flow_version,'uncertainty':uncertainty.model_dump(mode='json') if hasattr(uncertainty,'model_dump') else uncertainty,
+                'benchmark':benchmark,'metrics_spec':metrics_spec.model_dump(mode='json') if hasattr(metrics_spec,'model_dump') else metrics_spec}
+        slots=[{'case':case,'arm_id':identifier,'status':'NOT_EXECUTED','arm':None,'error':None} for case in CASES for identifier in ARM_IDS]
+        def publish(complete=False):
+            if on_progress is not None:on_progress(copy.deepcopy({'schema_version':'comparison-execution-progress-v1','slots':slots,'complete':complete}))
+        def check():
+            if checkpoint is not None:checkpoint()
+            if deadline is not None and time.monotonic()&gt;deadline:fail('COMPARISON_TIME_BUDGET','比较压力超过预登记时限，保留执行快照而不发布部分报告')
+        def progress(case,identifier,arm):
+            slot=next(s for s in slots if s['case']==case and s['arm_id']==identifier)
+            slot.update(status='RUNNING_UNKNOWN' if arm is None else arm['status'],arm=copy.deepcopy(arm),error=arm.get('error') if arm else None)
+            publish()
+        publish();check()
+&gt;       axis=_axis(reference,rules,target['account'],target['policy']['allowed_symbols'],batch['date'],str(end_date))
+E       KeyError: 'date'
+
+apps/api/comparison_stress.py:138: KeyError</error></testcase><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[min_observations-True]" time="0.000" /><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[max_drawdown-NaN]" time="0.000" /><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[max_drawdown-1.01]" time="0.000" /><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[min_stress_return-1e2]" time="0.000" /><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[min_stress_return-1000000000001]" time="0.000" /><testcase classname="tests.test_cont52_stress" name="test_strict_protocol_rejects_unregistered_or_invalid_fields[max_candidate_fit_budget-1]" time="0.000" /></testsuite></testsuites>

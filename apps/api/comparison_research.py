@@ -4,7 +4,7 @@ import hashlib,json,time
 from datetime import date,datetime
 from pathlib import Path
 from fastapi import APIRouter,Request,Query,HTTPException
-from pydantic import BaseModel,ConfigDict,Field,field_validator,model_validator
+from pydantic import BaseModel,ConfigDict,Field,field_validator,model_validator,model_serializer
 from .core import database,db,digest,now,require_running
 from .portfolio_research import read_object,store_object,_list,_execution_inputs,action_review_overlay
 from .portfolio_engine import aware,cents,TZ
@@ -14,6 +14,7 @@ from .comparison_evaluation import BenchmarkVersion,BootstrapSpec,evaluate_compa
 from .research_metrics import MetricsSpec,VERSION as METRICS_VERSION
 from . import research_campaign as campaign
 from .research_campaign import CampaignBinding
+from .comparison_stress import ComparisonExecutionStressSpec,run_comparison_stress
 router=APIRouter()
 
 def review_overlay(var,result,inputs):
@@ -21,8 +22,9 @@ def review_overlay(var,result,inputs):
     return action_review_overlay(var,impact_overlay(var,result,[inputs['dataset_id'],inputs['training_dataset_id']]),inputs)
 
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
-def code_identity():
+def code_identity(execution_stress=False):
     names=('research_campaign.py','research_campaign_statistics.py','comparison_research.py','comparison_engine.py','comparison_evaluation.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','portfolio_research.py','research_views.py','research_adjustments.py','research_metrics.py')
+    if execution_stress:names += ('comparison_stress.py','comparison_progress.py','comparison_progress_schema.py','research_stress.py')
     return {name:hashlib.sha256((Path(__file__).parent/name).read_bytes()).hexdigest() for name in names}
 def environment_identity():
     root=Path(__file__).resolve().parents[2]
@@ -45,6 +47,12 @@ def init_db(var):
 class ComparisonInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     campaign:CampaignBinding|None=None
+    execution_stress:ComparisonExecutionStressSpec|None=None
+    @model_serializer(mode="wrap")
+    def serialize_config(self,handler):
+        value=handler(self)
+        if self.execution_stress is None:value.pop("execution_stress",None)
+        return value
     name:str=Field(min_length=1,max_length=120)
     hypothesis:str=Field(min_length=1,max_length=2000)
     target_id:str=Field(min_length=1,max_length=100)
@@ -111,13 +119,16 @@ def create_comparison(body:ComparisonInput,request:Request):
     inputs={**target['input_hashes'],'target':read_object(var,body.target_id,'target')['content_sha256'],
             'benchmark':benchmark['content_sha256'] if benchmark else None}
     content={'schema_version':'same-condition-comparison-v1','config':body.model_dump(mode='json'),'input_hashes':inputs,
-             'target_bindings':target['inputs'],'common_conditions':common,'code_identity':code_identity(),'environment':environment_identity(),
+             'target_bindings':target['inputs'],'common_conditions':common,'code_identity':code_identity(body.execution_stress is not None),'environment':environment_identity(),
              'method_timing':{'method_known_at':body.method_known_at.isoformat(),'proposal_created_at':now(),'historical_claim':'POST_HOC_TRANSFER',
                               'blind_test':False,'holdout_access':model.get('holdout'),'assessment':'ALREADY_EXPOSED_HISTORICAL_EXPLORATORY','llm_provider':None,'llm_model':None,'prompt_version':None,'paper_version_date':None,'retrieval_cutoff':None},
              'model_diagnostics':{'model_id':model['id'],'training':model.get('training'),'validation':model.get('validation'),'test':model.get('test'),
                                   'label':model.get('label'),'purpose':'PREDICTIVE_DIAGNOSTICS_NOT_TRADABLE_PROFIT'},
-             'budget':{'max_arms':5,'max_seconds':body.max_seconds,'max_rows':20000,'max_sessions':60,'max_symbols':20,'external_calls':0,'paid_calls':0,'all_arms_predeclared':True},
+             'budget':{'max_arms':35 if body.execution_stress else 5,'max_seconds':body.max_seconds,'max_rows':20000,'max_sessions':60,'max_symbols':20,'external_calls':0,'paid_calls':0,'all_arms_predeclared':True},
              'scope_key':digest({'dataset':inputs['dataset_content'],'start':common['start_date'],'end':common['end_date']})}
+    if body.execution_stress is not None:
+        content['budget'].update(max_execution_seconds=body.max_seconds,max_publication_verification_seconds=body.max_seconds,
+            max_total_compute_seconds=2*body.max_seconds,max_simulated_arm_executions=70)
     with db(request) as c:
         obj=store_object(var,'comparison',content)
         campaign.bind_plan(c,var,'COMPARISON',obj,body.campaign)
@@ -142,7 +153,7 @@ def _history(var,identifier):
 
 def _current(var,identifier):
     obj=read_object(var,identifier,'comparison');content=obj['content'];config=ComparisonInput.model_validate(content['config'])
-    if content['code_identity']!=code_identity() or content['environment']!=environment_identity():fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','比较代码或依赖已变化，保留旧版并显式创建新清单')
+    if content['code_identity']!=code_identity(config.execution_stress is not None) or content['environment']!=environment_identity():fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','比较代码或依赖已变化，保留旧版并显式创建新清单')
     resolved=_resolve(var,config);target=resolved[0];benchmark=resolved[-1]
     expected={**target['input_hashes'],'target':read_object(var,config.target_id,'target')['content_sha256'],'benchmark':benchmark['content_sha256'] if benchmark else None}
     if expected!=content['input_hashes']:fail('COMPARISON_INPUT_CHANGED','比较的固定输入摘要已变化')
@@ -168,7 +179,7 @@ def _queue(identifier,request,kind):
         prior=next((r['report_id'] for r in reversed(attempts) if r['report_id']),None)
         if kind=='REPRODUCE' and not prior:fail('COMPARISON_PRIOR_REPORT_REQUIRED','需要已发表的固定清单报告才能比较复现差异')
         if c.execute("SELECT COUNT(*) FROM jobs WHERE kind='portfolio_comparison' AND status IN ('QUEUED','RUNNING','CANCEL_REQUESTED')").fetchone()[0]>=2:fail('COMPARISON_QUEUE_BUDGET','最多同时两个有界比较任务')
-        stamp=now();payload={'comparison_id':identifier,'attempt_no':len(attempts)+1,'run_kind':kind,'prior_report_id':prior,'requested_at':stamp,'code_sha256':digest(code_identity())}
+        stamp=now();payload={'comparison_id':identifier,'attempt_no':len(attempts)+1,'run_kind':kind,'prior_report_id':prior,'requested_at':stamp,'code_sha256':digest(code_identity(config.execution_stress is not None))}
         reservation=campaign.prepare_run(c,var,'COMPARISON',obj,kind)
         if reservation is not None:payload['campaign_reservation']=reservation
         job=enqueue(request,'portfolio_comparison',payload)
@@ -215,20 +226,52 @@ def research_chain(manifest,report):
             'method_timing':content['method_timing'],'pit_claim':'FOLLOW_FIXED_PREDICTION_LINEAGE_NOT_PROVIDER_FACT_CERTIFICATION'}
 
 
-def execute_comparison(payload,var):
+def validate_complete_stress(matrix):
+    """A complete experiment retains failed and inapplicable cases, never pending slots."""
+    from .research_stress import CASES
+    from .comparison_engine import ARM_IDS
+    if not isinstance(matrix,dict) or [c.get('case') for c in matrix.get('cases',[])]!=list(CASES):
+        fail('COMPARISON_STRESS_INCOMPLETE','压力矩阵必须保留全部七场景')
+    for case in matrix['cases']:
+        if case.get('status') not in {'COMPLETED','FAILED','NOT_APPLICABLE'} or [a.get('arm_id') for a in case.get('arms',[])]!=list(ARM_IDS):
+            fail('COMPARISON_STRESS_INCOMPLETE','压力矩阵必须保留全部35执行槽')
+        if any(a.get('status') not in {'COMPLETED','FAILED','NOT_APPLICABLE'} for a in case['arms']):
+            fail('COMPARISON_STRESS_INCOMPLETE','未完成诊断不能冒充完整压力实验')
+
+
+def execute_comparison(payload,var,*,persist_progress=True,progress_transport=None):
     from .library_lineage import require_comparison_source_eligible
     require_comparison_source_eligible(var,payload['comparison_id'])
     require_running(var);started=time.monotonic();obj,config,resolved=_current(var,payload['comparison_id']);content=obj['content']
-    if payload.get('code_sha256')!=digest(code_identity()):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
+    if payload.get('code_sha256')!=digest(code_identity(config.execution_stress is not None)):fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','排队任务代码身份已变化')
     with database(var) as c:
         attempt=c.execute('SELECT * FROM comparison_runs WHERE comparison_id=? AND attempt_no=?',(obj['id'],payload['attempt_no'])).fetchone()
     if not attempt or any(attempt[k]!=payload[k] for k in ('run_kind','prior_report_id')) or attempt['created_at']!=payload['requested_at']:fail('COMPARISON_ATTEMPT_IDENTITY','任务与尝试登记不一致')
     campaign.verify_run(var,'COMPARISON',obj,payload,attempt['job_id'])
     target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=resolved
-    arms=compare_targets(target['target'],batch,rows,reference,rules,config.end_date.isoformat(),[p.model_dump(mode='json') for p in config.exit_policies],action_version=actions,flow_version=flows,deadline=started+config.max_seconds)
-    arms,evaluation=evaluate_comparison(arms,rows,flows,config.uncertainty,benchmark['content'] if benchmark else None,metrics_spec=config.metrics)
-    if time.monotonic()>started+config.max_seconds:fail('COMPARISON_TIME_BUDGET','比较超过预登记计算时间，禁止发表半个完整报告')
-    economic=digest({'arms':arms,'comparison':evaluation})
+    deadline=started+config.max_seconds
+    matrix=None;checkpoint=None;on_progress=None
+    if config.execution_stress is not None:
+        if persist_progress:
+            from .comparison_progress import callbacks
+            checkpoint,on_progress=callbacks(var,obj,payload,attempt['job_id'],deadline,transport=progress_transport)
+        else:
+            from .comparison_progress import readonly_checkpoint
+            checkpoint=readonly_checkpoint(var,payload,attempt['job_id'],deadline)
+        matrix=run_comparison_stress(target['target'],batch,rows,reference,rules,config.end_date.isoformat(),
+            [p.model_dump(mode='json') for p in config.exit_policies],action_version=actions,flow_version=flows,
+            uncertainty=config.uncertainty,benchmark=benchmark['content'] if benchmark else None,metrics_spec=config.metrics,
+            spec=config.execution_stress,deadline=deadline,checkpoint=checkpoint,on_progress=on_progress)
+        validate_complete_stress(matrix)
+        arms=matrix['cases'][0]['arms'];evaluation=matrix['cases'][0]['comparison']
+        if checkpoint:checkpoint()
+    else:
+        arms=compare_targets(target['target'],batch,rows,reference,rules,config.end_date.isoformat(),[p.model_dump(mode='json') for p in config.exit_policies],action_version=actions,flow_version=flows,deadline=deadline)
+        arms,evaluation=evaluate_comparison(arms,rows,flows,config.uncertainty,benchmark['content'] if benchmark else None,metrics_spec=config.metrics)
+    if time.monotonic()>deadline:fail('COMPARISON_TIME_BUDGET','比较超过预登记计算时间，禁止发表半个完整报告')
+    economic_values={'arms':arms,'comparison':evaluation}
+    if matrix is not None:economic_values['execution_stress']=matrix
+    economic=digest(economic_values)
     reproduction={'status':'NOT_REQUESTED','fully_reproducible':False,'code_commit':None,'scope':'SAME_LOCKED_EXECUTOR_EXACT_CENTS_AND_SHARES','missing':'CLEAN_ENVIRONMENT_EVIDENCE_BUNDLE_REPLAY_NOT_YET_VERIFIED','checks':reproduction_checks({'arms':arms,'comparison':evaluation},None)}
     if payload['prior_report_id']:
         prior=read_object(var,payload['prior_report_id'],'comparison_report')['content']
@@ -236,13 +279,13 @@ def execute_comparison(payload,var):
         reproduction.update(status='EXACT_SAME_ENVIRONMENT' if economic==prior['economic_sha256'] else 'SUBSTANTIVE_LOGIC_DIFFERENCE',prior_report_id=payload['prior_report_id'],prior_economic_sha256=prior['economic_sha256'],current_economic_sha256=economic,ledger_tolerance_cents=0,share_tolerance=0,checks=reproduction_checks({'arms':arms,'comparison':evaluation},prior))
     return {'comparison_id':obj['id'],'run_id':attempt['job_id'],'manifest_hash':obj['content_sha256'],'data_hash':content['input_hashes']['dataset_content'],
             'evaluator_version':VERSION,'generated_at':payload['requested_at'],'status':'COMPLETED' if all(a['status']=='COMPLETED' for a in arms) else 'COMPLETED_WITH_FAILED_ARMS',
-            'arms':arms,'comparison':evaluation,'economic_sha256':economic,'reproducibility':reproduction,
+            **economic_values,'economic_sha256':economic,'reproducibility':reproduction,
             'common_conditions':content['common_conditions'],'model_diagnostics':content['model_diagnostics'],'method_timing':content['method_timing'],
             'warnings':['POST_HOC_EXPLORATORY_NOT_BLIND_TEST','NO_FAVORABLE_ARM_SELECTION','DAILY_CAPACITY_ASSUMPTION_NOT_MARKET_CERTIFICATION','SYNTHETIC_SOFTWARE_NOT_STRATEGY_ACCEPTANCE'],
             'budget':content['budget'],'mode':'research','trading_authorized':False}
 
 def publish_comparison(payload,result,var):
-    expected=execute_comparison(payload,var)
+    expected=execute_comparison(payload,var,persist_progress=False)
     if digest(result)!=digest(expected):fail('COMPARISON_RESULT_MISMATCH','比较报告与固定输入重放不一致，不能自报表现或删除失败分支')
     if len(json.dumps(result,ensure_ascii=False).encode())>8*1024*1024:fail('COMPARISON_REPORT_BUDGET','比较报告超过8MiB资源上限')
     with database(var) as c:

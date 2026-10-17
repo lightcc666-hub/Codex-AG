@@ -27,3 +27,13 @@
 ## 规划独审结论
 
 [修订范围独审](review/scope-review-r2.md)确认COMPARISON五臂压力/数值筛查是真实增量；两份需求映射残留的PORTFOLIO身份已修正并读回。规划可接受，工程实施仍BLOCKED。只将本次小型分析同步planning/cont52-comparison-stress分支；不改已发布main或v0.51版本分支，不建立新产品版本。
+
+## 新环境接续（2026-10-17，当前）
+
+此前容量BLOCKED是旧环境历史，不是本轮状态。用户已批准保留旧环境另开干净环境；当前基线与规划SHA已核，旧环境未访问/删除/修改。新环境安装29项Python锁定依赖及前端锁成功，系统Chromium实测可用，完整逐盘预算与独审见planning/new-environment-contract.md和review/new-environment-preflight.md。
+
+已实现既有五臂七场景、逐候选阈值、物理attempt/fence进度、发布/离线完整重算，以及business6→7正式迁移与bootstrap持久标记。四角色实施及独立QA使用互斥文件所有权，身份见planning/implementation-task.json。开发轮量化20、前端5、集成旧五臂23、独立与真实进程22、迁移44及最终定向68通过分别保留，不能相加冒称最终全集。新增真实浏览器attempt2通过，attempt1失败保留。
+
+当前进入候选冻结准备，最终后端单次全集、完整前端/构建、全浏览器、24正例+2反例隔离包和完整保全尚待执行；review/acceptance.md仍PENDING。版本0.52.0-rc.1尚未发布。
+
+GitHub CLI元数据查询Forbidden，但授权连接器确认private/push，git main及v51完整SHA仍e783d3bb5dc88d36f5c9adbcf6bfb19f443064b0。所有旧数据与失败现场保留。真实来源授权/Windows/真实接口/影子适配/0至至少60日自然观察限制不变。

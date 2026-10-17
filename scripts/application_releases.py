@@ -156,22 +156,26 @@ def _compatibility(package, runtime, *, target=False):
     if not set(config['required_keys']) <= settings or set(config['forbidden_keys']) & settings:
         _fail('CONFIGURATION_INCOMPATIBLE', 'Configuration keys conflict with target contract')
     actual = {r['database']: r['user_version'] for r in _schema(runtime)}
-    if actual.get('business.sqlite') in (2, 3, 4, 5, 6):
+    if actual.get('business.sqlite') in (2, 3, 4, 5, 6, 7):
         from apps.api.minute_schema import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('business.sqlite') in (3, 4, 5, 6):
+    if actual.get('business.sqlite') in (3, 4, 5, 6, 7):
         from apps.api.queue_clock import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('business.sqlite') in (4, 5, 6):
+    if actual.get('business.sqlite') in (4, 5, 6, 7):
         from apps.api.research_failures import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c: validate_schema(c)
-    if actual.get('business.sqlite') in (5, 6):
+    if actual.get('business.sqlite') in (5, 6, 7):
         from apps.api.research_failures import validate_source_schema
         from apps.api.research_failure_revisions import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c:
             validate_source_schema(c); validate_schema(c)
-    if actual.get('business.sqlite') == 6:
+    if actual.get('business.sqlite') in (6, 7):
         from apps.api.data_continuity import validate_schema
+        with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c:
+            validate_schema(c)
+    if actual.get('business.sqlite') == 7:
+        from apps.api.comparison_progress_schema import validate_schema
         with sqlite3.connect((runtime/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c:
             validate_schema(c)
     if actual.get('research_catalog.sqlite') in (1, 2):
@@ -199,6 +203,7 @@ def _compatibility(package, runtime, *, target=False):
     migrations = manifest.get('migrations', [])
     for migration in migrations:
         if migration not in [
+            {'registered_id': 'comparison-execution-progress-v1', 'database': 'business.sqlite', 'from_version': 6, 'to_version': 7, 'reversible': True},
             {'registered_id': 'daily-page-ingestion-v1', 'database': 'business.sqlite', 'from_version': 5, 'to_version': 6, 'reversible': True},
             *[{'registered_id': 'ledger-period-reports-v1', 'database': 'ledger_shadow.sqlite', 'from_version': v, 'to_version': 4, 'reversible': True} for v in (2, 3)],
             *[{'registered_id': 'ledger-cash-flows-v1', 'database': 'ledger_shadow.sqlite', 'from_version': v, 'to_version': 3, 'reversible': True} for v in (0, 1, 2)],
@@ -374,6 +379,10 @@ def _validate_business_v5(c):
 
 def _migration(package, runtime, activation):
     for migration in package['manifest'].get('migrations', []):
+        if migration['registered_id'] == 'comparison-execution-progress-v1' and migration != {
+                'registered_id': 'comparison-execution-progress-v1', 'database': 'business.sqlite',
+                'from_version': 6, 'to_version': 7, 'reversible': True}:
+            _fail('BLOCKED_REQUIRES_DECISION', 'Unregistered comparison progress migration')
         if migration['registered_id'] == 'daily-page-ingestion-v1' and migration != {
                 'registered_id': 'daily-page-ingestion-v1', 'database': 'business.sqlite',
                 'from_version': 5, 'to_version': 6, 'reversible': True}:
@@ -382,6 +391,11 @@ def _migration(package, runtime, activation):
             c.execute('BEGIN IMMEDIATE')
             current = c.execute('PRAGMA user_version').fetchone()[0]
             if current == migration['to_version']:
+                if migration['registered_id'] == 'comparison-execution-progress-v1':
+                    _validate_business_v5(c)
+                    from apps.api.data_continuity import validate_schema as validate_paging
+                    from apps.api.comparison_progress_schema import validate_schema
+                    validate_paging(c); validate_schema(c)
                 if migration['registered_id'] == 'daily-page-ingestion-v1':
                     _validate_business_v5(c)
                     from apps.api.data_continuity import validate_schema
@@ -426,6 +440,13 @@ def _migration(package, runtime, activation):
                 continue
             if current != migration['from_version']:
                 _fail('SCHEMA_MISMATCH', 'Migration source version changed')
+            if migration['registered_id'] == 'comparison-execution-progress-v1':
+                _validate_business_v5(c)
+                from apps.api.data_continuity import validate_schema as validate_paging
+                from apps.api.comparison_progress_schema import apply_schema, validate_schema
+                validate_paging(c); apply_schema(c); validate_schema(c)
+                c.execute('PRAGMA user_version=7')
+                continue
             if migration['registered_id'] == 'daily-page-ingestion-v1':
                 # Reversible means the existing verified-backup rollback, not
                 # destructive inverse DDL; later writes remain in its branch.

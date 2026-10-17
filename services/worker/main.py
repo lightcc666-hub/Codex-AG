@@ -52,6 +52,11 @@ def main():
             execution_started=time.monotonic()
             try:
                 if job['kind']=='literature_search':body['result']=handlers[job['kind']](job['payload'],root,cancelled=cancel_requested.is_set)
+                elif job['kind']=='portfolio_comparison':
+                    def progress_transport(snapshot):
+                        return post('/internal/jobs/'+job['id']+'/comparison-progress',
+                                    {'worker_id':worker,'fence':job['fence'],'snapshot':snapshot})
+                    body['result']=handlers[job['kind']](job['payload'],root,progress_transport=progress_transport)
                 elif job['kind'] in ('document_parse','document_translate'):
                     from services.worker.document_checkpoints import DocumentCheckpoints
                     checkpoint=DocumentCheckpoints(post,job,worker,cancel_requested.is_set)

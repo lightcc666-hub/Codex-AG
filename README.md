@@ -170,3 +170,7 @@ Parquet仅在当前已验证Linux资源保护下解码，输入5MiB、子进程1
 ## CONT51 运行前预测诊断
 
 MODEL TEST与WALKFORWARD DEVELOPMENT OOS支持运行前问题/主要诊断/方向/窗口/样本下限/截止预览确认，运行完成后生成固定评价和统一复核包。旧事后入口保持POST_HOC；新注册不证明历史盲测，COMPUTED不等于策略通过。实际最终验收、失败修复及限制见[CONT51检查点](docs/continuation/cont51/CHECKPOINT.md)。
+
+## CONT52 比较执行压力候选
+
+既有五臂新增可选七场景执行压力与逐候选数值阈值、追加进度和完整离线重算。试用见[CONT52运行说明](docs/continuation/cont52/RUNBOOK.md)，实际验收/发布状态见[检查点](docs/continuation/cont52/CHECKPOINT.md)。business托管迁移6→7在新候选副本执行，旧环境保留。数值通过不是策略有效或实盘批准；234条范围、Windows、真实行情与0/60日前向条件不变。

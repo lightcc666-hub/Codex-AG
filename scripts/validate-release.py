@@ -72,6 +72,7 @@ try:
     if not code:code=subprocess.call(['node','scripts/cont49-browser.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/cont50-browser.mjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont51-protocol.cjs'],cwd=ROOT,env=env)
+    if not code:code=subprocess.call(['node','scripts/browser-cont52-stress.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-cont33-queue-clock.cjs'],cwd=ROOT,env=env)
 finally:
     stopped=lifecycle('stop');code=code or stopped

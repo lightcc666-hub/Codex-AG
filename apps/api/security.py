@@ -64,7 +64,7 @@ def permitted(role,method,path):
         if path.endswith(('/cancel','/resume','/pause')) and not read:return role=='owner'
         return role in ('owner','researcher') or (read and role=='viewer')
     if path.startswith('/internal/'):
-        return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|document-checkpoints/(read|write)))',path))
+        return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|comparison-progress|document-checkpoints/(read|write)))',path))
     if method=='POST' and re.fullmatch(r'/walk-forward-plans/[^/]+/final-evaluations',path):return role in ('owner','evaluator')
     if re.fullmatch(r'/research-failures/[^/]+/revisions',path):
         return role=='owner' or (read and role in ('researcher','viewer','research_worker','evaluator'))
