@@ -1,19 +1,22 @@
 # CONT52 独立最终验收
 
-正式结论：**NO_GO / BLOCKED**。当前修复源未完成同一冻结身份下的完整适用验收；容量不足阻塞新候选全集。不得将本文件解释为产品发布通过。
+结论：**GO — candidate-third 有限工程验收通过；发布须完成最终文档闭包及私有远端读回。** 本结论针对2026-10-17第三个新环境本轮实际运行，取代此前未发布NO_GO状态；[此前验收原件](acceptance-before-third-environment.md)完整保留。没有把历史候选通过数转记当前源。
 
-独立依据：[最终独审](independent-final-no-go.md)、[定向修复独审](independent-fixture-regression.md)、[浏览器失败及容量阻塞](independent-browser2-capacity-block.md)。
+当前冻结身份：
 
-候选 2 冻结源 `01ff915dab582369aa465429e0642406f3a60051998b088c779cf555294aa002` 的单次后端全集 3042 通过、零失败/错误/跳过，前端 53 通过及构建 PASS，只属于该历史冻结源。其完整浏览器验收失败；修复浏览器脚本改变冻结源身份，不能沿用这些结果声称当前源已通过完整验收。当前源尚无完整浏览器名单及隔离包验收通过结论。
+- 代码提交：`6eabfd67fc8ca746290bcbb9aee15f44eb7b757d`
+- 源码477项：`c6430b657285a7994a3884f6edfb32f031eb74b58908e3d74e9af6e1d07c8172`
+- 冻结清单：`4c8d53090742d93b8b35388ece3e8c49c570cb4b8830fb3dd054640bc00e44cd`
+- 隔离包283 payload：`43583dbf0ca9a05523fb333b20377bda8b0f6639a89b31f297675669987a0460`
 
-独立自著 2018 年合成数据修复的 attempt2 定向回归 PASS 已核验：真实共享 demo 从 200 经 first-trial 封存转为 409，修复旅程结束后仍为 409；7×5 压力矩阵、EXACT 数值复核及错误独立锚 REJECTED 成功。脚本与摘要哈希匹配，停止后端口关闭、进程记录移除。该有限结果不替代新冻结后的后端全集、完整前端/浏览器/隔离包及独立验收。
+本轮单次完整后端3042通过、0失败/错误/跳过；全前端53通过、0跳过；构建通过；完整47 Node+1 Python浏览器旅程通过，48份当轮summary均PASS；隔离包24正例和2压力反例通过。各相位退出0、inputs_unchanged=true、同一source/freeze，日志hash与当前冻结/构建字节经独立读回匹配。详见[最终独审](third-environment-final-review.md)与[candidate-third证据](../evidence/candidate-third/round-4)。
 
-保全与产品验收分开判断。[最终覆盖表](../planning/preservation-coverage-plan.json)已独立读回：19 份恢复收据哈希和关键字段一致，累计 294577 个成员、221226 个非空文件，归档 1644673787 字节，均 PASS、零差异；现有 `/workspace/cont52-runs` 文件与链接均落在所列覆盖根中。evidence 截止 2026-10-17 13:39:46 UTC 的留存文件归档恢复已完成，收尾 planning/review 元数据不属于该历史归档。此结论依赖完整恢复工具的逐成员验证收据，独审未再次运行恢复。
+当轮真实封存前提200→409→独立2018压力旅程→仍409已确认，保留封存守卫；7×5矩阵、EXACT数值复核及错误外部锚REJECTED成立。6→7正式迁移、旧零参身份兼容、不可变进度与marker保护均由当前全集覆盖。[独立手算](third-environment-golden-review.md)与同轮XML对应测试匹配。系统Chromium154配锁定Playwright1.56.1已实测；不是下载的bundled内核。Windows/真实接口不在本验收范围。
 
-保全范围包括留存普通文件内容、mode、uid/gid、mtime_ns 与链接目标；`harness-selftest/source/ipc.sock` 明确未恢复。未宣称完整应用重启恢复、ACL/xattr/atime/ctime 保全或已由产品/子进程终结器删除的临时文件恢复。同工作区副本不是异地备份；旧环境未触碰。
+[保全独审](third-environment-preservation-review.md)确认23组（21主根+selftest+首metadata）全PASS、零差异，共148124成员、111728非空文件、839599902归档字节；归档位于持久/workspace/cont52-third-preserved。44项metadata映射与恢复匹配，本轮运行树覆盖遗漏0。原件、失败、归档、恢复副本均保留；旧两环境未访问。此前误引用不存在预检文件退出4/0执行保留，随后真实迁移15通过不拼入最终3042。
 
-[续作容量表](../planning/resume-capacity.json)算式已复核：可用 4563148800 字节，仅新后端现场、完整恢复、1 GiB 归档上限和 2 GiB 保留量即需 14785998848 字节，下限缺口 10222850048 字节。此前端、浏览器、隔离包、证据保全、失败增长和 Git 对象均未计入，不能将该下限当作下轮完整预算。
+正式推送前最后条件：将本验收、最终独审、CHECKPOINT与coverage终态纳入新的final-metadata-closure并确认非空恢复PASS；核验冻结未变、待提交证据敏感信息检查后，才按既有授权发布私有versions/v0.52.0-rc.1及main并读回完整提交SHA、发行文件和验收状态。此文不预称尚未发生的闭包或推送成功。最后闭包收据和发布读回是明确截止后的记录，继续保留但不伪称包含在此前归档。
 
-允许将未验收进展及真实失败证据同步到工作分支 `continuation/cont52-new-environment`，语义为开发检查点，**不推 main、不建或更新版本分支、不宣称发布通过**。同步前仍需敏感信息检查及提交 SHA 回读；本独审未执行推送。现存失败现场、归档、冻结副本与未提交内容全部保留。
+已知非关键文档问题：README首行仍写v0.51并链接CONT51，当前机器可验版本以VERSION/RELEASE/包manifest的v0.52.0-rc.1及本CONT52验收为准；末尾已有CONT52节。包release_id仍含candidate1历史标签，但本次包身份由上述完整摘要证明。不得悄改这些冻结字节后沿用当前结果。
 
-解除阻塞需先获得足够完整开发、测试和保全峰值空间，再冻结新身份并完成一次完整适用验收，不能删除既有现场或拼接历史通过数。真实行情合法来源及缓存授权、真实接口、Windows 和 60 个真实交易日前向观察仍未完成（实际 0 天）；实盘保持关闭。
+文件恢复不是完整应用运行恢复；socket通信及活动锁状态不能恢复，ACL/xattr/atime/ctime不属于便携合同，同工作区副本不是异地备份；隔离CLI复用锁定venv，不冒称新安装环境或完整升级恢复。真实行情合法来源与缓存授权未知，Windows/真实接口/真实前向观察尚未完成，实际0/至少60交易日，实盘关闭。234项仍19 implemented/185 partial/26 not_implemented/4 blocked；本包不等于总体项目完成。

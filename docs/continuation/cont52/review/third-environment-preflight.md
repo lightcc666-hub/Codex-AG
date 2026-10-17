@@ -78,3 +78,27 @@ CONT48 自有 2024、CONT51 自有 2023、CONT52 自有 2018 日历，不复用�
 本次读回最终预算 SHA256：`36e089702c83aeffd631b0eb83670e6a5fff576ad4daff514ff98cd7172ea944`。定向预检coordinator持有的是运行当时预算摘要，之后仅按独审完成预检结果/gate更新；新完整验收必须冻结当前预算，不把旧定向摘要冒作最终冻结摘要。
 
 所有最终通过计数均须来自新冻结完整运行；本代理本次只读取证据和追加本报告，没有修改已审harness。
+
+## 最终冻结与包命令准备只读复核
+
+冻结文件 final-source-candidate-third.json 已通过独立 common.verify_freeze 全量比对（只读，无测试）：源码477项、打包输入280项、harness10项、并集快照515项均一致。code_commit 为6eabfd67fc8ca746290bcbb9aee15f44eb7b757d；source 为c6430b657285a7994a3884f6edfb32f031eb74b58908e3d74e9af6e1d07c8172；冻结文件 SHA256 为4c8d53090742d93b8b35388ece3e8c49c570cb4b8830fb3dd054640bc00e44cd。
+
+显式metadata含最终预算、保全计划、任务合同、定向协调器、VERSION/RELEASE/README/Plan、双依赖锁和发行说明；新harness自动纳入。RELEASE为不可变候选且要求外部最终证据，避免收尾结果写入冻结文件再沿用旧验收。此非冻结独审报告可追加，但不能用它更改产品或门槛。
+
+包工具保持历史23正例并新增COMPARISON压力正例，共24，另强制错独立锚REJECTED及自重hash阈值篡改DIFFERENT。原helper与新目录helper包逻辑hash相同，未删用例。15当前API导出+9当前最终浏览器下载和独立锚需新生成；不得在完整浏览器前预填下载或借历史输入。
+
+操作约束补充（已通知root）：冻结PACKAGE-WORKFLOW中的/workspace/cont52-runs/CANDIDATE是示例遗留文字，不可照抄。本轮API导出放/workspace/cont52-third-runs/candidate-third/package-api-exports；包phase的archive、output-dir、temp-root全部通过现有CLI参数指定到/workspace/cont52-third-runs/candidate-third/package的新子路径，使phase的tree_bytes覆盖提取源码、结果及子CLI直接落盘日志。父stdout硬cap不能约束子CLI自己的日志，故必须纳入相位现场上限；root仍需有界监督API导出。无需改变冻结输入。保全计划第三环境根覆盖上述所有现场。
+
+package-exercise固定release_id仍为cont52-comparison-stress-candidate1，这是历史标签；本次实际包归属必须由当前完整manifest/package/source/freeze摘要和候选目录确定，不能误称candidate1历史验收。该标签不改变包计算内容，无需为文案重跑当前全集。
+
+本次只审冻结与准备；正在运行的唯一完整后端未被本代理干预，也未启动任何其他测试。最终发布仍要求后端、前端、构建、47+1浏览器、24+2隔离重算、独立手算、全现场恢复和最终SHA读回。
+
+## 冻结后发现 README 标题版本残留的独立判断
+
+事实：README 首行明确写“v0.51.0-rc.1（候选验收状态见 CONT51 检查点）”，没有标注“历史”。因此它确属面向读者的版本与验收导航错误，不能解释成原文已明确标记历史，也不能宣称所有文档版本一致。末尾现有“CONT52 比较执行压力候选”节说明新增能力、当前CONT52检查点及6→7迁移；VERSION、RELEASE.version和v0.52发行说明均指0.52.0-rc.1，且没有引用历史测试计数冒充当前通过。
+
+影响：首次访问仓库或离线包的读者可能误以为当前代码仍是v0.51，或进入错误的历史验收页。这是可见的文档缺陷，应列入最终交付已知问题并在当前CONT52检查点/独立验收/最终交付消息显著说明。独审先前未发现这项残留，现补登记，不追写为早已知晓。
+
+独立判定：**该缺陷本身不阻断有限工程候选发布，但不得隐瞒。** 理由不是测试已经开始或重跑成本：该标题不参与运行、schema迁移、权限或包版本选择，未改变实现/测试内容；实际发布控制器严格检查VERSION、RELEASE和包manifest.application_version一致，完整源码/元数据hash亦需原样通过。当前合同未要求所有历史文案零缺陷；允许真实披露非关键文档问题，不代表下调任何完整验收门槛。用户要求的同源全集、浏览器、包重算、完整保全、独审及远端读回仍全部必须通过；若发现包manifest实际为v0.51，或最终说明继续用CONT51结果替代当前证据，则成为发布阻断。
+
+建议保持本次冻结字节不动，继续既定全集；最终验收明确记为“README首行仍为历史v0.51标题，当前机器可验版本为v0.52.0-rc.1，当前通过结论以CONT52独立验收为准”。该说明追加在未冻结的验收/检查点和最终交付结果中，不将旧标题悄悄修正后沿用当前验收。后续确需修README时按既有冻结合同创建新身份并完成相应完整验收；本次不给“仅改文字可沿用旧冻结”的例外。

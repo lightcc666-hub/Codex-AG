@@ -1,0 +1,50 @@
+{
+  "status": "PLAN_NOT_EXECUTED",
+  "at": "2026-10-17T15:24:47.727916+00:00",
+  "runtime_root": "/workspace/cont52-third-runs",
+  "archive_root": "/workspace/cont52-third-preserved",
+  "coverage": [
+    {
+      "source": "/workspace/cont52-third-runs",
+      "policy": "After all processes stop, archive disjoint phase/preflight/selftest/package-export roots individually; enumerate all children including failures; no child omitted or archived twice"
+    },
+    {
+      "source": "docs/continuation/cont52/evidence/third-preflight-fixture",
+      "policy": "Full archive and restore after quiescence"
+    },
+    {
+      "source": "docs/continuation/cont52/evidence/third-preflight",
+      "policy": "Full archive and restore after quiescence; dependency and browser receipts"
+    },
+    {
+      "source": "docs/continuation/cont52/evidence/candidate-third",
+      "policy": "Full frozen-source and round-4 evidence archive and restore once final outputs quiesce"
+    },
+    {
+      "source": "docs/continuation/cont52/evidence/harness-third",
+      "policy": "Full archive and restore; also included in frozen inputs"
+    },
+    {
+      "source": "docs/continuation/cont52/planning and review new third files",
+      "policy": "Copy only this round files to new metadata closure snapshot, preserving metadata; fully archive and restore snapshot at explicit cutoff; later Git readback separately retained and not claimed inside earlier archive"
+    },
+    {
+      "source": ".pytest_cache and var if created this round",
+      "policy": "Inventory and archive if nonempty; distinguish pre-existing files and do not overwrite"
+    },
+    {
+      "source": "/workspace/cont52-venv, /workspace/cont52-third-tools, apps/web/node_modules",
+      "policy": "Dependencies retained in place; locks and installed version receipts preserved, not runtime archives"
+    }
+  ],
+  "archive_caps_bytes": {
+    "backend": 1073741824,
+    "all_other_combined": 1073741824
+  },
+  "restore_budget_bytes": 9663676416,
+  "failure_buffer_bytes": 4831838208,
+  "buffer_policy": "Reallocate only after measured disjoint source logical/allocated totals and independent review; account originals+archive+restore together; never delete",
+  "verification": "All retained regular content SHA256, mode, uid/gid, mtime_ns, symlink target; require nonempty full restoration; sockets recorded unavailable; no application restart recovery claim",
+  "old_19_groups": "Historical receipts only; do not access or copy old environment runtime or archives",
+  "offsite_backup": false
+}

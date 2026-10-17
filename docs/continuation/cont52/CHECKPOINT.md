@@ -1,60 +1,21 @@
-# 当前交接：CONT52 未发布，修复后完整验收容量阻塞
+# CONT52 第三环境最终验收交接
 
-2026-10-17 新环境已完成 CONT52 实施、四角色开发与独立复核。既有 COMPARISON 五臂 × 七场景压力矩阵、逐候选数值阈值、不可变进度链及完整离线重算已实现；不重复三臂方案、不升级234项状态、不启用实盘。
+当前状态：同一冻结身份的完整工程验收通过；21个主保全根、selftest及元数据闭包共23组文件恢复通过（148,124成员、111,728非空文件、零差异）。独立保全复核通过。工程终审结论见acceptance.md；最终文档闭包实收据见planning/third-environment-final-closure-receipt.json，正式发布SHA以后截止远端回读为准。此前交接原文完整保留在 [CHECKPOINT-before-third-environment.md](planning/CHECKPOINT-before-third-environment.md)。
 
-候选1单次完整后端3041通过/1失败；旧治理身份provider兼容回归已修复且原失败保留。候选2单次完整后端3042通过、前端53通过、构建通过；完整浏览器两次失败分别为本地venv路径与新脚本复用已封存样本。环境路径已修复；新脚本采用独立2018样本，真实封存状态下定向回归PASS且原守卫仍409。详见review/acceptance.md与DEFECTS.md。
+本环境仅接续 `continuation/cont52-new-environment` 的 `760d9f0beb0c82e15783df6b1e37385f3d77b2b4`，未访问、唤醒、删除或改动两个旧环境。新冻结前提交 `6eabfd67fc8ca746290bcbb9aee15f44eb7b757d`；产品/测试477文件摘要 `c6430b657285a7994a3884f6edfb32f031eb74b58908e3d74e9af6e1d07c8172`，与续接修复版一致。冻结清单 [final-source-candidate-third.json](planning/final-source-candidate-third.json) 自身SHA256为 `4c8d53090742d93b8b35388ece3e8c49c570cb4b8830fb3dd054640bc00e44cd`。冻结后未改产品、测试、打包输入或元数据。
 
-脚本属于冻结身份，修复后源码已变化。RELEASE.json明确UNRELEASED_BLOCKED_CAPACITY，planning/post-repair-source.json只是待冻结清单。禁止把候选2的3042/53转记当前源；完整浏览器、24正例+2反例隔离包以及修复后同源全集尚未完成。v0.52.0-rc.1不是已发布版本。仅同步工作分支，main与versions/v0.51.0-rc.1保留e783d3bb5dc88d36f5c9adbcf6bfb19f443064b0。
+本轮唯一后端全集3042通过、0失败、0错误、0跳过；前端53通过、0失败/跳过；构建通过；完整47 Node+1 Python浏览器旅程通过；隔离包24正例与2反例通过，283 payload逐字节核验。证据统一见 [candidate-third/round-4](evidence/candidate-third/round-4)，不拼接历史候选计数。新浏览器压力旅程在旧试用流程真实封存共享窗口之后使用独立2018年80会话窗口，原封存保护仍409。schema6→7与旧版本保护预检15通过；首次错误测试路径命令退出4、零测试，其失败记录和现场原样保留。
 
-两个后端现场均已在/workspace/cont52-preserved完整归档并逐文件恢复核验，其余运行和证据保全收据见planning/preservation-coverage-plan.json。原件与失败现场不删除；文件恢复不等同应用启动恢复，socket通信无法保全。当前新候选完整开发/验收/再次保全峰值不足；最终精确可用量与至少所需下限见planning/resume-capacity.json。增加监测预算不增加磁盘。
+交付包 [cont52-package.zip](evidence/candidate-third/round-4/package-delivery/cont52-package.zip) SHA256为 `43583dbf0ca9a05523fb333b20377bda8b0f6639a89b31f297675669987a0460`。包内旧release_id文字含candidate1，不用于识别当前候选；以本次冻结、source摘要、清单和zip摘要为准。隔离包使用相同锁定Python环境，验证提取字节及离线CLI，未重新安装独立venv、启动API应用或执行整应用升级恢复。实际迁移测试另有证据，不能混称包内恢复。
 
-接续顺序：保留本环境全部原件/归档；先落实额外空间或另一个受支持环境并重新逐盘、依赖、锁、工作树核验；读取当前未发布工作分支和独审；重算完整峰值，冻结全部产品/测试/元数据后执行一次完整适用后端、全前端、47 Node+1 Python全浏览器、全部隔离包、独立手算及内容/元数据/链接/非空恢复。全部通过后才同步版本分支/main，回读完整SHA。不拼历史计数，不覆盖失败，不删除腾空间。
+独立手算和黄金场景见 [third-environment-golden-review.md](review/third-environment-golden-review.md)，终审见 [third-environment-final-review.md](review/third-environment-final-review.md)，权威验收结果以 [acceptance.md](review/acceptance.md) 为准。RELEASE.json的冻结状态明确依赖外部验收，不能只根据VERSION判断已发布。
 
-Python3.12.14锁定29项、Node24.19/pnpm11.19锁定前端已安装；系统Chromium154实测可用，Playwright下载403证据保留。仓库.venv为本地绝对路径软链，保留而不提交，恢复环境须自行建立正确路径。旧环境未操作。234项仍19 implemented/185 partial/26 not_implemented/4 blocked；真实行情合法来源与缓存更新授权未知，Windows/真实接口未验，真实前向0/至少60交易日。
+已知文档缺陷：README首行仍标v0.51/CONT51，末尾CONT52章节及VERSION、RELEASE和发布说明为0.52。独审判定不阻断本次限定工程发布；为保持已完成验收的冻结身份，本轮不再修改该打包输入，不宣称所有版本文字一致。
 
----
-以下为历史阶段记录（不代表当前状态）：
+容量基线workspace可用31,706,374,144B；完整预算27.5GiB（含2GiB不动预留），覆盖依赖、所有本轮现场、完整恢复、归档和失败缓冲。Python锁29项、pnpm11.19.0冻结锁、Playwright1.56.1配系统Chromium154实测兼容。本轮未尝试被拒绝的浏览器下载域名。`.venv`是本地绝对路径软链，不提交；新环境须按锁安装并建立正确路径。
 
-# CONT52：既有五臂比较的执行压力与数值阈值复核
+原始运行全部留在 `/workspace/cont52-third-runs`，持久归档和完整文件恢复留在 `/workspace/cont52-third-preserved`。保全执行索引见 [third-environment-preservation-execution.json](planning/third-environment-preservation-execution.json)。逐内容SHA256、mode、uid/gid、mtime_ns、符号链接目标与非空恢复证明独立核验；socket IPC不可恢复，ACL/xattrs/atime/ctime不在便携归档合同中。文件恢复不等于应用启动恢复，同环境副本不等于异地备份。依赖保留在原位，版本/锁据已保全；正常运行程序自行清理的瞬态文件不被称作可恢复的保留文件。
 
-状态：**BLOCKED（完整开发验收容量）**。本轮只读调查并新增小型规划文件；没有产品代码、发行元数据或旧证据修改，没有测试、服务启动、安装或删除。基线v0.51.0-rc.1的main与版本分支最终SHA均为`e783d3bb5dc88d36f5c9adbcf6bfb19f443064b0`；[最终远端读回](planning/v51-final-remote-readback.json)补足首个代码提交42f2ce5与最终文档提交的区别。
+发布门禁：保全与独审完成、最终文档闭包通过、冻结复核不变、远端main/v51基线没有意外推进，才按已有授权原子快进工作分支、versions/v0.52.0-rc.1及main；禁止强推。后续完整远端SHA、VERSION/RELEASE/验收文件与五阶段收据读回单独持久保留在 /workspace/cont52-third-preserved/publication-readback.json，不属于更早证据归档截止点。终态以该实际回读为准，不能将推送计划称为已发布。
 
-## 已去重的下一完整用户成果
-
-按总计划WP3，选择现有COMPARISON五臂比较的运行前执行压力登记、数值阈值筛查、全分支报告与离线重建。原需求RQ-Q15/Q19/Q20/Q21/P059的对应原文、现状及八旅程在[源码差距与验收范围](planning/comparison-stress-source-gap-analysis.md)。这是限定工程流程，非全条款关闭。详细输入schema与执行预算仍需容量就绪后冻结，本文不称已实现。
-
-用户沿已有单组合→比较入口，固定完整五臂及压力场景/阈值，执行后看到真实账本、失败/不适用/未执行事实和逐项筛查，再下载在隔离目录重算。复用已有参数、变换和评价器；原五臂、两项退出和旧包不减少。WF三臂压力执行器与训练预算/选择暴露门禁不能硬套，固定预测的训练不适用、外部历史未知和POST_HOC事实分列；threshold_screen PASS不自动升级研究结论、策略准入或实盘。
-
-初查单组合平行三臂建议因页面已嵌入ComparisonResearch而被独审否决，见[去重审查](review/scope-review.md)。不得将已有基准/统计/五臂能力或v51预测诊断重复记为新完成。
-
-验收必须涵盖八完整旅程：正常登记—执行—报告—复核；独立手算；阈值/样本边界；适用性与受阻；身份和旧版兼容；权限及篡改；真实进程中断/预算恢复；最终同源全集/全部浏览器/旧包加新包及独审。开展四轮有不同目的验证，保留失败，不拼接结果冒充完整最终通过。
-
-## 资源阻塞与可行前提
-
-[容量独审](review/capacity-review.md)基于v51原始观测，保留原各项预算：workspace完整最低free 1,360,003,072B；tmp完整最低free 8,606,711,808B。tmp含三轮256/256/512MiB、最终后端5.5GiB、浏览器/包、归档暂存及余量；workspace含全部证据、256MiB持久归档和余量。归档不重复累计，现有现场占用也不重复扣除。新功能增长还须再估，不能把该下限保证为足够上限。
-
-08:43:38实际free为workspace964,902,912B、tmp3,245,506,560B，分别缺395,100,160B和5,361,205,248B；[现场收据](planning/latest-readonly-state.json)保留。文档落盘会少量改变free，启动前需重新测量。保留所有现有数据时，可由环境提供方增加至少约400MiB workspace和5GiB tmp净可用空间，或保留原环境另提供依赖就绪后满足上述逐盘free的新独立环境。当前没有已暴露、可执行的工程卷扩容工具，也没有证实无删除改布局能补足缺口。此报告不采购、不扩权、不创建替代环境、不请求或暗用删除权限。
-
-当前只读规划不超过1MiB。既有07:08:47专项批准五缓存清理早已执行完毕、授权用尽；“未删除”仅指后续v51验收保全及本次规划，不抹掉此前清理事实。归档仍须workspace保存，不能唯一留tmp；同环境副本非异地备份，所有旧原件继续保留。
-
-## 全范围与外部限制
-
-[234基线](planning/234-baseline.json)逐条保留原ID/定位/状态/已实现范围/缺口与原矩阵hash；19 implemented /185 partial /26 not_implemented /4 blocked未变。它是完整范围保留，不冒称本轮重新逐条完成源码验收；旧矩阵文字落后部分以已交付证据单列，不用静态规划升级。真实行情/总收益来源授权UNKNOWN，Windows、真实接口、策略效果和至少60个真实有效交易日前向观察分别待验，实盘关闭。
-
-## 规划独审结论
-
-[修订范围独审](review/scope-review-r2.md)确认COMPARISON五臂压力/数值筛查是真实增量；两份需求映射残留的PORTFOLIO身份已修正并读回。规划可接受，工程实施仍BLOCKED。只将本次小型分析同步planning/cont52-comparison-stress分支；不改已发布main或v0.51版本分支，不建立新产品版本。
-
-## 新环境接续（2026-10-17，当前）
-
-此前容量BLOCKED是旧环境历史，不是本轮状态。用户已批准保留旧环境另开干净环境；当前基线与规划SHA已核，旧环境未访问/删除/修改。新环境安装29项Python锁定依赖及前端锁成功，系统Chromium实测可用，完整逐盘预算与独审见planning/new-environment-contract.md和review/new-environment-preflight.md。
-
-已实现既有五臂七场景、逐候选阈值、物理attempt/fence进度、发布/离线完整重算，以及business6→7正式迁移与bootstrap持久标记。四角色实施及独立QA使用互斥文件所有权，身份见planning/implementation-task.json。开发轮量化20、前端5、集成旧五臂23、独立与真实进程22、迁移44及最终定向68通过分别保留，不能相加冒称最终全集。新增真实浏览器attempt2通过，attempt1失败保留。
-
-当前进入候选冻结准备，最终后端单次全集、完整前端/构建、全浏览器、24正例+2反例隔离包和完整保全尚待执行；review/acceptance.md仍PENDING。版本0.52.0-rc.1尚未发布。
-
-GitHub CLI元数据查询Forbidden，但授权连接器确认private/push，git main及v51完整SHA仍e783d3bb5dc88d36f5c9adbcf6bfb19f443064b0。所有旧数据与失败现场保留。真实来源授权/Windows/真实接口/影子适配/0至至少60日自然观察限制不变。
-
-## Candidate-1 最终全集结果及修复
-
-冻结cd76133c候选1完整后端3041通过、1失败，未验收/未发布；失败为旧治理历史查询代码身份provider的零参兼容回归，原测试保留，产品修复后定向6通过。原现场正在持久全归档/完整恢复核验。准备重新核算峰值容量和candidate-2，不拼接历史通过数。
+总体234项仍19 implemented /185 partial /26 not_implemented /4 blocked。本包只覆盖既有COMPARISON五臂×七场景压力、数值阈值、执行进度与完整离线重算的Q15/Q19/Q20/Q21/P059增量；未扩建重复三臂产品。真实来源授权未知，Windows与真实接口未验，真实前向观察0/至少60交易日，模拟不替代真实。实盘关闭，无交易、凭证创建、权限扩张或付费。
