@@ -426,6 +426,7 @@ def recover_publications(var_dir):
     init_artifacts(var_dir)
     limit = max(1, min(10000, ARTIFACT_SCAN_LIMIT))
     report = {'published': [], 'quarantined': [], 'deferred': [], 'checked': 0, 'scan_limit': limit, 'truncated': False, 'has_more': False, 'next_cursor': None}
+    records = []
     # Same order as business job -> catalog publisher. Cross-process SQLite write
     # locks prevent observing an in-flight writer as an uncommitted orphan.
     try:
@@ -465,4 +466,32 @@ def recover_publications(var_dir):
                              (json.dumps(report['next_cursor']) if report['has_more'] else None,))
     except sqlite3.OperationalError:
         report['deferred'].append('BUSY_DATABASE')
+    # A canonical artifact may have become PUBLISHED before its domain pointer
+    # was activated. job_result owners use independent read-only connections:
+    # they cannot see the pointer updates until the scan transaction commits.
+    # Recheck only responses already encountered in this bounded scan, once,
+    # after that commit. Do not rescan, advance the cursor or weaken ownership.
+    pending_responses = [r['id'] for r in records
+                         if r['owner_kind'] == 'job_result' and r['id'] in report['deferred']]
+    report['dependency_rechecks'] = 0
+    if pending_responses and 'BUSY_DATABASE' not in report['deferred']:
+        resolved = []
+        try:
+            with database(var_dir), database(var_dir, 'research_catalog.sqlite'):
+                for identifier in pending_responses[:limit]:
+                    report['dependency_rechecks'] += 1
+                    record = _record(var_dir, identifier)
+                    if record['state'] == 'QUARANTINED': continue
+                    if _owner_state(var_dir, record) != 'COMMITTED': continue
+                    try:
+                        _publish_committed(var_dir, identifier)
+                        resolved.append(('published', identifier))
+                    except (HTTPException, OSError, ValueError, KeyError, TypeError):
+                        _quarantine(var_dir, record, 'COMMITTED_INTEGRITY_FAILURE', move_final=False)
+                        resolved.append(('quarantined', identifier))
+            for outcome, identifier in resolved:
+                report[outcome].append(identifier)
+                report['deferred'].remove(identifier)
+        except sqlite3.OperationalError:
+            report['deferred'].append('BUSY_DEPENDENCY_RECHECK')
     return report

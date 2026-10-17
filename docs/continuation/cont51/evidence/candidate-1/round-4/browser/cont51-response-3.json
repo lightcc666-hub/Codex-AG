@@ -1,0 +1,150 @@
+{
+  "label": "创建本地训练实验",
+  "url": "/model-experiments",
+  "status": 201,
+  "value": {
+    "id": "mex_7282af28b33849ec97b181e8698fb1ff",
+    "name": "CONT51模型协议编辑后",
+    "created_at": "2026-10-17T08:11:44.014254+00:00",
+    "status": "DRAFT",
+    "config": {
+      "prediction_protocol": {
+        "question": "运行前固定预测诊断是否保留完整分母",
+        "hypothesis": "方向与窗口不随结果改变，未知不补零",
+        "primary_diagnostic": "IC",
+        "diagnostic_spec": {
+          "version": "prediction-diagnostics-v1",
+          "group_count": 3,
+          "score_direction": "HIGHER_IS_BETTER",
+          "minimum_cross_section": 3,
+          "minimum_group_size": 1,
+          "windows": []
+        },
+        "evaluation_cutoff": "2023-04-21T23:59:59.999999+08:00"
+      },
+      "name": "CONT51模型协议编辑后",
+      "dataset_id": "ds_73b68290964af9305c7f52aa",
+      "research_view_id": null,
+      "max_rows": 20000,
+      "max_seconds": 30,
+      "factors": [
+        "momentum",
+        "volatility"
+      ],
+      "lookback": 5,
+      "horizon": 1,
+      "candidate_alphas": [
+        0.1,
+        1,
+        10
+      ]
+    },
+    "config_sha256": "3ce97a28dc9de80e56eb46d42c37f5e8dd71b7ed23aa118eca29c2db4ca9ae84",
+    "configuration_snapshot": {
+      "origin": "LEGACY_INLINE_DEFAULTS",
+      "version_id": null,
+      "version_sha256": null,
+      "effective_parameters": {
+        "factors": [
+          "momentum",
+          "volatility"
+        ],
+        "lookback": 5,
+        "horizon": 1,
+        "candidate_alphas": [
+          0.1,
+          1,
+          10
+        ],
+        "max_rows": 20000,
+        "max_seconds": 30
+      },
+      "scope": "local_model_research_only",
+      "raw_input": null
+    },
+    "configuration_snapshot_sha256": "09550df4acc3c7a85bfcd5c31298143b6dbd07506ccbfc3e1cd8750af73e0ce6",
+    "implementation_version": "daily-ridge-v1",
+    "allowed_modes": [
+      "research"
+    ],
+    "auto_promotion": false,
+    "external_calls": 0,
+    "environment": {
+      "code_sha256": "5630ea56e8a1d6a635420d96f6dfe960b84d562c768e941c149287b3a9b40bec",
+      "dependency_lock_sha256": "39545a4d069926acff795d46b7fc56db1b86cf2a14d1df9349b168efbd5836fc",
+      "python": "3.12.14",
+      "numpy": "2.2.5"
+    },
+    "data": {
+      "id": "ds_73b68290964af9305c7f52aa",
+      "synthetic": true,
+      "source": "cont51-owned-synthetic-fixture",
+      "license": "SELF-AUTHORED",
+      "content_sha256": "73b68290964af9305c7f52aa4f2b5265889eff52ee28c79411b71831074818a8",
+      "sha256": "8889abc107f0149ad2942af15484d0b24a27eaa56fbe800d4f503a1712935722",
+      "row_count": 240
+    },
+    "prediction_protocol": {
+      "family": "MODEL",
+      "scope": "TEST",
+      "proposal": {
+        "question": "运行前固定预测诊断是否保留完整分母",
+        "hypothesis": "方向与窗口不随结果改变，未知不补零",
+        "primary_diagnostic": "IC",
+        "diagnostic_spec": {
+          "version": "prediction-diagnostics-v1",
+          "group_count": 3,
+          "score_direction": "HIGHER_IS_BETTER",
+          "minimum_cross_section": 3,
+          "minimum_group_size": 1,
+          "windows": []
+        },
+        "evaluation_cutoff": "2023-04-21T23:59:59.999999+08:00"
+      },
+      "input_identity": {
+        "dataset_id": "ds_73b68290964af9305c7f52aa",
+        "data_sha256": "8889abc107f0149ad2942af15484d0b24a27eaa56fbe800d4f503a1712935722",
+        "content_sha256": "73b68290964af9305c7f52aa4f2b5265889eff52ee28c79411b71831074818a8",
+        "configuration_version_sha256": null,
+        "research_view": null,
+        "environment": {
+          "code_sha256": "5630ea56e8a1d6a635420d96f6dfe960b84d562c768e941c149287b3a9b40bec",
+          "dependency_lock_sha256": "39545a4d069926acff795d46b7fc56db1b86cf2a14d1df9349b168efbd5836fc",
+          "python": "3.12.14",
+          "numpy": "2.2.5"
+        },
+        "requested_config_sha256": "b368426eb8334260e6cfa6a4a22f37f6c496d8cff65c014b14908e3816656012",
+        "protocol_code": {
+          "prediction_protocol.py": "c8871314256ca052f5437b29c9d2067eb0cf4c1398fba20252d77146ef0b2512",
+          "prediction_diagnostics.py": "390262e5cbec69b5c074c0b72c809fba9589c14909d96c58cb96cef1012e2253",
+          "models.py": "5630ea56e8a1d6a635420d96f6dfe960b84d562c768e941c149287b3a9b40bec",
+          "walkforward_research.py": "3180b0dbb673fb05bf7786784fe84e49750e182c973a06deee3e872e593f6a67",
+          "research_training_replay.py": "85a37455c990320c40cfa9da5e5561bdfe13ecd19493cab48962d3d49a419835",
+          "unified_replay.py": "38c6f5d530ac2a8385ef3bf5dd1c7d5c1fe7bab0f506b88a6a7bffa6776f7d7b"
+        }
+      },
+      "budget": {
+        "authority": "MODEL_TRAINING_BUDGET",
+        "limits": {
+          "max_rows": 20000,
+          "max_seconds": 30
+        },
+        "campaign_id": null
+      },
+      "semantics": "PRE_RUN_FROZEN_NOT_HISTORICAL_BLIND",
+      "blind_status": "NOT_ESTABLISHED",
+      "warnings": [
+        "HISTORICAL_EXPOSURE_NOT_RESET",
+        "NO_CALIBRATED_SIGNIFICANCE_OR_PROMOTION",
+        "MARKET_PERMISSION_UNKNOWN"
+      ],
+      "version": "pre-run-prediction-protocol-v1",
+      "created_at": "2026-10-17T08:11:44.014450+00:00",
+      "frozen_at": "2026-10-17T08:11:44.014450+00:00",
+      "actor": "owner",
+      "configuration_sha256": "3ce97a28dc9de80e56eb46d42c37f5e8dd71b7ed23aa118eca29c2db4ca9ae84",
+      "cutoff_policy": "FIXED_DECLARED_HISTORICAL_CUTOFF",
+      "protocol_sha256": "f4a559e0b0ddd8d4f75d6b098b26a96bf999f9d67de06afef529759044b28dc2"
+    }
+  }
+}

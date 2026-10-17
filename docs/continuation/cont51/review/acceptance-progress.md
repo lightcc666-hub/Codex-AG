@@ -1,0 +1,35 @@
+# CONT51 独立验收进度：PENDING
+
+本文件不是最终PASS。只读预备复核，未启动/重复测试、未修改冻结产品/元数据/harness。当前后端coordinator仍RUNNING，不据进度点推断终态。
+
+已读r2 harness独审、DEFECTS及JOURNEYS。H2原冻结历史清单引用错误发生在build子进程前；原freeze和脚本/metadata副本保留，r2修正为真实CONT48三清单，不跳过保护。独审记录原漏核已明确，不能拿第一版静审作运行保证。r2为本轮统一最终身份，不拼接r1结果。
+
+r2冻结source466文件、SHA0a79e3ee1417da70457cfd5df508dfb0637db4deb4357514723fdcdb3c328800。已逐项复算r2 metadata_files与当前文件一致，v50历史完整copy的准入独审仍适用；source_inventory现由r2冻结绑定，旧r1 metadata留存。
+
+最终build记录exit0/coordinator PASS，最终frontend记录exit0/coordinator PASS；两者source/payload/history unchanged均true，来源同r2产品hash。frontend真实日志为48passed、0fail/cancel/skip。构建和前端通过不意味着后端、浏览器或隔离包已通过。
+
+234基线已重新逐字段与docs/requirements-audit.json比较：234唯一范围、全部复制字段一致，源SHA a1b4e93be36197ced9768f2b76518b85b10876b4131799b2c313e58d848baef3。状态19 implemented/185 partial/26 not_implemented/4 blocked未升级。八旅程是本包有限验收映射，不等于整个RQ或S1完成。
+
+原失败持续保留：D1真实MODEL依赖恢复；T1/T2测试合同假设；H1定向预算末端检查；B1第三轮空间超限FAIL；T3浏览器route处理竞态；H2冻结历史清单错误。修复补验独立绑定源码，不能把各轮数字相加代替最终全集。DEFECTS中D1标题仍为“修复中”，与已修定向重测事实有历史措辞差异；最终验收应明确最终全集结论后再标当前状态，不覆盖原失败。
+
+待最终终审：同r2后端完整JUnit/记录终态及五日实际导出算术事实；全部浏览器实际名单与两个协议真实下载/错锚拒绝；23个隔离案例输入/包hash/重算结果；八组保全完整成员/元数据/链接/恢复抽样/总预算及归档实际hash；冻结源、metadata、dist、历史保护全程未变；实际未提交历史文件保护与私有同步读回。未齐前保持PENDING。
+
+任何最终产品/metadata改动须重新绑定并执行完整验收。Windows、真实接口/行情资格、真实前向和工程测试分别报告；预测诊断不是交易收益、显著性或生产批准，实盘关闭。
+
+## 最终后端及浏览器终态独立读回
+
+r2最终后端JUnit为2978 tests、0failures、0errors、0skips，JUnit1316.583秒；原日志2978 passed/4 warnings/1316.60秒，外层记录1318.358秒，两者测量范围不同。后端coordinator PASS且source/payload/dist/history/helper unchanged全部true。完整browser记录exit0、477.487秒，coordinator同样PASS和全部守卫true。两份原日志SHA与record精确一致。
+
+再次逐文件复算466源码、8metadata、5harness均匹配r2；当前dist三文件size/hash也匹配final-dist。CONT51真实浏览器summary PASS，MODEL/WALKFORWARD两实际下载分别正确独立锚EXACT、错锚REJECTED；迟到preview与编辑失效均true。浏览器有效用例数应按46 Node+1 Python实际名单，不能把PASS文字行数当用例数。
+
+已定位最终后端真实现场五日文件/tmp/c51-candidate1-secondary/candidate-1-backend/py/test_actual_model_export_five_0/independent-five-session-export-arithmetic.json，SHA dfcdc7f424d63291978def6d37c4d20bdbe8c0760842910790abdb0fa50fcf96。独立读取五日原score/label，用中心化Decimal协方差式（区别测试原始和式）及平均并列rank再次计算，五日IC/rank IC均在1e-26内匹配。synthetic=true，subject mex_9ef1530d1b0e4c78854fd869c6abdde4，实际bundle锚6f5a5d4fac50b666e82d8f6951da95e2a31a26c06be0c0033d8d7135ddaf005b。该临时原件尚需最终workspace完整归档，不能仅保留本报告hash替代现场。
+
+总体仍PENDING：23隔离包与八组完整保全未齐，不提前签最终acceptance。本次没有运行产品测试、复算模型或启动服务，只读证据并独立核算已有五日数值。
+
+## 23隔离包终态独立读回
+
+final-package exit0、coordinator PASS，source/payload/dist/history/helper unchanged全部true。package-result PASS，23唯一case均与trusted-package-inputs对应，逐一核实际输入文件hash、anchor语义摘要、日志hash、result文件hash及终态；有anchor_file_sha256的浏览器case也核字节hash，原15API case该可选字段为空，未误称它们提供此字段。manifest hash与冻结r2文件hash均绑定一致；当前466源码/8metadata/5harness重新核验未变。
+
+发行ZIP SHA256 1b4ce0056ac856b771fa492573cb96f6d89954be3b72aae29b11dc1eed57a59b，与result一致。原21例保留并新增两个新协议浏览器实际下载；全部23终态正常，不把它解释为23个全应用安装。执行范围为隔离包字节与离线CLI，复用锁定Python依赖；未fresh install/独立venv/启动API-worker/备份恢复/执行迁移，receipt明确false。
+
+总体继续PENDING：首组归档收据超过64KiB而失败，原件及INCOMPLETE必须保留；产品验收PASS不能替代八组归档完整性。待修复归档流程独审及全部完整保全终态后才能签最终acceptance。未重复启动任何测试。

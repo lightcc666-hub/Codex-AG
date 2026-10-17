@@ -170,11 +170,23 @@ def _derive(s):
             for n,r in enumerate(facts['runs'],1):
                 require(r['comparison_id']==identifier and r['attempt_no']==n and r['run_kind'] in {'PRIMARY','REPRODUCE'},'COMPARISON_ATTEMPT_SEQUENCE')
                 require((r['run_kind']=='REPRODUCE')==(r['prior_report_id'] is not None),'COMPARISON_REPRODUCTION_LINK')
+    protocol=(obj['facts'].get('prediction_protocol') if family=='MODEL' else obj['content'].get('prediction_protocol') if family=='WALKFORWARD' else None)
+    if protocol:
+        from datetime import datetime
+        require(digest({k:v for k,v in protocol.items() if k!='protocol_sha256'})==protocol['protocol_sha256'],'PREDICTION_PROTOCOL_HASH')
+        require(protocol['semantics']=='PRE_RUN_FROZEN_NOT_HISTORICAL_BLIND' and protocol['blind_status']=='NOT_ESTABLISHED','PREDICTION_PROTOCOL_AUTHORITY')
+        config_hash=obj['facts']['config_hash'] if family=='MODEL' else digest(obj['content']['config'])
+        require(protocol['configuration_sha256']==config_hash,'PREDICTION_PROTOCOL_CONFIG')
+        created=obj['facts']['created_at'] if family=='MODEL' else obj['content']['created_at']
+        require(datetime.fromisoformat(created)<=datetime.fromisoformat(protocol['frozen_at']),'PREDICTION_PROTOCOL_CREATION_ORDER')
     jobs=facts['jobs'];require(len({j['id'] for j in jobs})==len(jobs),'JOB_DUPLICATE')
     for j in jobs:
         require(j['status'] in JOB_STATUSES and isinstance(j['payload'],dict),'JOB_STATUS')
         key={'RULE_BASELINE':'experiment_id','MODEL':'experiment_id','PORTFOLIO':'target_id','COMPARISON':'comparison_id','WALKFORWARD':'plan_id','PERIOD_REPORT':'plan_id'}[family]
         require(j['payload'].get(key)==(plan or identifier),'JOB_SUBJECT')
+        if protocol and (family=='MODEL' or j['payload'].get('phase')=='DEVELOPMENT'):
+            require(j['payload'].get('prediction_protocol_sha256')==protocol['protocol_sha256'],'PREDICTION_PROTOCOL_JOB')
+            require(datetime.fromisoformat(j['created_at'])>=datetime.fromisoformat(protocol['frozen_at']),'PREDICTION_PROTOCOL_BEFORE_JOB')
     for run in facts.get('runs',[]):require(run['job_id'] in {j['id'] for j in jobs},'MISSING_RUN_JOB')
     derived['job_facts']={'count':len(jobs),'states':{state:sum(j['status']==state for j in jobs) for state in sorted({j['status'] for j in jobs})},'history_kind':'CURRENT_SQL_FACT_PROJECTION_NOT_HASH_CHAIN'}
     return derived
@@ -227,12 +239,16 @@ def export_governance(var,family,identifier,scope='DEVELOPMENT'):
             subject=obj(identifier,{'WALKFORWARD':'wf_plan','PERIOD_REPORT':'research_period_report','COMPARISON':'comparison','PORTFOLIO':'target'}[family])
         else:
             table='experiments' if family=='RULE_BASELINE' else 'model_experiments'
-            columns='id,status,created_at,manifest_hash,manifest' if family=='RULE_BASELINE' else 'id,status,created_at,config_hash'
+            columns='id,status,created_at,manifest_hash,manifest' if family=='RULE_BASELINE' else 'id,status,created_at,config_hash,metadata'
             values=query('SELECT '+columns+' FROM '+table+' WHERE id=?',(identifier,));require(len(values)==1,'SUBJECT_NOT_FOUND')
             r=values[0]
             # Keep identity/status/config facts, never numerical result or model artifacts.
             content={k:r[k] for k in ('id','status','created_at','manifest_hash','config_hash') if k in r}
             if family=='RULE_BASELINE':content['manifest']=json.loads(r['manifest'])
+            elif json.loads(r['metadata']).get('prediction_protocol'):
+                model_metadata=json.loads(r['metadata'])
+                content['prediction_protocol']=model_metadata['prediction_protocol']
+                content['prediction_job_id']=model_metadata.get('job_id')
             subject=_hashed({'id':identifier,'family':family,'facts':content})
         plan=identifier if family=='WALKFORWARD' else subject['content']['report_input']['plan_id'] if family=='PERIOD_REPORT' else None
         s={'schema_version':SCHEMA,'subject':{'family':family,'identifier':identifier,'scope':scope,'plan_id':plan},'subject_object':subject,'plan_object':None,'access':None,'trial':None,'facts':{}}

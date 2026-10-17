@@ -1,0 +1,13 @@
+# CONT51 发布元数据最终准入独审
+
+结论：元数据可进入候选冻结与完整验收；不是最终产品验收或发布通过。只读当前文件，未运行测试或改产品/元数据。
+
+原v50完整字节副本planning/RELEASE-v50-before-update.json SHA256为0add5d515ef38ae04276502de3fd199338cf70bc26adec997acb43562d47b538，与修改前独立记录一致。旧candidate_id=candidate-2及prior_candidate_metadata指向v50 candidate-1的链完整存在该历史副本。新v51 candidate_id=candidate-1，移除新文件内旧prior_candidate_metadata，prior_release_metadata指向完整v50副本，未冒用旧候选身份。
+
+逐键比较，原所有26个以_scope结尾的scope字段完全相同；requirements为234范围19/185/26/4、newly_completed空、whole_prd_complete=false、Windows=false、前向0、实盘false等旧事实保持。新增prerun_prediction_protocol_scope仅MODEL TEST/WALKFORWARD DEVELOPMENT OOS，明确事前冻结非历史盲测、完整已标记预测及标签阶段排除、描述性主诊断而非校准通过阈值、旧预算而非新跨家族搜索账本，权限仍NOT_ESTABLISHED/INCONCLUSIVE。
+
+checks仅将acceptance/backend证据/前版历史/失败记录指向CONT51对应路径，原“外部最终验收决定PASS”及CONT44归档丢失说明保留，verification_status仍SEE_FINAL_ACCEPTANCE_EVIDENCE。候选冻结前尚未出现最终source_inventory/acceptance属于计划引用，不是文件已存在或测试已通过的声明。
+
+独立按freeze.py相同SCOPE/EXT重新枚举内容，source_files=466，source_sha256=0a79e3ee1417da70457cfd5df508dfb0637db4deb4357514723fdcdb3c328800，与RELEASE完全相同；VERSION和README首行均0.51.0-rc.1。README CONT42及另旧候选措辞已标历史，当前入口指向CONT51。release notes路径对应新版本。parent_git_commit记录版本来源，不取代后续远端commit读回。
+
+原README及历史metadata合同为不可变候选指向外部结果，新语义一致，未覆盖应保留历史。最终必须先冻结此版本全部源码/元数据，再运行完整适用后端、前端/浏览器/23包，任何后续产品或元数据改变不能沿用本次旧身份通过。此审查不代替五harness完整审查或最终实测。

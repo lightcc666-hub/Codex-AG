@@ -52,14 +52,22 @@ def model_compute(inputs):
     body=m.ModelExperiment.model_validate(inputs['config']);deadline=time.monotonic()+body.max_seconds
     context=_adjustment_context(inputs['adjustment_context'],inputs['reference']) if inputs['adjustment_context'] else None
     records,dates,observed,excluded=m.feature_rows(inputs['rows'],body,deadline,session_dates=inputs['session_dates'],adjustment_context=context)
-    splits,protocol=m.labelled_splits(records,dates,observed,body,context)
+    label_audit=[] if inputs.get('prediction_protocol') else None
+    splits,protocol=m.labelled_splits(records,dates,observed,body,context,audit=label_audit)
     chosen,candidates=m.train_select({'train':splits['train'],'validation':splits['validation']},body,deadline)
     params=chosen['parameters'];baseline={'mean':params['mean'],'scale':params['scale'],'coefficients':[0.]*len(body.factors),'intercept':params['intercept']}
-    return {'split_protocol':protocol,'excluded_samples':excluded,'candidates':candidates,'selected_alpha':chosen['alpha'],
+    result={'split_protocol':protocol,'excluded_samples':excluded,'candidates':candidates,'selected_alpha':chosen['alpha'],
         'training':m.metrics(splits['train'],params),'validation':chosen['validation'],'test':m.metrics(splits['test'],params),
         'baseline':{'type':'training_mean_return','validation':m.metrics(splits['validation'],baseline),'test':m.metrics(splits['test'],baseline)},
         'parameters':params,'training_sample_sha256':digest(splits['train']),
         'feature_schema_sha256':m._feature_schema(body),'feature_order':body.factors}
+    if inputs.get('prediction_protocol'):
+        from . import prediction_protocol as pp
+        binding=inputs['prediction_binding'];pp.verify(inputs['prediction_protocol'],inputs['config'])
+        result['prediction_evaluation']=pp.model_evaluation(inputs['prediction_protocol'],splits,dates,protocol,excluded,params,binding['subject_id'],binding['run_id'],deadline,label_audit=label_audit)
+    elif inputs['config'].get('prediction_protocol'):
+        raise ValueError('FROZEN_PREDICTION_PROTOCOL_REQUIRED')
+    return result
 
 
 def compute(family,inputs):
@@ -126,11 +134,25 @@ def subject_matches(v):
     family=v['family'];snap=v['governance_snapshot'];subject=snap['subject'];obj=snap['subject_object'];inputs=v['inputs']
     if (subject['family'],subject['identifier'],subject['scope'])!=(family,v['identifier'],v['scope']):return False
     if family=='RULE_BASELINE':return obj['facts']['manifest']['config']==inputs['config'] and obj['facts']['manifest']['synthetic'] is True
-    if family=='MODEL':return obj['facts']['config_hash']==digest(inputs['config'])
+    if family=='MODEL':
+        if obj['facts']['config_hash']!=digest(inputs['config']):return False
+        protocol=obj['facts'].get('prediction_protocol')
+        if protocol is not None:
+            return inputs.get('prediction_protocol')==protocol and inputs.get('prediction_binding')=={'subject_id':v['identifier'],'run_id':obj['facts']['prediction_job_id']}
+        return not inputs.get('prediction_protocol') and not inputs['config'].get('prediction_protocol')
     if family=='PORTFOLIO':return obj['content']==inputs['target']
     if family=='COMPARISON':return obj['content']['config']==inputs['config'] and obj['content']['input_hashes']['target']==digest(inputs['target'])
     inner=inputs['envelope']['bundle']
     if family=='WALKFORWARD':
+        numerical_inputs=inner['inputs']['development'] if v['scope']=='FULL' else inner['inputs']
+        protocol=obj['content'].get('prediction_protocol')
+        if protocol is not None:
+            if numerical_inputs.get('prediction_protocol')!=protocol:return False
+            binding=numerical_inputs.get('prediction_binding',{})
+            if binding.get('config')!=obj['content']['config'] or binding.get('subject_id')!=v['identifier']:return False
+            jobs=snap['facts']['jobs']
+            if not any(j['id']==binding.get('run_id') and j['payload'].get('phase')=='DEVELOPMENT' for j in jobs):return False
+        elif numerical_inputs.get('prediction_protocol'):return False
         return inner['provenance']['plan_id']==v['identifier'] and inner['provenance']['scope']==v['scope'] and v['expected']=={'expected_sha256':inner['expected_sha256']}
     return all(inner['report'][key]==obj[key] for key in ('id','kind','content_sha256','content')) and v['expected']=={'expected_sha256':obj['content_sha256']}
 

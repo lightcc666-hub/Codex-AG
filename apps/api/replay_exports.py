@@ -75,6 +75,10 @@ def export_inputs(family,identifier,scope,request):
         inputs={'rows':rows,'config':result['config'],'session_dates':research['session_dates'] if research else meta.get('session_dates'),
             'adjustment_context':context,'reference':reference,'synthetic':True}
         expected={key:result[key] for key in replay.MODEL_KEYS}
+        if result.get('prediction_protocol'):
+            inputs['prediction_protocol']=result['prediction_protocol']
+            inputs['prediction_binding']={'subject_id':result['id'],'run_id':result['job_id']}
+            expected['prediction_evaluation']=result['prediction_evaluation']
         expected.update({key:artifact[key] for key in ('parameters','training_sample_sha256','feature_schema_sha256','feature_order')})
         return inputs,expected
     if family=='PORTFOLIO':

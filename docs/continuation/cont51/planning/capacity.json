@@ -1,0 +1,71 @@
+{
+  "at": "2026-10-16T13:10:50.798427+00:00",
+  "status": "BLOCKED_COMPLETE_ACCEPTANCE_CAPACITY",
+  "deletion_authorized": false,
+  "tests_started": false,
+  "current_free_bytes": {
+    "/workspace": 1093640192,
+    "/tmp": 2222141440
+  },
+  "prior_gate_bytes": {
+    "/workspace": 1342177280,
+    "/tmp": 7247757312
+  },
+  "next_gate_bytes": {
+    "/workspace": 1342177280,
+    "/tmp": 8321499136
+  },
+  "preparation_reserve_bytes": {
+    "/workspace": 17825792,
+    "/tmp": 16777216
+  },
+  "additional_needed_bytes": {
+    "/workspace": 266362880,
+    "/tmp": 6116134912
+  },
+  "reason_for_tmp_increase": "Retain all runtimes and staging; add explicit256MiB archive staging to original6.75GiB plan, never assume observed compression ratio is a guaranteed upper bound. Full development-to-delivery plan also retains three targeted rounds, each cumulative256MiB including failures, separate from final acceptance.",
+  "prior_actual_bytes": {
+    "backend_tmp_peak_net": 5304258560,
+    "browser_workspace_peak_net": 297979904,
+    "runtime_archive_workspace_allocated": 87924736,
+    "runtime_archive_tmp_staging_allocated": 87904256
+  },
+  "next_budget_bytes": {
+    "workspace_evidence": 536870912,
+    "workspace_archive": 268435456,
+    "workspace_reserve": 536870912,
+    "tmp_backend": 5905580032,
+    "tmp_browser_allowance": 268435456,
+    "tmp_package": 536870912,
+    "tmp_archive_staging": 268435456,
+    "tmp_reserve": 536870912,
+    "tmp_development_retained": 805306368
+  },
+  "available_supported_resize_tool": false,
+  "resize_claim_scope": "Current callable execution/tool catalog; does not assert host provider cannot resize outside these tools",
+  "no_deletion_options": [
+    "Platform supplies at least the per-mount additional net usable bytes, then remeasure after preparation",
+    "New isolated execution environment preserving this environment; after checkout/dependencies have at leastworkspace1.25GiB+17MiB andtmp7.75GiB+16MiB free, mounts verified independently"
+  ],
+  "engineering_source_not_modified": true,
+  "analysis_artifact_budget_bytes": 1048576,
+  "planning_is_not_acceptance": true,
+  "capacity_measurement_at": "2026-10-16T13:07:44Z",
+  "preparation_reserve_includes_this_analysis": true,
+  "final_acceptance_only_next_gate_bytes": {
+    "/workspace": 1342177280,
+    "/tmp": 7516192768
+  },
+  "final_acceptance_only_additional_needed_bytes": {
+    "/workspace": 266362880,
+    "/tmp": 5310828544
+  },
+  "development_rounds": {
+    "rounds": 3,
+    "tmp_cumulative_per_round_bytes": 268435456,
+    "tmp_total_bytes": 805306368,
+    "workspace_total_evidence_within_existing_512MiB": true,
+    "failed_attempts_included_not_extra": true,
+    "scope": "Planning assumption, not measured new workload; each round keeps all attempts within its cumulative cap. Stop/rebudget if necessary; never borrow final acceptance reservation."
+  }
+}

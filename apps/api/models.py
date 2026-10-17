@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .core import database, db, digest, now, uid
+from . import prediction_protocol as pp
 from .data import get_dataset_manifest, load_rows
 from .artifact_publication import owner_reference, pending_guard, pending_value
 from .artifact_publication import register_owner, stage_file, bind_after_commit, verify_publication, verify_registered_path
@@ -72,7 +73,7 @@ def init_db(var_dir):
         """)
 
 
-class ModelExperiment(BaseModel):
+class ModelExperiment(pp.ProtocolInput):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(default="价量岭回归研究", min_length=1, max_length=120)
     dataset_id: str = Field(pattern=r"^ds_[0-9a-f]{24}$")
@@ -225,7 +226,7 @@ def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_con
     return records, dates, observed, excluded
 
 
-def labelled_splits(records, dates, observed, config, adjustment_context=None):
+def labelled_splits(records, dates, observed, config, adjustment_context=None, *, audit=None):
     """Separate label builder: future open prices are never feature inputs."""
     n = len(dates)
     train_end, validation_end = int(n * .6), int(n * .8)
@@ -236,18 +237,26 @@ def labelled_splits(records, dates, observed, config, adjustment_context=None):
         index = sample["date_index"]
         for name, (start, end) in bounds.items():
             label_end_index = index + gap
-            if not start <= index < end or label_end_index >= end:
+            if not start <= index < end:
+                continue
+            event={'symbol':sample['symbol'],'date':sample['date'],'partition':name,'status':'EXCLUDED','reason':'LABEL_CROSSES_PARTITION_BOUNDARY'}
+            if label_end_index >= end:
+                if audit is not None:audit.append(event)
                 continue
             entry = observed.get((sample["symbol"], dates[index + 1]))
             final = observed.get((sample["symbol"], dates[label_end_index]))
             if entry is None or final is None:
+                if audit is not None:audit.append({**event,'reason':'LABEL_ENTRY_OR_FINAL_MISSING'})
                 continue
             adjustment=None
             if adjustment_context is not None:
                 from .research_adjustments import adjusted_label
                 window=[observed.get((sample['symbol'],dates[i])) for i in range(index+1,label_end_index+1)]
-                if any(row is None for row in window):continue
+                if any(row is None for row in window):
+                    if audit is not None:audit.append({**event,'reason':'ADJUSTED_LABEL_WINDOW_MISSING'})
+                    continue
                 adjustment=adjusted_label(window,adjustment_context,{},label_available_at=final['available_at'],session_dates=dates)
+            if audit is not None:audit.append({**event,'status':'LABELLED','reason':None})
             label = adjustment['log_return'] if adjustment else math.log(float(final['open'])) - math.log(float(entry['open']))
             splits[name].append({**sample, "label": label, "entry_date": dates[index + 1],
                                  "label_end": dates[label_end_index], "label_available_at": final["available_at"]})
@@ -391,15 +400,44 @@ def capabilities():
             "holdout_policy": "record_each_access; repeated snapshot windows are exploratory; no production evidence"}
 
 
+def _prediction_preview_arguments(body,request):
+    meta=get_dataset_manifest(request.app.state.var_dir,body.dataset_id)
+    from .research_access import read_bounds
+    read_bounds(request.app.state.var_dir,meta)
+    from .data_withdrawals import assert_dataset_active
+    assert_dataset_active(request.app.state.var_dir,body.dataset_id)
+    from .model_config import get_version
+    published=get_version(request.app.state.var_dir,body.configuration_version_id) if body.configuration_version_id else None
+    parameters=published['parsed'] if published else body.model_dump(mode='json')
+    view=None
+    if body.research_view_id:
+        from .portfolio_research import read_object
+        from .research_views import _sources,transform_identity
+        from .research_adjustments import AdjustmentView
+        view=read_object(request.app.state.var_dir,body.research_view_id,'research_view')
+        if view['content']['dataset_id']!=body.dataset_id or view['content']['dataset_sha256']!=meta['content_sha256'] or view['content']['transform_sha256']!=transform_identity():pp.fail('PREDICTION_VIEW_IDENTITY')
+        _sources(request.app.state.var_dir,AdjustmentView.model_validate(view['content']['spec']))
+    identity={'dataset_id':meta['id'],'data_sha256':meta['sha256'],'content_sha256':meta['content_sha256'],
+              'configuration_version_sha256':published['sha256'] if published else None,
+              'research_view':view['content_sha256'] if view else None,'environment':_source_identity()}
+    budget={'authority':'MODEL_TRAINING_BUDGET','limits':{k:parameters[k] for k in ('max_rows','max_seconds')},'campaign_id':None}
+    return identity,budget
+
+@router.post('/model-experiments/preview')
+def preview_experiment(body:ModelExperiment,request:Request):
+    identity,budget=_prediction_preview_arguments(body,request)
+    return pp.preview(body,'MODEL',identity,budget)
+
 @router.post("/model-experiments", status_code=201)
 def create_experiment(body: ModelExperiment, request: Request):
     from .model_config import get_version, PARAMETERS
+    protocol_preview=pp.prepare(body,'MODEL',*_prediction_preview_arguments(body,request)) if body.prediction_protocol is not None else pp.prepare(body,'MODEL',{}, {})
     published = get_version(request.app.state.var_dir, body.configuration_version_id) if body.configuration_version_id else None
     if published:
         explicit = body.model_dump()
         if any(explicit[key] != published['parsed'][key] for key in PARAMETERS if key in body.model_fields_set):
             fail('CONFIG_INLINE_CONFLICT','内联模型参数与已选发布版本冲突，请明确选择版本',409)
-        body = ModelExperiment.model_validate({'name':body.name,'dataset_id':body.dataset_id,'research_view_id':body.research_view_id,**published['parsed']})
+        body = ModelExperiment.model_validate({'name':body.name,'dataset_id':body.dataset_id,'research_view_id':body.research_view_id,'prediction_protocol':body.prediction_protocol,**published['parsed']})
     config = body.model_dump(mode="json",exclude={'configuration_version_id'})
     snapshot={'origin':'PUBLISHED_VERSION' if published else 'LEGACY_INLINE_DEFAULTS',
               'version_id':published['id'] if published else None,'version_sha256':published['sha256'] if published else None,
@@ -412,6 +450,7 @@ def create_experiment(body: ModelExperiment, request: Request):
               "config_sha256": digest(config), "configuration_snapshot":snapshot,"configuration_snapshot_sha256":digest(snapshot), "implementation_version": VERSION, "allowed_modes": ["research"],
               "auto_promotion": False, "external_calls": 0, "environment": _source_identity(),
               "data": {key: metadata[key] for key in ["id", "synthetic", "source", "license", "content_sha256", "sha256", "row_count"]}}
+    if protocol_preview is not None:result['prediction_protocol']=pp.freeze(protocol_preview,config,request.state.actor)
     if body.research_view_id:
         result['research_view_snapshot']=_research_view(request.app.state.var_dir,body.research_view_id,body.dataset_id)['snapshot']
     with db(request) as conn:
@@ -433,6 +472,7 @@ def run_experiment(experiment_id: str, request: Request):
     var_dir = request.app.state.var_dir
     result = _detail(var_dir, experiment_id)
     _training_view(var_dir,result)
+    if bool(result['config'].get('prediction_protocol'))!=bool(result.get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
     if result.get("job_id"):
         # An immutable experiment has one logical job. Retry/recovery belongs to the leased queue.
         fail("MODEL_ALREADY_QUEUED", "实验已经提交，请查询原任务；修改方案须创建新版本", 409)
@@ -449,7 +489,10 @@ def run_experiment(experiment_id: str, request: Request):
                      (access_id, experiment_id, metadata["id"], metadata["content_sha256"], metadata["start_date"],
                       metadata["end_date"], now(), -1, "reserved_before_worker_read"))
         record_event(var_dir,'LEGACY_MODEL_ACCESS_RESERVED',dataset_id=metadata['id'],start_date=metadata['start_date'],end_date=metadata['end_date'],actor=request.state.actor,details={'experiment_id':experiment_id,'legacy_access_id':access_id,'content_sha256':metadata['content_sha256'],'conservative_before_worker':True})
-        job = enqueue(request, "model_train", {"experiment_id": experiment_id,"training_limits":training_limits(result)})
+        payload={"experiment_id":experiment_id,"training_limits":training_limits(result)}
+        if result.get('prediction_protocol'):
+            pp.verify(result['prediction_protocol'],result['config']);payload['prediction_protocol_sha256']=result['prediction_protocol']['protocol_sha256']
+        job = enqueue(request, "model_train", payload)
         result["budget_snapshot"] = job["payload"]["budget_snapshot"]
         result.update({"status": "QUEUED", "job_id": job["id"],
                        "holdout": {"access_id": access_id, "previous_overlapping_accesses": previous,
@@ -466,6 +509,9 @@ def execute_model(payload, var_dir):
     started = time.monotonic()
     result = _detail(var_dir, payload["experiment_id"])
     body = ModelExperiment(**result["config"])
+    if bool(result['config'].get('prediction_protocol'))!=bool(result.get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
+    if result.get('prediction_protocol'):pp.verify(result['prediction_protocol'],result['config'])
+    pp.binding(result.get('prediction_protocol'),payload)
     from .model_config import PARAMETERS
     snapshot=result.get('configuration_snapshot')
     if snapshot and (digest(snapshot)!=result.get('configuration_snapshot_sha256') or snapshot.get('effective_parameters')!={key:getattr(body,key) for key in PARAMETERS}):
@@ -485,14 +531,16 @@ def execute_model(payload, var_dir):
     result['run_manifest']={'experiment_id':result['id'],'job_id':result.get('job_id'),
                             'configuration_snapshot':result.get('configuration_snapshot'),
                             'budget_snapshot':result.get('budget_snapshot')}
+    if result.get('prediction_protocol'):result['run_manifest']['prediction_protocol_sha256']=result['prediction_protocol']['protocol_sha256']
+    label_audit=[] if result.get('prediction_protocol') else None
     if research:
         records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
             session_dates=research['session_dates'],adjustment_context=research['context'])
-        splits, protocol = labelled_splits(records, dates, observed, body,research['context'])
+        splits, protocol = labelled_splits(records, dates, observed, body,research['context'],audit=label_audit)
     else:
         records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
             **({'session_dates':metadata['session_dates']} if metadata.get('session_dates') is not None else {}))
-        splits, protocol = labelled_splits(records, dates, observed, body)
+        splits, protocol = labelled_splits(records, dates, observed, body,audit=label_audit)
     result.update({"split_protocol": protocol, "excluded_samples": excluded,
                    "label": {"decision_time": "after_daily_publication_at_session_end", "entry_reference": "next_session_open",
                              "label_end": "open_at_t_plus_horizon_plus_1", "horizon": body.horizon,
@@ -504,6 +552,10 @@ def execute_model(payload, var_dir):
     insufficient = [f"{name}: {len(splits[name])} < {minimum}" for name, minimum in minimums.items() if len(splits[name]) < minimum]
     if insufficient:
         result.update({"status": "INSUFFICIENT_EVIDENCE", "evidence": {"decision": "INSUFFICIENT_EVIDENCE", "reasons": insufficient}, "candidates": [], "artifact": None})
+        if result.get('prediction_protocol'):
+            partition=protocol['partitions']['test']
+            sessions=[d for d in dates if partition['start_date'] is not None and partition['end_date'] is not None and partition['start_date']<=d<=partition['end_date']]
+            result['prediction_evaluation']=pp.evaluate(result['prediction_protocol'],[],sessions,{'feature_exclusions':excluded,'label_stage':label_audit,'reason':'MODEL_NOT_FITTED_INSUFFICIENT_SAMPLES'},result['id'],result['job_id'],started+body.max_seconds)
         result["result_sha256"] = digest(result)
         return result
     chosen, candidates = train_select({"train": splits["train"], "validation": splits["validation"]}, body, started + body.max_seconds)
@@ -525,6 +577,10 @@ def execute_model(payload, var_dir):
                 "configuration_snapshot":result.get("configuration_snapshot"),"configuration_snapshot_sha256":result.get("configuration_snapshot_sha256"),
                 "environment": result["environment"], "reproducibility": "same_snapshot_and_locked_environment",
                 "training_sample_sha256": digest(splits["train"]), "preprocessing_fit_partition": "train"}
+    if result.get('prediction_protocol'):
+        manifest['prediction_protocol_sha256']=result['prediction_protocol']['protocol_sha256']
+        result['prediction_evaluation']=pp.model_evaluation(result['prediction_protocol'],splits,dates,protocol,excluded,chosen['parameters'],result['id'],result['job_id'],started+body.max_seconds,label_audit=label_audit)
+        manifest['prediction_evaluation_sha256']=digest(result['prediction_evaluation'])
     _deadline(started + body.max_seconds)
     if research:manifest['research_view_snapshot']=research['snapshot']
     result["model_artifact"] = manifest
@@ -561,6 +617,11 @@ def publish_model(payload, result, var_dir):
     if result.get('configuration_snapshot')!=previous.get('configuration_snapshot') or result.get('configuration_snapshot_sha256')!=previous.get('configuration_snapshot_sha256'):
         raise ValueError('模型运行配置快照与实验不匹配')
     expected_run={'experiment_id':previous['id'],'job_id':previous.get('job_id'),'configuration_snapshot':previous.get('configuration_snapshot'),'budget_snapshot':previous.get('budget_snapshot')}
+    if previous.get('prediction_protocol'):
+        expected_run['prediction_protocol_sha256']=previous['prediction_protocol']['protocol_sha256']
+        if result.get('prediction_protocol')!=previous['prediction_protocol']:pp.fail('PREDICTION_PROTOCOL_RESULT_BINDING')
+        recomputed=execute_model(payload,var_dir)
+        if recomputed.get('result_sha256')!=result.get('result_sha256'):pp.fail('PREDICTION_PROTOCOL_RESULT_REPLAY')
     if result.get('run_manifest')!=expected_run:raise ValueError('模型运行清单与不可变输入不匹配')
     if previous['config'].get('research_view_id'):
         if result.get('research_view_snapshot')!=previous.get('research_view_snapshot'):fail('MODEL_RESEARCH_VIEW_INTEGRITY','研究视图快照与实验不一致',409)
@@ -604,11 +665,15 @@ def verify_model_report_identity(var_dir, result):
     if result.get('status')!='COMPLETED' or not result.get('artifact'):
         fail('MODEL_NOT_AVAILABLE','实验未生成可核验的已完成模型报告',409)
     model=load_model(var_dir,result['artifact'])
+    if bool(result['config'].get('prediction_protocol'))!=bool(result.get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
     original={key:value for key,value in result.items()
               if key not in {'artifact','publication_ref','publication_intent','result_sha256'}}
     original['model_artifact']=model
     if not result.get('result_sha256') or digest(original)!=result['result_sha256']:
         fail('MODEL_REPORT_INTEGRITY','模型报告内容与原运行摘要不一致，禁止将预测或血缘标为可信',409)
+    if result.get('prediction_protocol'):
+        pp.verify(result['prediction_protocol'],result['config'])
+        if model.get('prediction_protocol_sha256')!=result['prediction_protocol']['protocol_sha256'] or model.get('prediction_evaluation_sha256')!=digest(result.get('prediction_evaluation')):pp.fail('PREDICTION_MODEL_ARTIFACT_BINDING')
     return model
 
 

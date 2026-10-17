@@ -1,0 +1,23 @@
+{
+  "at": "2026-10-17T08:24:49.993298+00:00",
+  "scope": "Authorized read-only stream compression sizing; no archive written or extracted",
+  "source": "/tmp/c51-candidate1-secondary",
+  "command": [
+    "timeout",
+    "--signal=TERM",
+    "--kill-after=5",
+    "120",
+    "bash",
+    "-o",
+    "pipefail",
+    "-c",
+    "tar --format=pax --numeric-owner -C /tmp -cf - -- c51-candidate1-secondary | zstd -6 --long=27 -T1 -c | wc -c"
+  ],
+  "elapsed_seconds": 17.620824450999862,
+  "exit_code": 0,
+  "stdout": "35630770\n",
+  "stderr": "",
+  "archive_limit_bytes": 61865984,
+  "compressed_bytes": 35630770,
+  "fits_59mib": true
+}

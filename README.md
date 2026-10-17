@@ -1,4 +1,4 @@
-# A股量化研究与交易系统 · v0.50.0-rc.1（候选验收状态见 [CONT50 检查点](docs/continuation/cont50/CHECKPOINT.md)）
+# A股量化研究与交易系统 · v0.51.0-rc.1（候选验收状态见 [CONT51 检查点](docs/continuation/cont51/CHECKPOINT.md)）
 
 # 衡川 · A股量化研究工作台
 
@@ -101,7 +101,7 @@ OpenAPI：`http://127.0.0.1:8000/api/docs`；所有业务路径均为`/api/v1`�
 
 下载整链包后，在同版代码和锁定依赖的隔离目录执行 `python scripts/replay-report-bundle.py report-bundle.json --expected-sha256 <独立保存的可信摘要> --output attempt-1.json`。输出文件须为新路径以保留每次尝试。软件会实际重训并核验账本，然后重建固定报告；下载并不代表通过。当前只覆盖合成 WALKFORWARD / DEVELOPMENT，FINAL、完整治理及研究准入不重建，其他家族不因此具备此能力。
 
-当前候选的冻结完整验证与独立验收以[CONT42检查点](docs/continuation/cont42/CHECKPOINT.md)为准；元数据指向验收证据，不在生成时自称通过。旧版本与历史失败原件保留。真实影子入口仍仅合成/历史，真实模式需独立开发验收；实盘关闭。
+该历史候选的冻结完整验证与独立验收以[CONT42检查点](docs/continuation/cont42/CHECKPOINT.md)为准；元数据指向验收证据，不在生成时自称通过。旧版本与历史失败原件保留。真实影子入口仍仅合成/历史，真实模式需独立开发验收；实盘关闭。
 
 
 ## CONT43：周期报告与持仓退出解释（历史版本）
@@ -135,7 +135,7 @@ v43最终冻结验收见[CONT43独立记录](docs/continuation/cont43/review/acc
 
 操作见[运行说明](docs/continuation/cont47/RUNBOOK.md)，最终验收见[检查点](docs/continuation/cont47/CHECKPOINT.md)。新固定FIFO账户可登记明确来源转入、经owner确认的参考成本补偿、负债确认与结算、现金分红/待交付股份、多原因净退出与PendingExit、本地异步未知/待撤查询；不可变月报与观察支持独立锚离线重放。参考成本可负但不改现金、数量或净值，金额归因不是因果效果。
 
-账本正式schema由0迁至1，经注册迁移保留旧事实；旧库不静默升级。相邻声明会话且无外部流的合成月度链可计算复合收益，缺价/陈旧/缺日/外部流保持UNKNOWN，不替代完整资金流TWR或真实月历。真实行情资格、Windows及真实前向观察未验，实盘硬关闭。当前候选元数据不宣称已通过；以修正后同源单次全量和独立验收为准。
+账本正式schema由0迁至1，经注册迁移保留旧事实；旧库不静默升级。相邻声明会话且无外部流的合成月度链可计算复合收益，缺价/陈旧/缺日/外部流保持UNKNOWN，不替代完整资金流TWR或真实月历。真实行情资格、Windows及真实前向观察未验，实盘硬关闭。该历史候选元数据不在生成时宣称通过；其结论以对应版本同源单次全量和独立验收为准。
 
 发布开发门禁（本轮Linux验证）：冻结前运行 `scripts/release-preflight.py --output-dir <仓库内新证据目录> --basetemp <新临时目录> --lock-file <共同验证锁>`，完整执行独立浏览器清单/顺序/失败清理/令牌脱敏检查。预期清单独立维护，不从产品脚本生成；最终协调器拒绝缺失或过期的同源码预检证据。快速预检不能代替完整后端回归。
 
@@ -166,3 +166,7 @@ v43最终冻结验收见[CONT43独立记录](docs/continuation/cont43/review/acc
 Parquet仅在当前已验证Linux资源保护下解码，输入5MiB、子进程1GiB地址空间/10秒CPU/15秒墙钟、输出32MiB。Windows此入口保护未验而拒绝，CSV/JSON原入口保留。转换器代码摘要改变后，旧规范化记录跨版本重放会明确CONVERTER_CHANGED；历史原件和报告保留，不能宣称旧运行自动兼容新实现。
 
 开发checkout沿历史user_version=0加分页schema marker；受管发行使用注册business5→6迁移，禁止旧库启动隐式补表。受管回退仍保留后续运行分支并恢复已验证备份。最终测试、失败历史、容量与剩余限制见[CONT50](docs/continuation/cont50/CHECKPOINT.md)；234条需求范围未缩减，实盘仍关闭。
+
+## CONT51 运行前预测诊断
+
+MODEL TEST与WALKFORWARD DEVELOPMENT OOS支持运行前问题/主要诊断/方向/窗口/样本下限/截止预览确认，运行完成后生成固定评价和统一复核包。旧事后入口保持POST_HOC；新注册不证明历史盲测，COMPUTED不等于策略通过。实际最终验收、失败修复及限制见[CONT51检查点](docs/continuation/cont51/CHECKPOINT.md)。

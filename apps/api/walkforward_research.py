@@ -7,6 +7,7 @@ from typing import Literal
 import numpy as np
 from fastapi import APIRouter,Request,Query,HTTPException
 from pydantic import BaseModel,ConfigDict,Field,field_validator,model_validator
+from . import prediction_protocol as pp
 from .core import database,db,digest,now,require_running
 from .portfolio_research import read_object,store_object,_list
 from .models import ModelExperiment,Factor
@@ -97,7 +98,7 @@ class PortfolioProtocol(Strict):
     exit_policy:ExitPolicy
     schedule:PortfolioSchedule
 
-class PlanInput(Strict):
+class PlanInput(pp.ProtocolInput,Strict):
     campaign:CampaignBinding|None=None
     portfolio:PortfolioProtocol|None=None
     metrics:MetricsSpec|None=None
@@ -193,9 +194,11 @@ def _portfolio_protocol(var,body,meta,view):
 def _identities(meta,ref,view):return {'dataset_id':meta['id'],'dataset_content':meta['content_sha256'],'dataset_file':meta['sha256'],'reference':ref['content_sha256'],'research_view':view['content_sha256'] if view else None}
 def _current(var,identifier):
     obj=read_object(var,identifier,'wf_plan');body=PlanInput.model_validate(obj['content']['config'])
+    if bool(body.prediction_protocol)!=bool(obj['content'].get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
     if obj['content']['code_identity']!=code_identity() or obj['content']['environment']!=environment():fail('WALKFORWARD_CODE_ENVIRONMENT','代码或环境已变化，须保留旧版本并登记新计划')
     resolved=_metadata(var,body)
     if _identities(resolved[0],resolved[1],resolved[4])!=obj['content']['input_hashes']:fail('WALKFORWARD_INPUT_CHANGED','固定输入摘要已改变，禁止覆盖原研究')
+    if obj['content'].get('prediction_protocol'):pp.verify(obj['content']['prediction_protocol'],obj['content']['config'])
     state(var,identifier)
     protocol=_portfolio_protocol(var,body,resolved[0],resolved[4])
     if protocol!=obj['content'].get('portfolio_protocol'):fail('WALKFORWARD_PORTFOLIO_IDENTITY','组合协议或固定对象摘要发生变化')
@@ -213,9 +216,21 @@ def _overlay(var,obj,manifest):
         value=research_source_overlay(var,value,[{'action_versions':v['content']['spec']['action_versions']}])
     return value
 
+def _prediction_preview_arguments(body,request):
+    meta,ref,axis,model,view=_metadata(request.app.state.var_dir,body)
+    identity={**_identities(meta,ref,view),'code_identity':code_identity(),'environment':environment()}
+    budget={'authority':'WALKFORWARD_EXISTING_BUDGET','limits':{'max_seconds':body.max_seconds,'max_rows':20000,
+        'max_candidate_fits':len(body.plan.folds)*len(model.candidate_alphas)},'campaign_id':body.campaign.campaign_id if body.campaign else None}
+    return identity,budget
+
+@router.post('/walk-forward-plans/preview')
+def preview_plan(body:PlanInput,request:Request):
+    return pp.preview(body,'WALKFORWARD',*_prediction_preview_arguments(body,request))
+
 @router.post('/walk-forward-plans',status_code=201)
 def create_plan(body:PlanInput,request:Request):
     var=request.app.state.var_dir;require_running(var)
+    protocol_preview=pp.prepare(body,'WALKFORWARD',*_prediction_preview_arguments(body,request)) if body.prediction_protocol is not None else pp.prepare(body,'WALKFORWARD',{}, {})
     if body.method_known_at>aware(now()) or body.research_source.known_at>aware(now()):fail('WALKFORWARD_METHOD_TIME','方法已知时间不能在未来',422)
     meta,ref,axis,model,view=_metadata(var,body)
     protocol=_portfolio_protocol(var,body,meta,view)
@@ -225,6 +240,7 @@ def create_plan(body:PlanInput,request:Request):
              'evaluator_version':VERSION,'benchmark':'TRAIN_MEAN_SAME_TEST_SAMPLES_NOT_TRADABLE_PORTFOLIO',
              'method_timing':{'method_known_at':body.method_known_at.isoformat(),'source':body.research_source.model_dump(mode='json'),'historical_claim':'POST_HOC_TRANSFER','blind_test':False,'llm_knowledge_contamination':'NOT_EXCLUDED_BY_OFFLINE_MODE_OR_SELF_REPORTED_TRAINING_CUTOFF'},
              'budget':{'max_folds':len(body.plan.folds),'max_candidates_per_fold':len(model.candidate_alphas),'max_candidate_fits':len(body.plan.folds)*len(model.candidate_alphas),'max_seconds_per_task':body.max_seconds,'max_rows':20000,'paid_calls':0,'external_calls':0,'max_final_reservations_per_plan':1}}
+    if protocol_preview is not None:content['prediction_protocol']=pp.freeze(protocol_preview,content['config'],request.state.actor)
     with db(request) as c:
         obj=store_object(var,'wf_plan',content)
         campaign.bind_plan(c,var,'WALKFORWARD',obj,body.campaign)
@@ -304,6 +320,7 @@ def _queue(identifier,request,phase,selection_id=None):
                            start_date=str(config.plan.final_holdout.start) if phase=='FINAL' else str(config.plan.folds[0].train.start),end_date=str(config.plan.final_holdout.end) if phase=='FINAL' else str(config.plan.folds[-1].test.end),actor=request.state.actor,
                            details={'selection_id':selection_id,'previous_overlapping_final_reservations':prior['overlapping_final_reservations'],'legacy_overlapping_reservations':prior['legacy_overlapping_reservations'],'failed_or_cancelled_attempt_stays_exposed':True})
         payload={'plan_id':identifier,'phase':phase,'selection_id':selection_id,'requested_at':stamp,'reservation_sha256':event['sha256'],'reservation_sequence':event['sequence'],'code_sha256':digest(code_identity()),'access_state_before_reservation':prior}
+        if phase=='DEVELOPMENT' and manifest['content'].get('prediction_protocol'):payload['prediction_protocol_sha256']=manifest['content']['prediction_protocol']['protocol_sha256']
         reservation=campaign.prepare_run(c,var,'WALKFORWARD',manifest,phase) if phase=='DEVELOPMENT' else None
         if reservation is not None:payload['campaign_reservation']=reservation
         job=enqueue(request,'walkforward_development' if phase=='DEVELOPMENT' else 'walkforward_final',payload)
@@ -346,6 +363,7 @@ def _comparison(result,spec):
 
 def _execute(payload,var,phase):
     require_running(var);started=time.monotonic();obj,body,resolved=_current(var,payload['plan_id']);meta,ref,axis,model,view=resolved
+    if phase=='DEVELOPMENT':pp.binding(obj['content'].get('prediction_protocol'),payload)
     if payload['phase']!=phase or payload['code_sha256']!=digest(code_identity()):fail('WALKFORWARD_JOB_IDENTITY','任务阶段或代码身份不一致')
     with database(var) as c:attempt=c.execute('SELECT * FROM walkforward_runs WHERE plan_id=? AND phase=?',(obj['id'],phase)).fetchone()
     if not attempt or attempt['requested_at']!=payload['requested_at']:fail('WALKFORWARD_ATTEMPT_HISTORY','任务与永久预约不一致')
@@ -411,6 +429,8 @@ def _execute(payload,var,phase):
                 access_state_at_reservation=payload['access_state_before_reservation'],
                 candidate_fit_budget=(len(candidate_family(body))+body.governance.prior_screening_attempts) if body.governance else None)
         if phase=='DEVELOPMENT':calculated['comparison']['tradable_comparison']={'status':'COMPLETED','report_field':'portfolio','protocol_sha256':protocol['protocol_sha256']}
+    if phase=='DEVELOPMENT' and obj['content'].get('prediction_protocol'):
+        calculated['prediction_evaluation']=pp.wf_evaluation(obj['content']['prediction_protocol'],calculated,body.plan,axis,obj['id'],attempt['job_id'],deadline)
     if time.monotonic()>deadline:fail('WALKFORWARD_TIME_BUDGET','计算超过预登记预算，不能发表部分成功')
     return {'plan_id':obj['id'],'run_id':attempt['job_id'],'phase':phase,'manifest_hash':obj['content_sha256'],'data_hash':meta['content_sha256'],'evaluator_version':VERSION,'generated_at':payload['requested_at'],
             **calculated,'access_reservation':{'sequence':payload['reservation_sequence'],'sha256':payload['reservation_sha256'],'prior_state':payload['access_state_before_reservation']},
@@ -535,7 +555,11 @@ def training_replay_bundle(identifier:str,request:Request,scope:Literal['DEVELOP
         if objects:
             portfolio={key:objects[source]['content'] for key,source in [('policy','policy'),('account','final_account' if phase=='FINAL' else 'development_account'),('rules','rules'),('action_version','actions'),('flow_version','flows')]}
             portfolio.update(schedule_policy=body.portfolio.schedule.model_dump(mode='json'),exit_policy=body.portfolio.exit_policy.model_dump(mode='json'),protocol_sha256=protocol['protocol_sha256'])
-        return {'rows':rows,'model_config':model.model_dump(mode='json'),'plan':body.plan.model_dump(mode='json'),'session_dates':axis,'reference':ref,'adjustment_context':context,'uncertainty':body.uncertainty.model_dump(mode='json'),'portfolio':portfolio,'metrics':body.metrics.model_dump(mode='json') if body.metrics else None,'stress':body.stress.model_dump(mode='json') if body.stress else None,'max_seconds':body.max_seconds}
+        value={'rows':rows,'model_config':model.model_dump(mode='json'),'plan':body.plan.model_dump(mode='json'),'session_dates':axis,'reference':ref,'adjustment_context':context,'uncertainty':body.uncertainty.model_dump(mode='json'),'portfolio':portfolio,'metrics':body.metrics.model_dump(mode='json') if body.metrics else None,'stress':body.stress.model_dump(mode='json') if body.stress else None,'max_seconds':body.max_seconds}
+        if phase=='DEVELOPMENT' and obj['content'].get('prediction_protocol'):
+            value['prediction_protocol']=obj['content']['prediction_protocol']
+            value['prediction_binding']={'subject_id':obj['id'],'run_id':dev['content']['run_id'],'config':obj['content']['config']}
+        return value
     frozen=inputs('DEVELOPMENT');expected=expected_from_report(dev['content'])
     freeze=freeze_training_bundle
     if scope=='FULL':

@@ -32,6 +32,7 @@ def expected_from_report(report):
         value.update(prediction_batches=copy.deepcopy(portfolio['prediction_batches']),arms=copy.deepcopy(portfolio['arms']),
             metrics_by_arm=copy.deepcopy(portfolio['comparison']['metrics_by_arm']))
         if 'stress' in portfolio:value['stress']=copy.deepcopy(portfolio['stress'])
+    if report.get('prediction_evaluation') is not None:value['prediction_evaluation']=copy.deepcopy(report['prediction_evaluation'])
     return value
 
 
@@ -46,6 +47,7 @@ def _adjustment_context(raw,reference):
 def reconstruct_development(inputs):
     """No stored coefficients or stored predictions are accepted as fit inputs."""
     required={'rows','model_config','plan','session_dates','reference','adjustment_context','uncertainty','portfolio','metrics','stress','max_seconds'}
+    if 'prediction_protocol' in inputs:required|={'prediction_protocol','prediction_binding'}
     if set(inputs)!=required:raise ValueError('TRAINING_INPUT_KEYS_MISMATCH')
     if type(inputs['max_seconds']) is not int or not 1<=inputs['max_seconds']<=120:raise ValueError('REPLAY_TIME_BUDGET')
     rows=copy.deepcopy(inputs['rows']);axis=copy.deepcopy(inputs['session_dates'])
@@ -64,7 +66,12 @@ def reconstruct_development(inputs):
     trained['coverage']={'folds':len(trained['folds']),'completed_folds':sum(f['status']=='COMPLETED' for f in trained['folds']),
         'maximum_semantically_read_date':max((r['date'] for r in rows),default=None),'final_labels_read':False}
     trained['final_holdout']['status']='SEALED_FOR_SELECTION'
-    return _portfolio_sections(inputs,trained,rows,config,plan,axis,reference,context,end,deadline,'DEVELOPMENT')
+    result=_portfolio_sections(inputs,trained,rows,config,plan,axis,reference,context,end,deadline,'DEVELOPMENT')
+    if inputs.get('prediction_protocol'):
+        from . import prediction_protocol as pp
+        binding=inputs['prediction_binding'];pp.verify(inputs['prediction_protocol'],binding['config'])
+        result['prediction_evaluation']=pp.wf_evaluation(inputs['prediction_protocol'],trained,plan,axis,binding['subject_id'],binding['run_id'],deadline)
+    return result
 
 def _portfolio_sections(inputs,trained,rows,config,plan,axis,reference,context,end,deadline,phase,final_model=None):
     actual={'training':trained}
@@ -116,7 +123,7 @@ def expected_from_final_report(report):
 def reconstruct_experiment(inputs):
     if set(inputs)!={'development','final'}:raise ValueError('FULL_REPLAY_PHASES_REQUIRED')
     dev,final=inputs['development'],inputs['final']
-    if set(dev)!=set(final):raise ValueError('FINAL_INPUT_KEYS_MISMATCH')
+    if set(dev)-{'prediction_protocol','prediction_binding'}!=set(final):raise ValueError('FINAL_INPUT_KEYS_MISMATCH')
     # Only the data-access window and the independently registered initial cash
     # account change between phases. Selection cannot be altered after final access.
     for key in ('model_config','plan','session_dates','reference','adjustment_context','uncertainty','metrics','stress'):

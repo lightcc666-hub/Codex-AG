@@ -1,0 +1,72 @@
+F.F.                                                                     [100%]
+=================================== FAILURES ===================================
+__ test_real_process_exit_after_publication_recovers_one_fixed_result[MODEL] ___
+
+client = <starlette.testclient.TestClient object at 0x7efeb0edfc20>
+app = <fastapi.applications.FastAPI object at 0x7efeb11f86b0>, family = 'MODEL'
+
+    @pytest.mark.parametrize('family',['MODEL','WALKFORWARD'])
+    def test_real_process_exit_after_publication_recovers_one_fixed_result(client,app,family):
+        route,subject,protocol,_,_=frozen_subject(client,app,family)
+        run_route=route+'/'+subject['id']+('/runs' if family=='MODEL' else '/development-runs')
+        queued=ok(client,run_route,{})
+        root=app.state.var_dir
+        done=subprocess.run([sys.executable,'-c',CHILD,str(root),family,queued['id']],cwd=Path(__file__).resolve().parents[1],
+            env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','ASHARE_VAR_DIR':str(root)},capture_output=True,text=True,timeout=90)
+        (root/'cont51-child-output.log').write_text(done.stdout+'\n'+done.stderr)
+        assert done.returncode==73,(done.returncode,done.stdout,done.stderr)
+        observation=json.loads((root/'cont51-crash-observation.json').read_text())
+        assert observation['protocol_sha256']==protocol['protocol_sha256']
+        # The child really terminated. A distinct app startup must recover committed files.
+        restarted=create_app(root)
+        with TestClient(restarted) as second:
+            second.headers['Authorization']='Bearer '+restarted.state.tokens['owner']
+            job=second.get('/api/v1/jobs/'+queued['id']).json()
+>           assert job['status']=='SUCCEEDED',job
+E           KeyError: 'status'
+
+tests/test_cont51_independent_recovery.py:82: KeyError
+_______________ test_roles_and_cancel_keep_frozen_history[MODEL] _______________
+
+client = <starlette.testclient.TestClient object at 0x7efeb006fc20>
+app = <fastapi.applications.FastAPI object at 0x7efeb0fd6150>, family = 'MODEL'
+
+    @pytest.mark.parametrize('family',['MODEL','WALKFORWARD'])
+    def test_roles_and_cancel_keep_frozen_history(client,app,family):
+        route,subject,protocol,base,_=frozen_subject(client,app,family)
+        for role in ['viewer','research_worker','evaluator','library_worker']:
+            assert post(client,route+'/preview',base,app,role).status_code==403
+        run_route=route+'/'+subject['id']+('/runs' if family=='MODEL' else '/development-runs')
+        queued=ok(client,run_route,{})
+        ok(client,'/jobs/'+queued['id']+'/cancel',{})
+>       repeat=ok(client,run_route,{})
+
+tests/test_cont51_independent_recovery.py:110: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7efeb006fc20>
+path = '/model-experiments/mex_3e782556a410471ea609c9f8eec42bef/runs', body = {}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"MODEL_ALREADY_QUEUED","message":"实验已经提交，请查询原任务；修改方案须创建新版本","request_id":"req_eb5df28aabd54eaeb9b2e0e526f56816","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_eb5df28aabd54eaeb9b2e0e526f56816"}
+E       assert 409 < 300
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont51_independent_recovery.py::test_real_process_exit_after_publication_recovers_one_fixed_result[MODEL]
+tests/test_cont51_independent_recovery.py::test_real_process_exit_after_publication_recovers_one_fixed_result[WALKFORWARD]
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont51_independent_recovery.py::test_real_process_exit_after_publication_recovers_one_fixed_result[MODEL]
+FAILED tests/test_cont51_independent_recovery.py::test_roles_and_cancel_keep_frozen_history[MODEL]
+2 failed, 2 passed, 3 warnings in 5.62s

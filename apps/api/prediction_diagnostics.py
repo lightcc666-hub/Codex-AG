@@ -1,5 +1,6 @@
 """Bounded shared prediction diagnostics. Labels are not executable net returns."""
 from __future__ import annotations
+import time as clock
 from datetime import date, datetime, time
 from decimal import Decimal, localcontext
 from collections import Counter, defaultdict
@@ -133,7 +134,7 @@ def _groups(rows, config):
 
 def evaluate_prediction_diagnostics(predictions, spec=None, *, evaluation_cutoff,
                                     expected_sessions=None, source=None, sample_scope='UNKNOWN', label_definition=None,
-                                    score_semantics='EXPECTED_LABEL'):
+                                    score_semantics='EXPECTED_LABEL', deadline=None):
     """OOS/TEST only. A date cutoff means that Shanghai date's inclusive end.
 
     Scores determine groups before mature labels are considered. Rows and folds
@@ -142,6 +143,9 @@ def evaluate_prediction_diagnostics(predictions, spec=None, *, evaluation_cutoff
     cutoff = instant(evaluation_cutoff); cutoff_day = cutoff.astimezone(TZ).date().isoformat()
     if not isinstance(predictions,list) or len(predictions)>20000:
         raise ValueError('PREDICTION_ROW_BUDGET')
+    def checkpoint():
+        if deadline is not None and clock.monotonic()>deadline:raise TimeoutError('PREDICTION_DIAGNOSTIC_TIME_BUDGET')
+    checkpoint()
     if sample_scope not in ('OOS','TEST','UNKNOWN'):
         raise ValueError('OUT_OF_SAMPLE_SCOPE_REQUIRED')
     if score_semantics not in ('EXPECTED_LABEL','RANKING_ONLY'):
@@ -154,6 +158,7 @@ def evaluate_prediction_diagnostics(predictions, spec=None, *, evaluation_cutoff
     identities, observations, rows = set(), set(), []
     future = 0
     for original in predictions:
+        checkpoint()
         if not isinstance(original,dict):raise ValueError('PREDICTION_ROW_REQUIRED')
         r = dict(original)
         for key in ('sample_id','symbol'):
@@ -209,12 +214,14 @@ def evaluate_prediction_diagnostics(predictions, spec=None, *, evaluation_cutoff
         by_day = defaultdict(list)
         for row in rows:by_day[row['date']].append(row)
         for d in axis:
+            checkpoint()
             metrics = _measure(by_day[d],config['minimum_cross_section'])
             metrics['error_metrics_reason'] = None if score_semantics=='EXPECTED_LABEL' else 'RANKING_SCORE_NOT_PREDICTED_LABEL'
             if score_semantics=='RANKING_ONLY':metrics.update(mse=None,mae=None)
             result['daily'].append({'date':d,**metrics})
             result['groups'].append({'date':d,**_groups(by_day[d],config)})
         for previous,current in zip(result['groups'],result['groups'][1:]):
+            checkpoint()
             left,right=previous['assignments'],current['assignments'];common=sorted(set(left)&set(right))
             known=bool(common) and bool(left) and bool(right)
             kept=sum(left[s]==right[s] for s in common)
@@ -223,6 +230,7 @@ def evaluate_prediction_diagnostics(predictions, spec=None, *, evaluation_cutoff
               'reason':None if known else 'NO_COMMON_SYMBOLS_OR_UNKNOWN_GROUPS','common_symbol_count':len(common),'retained_count':kept if known else None,
               'retention_rate':str(Decimal(kept)/len(common)) if known else None,'migration_rate':str(Decimal(len(common)-kept)/len(common)) if known else None,'cells':cells})
         for window in config['windows']:
+            checkpoint()
             points=[r for r in result['daily'] if window['start']<=r['date']<=window['end']]
             available=[r for r in points if r['ic'] is not None]
             result['windows'].append({**window,'expected_sessions':len(points),'available_ic_sessions':len(available),

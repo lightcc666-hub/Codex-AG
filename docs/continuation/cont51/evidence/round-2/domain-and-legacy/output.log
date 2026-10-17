@@ -1,0 +1,39 @@
+......F..........................................                        [100%]
+=================================== FAILURES ===================================
+_____________ test_claimed_job_cannot_substitute_another_protocol ______________
+
+client = <starlette.testclient.TestClient object at 0x7fcbc9155c10>
+app = <fastapi.applications.FastAPI object at 0x7fcbc806e600>
+
+    def test_claimed_job_cannot_substitute_another_protocol(client,app):
+        subject=ok(client,'/model-experiments',frozen_body(client,'/model-experiments',model_body(client)))
+        queued=ok(client,'/model-experiments/'+subject['id']+'/runs',{})
+        headers={'Authorization':'Bearer '+app.state.tokens['research_worker'],'Idempotency-Key':str(uuid.uuid4())}
+        claimed=client.post('/api/v1/internal/jobs/claim',json={'worker_id':'cont51-domain'},headers=headers)
+        assert claimed.status_code==200,claimed.text
+        job=claimed.json()['job'];assert job['id']==queued['id']
+        tampered={**job['payload'],'prediction_protocol_sha256':'0'*64}
+        with pytest.raises(HTTPException) as error:models.execute_model(tampered,app.state.var_dir)
+        assert error.value.detail['code']=='PREDICTION_PROTOCOL_JOB_BINDING'
+        persisted=client.get('/api/v1/model-experiments/'+subject['id']).json()
+>       assert persisted['status']=='QUEUED' and 'prediction_evaluation' not in persisted
+E       AssertionError: assert ('RUNNING' == 'QUEUED'
+E         
+E         - QUEUED
+E         + RUNNING)
+
+tests/test_cont51_domain_journeys.py:80: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_cont51_domain_journeys.py::test_changed_protocol_is_a_new_version_and_old_registration_stays_exact[direction]
+tests/test_cont51_domain_journeys.py::test_existing_walkforward_seal_blocks_model_preview_without_reading_labels
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont51_domain_journeys.py::test_claimed_job_cannot_substitute_another_protocol
+1 failed, 48 passed, 3 warnings in 14.54s
