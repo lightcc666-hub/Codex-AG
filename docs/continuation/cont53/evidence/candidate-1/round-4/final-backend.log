@@ -1,0 +1,236 @@
+........................................................................ [  2%]
+........................................................................ [  4%]
+........................................................................ [  6%]
+...................FFFFFF............................................... [  9%]
+........................................................................ [ 11%]
+.....F.................................................
+=================================== FAILURES ===================================
+_______ test_quarantine_empty_market_day_does_not_compress_feature_axis ________
+
+    def test_quarantine_empty_market_day_does_not_compress_feature_axis():
+        dates=['2025-01-02','2025-01-03','2025-01-06','2025-01-07','2025-01-08']
+        rows=[row(s,d,i+10) for s in ['SH.600000','SZ.000001'] for i,d in enumerate(dates) if i!=2]
+        config=SimpleNamespace(lookback=2,horizon=1,factors=['momentum'])
+>       compressed=feature_rows(rows,config)[0]
+
+tests/test_cont10_models.py:12: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'available_at': '2025-01-02T15:00:00+08:00', 'close': '10', 'date': '2025-01-02', 'high': '10', ...}, {'available_at...'10', ...}, {'available_at': '2025-01-03T15:00:00+08:00', 'close': '11', 'date': '2025-01-03', 'high': '11', ...}, ...]
+config = namespace(lookback=2, horizon=1, factors=['momentum']), deadline = None
+session_dates = None, adjustment_context = None, decision_cutoff = None
+feature_set_snapshot = None
+
+    def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_context=None, decision_cutoff=None, feature_set_snapshot=None):
+        """Features use only same-day available, contiguous snapshot sessions.
+    
+        Revisions are rejected by the loader. Late daily bars are omitted, never
+        backfilled into their earlier session. Every required bar must be known at
+        that session's end; window gaps produce missing features.
+        """
+>       if config.feature_set_version_id:
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+
+apps/api/models.py:213: AttributeError
+_____ test_single_instrument_gap_does_not_delete_other_instrument_session ______
+
+    def test_single_instrument_gap_does_not_delete_other_instrument_session():
+        dates=['2025-01-02','2025-01-03','2025-01-06','2025-01-07','2025-01-08']
+        rows=[row(s,d,i+10) for s in ['SH.600000','SZ.000001'] for i,d in enumerate(dates) if not(s=='SH.600000' and i==2)]
+>       records,actual,observed,excluded=feature_rows(rows,SimpleNamespace(lookback=2,factors=['momentum']),session_dates=dates)
+
+tests/test_cont10_models.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'available_at': '2025-01-02T15:00:00+08:00', 'close': '10', 'date': '2025-01-02', 'high': '10', ...}, {'available_at...'10', ...}, {'available_at': '2025-01-03T15:00:00+08:00', 'close': '11', 'date': '2025-01-03', 'high': '11', ...}, ...]
+config = namespace(lookback=2, factors=['momentum']), deadline = None
+session_dates = ['2025-01-02', '2025-01-03', '2025-01-06', '2025-01-07', '2025-01-08']
+adjustment_context = None, decision_cutoff = None, feature_set_snapshot = None
+
+    def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_context=None, decision_cutoff=None, feature_set_snapshot=None):
+        """Features use only same-day available, contiguous snapshot sessions.
+    
+        Revisions are rejected by the loader. Late daily bars are omitted, never
+        backfilled into their earlier session. Every required bar must be known at
+        that session's end; window gaps produce missing features.
+        """
+>       if config.feature_set_version_id:
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+
+apps/api/models.py:213: AttributeError
+___ test_labels_use_original_session_axis_and_drop_missing_execution_prices ____
+
+    def test_labels_use_original_session_axis_and_drop_missing_execution_prices():
+        dates=[f'2025-01-{i:02d}' for i in range(1,21)]
+        rows=[row('SH.600000',d,i+10) for i,d in enumerate(dates) if i!=5]
+        config=SimpleNamespace(lookback=2,horizon=1,factors=['momentum'])
+>       records,axis,observed,_=feature_rows(rows,config,session_dates=dates)
+
+tests/test_cont10_models.py:29: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'available_at': '2025-01-01T15:00:00+08:00', 'close': '10', 'date': '2025-01-01', 'high': '10', ...}, {'available_at...'14', ...}, {'available_at': '2025-01-07T15:00:00+08:00', 'close': '16', 'date': '2025-01-07', 'high': '16', ...}, ...]
+config = namespace(lookback=2, horizon=1, factors=['momentum']), deadline = None
+session_dates = ['2025-01-01', '2025-01-02', '2025-01-03', '2025-01-04', '2025-01-05', '2025-01-06', ...]
+adjustment_context = None, decision_cutoff = None, feature_set_snapshot = None
+
+    def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_context=None, decision_cutoff=None, feature_set_snapshot=None):
+        """Features use only same-day available, contiguous snapshot sessions.
+    
+        Revisions are rejected by the loader. Late daily bars are omitted, never
+        backfilled into their earlier session. Every required bar must be known at
+        that session's end; window gaps produce missing features.
+        """
+>       if config.feature_set_version_id:
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+
+apps/api/models.py:213: AttributeError
+______________________ test_invalid_axis_rejected[axis0] _______________________
+
+axis = ['2025-01-03', '2025-01-02']
+
+    @pytest.mark.parametrize('axis',[['2025-01-03','2025-01-02'],['2025-01-02','2025-01-02'],['2025-01-03']])
+    def test_invalid_axis_rejected(axis):
+        with pytest.raises(Exception) as exc:feature_rows([row('SH.600000','2025-01-02',10)],SimpleNamespace(lookback=2,factors=['momentum']),session_dates=axis)
+>       assert 'MODEL_SESSION_AXIS' in str(exc.value)
+E       assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+E        +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+E        +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+
+tests/test_cont10_models.py:37: AssertionError
+______________________ test_invalid_axis_rejected[axis1] _______________________
+
+axis = ['2025-01-02', '2025-01-02']
+
+    @pytest.mark.parametrize('axis',[['2025-01-03','2025-01-02'],['2025-01-02','2025-01-02'],['2025-01-03']])
+    def test_invalid_axis_rejected(axis):
+        with pytest.raises(Exception) as exc:feature_rows([row('SH.600000','2025-01-02',10)],SimpleNamespace(lookback=2,factors=['momentum']),session_dates=axis)
+>       assert 'MODEL_SESSION_AXIS' in str(exc.value)
+E       assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+E        +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+E        +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+
+tests/test_cont10_models.py:37: AssertionError
+______________________ test_invalid_axis_rejected[axis2] _______________________
+
+axis = ['2025-01-03']
+
+    @pytest.mark.parametrize('axis',[['2025-01-03','2025-01-02'],['2025-01-02','2025-01-02'],['2025-01-03']])
+    def test_invalid_axis_rejected(axis):
+        with pytest.raises(Exception) as exc:feature_rows([row('SH.600000','2025-01-02',10)],SimpleNamespace(lookback=2,factors=['momentum']),session_dates=axis)
+>       assert 'MODEL_SESSION_AXIS' in str(exc.value)
+E       assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+E        +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+E        +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+
+tests/test_cont10_models.py:37: AssertionError
+_ ReleaseOwnershipTests.test_success_checks_all_browser_scripts_and_redacts_token _
+
+self = <test_cont17_release_independent.ReleaseOwnershipTests testMethod=test_success_checks_all_browser_scripts_and_redacts_token>
+
+    def test_success_checks_all_browser_scripts_and_redacts_token(self):
+        result = self.exercise()
+        self.assertEqual(result['exit'], 0)
+>       self.assertEqual(result['browser_calls'], [
+            ['node', 'scripts/' + name] for name in (
+                'browser-test.cjs',
+                'browser-reference-test.cjs',
+                'browser-raw-test.cjs',
+                'browser-evidence-test.cjs',
+                'browser-errors-test.cjs',
+                'browser-versions-test.cjs',
+                'browser-config-test.cjs',
+                'browser-model-config-test.cjs',
+                'browser-prediction-lineage-test.cjs',
+                'browser-quarantine-test.cjs',
+                'browser-portfolio-test.cjs',
+                'browser-actions-test.cjs',
+                'browser-adjustments-test.cjs',
+                'browser-comparison-test.cjs',
+                'browser-walkforward-test.cjs',
+                'browser-walkforward-portfolio-test.cjs',
+                'browser-cont42-research-reports.cjs',
+                'browser-cont43-report-lifecycle.cjs',
+                'browser-metrics-test.cjs',
+                'browser-stress-test.cjs',
+                'browser-research-gate-test.cjs',
+                'browser-shadow-daily-test.cjs',
+                'browser-shadow-continuity-test.cjs',
+                'browser-library-governance.cjs',
+                'browser-library-acquisition.cjs', 'browser-cont24-research-journey.cjs',
+                'browser-cont25-translation-lineage.cjs',
+                'browser-cont26-identity.cjs',
+                'browser-cont27-operational-metrics.cjs',
+                'browser-cont29-minute-research.cjs',
+                'browser-cont32-document-checkpoints.cjs',
+                'browser-cont35-failure-review.cjs',
+                'browser-cont36-failure-revisions.cjs',
+                'browser-cont38-experiment-comparison.cjs',
+                'browser-cont39-library-comparability.cjs',
+                'browser-cont34-library-index.cjs',
+                'browser-cont37-job-details.cjs',
+                'browser-cont44-first-trial.cjs',
+                'cont45-browser.mjs',
+                'cont46-browser.mjs',
+                'cont47-browser.mjs',
+                'cont48-browser.cjs',
+                'cont49-browser.cjs',
+                'cont50-browser.mjs',
+                'browser-cont51-protocol.cjs',
+                'browser-cont52-stress.cjs',
+                'browser-cont33-queue-clock.cjs',
+            )
+        ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])
+E       AssertionError: Lists differ: [['no[2336 chars]-cont53-feature-set.cjs'], ['node', 'scripts/b[115 chars]py']] != [['no[2336 chars]-cont33-queue-clock.cjs'], ['/workspace/cont52[63 chars]py']]
+E       
+E       First differing element 46:
+E       ['node', 'scripts/browser-cont53-feature-set.cjs']
+E       ['node', 'scripts/browser-cont33-queue-clock.cjs']
+E       
+E       First list contains 1 additional elements.
+E       First extra element 48:
+E       ['/workspace/cont52-venv/bin/python', 'scripts/browser-cont37-storage-diagnostics.py']
+E       
+E       Diff is 2658 characters long. Set self.maxDiff to None to see it.
+
+tests/test_cont17_release_independent.py:83: AssertionError
+=============================== warnings summary ===============================
+../cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_adjusted_models.py::test_adjusted_real_model_job_prediction_and_lineage_replay
+tests/test_cont15_independent.py::test_existing_final_attempt_cannot_ignore_conflicting_selection_identity
+  /workspace/cont52-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: /workspace/Codex-AG/docs/continuation/cont53/evidence/candidate-1/round-4/final-backend.xml -
+=========================== short test summary info ============================
+FAILED tests/test_cont10_models.py::test_quarantine_empty_market_day_does_not_compress_feature_axis - AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+FAILED tests/test_cont10_models.py::test_single_instrument_gap_does_not_delete_other_instrument_session - AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+FAILED tests/test_cont10_models.py::test_labels_use_original_session_axis_and_drop_missing_execution_prices - AttributeError: 'types.SimpleNamespace' object has no attribute 'feature_set_version_id'
+FAILED tests/test_cont10_models.py::test_invalid_axis_rejected[axis0] - assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+ +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+ +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+FAILED tests/test_cont10_models.py::test_invalid_axis_rejected[axis1] - assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+ +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+ +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+FAILED tests/test_cont10_models.py::test_invalid_axis_rejected[axis2] - assert 'MODEL_SESSION_AXIS' in "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"
+ +  where "'types.SimpleNamespace' object has no attribute 'feature_set_version_id'" = str(AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'"))
+ +    where AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") = <ExceptionInfo AttributeError("'types.SimpleNamespace' object has no attribute 'feature_set_version_id'") tblen=2>.value
+FAILED tests/test_cont17_release_independent.py::ReleaseOwnershipTests::test_success_checks_all_browser_scripts_and_redacts_token - AssertionError: Lists differ: [['no[2336 chars]-cont53-feature-set.cjs'], ['node', 'scripts/b[115 chars]py']] != [['no[2336 chars]-cont33-queue-clock.cjs'], ['/workspace/cont52[63 chars]py']]
+
+First differing element 46:
+['node', 'scripts/browser-cont53-feature-set.cjs']
+['node', 'scripts/browser-cont33-queue-clock.cjs']
+
+First list contains 1 additional elements.
+First extra element 48:
+['/workspace/cont52-venv/bin/python', 'scripts/browser-cont37-storage-diagnostics.py']
+
+Diff is 2658 characters long. Set self.maxDiff to None to see it.
+!!!!!!!!!!!!!!!!!!!!!!!!!!!!!! KeyboardInterrupt !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/json/encoder.py:258: KeyboardInterrupt
+(to show a full traceback on KeyboardInterrupt use --full-trace)
+7 failed, 408 passed, 3 warnings in 218.95s (0:03:38)

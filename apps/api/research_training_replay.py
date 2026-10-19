@@ -45,7 +45,7 @@ def _adjustment_context(raw,reference):
 
 
 def reject_feature_set(config):
-    if config.feature_set_version_id: raise ValueError('FEATURE_SET_UNSUPPORTED_WALKFORWARD')
+    if getattr(config, 'feature_set_version_id', None): raise ValueError('FEATURE_SET_UNSUPPORTED_WALKFORWARD')
 
 
 def reconstruct_development(inputs):

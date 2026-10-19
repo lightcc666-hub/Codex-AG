@@ -210,7 +210,7 @@ def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_con
     backfilled into their earlier session. Every required bar must be known at
     that session's end; window gaps produce missing features.
     """
-    if config.feature_set_version_id:
+    if getattr(config, 'feature_set_version_id', None):
         if adjustment_context is not None:
             fail('MODEL_FEATURE_SET_RAW_ONLY','FeatureSet requires RAW prices; adjustment context is unsupported',409)
         return feature_set_rows(rows, config, feature_set_snapshot, deadline, session_dates, decision_cutoff)
@@ -835,7 +835,7 @@ def model_artifact(experiment_id: str, request: Request):
 def prediction_feature_lineage(records, dates, observed, config, model):
     """Exact deterministic dependencies, outside the numerical training artifact."""
     snapshot=model.get('feature_set_snapshot')
-    if config.feature_set_version_id:
+    if getattr(config, 'feature_set_version_id', None):
         from .feature_sets import validate_snapshot
         validate_snapshot(snapshot)
         if snapshot['version_id']!=config.feature_set_version_id or model['feature_order']!=snapshot['columns'] or model['feature_schema_sha256']!=snapshot['schema_hash']:
