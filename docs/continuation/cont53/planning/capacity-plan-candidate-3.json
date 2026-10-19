@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "reviewed_at": "2026-10-19T13:37:34.247421+00:00",
+  "baseline_observed_at": "2026-10-19",
+  "initial_workspace_free_bytes": 22656552960,
+  "reclaim_accounting": "Adjusted baseline = original baseline + actually reclaimed prior CONT52 bytes; no credit against CONT53 consumption.",
+  "approved_cleanup_target": "/workspace/cont52-third-preserved/final-backend/restored/runtime",
+  "cleanup_authorization_consumed": true,
+  "total_budget_bytes": 17881886720,
+  "candidate_start_cumulative_bytes": 7144640512,
+  "preflight_increment_limit_bytes": 67108864,
+  "runtime_root": "/workspace/cont53-runs",
+  "components_bytes": {
+    "history_consumed": 7144468480,
+    "backend": 6979321856,
+    "frontend_browser_package": 1610612736,
+    "freeze_exports_evidence_git": 1073741824,
+    "failure_growth": 1073741824
+  },
+  "observation_interval_seconds": 5,
+  "observation_max_bytes": 4194304,
+  "no_deletion": true,
+  "new_whole_backups_archives_restores": false,
+  "new_dependencies": false,
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 67108864,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 7200,
+      "log_bytes": 16777216
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 134217728,
+      "remaining_required_bytes": 2684354560,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 268435456,
+      "remaining_required_bytes": 2550136832,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 805306368,
+      "remaining_required_bytes": 2281701376,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 402653184,
+      "remaining_required_bytes": 1476395008,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "reviewer": "capacity_review",
+  "independent_budget_reviewer": "capacity_review",
+  "capacity_observation": {
+    "workspace_free_bytes": 15511912448,
+    "tmp_free_bytes": 9441214464,
+    "cumulative_used_bytes": 7144640512,
+    "authorized_remaining_bytes": 10737246208,
+    "fresh_final_allocation_bytes": 9663676416,
+    "remaining_limited_growth_bytes": 1073569792
+  },
+  "notes": [
+    "This supersedes only the next-candidate allocation, not retained historical plans or consumed growth.",
+    "The single approved cleanup is complete. No additional deletion is authorized by this plan.",
+    "History component records approval-time consumption; later small tool/document growth consumes the finite1GiB failure_growth allocation.",
+    "Preparation/targeted repair and metadata outside the9GiB final allocation consume the same finite1GiB growth allocation;64MiB preflight cap is a sublimit, not extra budget.",
+    "Preflight remaining_required_bytes is9GiB; add the individual explicit planned-bytes before launch and enforce total new preflight increment<=64MiB.",
+    "candidate_start_cumulative_bytes is only the preflight observation origin; global cumulative use always equals adjusted baseline minus current free, with no reset.",
+    "Phase remaining gates reserve the full remaining final phases including1GiB metadata/Git, not an untouched10GiB equality; already consumed small preparation bytes must not create a false gate failure.",
+    "Each phase runtime cap also bounds whole-workspace growth since phase start, including outputs outside runtime_root.",
+    "All original failed/current files remain. No overall backup archive or full recovery copy is created; delivery ZIP and narrow package test extraction are allowed. Product backup/recovery functional tests remain applicable.",
+    "All large-write phases are serial. Runtime and process temporary paths stay under/workspace; tmpfs is not added to persistent capacity.",
+    "Finite failure growth is not sufficient to guarantee another complete failed6.5GiB backend plus rerun; any further failure requires measured re-review.",
+    "Free-space and periodic allocated monitoring are best-effort, not a filesystem quota; retain crossing output and stop on limit."
+  ],
+  "original_baseline_free_bytes": 16876527616,
+  "cleanup_credit_bytes": 5780025344,
+  "no_further_deletion": true
+}
