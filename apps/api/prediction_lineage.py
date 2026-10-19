@@ -102,6 +102,29 @@ def _validate(var_dir,batch,lineage):
     prediction_meta=get_dataset_manifest(var_dir,batch['snapshot_id'],allow_withdrawn=True)
     dates=research['session_dates'] if research else prediction_meta.get('session_dates') or sorted({row['date'] for row in rows})
     if len(lineage['features'])!=len(batch['rows']):fail('PREDICTION_FEATURE_INTEGRITY','预测与特征条目数量不符')
+    if result['config'].get('feature_set_version_id'):
+        from . import models as m
+        from datetime import datetime
+        import time
+        snapshot=m._feature_snapshot(var_dir,result,allow_withdrawn=True)
+        if model.get('feature_set_snapshot')!=snapshot or batch['feature_set_id']!=snapshot['schema_hash']:
+            fail('PREDICTION_FEATURE_INTEGRITY','FeatureSet identity mismatch')
+        config=m.ModelExperiment.model_validate(result['config'])
+        cutoff=datetime.fromisoformat(batch['decision_time']) if batch.get('decision_time') else None
+        if batch.get('model_information_available_at')!=model['information_available_at'] or (cutoff and cutoff<datetime.fromisoformat(model['information_available_at'])):
+            fail('PREDICTION_MODEL_INTEGRITY','Model not available at decision')
+        if cutoff: dates=[d for d in dates if d<=cutoff.astimezone(m.SHANGHAI).date().isoformat()]
+        records,axis,observed,excluded=m.feature_rows(rows,config,time.monotonic()+config.max_seconds,
+            session_dates=dates,decision_cutoff=cutoff,feature_set_snapshot=snapshot)
+        records=[r for r in records if axis and r['date']==axis[-1]]
+        rebuilt=m.prediction_feature_lineage(records,axis,observed,config,model)
+        scores=m.predict_values(model['parameters'],[r['x'] for r in records]).tolist() if records else []
+        if len(rebuilt)!=len(batch['rows']): fail('PREDICTION_FEATURE_INTEGRITY','FeatureSet rows mismatch')
+        for i,(feature,output,score) in enumerate(zip(rebuilt,batch['rows'],scores)):
+            feature['prediction_id']=batch['batch_id']+':'+str(i)
+            if feature!=lineage['features'][i] or output['prediction_id']!=feature['prediction_id'] or output['date']!=feature['date'] or output.get('symbol')!=feature['symbol'] or output['instrument_id']!=feature['instrument_id'] or output['feature_available_at']!=feature['feature_available_at'] or output['score']!=score:
+                fail('PREDICTION_FEATURE_INTEGRITY','FeatureSet values, ordered columns, dependencies or score failed full reconstruction')
+        return
     seen=set()
     for output,feature in zip(batch['rows'],lineage['features']):
         identifier=feature['prediction_id']

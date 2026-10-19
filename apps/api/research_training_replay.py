@@ -44,6 +44,10 @@ def _adjustment_context(raw,reference):
     return build_adjustment_context(raw['view'],raw['action_versions'],reference)
 
 
+def reject_feature_set(config):
+    if config.feature_set_version_id: raise ValueError('FEATURE_SET_UNSUPPORTED_WALKFORWARD')
+
+
 def reconstruct_development(inputs):
     """No stored coefficients or stored predictions are accepted as fit inputs."""
     required={'rows','model_config','plan','session_dates','reference','adjustment_context','uncertainty','portfolio','metrics','stress','max_seconds'}
@@ -52,7 +56,7 @@ def reconstruct_development(inputs):
     if type(inputs['max_seconds']) is not int or not 1<=inputs['max_seconds']<=120:raise ValueError('REPLAY_TIME_BUDGET')
     rows=copy.deepcopy(inputs['rows']);axis=copy.deepcopy(inputs['session_dates'])
     if not isinstance(rows,list) or not 1<=len(rows)<=20000 or not isinstance(axis,list) or len(axis)>10000:raise ValueError('REPLAY_INPUT_BUDGET')
-    config=ModelExperiment.model_validate(inputs['model_config']);plan=WalkForwardPlan.model_validate(inputs['plan'])
+    config=ModelExperiment.model_validate(inputs['model_config']);reject_feature_set(config);plan=WalkForwardPlan.model_validate(inputs['plan'])
     end=str(plan.folds[-1].test.end)
     if any(r['date']>end for r in rows):raise ValueError('DEVELOPMENT_ROWS_INCLUDE_OUT_OF_SCOPE_DATES')
     if len({(r['symbol'],r['date']) for r in rows})!=len(rows):raise ValueError('REVISED_ROWS_UNSUPPORTED')
@@ -135,7 +139,7 @@ def reconstruct_experiment(inputs):
     development=reconstruct_development(dev)
     model=development['training']['final_model']
     if model is None:raise ValueError('NO_RETRAINED_MODEL_FOR_FINAL_EVALUATION')
-    config=ModelExperiment.model_validate(final['model_config']);plan=WalkForwardPlan.model_validate(final['plan'])
+    config=ModelExperiment.model_validate(final['model_config']);reject_feature_set(config);plan=WalkForwardPlan.model_validate(final['plan'])
     axis=final['session_dates'];rows=copy.deepcopy(final['rows']);end=str(plan.final_holdout.end)
     start=axis[max(0,axis.index(str(plan.final_holdout.start))-config.lookback)]
     if not isinstance(rows,list) or not 1<=len(rows)<=20000:raise ValueError('FINAL_ROW_BUDGET')

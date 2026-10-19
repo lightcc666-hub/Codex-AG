@@ -6,6 +6,7 @@ from datetime import date,datetime
 from fastapi import APIRouter,Request,HTTPException,Query
 from pydantic import BaseModel,ConfigDict
 from .core import database,db,digest,now,require_running
+from .admission import coordinated_mutation
 from . import artifact_publication as ap
 from .portfolio_engine import PortfolioPolicy,AccountSnapshot,Rules,build_target,simulate_target
 from .portfolio_actions import ActionVersion,FlowVersion
@@ -102,13 +103,17 @@ class RunInput(BaseModel):
     model_config=ConfigDict(extra='forbid')
     end_date:date
 
-def _inputs(var,body):
+def _inputs(var,body,*,allow_feature_withdrawn=False):
     from .prediction_lineage import read_prediction
     from .data import get_dataset_manifest,load_rows
     from .reference_data import get_reference
     from .data_withdrawals import assert_dataset_active
     if (body.action_version_id is None)!=(body.flow_version_id is None):fail('ACTION_FLOW_PAIR_REQUIRED','公司行为与模拟资金流版本必须成对绑定',422)
     prediction,pref=read_prediction(var,body.prediction_batch_id);batch=prediction['batch'];lineage=prediction['lineage']
+    from .models import _detail, _feature_snapshot
+    prediction_model=_detail(var,batch['model_id'])
+    if prediction_model['config'].get('feature_set_version_id'):
+        _feature_snapshot(var,prediction_model,allow_withdrawn=allow_feature_withdrawn)
     if not batch.get('decision_time') or not batch.get('rows'):fail('PORTFOLIO_PREDICTIONS_MISSING','预测没有可用决策时点或记录',422)
     for identifier in {batch['snapshot_id'],lineage['training_dataset_id']}:assert_dataset_active(var,identifier)
     meta=get_dataset_manifest(var,batch['snapshot_id'])
@@ -153,6 +158,7 @@ def _inputs(var,body):
     return batch,values[0]['content'],values[1]['content'],rows,reference,values[2]['content'],bindings,hashes,actions['content'] if actions else None,flows['content'] if flows else None
 
 @router.post('/portfolios/targets',status_code=201)
+@coordinated_mutation
 def create_target(body:TargetInput,request:Request):
     var=request.app.state.var_dir;require_running(var)
     batch,policy,account,rows,ref,rules,bindings,hashes,actions,flows=_inputs(var,body)
@@ -171,14 +177,15 @@ def target(identifier:str,request:Request):
     result=read_object(request.app.state.var_dir,identifier,'target');inputs=result['content']['inputs']
     return action_review_overlay(request.app.state.var_dir,impact_overlay(request.app.state.var_dir,result,[inputs['dataset_id'],inputs['training_dataset_id']]),inputs)
 
-def _execution_inputs(var,identifier):
+def _execution_inputs(var,identifier,*,allow_feature_withdrawn=False):
     value=read_object(var,identifier,'target')['content']
     if value['engine_sha256']!=engine_identity():fail('PORTFOLIO_CODE_CHANGED','组合引擎已变化，请显式创建新目标，不改写旧版本')
     body=TargetInput(**{k:value['inputs'].get(k) for k in TargetInput.model_fields})
-    batch,policy,account,rows,ref,rules,bindings,hashes,actions,flows=_inputs(var,body)
+    batch,policy,account,rows,ref,rules,bindings,hashes,actions,flows=_inputs(var,body,allow_feature_withdrawn=allow_feature_withdrawn)
     if bindings!=value['inputs'] or hashes!=value['input_hashes']:fail('PORTFOLIO_INPUT_CHANGED','目标依赖身份已变化')
     return value,rows,ref,rules,actions,flows
 @router.post('/portfolios/targets/{identifier}/runs',status_code=202)
+@coordinated_mutation
 def run(identifier:str,body:RunInput,request:Request):
     from .jobs import enqueue
     var=request.app.state.var_dir;require_running(var)

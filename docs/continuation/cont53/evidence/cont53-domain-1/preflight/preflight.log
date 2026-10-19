@@ -1,0 +1,106 @@
+.............................F.......................................... [ 67%]
+..............................F...                                       [100%]
+=================================== FAILURES ===================================
+________ test_publication_order_cas_withdrawal_and_historical_snapshot _________
+
+client = <starlette.testclient.TestClient object at 0x7f2933b36270>
+app = <fastapi.applications.FastAPI object at 0x7f2934014fe0>
+
+    def test_publication_order_cas_withdrawal_and_historical_snapshot(client, app):
+        first, body, preview = publish(client)
+        second, _, _ = publish(client, '均价', 'rolling_mean(close,3)')
+        configured = publish_set(client, [first['id'], second['id']])
+        snapshot = sets.load_snapshot(app.state.var_dir, configured['id'])
+        assert snapshot['columns'] == ['动量', '均价']
+        assert sets.validate_snapshot(snapshot) == snapshot
+        changed = copy.deepcopy(snapshot)
+        changed['columns'].reverse()
+        with pytest.raises(HTTPException) as caught: sets.validate_snapshot(changed)
+        assert caught.value.detail['code'] == 'FEATURE_SCHEMA_CHANGED'
+        swapped = publish_set(client, [second['id'], first['id']])
+        assert swapped['content']['schema_hash'] != configured['content']['schema_hash']
+        bad = post(client, '/research/features', {**body, 'expression': 'close', 'preview_sha256': preview['preview_sha256']})
+>       assert bad.status_code == 409 and bad.json()['detail']['code'] == 'FEATURE_PREVIEW_CHANGED'
+E       KeyError: 'detail'
+
+tests/test_feature_sets.py:125: KeyError
+_______________ test_actual_worker_uses_frozen_config_and_budget _______________
+
+client = <starlette.testclient.TestClient object at 0x7f2931036f30>
+app = <fastapi.applications.FastAPI object at 0x7f29341dc650>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f29313c1ca0>
+
+    def test_actual_worker_uses_frozen_config_and_budget(client,app,monkeypatch):
+        v=publish(client,draft(client,raw(lookback='3',candidate_alphas='1',max_seconds='7')))
+        ds=post(client,'/datasets/demo',{}).json();created=post(client,'/model-experiments',{'name':'versioned','dataset_id':ds['id'],'configuration_version_id':v['id']});assert created.status_code==201,created.text
+        experiment=created.json();job=post(client,'/model-experiments/'+experiment['id']+'/runs',{});assert job.status_code==202,job.text;job=job.json()
+        # Publishing a changed default cannot change the old experiment or queued payload.
+        new=publish(client,draft(client,raw(lookback='8',candidate_alphas='10')))
+        worker={'Authorization':'Bearer '+app.state.tokens['research_worker'],'Idempotency-Key':str(uuid.uuid4())}
+        claim=client.post('/api/v1/internal/jobs/claim',json={'worker_id':'configuration-test'},headers=worker);assert claim.status_code==200,claim.text;claimed=claim.json()['job']
+        seen=[];original=models.feature_rows
+        def features(rows,config,deadline=None):
+            seen.append((config.lookback,config.candidate_alphas,config.max_seconds));return original(rows,config,deadline)
+        monkeypatch.setattr(models,'feature_rows',features)
+>       result=models.execute_model(claimed['payload'],app.state.var_dir)
+
+tests/test_model_config.py:45: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+payload = {'budget_snapshot': {'configuration_sha256': 'a42aae585aa59e6772633c0c082b027a56bbc7cc3025b3cce17a90274cbb9d68', 'conf...d68', 'configuration_version_id': 'mcv_5a815eb853704d86bf12e1619b550a2d', 'max_candidates': 1, 'max_rows': 20000, ...}}
+var_dir = PosixPath('/workspace/cont53-runs/cont53-domain-1/preflight/py/test_actual_worker_uses_frozen0')
+
+    def execute_model(payload, var_dir):
+        """Worker computation: immutable inputs in, serializable result out; no writes."""
+        started = time.monotonic()
+        result = _detail(var_dir, payload["experiment_id"])
+        body = ModelExperiment(**result["config"])
+        if bool(result['config'].get('prediction_protocol'))!=bool(result.get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
+        if result.get('prediction_protocol'):pp.verify(result['prediction_protocol'],result['config'])
+        pp.binding(result.get('prediction_protocol'),payload)
+        from .model_config import PARAMETERS
+        snapshot=result.get('configuration_snapshot')
+        if snapshot and (digest(snapshot)!=result.get('configuration_snapshot_sha256') or snapshot.get('effective_parameters')!=_effective_parameters(body)):
+            fail('MODEL_CONFIG_SNAPSHOT_INTEGRITY','实验配置与冻结运行参数不一致，禁止训练',409)
+        if digest(result['config'])!=result['config_sha256']:fail('MODEL_CONFIG_INTEGRITY','实验配置摘要不一致',409)
+        feature_snapshot=_feature_snapshot(var_dir,result)
+        if result["environment"] != _model_identity(feature_snapshot):
+            raise ValueError("MODEL_ENVIRONMENT_CHANGED: 代码或依赖已改变，请创建新实验")
+        if result.get('budget_snapshot'):
+            from .budgets import verify_training_snapshot
+            verify_training_snapshot(var_dir,result['budget_snapshot'])
+        if result.get('budget_snapshot') != payload.get('budget_snapshot'):
+            fail('MODEL_BUDGET_SNAPSHOT_INTEGRITY','任务预算快照与实验不一致',409)
+        research=_training_view(var_dir,result)
+        rows, metadata = _validated_rows(var_dir, body.dataset_id,max_rows=body.max_rows,adjusted=research is not None)
+        if metadata["sha256"] != result["data"]["sha256"]:
+            raise ValueError("MODEL_DATA_CHANGED: 输入快照摘要不一致")
+        result['run_manifest']={'experiment_id':result['id'],'job_id':result.get('job_id'),
+                                'configuration_snapshot':result.get('configuration_snapshot'),
+                                'budget_snapshot':result.get('budget_snapshot')}
+        if result.get('prediction_protocol'):result['run_manifest']['prediction_protocol_sha256']=result['prediction_protocol']['protocol_sha256']
+        label_audit=[] if result.get('prediction_protocol') else None
+        if research:
+            records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
+                session_dates=research['session_dates'],adjustment_context=research['context'])
+            splits, protocol = labelled_splits(records, dates, observed, body,research['context'],audit=label_audit)
+        else:
+>           records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
+                feature_set_snapshot=feature_snapshot, **({'session_dates':metadata['session_dates']} if metadata.get('session_dates') is not None else {}))
+E           TypeError: test_actual_worker_uses_frozen_config_and_budget.<locals>.features() got an unexpected keyword argument 'feature_set_snapshot'
+
+apps/api/models.py:642: TypeError
+=============================== warnings summary ===============================
+../cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_model_feature_sets.py::test_api_feature_set_training_prediction_and_offline_reconstruction
+  /workspace/cont52-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_feature_sets.py::test_publication_order_cas_withdrawal_and_historical_snapshot
+FAILED tests/test_model_config.py::test_actual_worker_uses_frozen_config_and_budget
+2 failed, 104 passed, 2 warnings in 32.42s

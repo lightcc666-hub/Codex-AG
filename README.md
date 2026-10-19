@@ -1,4 +1,6 @@
-# A股量化研究与交易系统 · v0.51.0-rc.1（候选验收状态见 [CONT51 检查点](docs/continuation/cont51/CHECKPOINT.md)）
+# A股量化研究与交易系统 · v0.53.0-rc.1（验收与发布状态见 [CONT53 检查点](docs/continuation/cont53/CHECKPOINT.md)）
+
+本版增加受限原始价量表达式与不可变有序 FeatureSet，接入已有本地模型、标准预测、五臂比较及离线重算。是否通过验收以检查点和独立验收记录为准；上一已发布基线为 [v0.52.0-rc.1](docs/continuation/cont52/CHECKPOINT.md)。
 
 # 衡川 · A股量化研究工作台
 

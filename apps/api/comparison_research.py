@@ -1,5 +1,6 @@
 """Preregistered finite controls and ablations with immutable attempt history."""
 from __future__ import annotations
+from .admission import coordinated_mutation
 import hashlib,json,time
 from datetime import date,datetime
 from pathlib import Path
@@ -78,9 +79,9 @@ class ComparisonInput(BaseModel):
             raise ValueError('必须预登记两个不同身份的持有期与单位净值回撤退出，不允许筛掉不利分支')
         return self
 
-def _resolve(var,config):
+def _resolve(var,config,*,allow_feature_withdrawn=False):
     from .prediction_lineage import read_prediction
-    target,rows,reference,rules,actions,flows=_execution_inputs(var,config.target_id)
+    target,rows,reference,rules,actions,flows=_execution_inputs(var,config.target_id,allow_feature_withdrawn=allow_feature_withdrawn)
     if actions is None or flows is None:fail('COMPARISON_ACTION_FLOW_REQUIRED','比较必须显式绑定公司行为与资金流覆盖',422)
     account=target['target']['account'];policy=target['target']['policy']
     if account['lots'] or cents(account['frozen_cash_cny']):fail('COMPARISON_FLAT_ACCOUNT_REQUIRED','当前现金及可交易对照仅接受共同的无持仓、无冻结初始现金账户',422)
@@ -103,6 +104,7 @@ def benchmarks(request:Request,limit:int=Query(100,ge=1,le=200)):return _list(re
 def benchmark_detail(identifier:str,request:Request):return read_object(request.app.state.var_dir,identifier,'benchmark')
 
 @router.post('/portfolio-comparisons',status_code=201)
+@coordinated_mutation
 def create_comparison(body:ComparisonInput,request:Request):
     var=request.app.state.var_dir;require_running(var)
     if body.method_known_at>aware(now()):fail('COMPARISON_METHOD_TIME','方法可知时点不能晚于当前登记时点',422)
@@ -120,6 +122,10 @@ def create_comparison(body:ComparisonInput,request:Request):
             'fill_model':target['target']['policy']['fill_model'],'equal_weight_definition':'ALL_SAME_ELIGIBLE_UNIVERSE_EQUAL_WEIGHTS_SAME_CAP_BUFFER_LOTS_COST_FILLS',
             'cash_definition':'SAME_FLAT_CASH_AND_FLOW_LEDGER_ZERO_INTEREST',
             'arm_ids':['candidate_none','candidate_max_holding','candidate_drawdown','universe_equal_weight_none','cash']}
+    if model['config'].get('feature_set_version_id'):
+        snapshot=model['feature_set_snapshot']
+        common.update(feature_set_snapshot=snapshot,feature_set_version_id=snapshot['version_id'],
+                      feature_set_schema_hash=snapshot['schema_hash'])
     inputs={**target['input_hashes'],'target':read_object(var,body.target_id,'target')['content_sha256'],
             'benchmark':benchmark['content_sha256'] if benchmark else None}
     content={'schema_version':'same-condition-comparison-v1','config':body.model_dump(mode='json'),'input_hashes':inputs,
@@ -155,10 +161,10 @@ def _history(var,identifier):
     return result,{'overlapping_registered_comparisons':scope,'registered_attempts_in_overlapping_windows':count,
                    'scope':'CONSERVATIVE_ALL_OVERLAPPING_COMPARISON_WINDOWS_INCLUDING_OTHER_SNAPSHOTS','assessment':'EXPLORATORY_NEVER_RESTORES_BLIND_TEST'}
 
-def _current(var,identifier):
+def _current(var,identifier,*,allow_feature_withdrawn=False):
     obj=read_object(var,identifier,'comparison');content=obj['content'];config=ComparisonInput.model_validate(content['config'])
     if content['code_identity']!=_config_code_identity(config) or content['environment']!=environment_identity():fail('COMPARISON_CODE_ENVIRONMENT_CHANGED','比较代码或依赖已变化，保留旧版并显式创建新清单')
-    resolved=_resolve(var,config);target=resolved[0];benchmark=resolved[-1]
+    resolved=_resolve(var,config,allow_feature_withdrawn=allow_feature_withdrawn);target=resolved[0];benchmark=resolved[-1]
     expected={**target['input_hashes'],'target':read_object(var,config.target_id,'target')['content_sha256'],'benchmark':benchmark['content_sha256'] if benchmark else None}
     if expected!=content['input_hashes']:fail('COMPARISON_INPUT_CHANGED','比较的固定输入摘要已变化')
     _history(var,identifier)
@@ -171,6 +177,7 @@ def comparison(identifier:str,request:Request):
     var=request.app.state.var_dir;obj=read_object(var,identifier,'comparison');attempts,scope=_history(var,identifier)
     return review_overlay(var,{**obj,'attempts':attempts,'scope_attempts':scope,'campaign_status':campaign.plan_status(var,'COMPARISON',obj)},obj['content']['target_bindings'])
 
+@coordinated_mutation
 def _queue(identifier,request,kind):
     from .jobs import enqueue,get_job
     var=request.app.state.var_dir

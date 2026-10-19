@@ -73,6 +73,8 @@ def create_app(var_dir=None):
         if name=='document_jobs':
             register_handler('document_parse',module.execute_parse,module.publish_parse)
             register_handler('document_translate',module.execute_translation,module.publish_translation)
+    from . import feature_sets
+    app.include_router(feature_sets.router,prefix='/api/v1')
     app.state.queue_clock=(queue_clock.startup_check(app.state.var_dir)
         if release_context is None or release_context.mode=='ACTIVE_RESEARCH' else queue_clock.diagnose(app.state.var_dir))
     app.state.publication_recovery=(recover_publications(app.state.var_dir)

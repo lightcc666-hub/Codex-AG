@@ -64,7 +64,7 @@ def export_inputs(family,identifier,scope,request):
         from . import models as m
         result=m._detail(var,identifier);artifact=m.verify_model_report_identity(var,result)
         meta=dataset(var,result['config']['dataset_id'])
-        if result['environment']!=m._source_identity() or meta['sha256']!=result['data']['sha256']:fail('RECONSTRUCTION_SOURCE_CHANGED','模型代码或数据身份变化')
+        if result['environment']!=m._model_identity(result.get('feature_set_snapshot')) or meta['sha256']!=result['data']['sha256']:fail('RECONSTRUCTION_SOURCE_CHANGED','模型代码或数据身份变化')
         research=m._training_view(var,result);context=None;reference=None
         if research:
             from .reference_data import get_reference
@@ -75,6 +75,9 @@ def export_inputs(family,identifier,scope,request):
         inputs={'rows':rows,'config':result['config'],'session_dates':research['session_dates'] if research else meta.get('session_dates'),
             'adjustment_context':context,'reference':reference,'synthetic':True}
         expected={key:result[key] for key in replay.MODEL_KEYS}
+        if result['config'].get('feature_set_version_id'):
+            inputs['feature_set_snapshot']=m._feature_snapshot(var,result,allow_withdrawn=True)
+            expected['feature_set_snapshot']=artifact['feature_set_snapshot']
         if result.get('prediction_protocol'):
             inputs['prediction_protocol']=result['prediction_protocol']
             inputs['prediction_binding']={'subject_id':result['id'],'run_id':result['job_id']}
@@ -83,7 +86,7 @@ def export_inputs(family,identifier,scope,request):
         return inputs,expected
     if family=='PORTFOLIO':
         from .portfolio_research import _execution_inputs,report as published_report
-        target,rows,reference,rules,actions,flows=_execution_inputs(var,identifier)
+        target,rows,reference,rules,actions,flows=_execution_inputs(var,identifier,allow_feature_withdrawn=True)
         published=published_report(identifier,request)['content']
         for key in ('dataset_id','training_dataset_id'):dataset(var,target['inputs'][key])
         synthetic(reference)
@@ -92,7 +95,7 @@ def export_inputs(family,identifier,scope,request):
         return {'target':target,'rows':rows,'reference':reference,'rules':rules,'actions':actions,'flows':flows,'end_date':published['end_date'],'synthetic':True},published['report']
     if family=='COMPARISON':
         from .comparison_research import _current,_report
-        obj,config,resolved=_current(var,identifier);target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=resolved
+        obj,config,resolved=_current(var,identifier,allow_feature_withdrawn=True);target,rows,reference,rules,actions,flows,batch,lineage,model,benchmark=resolved
         from .library_lineage import require_comparison_source_eligible
         require_comparison_source_eligible(var,identifier)
         published=_report(var,identifier)['content']
@@ -103,7 +106,16 @@ def export_inputs(family,identifier,scope,request):
         for key in ('dataset_id','training_dataset_id'):dataset(var,target['inputs'][key])
         for item in (reference,actions,flows):synthetic(item)
         if benchmark:synthetic(benchmark['content'])
-        return {'target':target,'rows':rows,'reference':reference,'rules':rules,'actions':actions,'flows':flows,'batch':batch,
+        feature_replay={}
+        if model['config'].get('feature_set_version_id'):
+            from .data import load_rows,get_dataset_manifest
+            training_inputs,training_expected=export_inputs('MODEL',batch['model_id'],'DEVELOPMENT',request)
+            prediction_meta=get_dataset_manifest(var,batch['snapshot_id'])
+            feature_replay['feature_set_model_replay']={'training_inputs':training_inputs,'training_expected':training_expected,
+                'prediction_rows':load_rows(var,batch['snapshot_id'],as_of=batch['decision_time']),
+                'prediction_sessions':prediction_meta.get('session_dates'),
+                'feature_lineage':lineage['features']}
+        return {**feature_replay,'target':target,'rows':rows,'reference':reference,'rules':rules,'actions':actions,'flows':flows,'batch':batch,
             'config':config.model_dump(mode='json'),'benchmark':benchmark['content'] if benchmark else None,'synthetic':True}, {**{'arms':published['arms'],'comparison':published['comparison']},**({'execution_stress':published['execution_stress']} if config.execution_stress else {})}
     if family=='WALKFORWARD':
         from .walkforward_research import training_replay_bundle,_report

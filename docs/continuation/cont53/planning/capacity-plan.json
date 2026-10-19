@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "baseline_observed_at": "2026-10-19",
+  "initial_workspace_free_bytes": 16876527616,
+  "total_budget_bytes": 16106127360,
+  "runtime_root": "/workspace/cont53-runs",
+  "components_bytes": {
+    "development_preflight": 2147483648,
+    "backend": 6979321856,
+    "frontend_browser_package": 1610612736,
+    "freeze_exports_evidence_git": 1073741824,
+    "failure_growth": 4294967296
+  },
+  "observation_interval_seconds": 5,
+  "observation_max_bytes": 4194304,
+  "no_deletion": true,
+  "new_whole_backups_archives_restores": false,
+  "new_dependencies": false,
+  "notes": [
+    "15 GiB is the total incremental allocation; no extra 2 GiB idle reserve is imposed.",
+    "Baseline free is observed on the existing workspace filesystem, not host memory or tmp disk.",
+    "All runtimes and subprocess TMPDIR stay under /workspace. No new full source snapshots, full backups, archives or restoration trees.",
+    "Phase runtime scans plus cumulative filesystem free-space guard are best effort, not filesystem hard quotas.",
+    "Failure growth is retained capacity, not automatic rerun authorization.",
+    "Package delivery and narrow isolated offline verification scope must be explicitly reviewed; no whole-runtime archival.",
+    "Each preflight requires 13 GiB future final allocation plus its explicit planned-bytes; cumulative 2 GiB development allowance additionally enforced.",
+    "Each phase runtime_bytes also bounds total filesystem free-space decrease since phase start, covering writes outside its runtime tree."
+  ],
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 2147483648,
+      "remaining_required_bytes": 13958643712,
+      "timeout_seconds": 7200,
+      "log_bytes": 16777216
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 13958643712,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 134217728,
+      "remaining_required_bytes": 6979321856,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 268435456,
+      "remaining_required_bytes": 6845104128,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 805306368,
+      "remaining_required_bytes": 6576668672,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 402653184,
+      "remaining_required_bytes": 5771362304,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "reviewer": "root",
+  "independent_budget_reviewer": "capacity_review"
+}

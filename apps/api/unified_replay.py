@@ -51,16 +51,19 @@ def model_compute(inputs):
     from .research_training_replay import _adjustment_context
     body=m.ModelExperiment.model_validate(inputs['config']);deadline=time.monotonic()+body.max_seconds
     context=_adjustment_context(inputs['adjustment_context'],inputs['reference']) if inputs['adjustment_context'] else None
-    records,dates,observed,excluded=m.feature_rows(inputs['rows'],body,deadline,session_dates=inputs['session_dates'],adjustment_context=context)
+    snapshot=inputs.get('feature_set_snapshot')
+    if bool(body.feature_set_version_id)!=bool(snapshot): raise ValueError('FEATURE_SET_SNAPSHOT_REQUIRED')
+    records,dates,observed,excluded=m.feature_rows(inputs['rows'],body,deadline,session_dates=inputs['session_dates'],adjustment_context=context,**({'feature_set_snapshot':snapshot} if snapshot else {}))
     label_audit=[] if inputs.get('prediction_protocol') else None
     splits,protocol=m.labelled_splits(records,dates,observed,body,context,audit=label_audit)
     chosen,candidates=m.train_select({'train':splits['train'],'validation':splits['validation']},body,deadline)
-    params=chosen['parameters'];baseline={'mean':params['mean'],'scale':params['scale'],'coefficients':[0.]*len(body.factors),'intercept':params['intercept']}
+    params=chosen['parameters'];baseline={'mean':params['mean'],'scale':params['scale'],'coefficients':[0.]*len(m._feature_order(body,snapshot)),'intercept':params['intercept']}
     result={'split_protocol':protocol,'excluded_samples':excluded,'candidates':candidates,'selected_alpha':chosen['alpha'],
         'training':m.metrics(splits['train'],params),'validation':chosen['validation'],'test':m.metrics(splits['test'],params),
         'baseline':{'type':'training_mean_return','validation':m.metrics(splits['validation'],baseline),'test':m.metrics(splits['test'],baseline)},
         'parameters':params,'training_sample_sha256':digest(splits['train']),
-        'feature_schema_sha256':m._feature_schema(body),'feature_order':body.factors}
+        'feature_schema_sha256':m._feature_schema(body,snapshot),'feature_order':m._feature_order(body,snapshot)}
+    if snapshot: result['feature_set_snapshot']=snapshot
     if inputs.get('prediction_protocol'):
         from . import prediction_protocol as pp
         binding=inputs['prediction_binding'];pp.verify(inputs['prediction_protocol'],inputs['config'])
@@ -68,6 +71,40 @@ def model_compute(inputs):
     elif inputs['config'].get('prediction_protocol'):
         raise ValueError('FROZEN_PREDICTION_PROTOCOL_REQUIRED')
     return result
+
+
+def reconstruct_feature_prediction(inputs):
+    """Refit from raw training data, then reconstruct features, scores and target."""
+    from . import models as m
+    from .portfolio_engine import build_target
+    from datetime import datetime
+    branch=inputs['feature_set_model_replay']
+    trained=model_compute(branch['training_inputs'])
+    if trained!=branch['training_expected']: raise ValueError('FEATURE_SET_TRAINING_REPLAY_DIFFERENT')
+    config=m.ModelExperiment.model_validate(branch['training_inputs']['config'])
+    snapshot=branch['training_inputs']['feature_set_snapshot'];batch=inputs['batch']
+    cutoff=datetime.fromisoformat(batch['decision_time'])
+    information=max((trained['split_protocol']['partitions'][name]['maximum_label_available_at'] for name in ('train','validation')),key=datetime.fromisoformat)
+    if batch.get('model_information_available_at')!=information or cutoff<datetime.fromisoformat(information):
+        raise ValueError('MODEL_NOT_AVAILABLE_AT_DECISION')
+    axis=branch['prediction_sessions']
+    if axis is not None: axis=[d for d in axis if d<=cutoff.astimezone(m.SHANGHAI).date().isoformat()]
+    records,dates,observed,_=m.feature_rows(branch['prediction_rows'],config,time.monotonic()+config.max_seconds,
+        session_dates=axis,decision_cutoff=cutoff,feature_set_snapshot=snapshot)
+    records=[r for r in records if dates and r['date']==dates[-1]]
+    model={'parameters':trained['parameters'],'feature_set_snapshot':snapshot,'feature_order':trained['feature_order'],
+        'feature_schema_sha256':trained['feature_schema_sha256']}
+    lineage=m.prediction_feature_lineage(records,dates,observed,config,model)
+    scores=m.predict_values(trained['parameters'],[r['x'] for r in records]).tolist() if records else []
+    if len(scores)!=len(batch['rows']) or batch['feature_set_id']!=snapshot['schema_hash']: raise ValueError('FEATURE_SET_PREDICTION_SHAPE')
+    for i,(sample,score,feature,output) in enumerate(zip(records,scores,lineage,batch['rows'])):
+        feature['prediction_id']=batch['batch_id']+':'+str(i)
+        if feature!=branch['feature_lineage'][i] or score!=output['score'] or output['instrument_id']!=sample['instrument_id'] or output['date']!=sample['date'] or output.get('symbol')!=sample['symbol'] or output.get('prediction_id')!=feature['prediction_id'] or output['feature_available_at']!=sample['feature_available_at']:
+            raise ValueError('FEATURE_SET_PREDICTION_REPLAY_DIFFERENT')
+    target=inputs['target']['target']
+    rebuilt=build_target(batch,target['policy'],target['account'],inputs['rows'],inputs['reference'],inputs['rules'],
+        action_version=inputs['actions'],flow_version=inputs['flows'])
+    if rebuilt!=target: raise ValueError('FEATURE_SET_TARGET_REPLAY_DIFFERENT')
 
 
 def compute(family,inputs):
@@ -95,6 +132,7 @@ def compute(family,inputs):
         report['transaction_metrics']=transaction_metrics(report,inputs['rows'],value['target']['policy'],inputs['flows'],engine_sha256=value['engine_sha256'],input_hashes=value['input_hashes'])
         return report
     if family=='COMPARISON':
+        if 'feature_set_model_replay' in inputs: reconstruct_feature_prediction(inputs)
         from .comparison_engine import compare_targets
         from .comparison_evaluation import evaluate_comparison,BootstrapSpec
         from .comparison_research import ComparisonInput
@@ -117,6 +155,8 @@ def freeze(family,identifier,scope,inputs,expected,governance_snapshot):
         'expected':expected,'expected_sha256':digest(expected),'governance_snapshot':governance_snapshot,
         'governance_sha256':digest(governance_snapshot),'identity':identity(),'environment':environment(),
         'whole_experiment_reconstructed':False,'limitations':LIMITATIONS}
+    if family=='COMPARISON' and inputs.get('feature_set_model_replay'):
+        value['numerical_scope']='MODEL_FEATURE_TRAINING_PREDICTION_TARGET_AND_FIVE_ARM_LEDGER'
     # Preserve Python numeric JSON tokens across JavaScript parse/stringify.
     # The external SHA still authenticates the exact canonical payload.
     canonical=json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',', ':'),allow_nan=False)
@@ -147,7 +187,15 @@ def subject_matches(v):
             return inputs.get('prediction_protocol')==protocol and inputs.get('prediction_binding')=={'subject_id':v['identifier'],'run_id':obj['facts']['prediction_job_id']}
         return not inputs.get('prediction_protocol') and not inputs['config'].get('prediction_protocol')
     if family=='PORTFOLIO':return obj['content']==inputs['target']
-    if family=='COMPARISON':return obj['content']['config']==inputs['config'] and obj['content']['input_hashes']['target']==digest(inputs['target'])
+    if family=='COMPARISON':
+        if obj['content']['config']!=inputs['config'] or obj['content']['input_hashes']['target']!=digest(inputs['target']): return False
+        snapshot=obj['content']['common_conditions'].get('feature_set_snapshot')
+        branch=inputs.get('feature_set_model_replay')
+        if bool(snapshot)!=bool(branch): return False
+        if snapshot:
+            if branch['training_inputs'].get('feature_set_snapshot')!=snapshot or branch['training_inputs']['config'].get('feature_set_version_id')!=snapshot['version_id']: return False
+            if v.get('numerical_scope')!='MODEL_FEATURE_TRAINING_PREDICTION_TARGET_AND_FIVE_ARM_LEDGER': return False
+        return True
     inner=inputs['envelope']['bundle']
     if family=='WALKFORWARD':
         numerical_inputs=inner['inputs']['development'] if v['scope']=='FULL' else inner['inputs']

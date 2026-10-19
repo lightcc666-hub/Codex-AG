@@ -15,9 +15,10 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator, model_serializer
 
 from .core import database, db, digest, now, uid
+from .admission import coordinated_mutation
 from . import prediction_protocol as pp
 from .data import get_dataset_manifest, load_rows
 from .artifact_publication import owner_reference, pending_guard, pending_value
@@ -79,12 +80,29 @@ class ModelExperiment(pp.ProtocolInput):
     dataset_id: str = Field(pattern=r"^ds_[0-9a-f]{24}$")
     research_view_id: str | None = Field(default=None, max_length=100)
     configuration_version_id: str | None = Field(default=None, max_length=100)
+    feature_set_version_id: str | None = Field(default=None, min_length=1, max_length=100)
     max_rows: int = Field(default=20000, ge=1, le=20000, strict=True)
     max_seconds: int = Field(default=30, ge=1, le=30, strict=True)
     factors: list[Factor] = Field(default_factory=lambda: ["momentum", "volatility", "volume_ratio"], min_length=1, max_length=5)
     lookback: int = Field(default=5, ge=2, le=20, strict=True)
     horizon: int = Field(default=1, ge=1, le=10, strict=True)
     candidate_alphas: list[float] = Field(default_factory=lambda: [0.1, 1.0, 10.0], min_length=1, max_length=8)
+
+    @model_validator(mode='after')
+    def feature_set_contract(self):
+        if self.feature_set_version_id is not None:
+            if self.model_fields_set & {'factors', 'lookback', 'configuration_version_id', 'research_view_id'}:
+                raise ValueError('FEATURE_SET_INLINE_CONFLICT: FeatureSet cannot combine with explicit legacy factors, lookback, published configuration or research view')
+        return self
+
+    @model_serializer(mode='wrap')
+    def legacy_serialization(self, handler):
+        result = handler(self)
+        if self.prediction_protocol is None: result.pop('prediction_protocol', None)
+        if self.feature_set_version_id is None: result.pop('feature_set_version_id', None)
+        else:
+            for key in ('factors', 'lookback', 'configuration_version_id', 'research_view_id'): result.pop(key, None)
+        return result
 
     @field_validator("factors")
     @classmethod
@@ -135,7 +153,37 @@ def _training_view(var_dir,result,allow_withdrawn=False):
     if view['snapshot']!=result.get('research_view_snapshot'):fail('MODEL_RESEARCH_VIEW_INTEGRITY','训练研究视图身份不一致',409)
     return view
 
-def _feature_schema(config):
+def _feature_snapshot(var_dir, result, allow_withdrawn=False):
+    identifier=result['config'].get('feature_set_version_id')
+    snapshot=result.get('feature_set_snapshot')
+    if not identifier:
+        if snapshot is not None: fail('MODEL_FEATURE_SET_INTEGRITY','Legacy model cannot contain FeatureSet',409)
+        return None
+    from .feature_sets import load_snapshot, validate_snapshot
+    validate_snapshot(snapshot)
+    if snapshot['version_id'] != identifier or load_snapshot(var_dir,identifier,allow_withdrawn=allow_withdrawn)!=snapshot:
+        fail('MODEL_FEATURE_SET_INTEGRITY','FeatureSet differs from frozen definition',409)
+    return snapshot
+
+
+def _model_identity(snapshot=None):
+    # Preserve zero-argument identity providers for all historical model paths.
+    identity=_source_identity()
+    return {**identity,'feature_set_implementation':snapshot['implementation_identity']} if snapshot else identity
+
+
+def _feature_order(config, snapshot=None):
+    return snapshot['columns'] if snapshot else config.factors
+
+
+def _effective_parameters(config):
+    from .model_config import PARAMETERS
+    values=config.model_dump(mode='json')
+    return {key:values[key] for key in PARAMETERS if key in values}
+
+
+def _feature_schema(config, snapshot=None):
+    if snapshot: return snapshot['schema_hash']
     return digest({'factors':config.factors,'method':'CAUSAL_TOTAL_RETURN_V1','volume':'CURRENT_SHARE_UNITS','intraday':'RAW'}) if config.research_view_id else digest(config.factors)
 
 ADJUSTED_FACTOR_REGISTRY={key:dict(value) for key,value in FACTOR_REGISTRY.items()}
@@ -155,13 +203,18 @@ def _validated_rows(var_dir, dataset_id, as_of=None, max_rows=MAX_ROWS, adjusted
     return rows, metadata
 
 
-def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_context=None, decision_cutoff=None):
+def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_context=None, decision_cutoff=None, feature_set_snapshot=None):
     """Features use only same-day available, contiguous snapshot sessions.
 
     Revisions are rejected by the loader. Late daily bars are omitted, never
     backfilled into their earlier session. Every required bar must be known at
     that session's end; window gaps produce missing features.
     """
+    if config.feature_set_version_id:
+        if adjustment_context is not None:
+            fail('MODEL_FEATURE_SET_RAW_ONLY','FeatureSet requires RAW prices; adjustment context is unsupported',409)
+        return feature_set_rows(rows, config, feature_set_snapshot, deadline, session_dates, decision_cutoff)
+    if feature_set_snapshot is not None: fail('MODEL_FEATURE_SET_INTEGRITY','Unexpected FeatureSet',409)
     dates = list(session_dates) if session_dates is not None else sorted({row["date"] for row in rows})
     known_dates=set(dates)
     if dates != sorted(known_dates) or any(row['date'] not in known_dates for row in rows):
@@ -224,6 +277,43 @@ def feature_rows(rows, config, deadline=None, session_dates=None, adjustment_con
             records[-1]['feature_available_at']=adjustment['available_at']
             records[-1]['decision_time']=sample_cutoff.isoformat()
     return records, dates, observed, excluded
+
+
+def feature_set_rows(rows, config, snapshot, deadline=None, session_dates=None, decision_cutoff=None):
+    from .feature_sets import validate_snapshot, evaluate_feature_set, check_budget
+    validate_snapshot(snapshot)
+    check_budget(snapshot,len(rows))
+    if snapshot['version_id']!=config.feature_set_version_id or config.research_view_id:
+        fail('MODEL_FEATURE_SET_INTEGRITY','FeatureSet binding mismatch',409)
+    if any(r.get('company_action','NONE')!='NONE' for r in rows): fail('MODEL_CORPORATE_ACTION_UNSUPPORTED','RAW FeatureSet does not support company actions',409)
+    dates=list(session_dates) if session_dates is not None else sorted({r['date'] for r in rows})
+    known_dates=set(dates)
+    if dates!=sorted(known_dates) or any(r['date'] not in known_dates for r in rows): fail('MODEL_SESSION_AXIS','Invalid session axis',409)
+    observed={}; excluded={'late_or_unavailable':0,'nontrading':0,'window_missing':0,'expression_missing':0}
+    for row in rows:
+        _deadline(deadline)
+        key=(row['symbol'],row['date'])
+        if key in observed: fail('MODEL_DUPLICATE_SESSION','Duplicate session',409)
+        observed[key]=row
+    available={}
+    for key,row in observed.items():
+        if row.get('trade_status','TRADING')!='TRADING': excluded['nontrading']+=1; continue
+        cutoff=datetime.combine(datetime.fromisoformat(row['date']).date(),day_time.max,SHANGHAI)
+        if datetime.fromisoformat(row['available_at'])>cutoff: excluded['late_or_unavailable']+=1; continue
+        available[key]=row
+    records=[]; positions={d:i for i,d in enumerate(dates)}
+    for (symbol,date),row in sorted(available.items(),key=lambda item:(item[0][1],item[0][0])):
+        _deadline(deadline); index=positions[date]
+        if index<snapshot['lookback']: excluded['window_missing']+=1; continue
+        window=[available.get((symbol,dates[i])) for i in range(index-snapshot['lookback'],index+1)]
+        cutoff=datetime.combine(datetime.fromisoformat(date).date(),day_time.max,SHANGHAI)
+        if decision_cutoff is not None: cutoff=min(cutoff,decision_cutoff)
+        value=evaluate_feature_set(snapshot,window,cutoff,check=lambda:_deadline(deadline))
+        if value.get('missing_reason'): excluded['expression_missing']+=1; continue
+        records.append({'symbol':symbol,'instrument_id':row.get('instrument_id',symbol),'date':date,'date_index':index,
+            'x':value['x'],'feature_available_at':value['feature_available_at'],'decision_time':cutoff.isoformat(),
+            'feature_dependencies':value['dependencies']})
+    return records,dates,available,excluded
 
 
 def labelled_splits(records, dates, observed, config, adjustment_context=None, *, audit=None):
@@ -355,7 +445,10 @@ def load_model(var_dir, artifact):
     obj = json.loads(raw)
     if obj.get("implementation_version") != VERSION or obj.get("model_type") != "ridge":
         fail("MODEL_ARTIFACT_VERSION", "模型格式未登记，禁止推理", 409)
-    if obj.get("environment") != _source_identity():
+    if obj.get('feature_set_snapshot'):
+        from .feature_sets import validate_snapshot
+        validate_snapshot(obj['feature_set_snapshot'])
+    if obj.get("environment") != _model_identity(obj.get("feature_set_snapshot")):
         fail("MODEL_ARTIFACT_ENVIRONMENT", "模型运行代码或依赖版本已变化，请先建立并验证新版本", 409)
     return obj
 
@@ -417,9 +510,14 @@ def _prediction_preview_arguments(body,request):
         view=read_object(request.app.state.var_dir,body.research_view_id,'research_view')
         if view['content']['dataset_id']!=body.dataset_id or view['content']['dataset_sha256']!=meta['content_sha256'] or view['content']['transform_sha256']!=transform_identity():pp.fail('PREDICTION_VIEW_IDENTITY')
         _sources(request.app.state.var_dir,AdjustmentView.model_validate(view['content']['spec']))
+    feature_snapshot=None
+    if body.feature_set_version_id:
+        from .feature_sets import load_snapshot
+        feature_snapshot=load_snapshot(request.app.state.var_dir,body.feature_set_version_id)
     identity={'dataset_id':meta['id'],'data_sha256':meta['sha256'],'content_sha256':meta['content_sha256'],
               'configuration_version_sha256':published['sha256'] if published else None,
-              'research_view':view['content_sha256'] if view else None,'environment':_source_identity()}
+              'research_view':view['content_sha256'] if view else None,'environment':_model_identity(feature_snapshot)}
+    if feature_snapshot: identity['feature_set_snapshot']=feature_snapshot
     budget={'authority':'MODEL_TRAINING_BUDGET','limits':{k:parameters[k] for k in ('max_rows','max_seconds')},'campaign_id':None}
     return identity,budget
 
@@ -429,6 +527,7 @@ def preview_experiment(body:ModelExperiment,request:Request):
     return pp.preview(body,'MODEL',identity,budget)
 
 @router.post("/model-experiments", status_code=201)
+@coordinated_mutation
 def create_experiment(body: ModelExperiment, request: Request):
     from .model_config import get_version, PARAMETERS
     protocol_preview=pp.prepare(body,'MODEL',*_prediction_preview_arguments(body,request)) if body.prediction_protocol is not None else pp.prepare(body,'MODEL',{}, {})
@@ -439,17 +538,22 @@ def create_experiment(body: ModelExperiment, request: Request):
             fail('CONFIG_INLINE_CONFLICT','内联模型参数与已选发布版本冲突，请明确选择版本',409)
         body = ModelExperiment.model_validate({'name':body.name,'dataset_id':body.dataset_id,'research_view_id':body.research_view_id,'prediction_protocol':body.prediction_protocol,**published['parsed']})
     config = body.model_dump(mode="json",exclude={'configuration_version_id'})
-    snapshot={'origin':'PUBLISHED_VERSION' if published else 'LEGACY_INLINE_DEFAULTS',
+    snapshot={'origin':'REGISTERED_FEATURE_SET' if body.feature_set_version_id else 'PUBLISHED_VERSION' if published else 'LEGACY_INLINE_DEFAULTS',
               'version_id':published['id'] if published else None,'version_sha256':published['sha256'] if published else None,
-              'effective_parameters':{key:config[key] for key in PARAMETERS},'scope':'local_model_research_only',
+              'effective_parameters':_effective_parameters(body),'scope':'local_model_research_only',
               'raw_input':published['raw_input'] if published else None}
     metadata = get_dataset_manifest(request.app.state.var_dir, body.dataset_id)
     if metadata["row_count"] > body.max_rows:
         fail("MODEL_ROW_BUDGET", "模型研究最多允许 20,000 行，需缩小快照")
+    feature_snapshot=None
+    if body.feature_set_version_id:
+        from .feature_sets import load_snapshot
+        feature_snapshot=load_snapshot(request.app.state.var_dir,body.feature_set_version_id)
     result = {"id": uid("mex"), "name": body.name, "created_at": now(), "status": "DRAFT", "config": config,
               "config_sha256": digest(config), "configuration_snapshot":snapshot,"configuration_snapshot_sha256":digest(snapshot), "implementation_version": VERSION, "allowed_modes": ["research"],
-              "auto_promotion": False, "external_calls": 0, "environment": _source_identity(),
+              "auto_promotion": False, "external_calls": 0, "environment": _model_identity(feature_snapshot),
               "data": {key: metadata[key] for key in ["id", "synthetic", "source", "license", "content_sha256", "sha256", "row_count"]}}
+    if feature_snapshot: result['feature_set_snapshot']=feature_snapshot
     if protocol_preview is not None:result['prediction_protocol']=pp.freeze(protocol_preview,config,request.state.actor)
     if body.research_view_id:
         result['research_view_snapshot']=_research_view(request.app.state.var_dir,body.research_view_id,body.dataset_id)['snapshot']
@@ -467,11 +571,13 @@ def training_limits(result):
 
 
 @router.post("/model-experiments/{experiment_id}/runs", status_code=202)
+@coordinated_mutation
 def run_experiment(experiment_id: str, request: Request):
     from .jobs import enqueue
     var_dir = request.app.state.var_dir
     result = _detail(var_dir, experiment_id)
     _training_view(var_dir,result)
+    _feature_snapshot(var_dir,result)
     if bool(result['config'].get('prediction_protocol'))!=bool(result.get('prediction_protocol')):pp.fail('PREDICTION_PROTOCOL_REQUIRED')
     if result.get("job_id"):
         # An immutable experiment has one logical job. Retry/recovery belongs to the leased queue.
@@ -514,10 +620,11 @@ def execute_model(payload, var_dir):
     pp.binding(result.get('prediction_protocol'),payload)
     from .model_config import PARAMETERS
     snapshot=result.get('configuration_snapshot')
-    if snapshot and (digest(snapshot)!=result.get('configuration_snapshot_sha256') or snapshot.get('effective_parameters')!={key:getattr(body,key) for key in PARAMETERS}):
+    if snapshot and (digest(snapshot)!=result.get('configuration_snapshot_sha256') or snapshot.get('effective_parameters')!=_effective_parameters(body)):
         fail('MODEL_CONFIG_SNAPSHOT_INTEGRITY','实验配置与冻结运行参数不一致，禁止训练',409)
     if digest(result['config'])!=result['config_sha256']:fail('MODEL_CONFIG_INTEGRITY','实验配置摘要不一致',409)
-    if result["environment"] != _source_identity():
+    feature_snapshot=_feature_snapshot(var_dir,result)
+    if result["environment"] != _model_identity(feature_snapshot):
         raise ValueError("MODEL_ENVIRONMENT_CHANGED: 代码或依赖已改变，请创建新实验")
     if result.get('budget_snapshot'):
         from .budgets import verify_training_snapshot
@@ -539,7 +646,7 @@ def execute_model(payload, var_dir):
         splits, protocol = labelled_splits(records, dates, observed, body,research['context'],audit=label_audit)
     else:
         records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
-            **({'session_dates':metadata['session_dates']} if metadata.get('session_dates') is not None else {}))
+            **({'feature_set_snapshot':feature_snapshot} if feature_snapshot else {}), **({'session_dates':metadata['session_dates']} if metadata.get('session_dates') is not None else {}))
         splits, protocol = labelled_splits(records, dates, observed, body,audit=label_audit)
     result.update({"split_protocol": protocol, "excluded_samples": excluded,
                    "label": {"decision_time": "after_daily_publication_at_session_end", "entry_reference": "next_session_open",
@@ -548,7 +655,7 @@ def execute_model(payload, var_dir):
                              "tradability_assumed": False}})
     if research:
         result['label'].update(price_basis='RAW_OPEN_PLUS_GROSS_ENTITLEMENTS',return_type='log_BUY_HOLD_GROSS_CASH_RETAINED')
-    minimums = {"train": max(12, len(body.factors) * 3), "validation": 4, "test": 4}
+    minimums = {"train": max(12, len(_feature_order(body,feature_snapshot)) * 3), "validation": 4, "test": 4}
     insufficient = [f"{name}: {len(splits[name])} < {minimum}" for name, minimum in minimums.items() if len(splits[name]) < minimum]
     if insufficient:
         result.update({"status": "INSUFFICIENT_EVIDENCE", "evidence": {"decision": "INSUFFICIENT_EVIDENCE", "reasons": insufficient}, "candidates": [], "artifact": None})
@@ -564,10 +671,10 @@ def execute_model(payload, var_dir):
     # Only the frozen winner plus the preregistered fixed baseline accesses final labels.
     result["test"] = metrics(splits["test"], chosen["parameters"])
     baseline = {"mean": chosen["parameters"]["mean"], "scale": chosen["parameters"]["scale"],
-                "coefficients": [0.] * len(body.factors), "intercept": chosen["parameters"]["intercept"]}
+                "coefficients": [0.] * len(_feature_order(body,feature_snapshot)), "intercept": chosen["parameters"]["intercept"]}
     result["baseline"] = {"type": "training_mean_return", "validation": metrics(splits["validation"], baseline), "test": metrics(splits["test"], baseline)}
     manifest = {"implementation_version": VERSION, "model_type": "ridge", "parameters": chosen["parameters"],
-                "feature_order": body.factors, "feature_schema_sha256": _feature_schema(body), "lookback": body.lookback,
+                "feature_order": _feature_order(body,feature_snapshot), "feature_schema_sha256": _feature_schema(body,feature_snapshot), "lookback": feature_snapshot["lookback"] if feature_snapshot else body.lookback,
                 "horizon": body.horizon, "label": result["label"], "split_protocol": protocol,
                 "information_available_at": max((protocol["partitions"][name]["maximum_label_available_at"]
                                                   for name in ("train", "validation")), key=datetime.fromisoformat),
@@ -583,6 +690,7 @@ def execute_model(payload, var_dir):
         manifest['prediction_evaluation_sha256']=digest(result['prediction_evaluation'])
     _deadline(started + body.max_seconds)
     if research:manifest['research_view_snapshot']=research['snapshot']
+    if feature_snapshot: manifest["feature_set_snapshot"]=feature_snapshot
     result["model_artifact"] = manifest
     reasons = ["合成数据仅验证软件" if metadata["synthetic"] else "导入数据的历史股票池、公司行为与日历未经外部核验",
                "预测误差属于诊断，未验证成本后交易表现或前向影子结果", "最终测试由可信组件读取，尚无独立受保护评价服务"]
@@ -627,10 +735,14 @@ def publish_model(payload, result, var_dir):
         if result.get('research_view_snapshot')!=previous.get('research_view_snapshot'):fail('MODEL_RESEARCH_VIEW_INTEGRITY','研究视图快照与实验不一致',409)
         recomputed=execute_model(payload,var_dir)
         if recomputed.get('result_sha256')!=result.get('result_sha256'):fail('MODEL_RESEARCH_REPLAY_MISMATCH','调整模型结果无法由固定数据、视图和配置重算',409)
+    if previous["config"].get("feature_set_version_id"):
+        _feature_snapshot(var_dir,previous)
+        if result.get("feature_set_snapshot")!=previous.get("feature_set_snapshot") or execute_model(payload,var_dir).get("result_sha256")!=result.get("result_sha256"):
+            fail("MODEL_FEATURE_SET_REPLAY","FeatureSet model replay mismatch",409)
     published = dict(result)
     if result["status"] == "COMPLETED":
         artifact = published.pop("model_artifact")
-        if artifact.get("feature_order") != previous["config"]["factors"] or artifact.get("input") != previous["data"] or artifact.get("configuration_snapshot") != previous.get("configuration_snapshot"):
+        if artifact.get("feature_order") != _feature_order(ModelExperiment.model_validate(previous["config"]),previous.get("feature_set_snapshot")) or artifact.get("input") != previous["data"] or artifact.get("configuration_snapshot") != previous.get("configuration_snapshot"):
             raise ValueError("模型产物与特征/数据契约不一致")
         published["artifact"], published["publication_ref"] = _publish_artifact(var_dir, artifact, previous["id"], previous["job_id"])
     with database(var_dir) as conn:
@@ -722,6 +834,34 @@ def model_artifact(experiment_id: str, request: Request):
 
 def prediction_feature_lineage(records, dates, observed, config, model):
     """Exact deterministic dependencies, outside the numerical training artifact."""
+    snapshot=model.get('feature_set_snapshot')
+    if config.feature_set_version_id:
+        from .feature_sets import validate_snapshot
+        validate_snapshot(snapshot)
+        if snapshot['version_id']!=config.feature_set_version_id or model['feature_order']!=snapshot['columns'] or model['feature_schema_sha256']!=snapshot['schema_hash']:
+            fail('MODEL_FEATURE_SCHEMA','FeatureSet artifact schema mismatch',409)
+        features=[]
+        for sample in records:
+            index=sample['date_index'];symbol=sample['symbol']
+            window=[observed.get((symbol,dates[i])) for i in range(index-snapshot['lookback'],index+1)]
+            references=[];positions={};inputs={}
+            for name,definition,dependency in zip(snapshot['columns'],snapshot['definitions'],sample['feature_dependencies']):
+                indices=[]
+                for position in dependency['indices']:
+                    r=window[position]
+                    if position not in positions:
+                        positions[position]=len(references)
+                        references.append({'symbol':r['symbol'],'instrument_id':r.get('instrument_id',r['symbol']),'date':r['date'],
+                            'revision':r.get('revision',0),'available_at':r['available_at'],'row_sha256':digest(r)})
+                    indices.append(positions[position])
+                inputs[name]={'row_reference_indices':indices,'definition':definition,'schema_hash':snapshot['schema_hash'],
+                    'fields':dependency['required_fields'],'reference_policy':'EXACT_EXPRESSION_DEPENDENCIES'}
+            raw=sample['x'];transformed=((np.asarray(raw)-np.asarray(model['parameters']['mean']))/np.asarray(model['parameters']['scale'])).tolist()
+            features.append({'symbol':symbol,'instrument_id':sample['instrument_id'],'date':sample['date'],
+                'raw_values':raw,'transformed_values':transformed,'feature_order':snapshot['columns'],'row_references':references,
+                'feature_inputs':inputs,'feature_available_at':sample['feature_available_at'],
+                'feature_sha256':digest({'feature_order':snapshot['columns'],'values':raw,'inputs':inputs,'rows':references})})
+        return features
     features=[]
     for sample in records:
         symbol=sample['symbol'];index=sample['date_index']
@@ -755,6 +895,7 @@ def prediction_feature_lineage(records, dates, observed, config, model):
 
 
 @router.post("/model-experiments/{experiment_id}/predict")
+@coordinated_mutation
 def predict(experiment_id: str, body: PredictionRequest, request: Request):
     result = _detail(request.app.state.var_dir, experiment_id)
     if result["status"] != "COMPLETED" or not result.get("artifact"):
@@ -768,7 +909,9 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
     if bool(body.research_view_id)!=bool(training_research):fail('MODEL_RESEARCH_VIEW_REQUIRED','调整模型须显式选择预测研究视图；原价模型不能混入调整视图',409)
     research=_research_view(request.app.state.var_dir,body.research_view_id,body.dataset_id) if body.research_view_id else None
     if model.get('research_view_snapshot')!=result.get('research_view_snapshot'):fail('MODEL_RESEARCH_VIEW_INTEGRITY','模型产物与训练研究视图不一致',409)
-    if model["feature_order"] != config.factors or _feature_schema(config) != model["feature_schema_sha256"]:
+    feature_snapshot=_feature_snapshot(request.app.state.var_dir,result)
+    if model.get("feature_set_snapshot")!=feature_snapshot: fail("MODEL_FEATURE_SET_INTEGRITY","Artifact FeatureSet mismatch",409)
+    if model["feature_order"] != _feature_order(config,feature_snapshot) or _feature_schema(config,feature_snapshot) != model["feature_schema_sha256"]:
         fail("MODEL_FEATURE_SCHEMA", "模型特征顺序与实验契约不一致", 409)
     rows, metadata = _validated_rows(request.app.state.var_dir, body.dataset_id, body.as_of,adjusted=research is not None)
     if metadata["synthetic"] != model["input"]["synthetic"]:
@@ -779,7 +922,7 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
     if sessions is not None and body.as_of:
         cutoff_date=body.as_of.astimezone(SHANGHAI).date().isoformat()
         sessions=[date for date in sessions if date<=cutoff_date]
-    records, dates, observed, excluded = feature_rows(rows, config, time.monotonic() + config.max_seconds,sessions,adjustment_context=research["context"] if research else None,decision_cutoff=body.as_of)
+    records, dates, observed, excluded = feature_rows(rows, config, time.monotonic() + config.max_seconds,sessions,adjustment_context=research["context"] if research else None,decision_cutoff=body.as_of,**({"feature_set_snapshot":feature_snapshot} if feature_snapshot else {}))
     latest = dates[-1] if dates else None
     records = [sample for sample in records if sample["date"] == latest]
     information_available_at = datetime.fromisoformat(model["information_available_at"])
