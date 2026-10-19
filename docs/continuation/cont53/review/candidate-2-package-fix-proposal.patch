@@ -1,0 +1,31 @@
+--- a/package_tools/feature_inputs.py
++++ b/package_tools/feature_inputs.py
+@@ -27,7 +27,27 @@
+     assert model['inputs']['config']['feature_set_version_id']==summary['feature_set_version_id']
+     replay=comparison['inputs']['feature_set_model_replay']
+     assert replay['training_inputs']==model['inputs'] and replay['training_expected']==model['expected']
+-    assert replay['prediction_rows'] and replay['prediction_sessions'] and replay['feature_lineage']
++    # RAW datasets may omit an explicit session axis; preserve the exported None.
++    from datetime import date, datetime
++    from zoneinfo import ZoneInfo
++    rows=replay['prediction_rows']; lineage=replay['feature_lineage']
++    assert isinstance(rows,list) and rows and isinstance(lineage,list) and lineage
++    row_dates=sorted({row['date'] for row in rows})
++    assert all(isinstance(d,str) and date.fromisoformat(d).isoformat()==d for d in row_dates)
++    sessions=replay['prediction_sessions']  # Required key; None is an explicit contract value.
++    if sessions is None:
++        axis=row_dates
++    else:
++        assert isinstance(sessions,list) and sessions
++        assert all(isinstance(d,str) and date.fromisoformat(d).isoformat()==d for d in sessions)
++        assert sessions==sorted(set(sessions))
++        axis=sessions
++    decision=datetime.fromisoformat(comparison['inputs']['batch']['decision_time'])
++    assert decision.tzinfo is not None
++    cutoff=decision.astimezone(ZoneInfo('Asia/Shanghai')).date().isoformat()
++    axis=[d for d in axis if d<=cutoff]
++    assert axis and set(row_dates).issubset(axis)
++    assert len(lineage)==len(comparison['inputs']['batch']['rows'])
+     assert comparison['inputs']['batch']['model_id']==summary['model_id']==model['identifier']
+     assert comparison['identifier']==summary['comparison_id']
+     matrix=comparison['expected']['execution_stress']
