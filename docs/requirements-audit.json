@@ -6058,8 +6058,8 @@
       "title": "算子注册 表达式与时间范围检查",
       "source_line": 837,
       "status": "partial",
-      "implemented_scope": "CONT13将固定五因子的研究价格用途、窗口、原始行/公司行为/日历/覆盖声明依赖与逐样本available_at接入实际模型；研究特征与未来标签分离，伪造因子和hash拒绝，旧raw路径保留。",
-      "gap": "固定因子白名单不等于通用OperatorDefinition、受限AST及位置/污点血缘诊断。",
+      "implemented_scope": "CONT13将固定五因子的研究价格用途、窗口、原始行/公司行为/日历/覆盖声明依赖与逐样本available_at接入实际模型；研究特征与未来标签分离，伪造因子和hash拒绝，旧raw路径保留。 CONT53新增有限RAW OHLCV注册算子与受限表达式、位置诊断、单位/时间窗口/资源检查及实际依赖available_at校验。",
+      "gap": "尚非完整通用算子平台；横截面算子、外部特征及更多价格视图未接入。",
       "evidence_paths": [
         "apps/api/models.py",
         "apps/api/research_adjustments.py",
@@ -6076,9 +6076,19 @@
         "tests/test_models.py",
         "tests/test_research_config.py",
         "tests/test_adjusted_models.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/feature_expressions.py",
+        "apps/api/feature_sets.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/unified_replay.py",
+        "tests/test_feature_sets.py",
+        "tests/test_model_feature_sets.py",
+        "docs/continuation/cont53/review/acceptance.md",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-backend.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-browser.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-package.json"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
+      "verification": "CONT53候选3同冻结完整验收：后端3108、前端56、构建、48 Node+1 Python浏览器、隔离26正2反通过；独审GO。手算abs/rel1e-12、离线EXACT。候选1/2失败独立保留，不拼接。合成Linux工程范围，整体状态不升级。",
       "required_acceptance": "按 PRD.md 第 837 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont12": {
@@ -6097,7 +6107,31 @@
         "做小而完整算子DSL注册→静态时间类型检查→运行PIT→黄金算例链。"
       ],
       "external_minimal_input": null,
-      "clause_acceptance": "12.2 RQ-Q09 算子注册 表达式与时间范围检查\n算子是计算原语，例如过去若干交易日的均值、标准差、滞后、差分、横截面排序；因子是由算子与数据组合形成的有明确含义的特征。每个 OperatorDefinition 保存名称、版本、输入类型、输出类型、窗口单位、缺失处理、最小有效样本、是否需要拟合、允许使用的最大时间偏移和资源成本上限。窗口默认使用交易日或有效交易样本，不能将自然日与交易日混用而不说明。\n表达式应解析为受限结构，不直接执行用户或模型生成的任意 Python 文本。静态检查拒绝特征端的未来引用、标签字段引用、未注册算子及不受控网络访问。运行时进一步校验输入最大 available_at，避免静态合法但数据源含未来更正。标签允许读取未来价格来构造监督目标，但必须在隔离的标签构造器中运行，其结果不能出现在推理输入。Qlib 的表达式与自定义算子可作为实现入口，实际允许集合由本系统注册表决定。[QREF-1]\n验收：输入一个包含向未来偏移的特征表达式，系统在实验启动前拒绝并指出子表达式位置；输入合法过去窗口表达式，可导出人工可核算的小样本结果。窗口不够、除数为零、全为缺失、重复日期和资源超限均有确定结果或明确错误。候选代码不能通过把标签换个列名绕过字段血缘检查。"
+      "clause_acceptance": "12.2 RQ-Q09 算子注册 表达式与时间范围检查\n算子是计算原语，例如过去若干交易日的均值、标准差、滞后、差分、横截面排序；因子是由算子与数据组合形成的有明确含义的特征。每个 OperatorDefinition 保存名称、版本、输入类型、输出类型、窗口单位、缺失处理、最小有效样本、是否需要拟合、允许使用的最大时间偏移和资源成本上限。窗口默认使用交易日或有效交易样本，不能将自然日与交易日混用而不说明。\n表达式应解析为受限结构，不直接执行用户或模型生成的任意 Python 文本。静态检查拒绝特征端的未来引用、标签字段引用、未注册算子及不受控网络访问。运行时进一步校验输入最大 available_at，避免静态合法但数据源含未来更正。标签允许读取未来价格来构造监督目标，但必须在隔离的标签构造器中运行，其结果不能出现在推理输入。Qlib 的表达式与自定义算子可作为实现入口，实际允许集合由本系统注册表决定。[QREF-1]\n验收：输入一个包含向未来偏移的特征表达式，系统在实验启动前拒绝并指出子表达式位置；输入合法过去窗口表达式，可导出人工可核算的小样本结果。窗口不够、除数为零、全为缺失、重复日期和资源超限均有确定结果或明确错误。候选代码不能通过把标签换个列名绕过字段血缘检查。",
+      "prior_assessment_cont53": {
+        "status": "partial",
+        "implemented_scope": "CONT13将固定五因子的研究价格用途、窗口、原始行/公司行为/日历/覆盖声明依赖与逐样本available_at接入实际模型；研究特征与未来标签分离，伪造因子和hash拒绝，旧raw路径保留。",
+        "gap": "固定因子白名单不等于通用OperatorDefinition、受限AST及位置/污点血缘诊断。",
+        "evidence_paths": [
+          "apps/api/models.py",
+          "apps/api/research_adjustments.py",
+          "apps/api/research_views.py",
+          "apps/api/prediction_lineage.py",
+          "apps/api/portfolio_research.py",
+          "tests/test_cont13_independent.py",
+          "docs/continuation/cont13/CHECKPOINT.md",
+          "docs/continuation/cont13/review/core-acceptance.md",
+          "docs/continuation/cont13/review/clause-assessment.md",
+          "docs/continuation/cont13/evidence/round-4/full-backend.json",
+          "docs/continuation/cont13/evidence/round-4/managed-browser.json",
+          "apps/api/research_config.py",
+          "tests/test_models.py",
+          "tests/test_research_config.py",
+          "tests/test_adjusted_models.py",
+          "docs/continuation/cont22/audit/full-matrix.json"
+        ],
+        "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。"
+      }
     },
     {
       "requirement_id": "RQ-Q10",
@@ -6105,8 +6139,8 @@
       "title": "因子集与预处理版本",
       "source_line": 841,
       "status": "partial",
-      "implemented_scope": "既有训练集拟合预处理和冻结模型配置基础上，CONT13补充不可变公司行为研究视图、显式特征/量单位、训练/推理分开选择视图、有效依赖哈希；两个真实模型任务证明未来修订不改变旧训练统计和拟合参数。",
-      "gap": "FeatureSet元数据/单位schema与冗余稳定性、可配置中性化完整治理缺失；Alpha158非强制。",
+      "implemented_scope": "既有训练集拟合预处理和冻结模型配置基础上，CONT13补充不可变公司行为研究视图、显式特征/量单位、训练/推理分开选择视图、有效依赖哈希；两个真实模型任务证明未来修订不改变旧训练统计和拟合参数。 CONT53新增不可变定义和有序FeatureSet、单位schema、实现身份、预览CAS与撤回准入，贯穿训练期标准化和预测血缘。",
+      "gap": "冗余稳定性评价、中性化及完整预处理治理未完成；新FeatureSet未支持复权视图和WF。",
       "evidence_paths": [
         "apps/api/models.py",
         "apps/api/research_adjustments.py",
@@ -6124,9 +6158,19 @@
         "tests/test_models.py",
         "tests/test_model_config.py",
         "tests/test_adjusted_models.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/feature_expressions.py",
+        "apps/api/feature_sets.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/unified_replay.py",
+        "tests/test_feature_sets.py",
+        "tests/test_model_feature_sets.py",
+        "docs/continuation/cont53/review/acceptance.md",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-backend.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-browser.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-package.json"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
+      "verification": "CONT53候选3同冻结完整验收：后端3108、前端56、构建、48 Node+1 Python浏览器、隔离26正2反通过；独审GO。手算abs/rel1e-12、离线EXACT。候选1/2失败独立保留，不拼接。合成Linux工程范围，整体状态不升级。",
       "required_acceptance": "按 PRD.md 第 841 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont12": {
@@ -6145,7 +6189,32 @@
         "先完成少量因子定义版本/有序schema、拟合与推理分离、单位错配拒绝及相关性报告。"
       ],
       "external_minimal_input": null,
-      "clause_acceptance": "12.3 RQ-Q10 因子集与预处理版本\nFeatureDefinition 记录 feature_id、中文名称、经济或统计假设、表达式或实现摘要、required_fields、lookback、output_unit、availability_rule、missing_policy、source_item_id、code_commit。首阶段从少量可解释的价量、波动和流动性特征起步，财务质量或估值特征须等待合格时点数据。Alpha158 可用于框架联通与对照实验，但不是必须全量照抄的一百五十八项产品需求，也不代表其中每项都适合首批股票池。\n例如过去二十个交易日动量可定义为研究价格比值减一，输出为无量纲小数；过去二十日对数收益标准差输出为日波动率；平均成交额输出为元每日，不能与换手率百分数直接相加。因子构造应提供窗口、价格用途、停牌样本和公司行为处理说明，用户切换窗口产生新特征版本。因子之间相关性高时，报告冗余和稳定性，不能按名称不同计作独立研究发现。\nFeatureSet 保存有序列名、每列定义版本、样本范围、预处理器、拟合窗口、行业和市场中性化配置、输出 schema_hash。标准化、缩尾、缺失填充、特征选择和降维的可学习参数只从训练窗口拟合。横截面变换仅使用该时点满足可用性条件的股票集合。Qlib 的训练处理与推理处理通道应明确区分；训练时删除标签缺失样本，不应导致推理时误删没有未来标签的最新样本。[QREF-1]\n验收：对训练期以外的行情施加大幅变化，训练期拟合的均值和阈值不变化；模型重载后仍按原列顺序预测，缺列、多列和单位变化产生显式错误。最新交易日没有未来标签时，仍可生成预测。相同特征集合与同一快照重复构建，在约定数值容差内一致，且不会读取其他实验缓存中的拟合参数。"
+      "clause_acceptance": "12.3 RQ-Q10 因子集与预处理版本\nFeatureDefinition 记录 feature_id、中文名称、经济或统计假设、表达式或实现摘要、required_fields、lookback、output_unit、availability_rule、missing_policy、source_item_id、code_commit。首阶段从少量可解释的价量、波动和流动性特征起步，财务质量或估值特征须等待合格时点数据。Alpha158 可用于框架联通与对照实验，但不是必须全量照抄的一百五十八项产品需求，也不代表其中每项都适合首批股票池。\n例如过去二十个交易日动量可定义为研究价格比值减一，输出为无量纲小数；过去二十日对数收益标准差输出为日波动率；平均成交额输出为元每日，不能与换手率百分数直接相加。因子构造应提供窗口、价格用途、停牌样本和公司行为处理说明，用户切换窗口产生新特征版本。因子之间相关性高时，报告冗余和稳定性，不能按名称不同计作独立研究发现。\nFeatureSet 保存有序列名、每列定义版本、样本范围、预处理器、拟合窗口、行业和市场中性化配置、输出 schema_hash。标准化、缩尾、缺失填充、特征选择和降维的可学习参数只从训练窗口拟合。横截面变换仅使用该时点满足可用性条件的股票集合。Qlib 的训练处理与推理处理通道应明确区分；训练时删除标签缺失样本，不应导致推理时误删没有未来标签的最新样本。[QREF-1]\n验收：对训练期以外的行情施加大幅变化，训练期拟合的均值和阈值不变化；模型重载后仍按原列顺序预测，缺列、多列和单位变化产生显式错误。最新交易日没有未来标签时，仍可生成预测。相同特征集合与同一快照重复构建，在约定数值容差内一致，且不会读取其他实验缓存中的拟合参数。",
+      "prior_assessment_cont53": {
+        "status": "partial",
+        "implemented_scope": "既有训练集拟合预处理和冻结模型配置基础上，CONT13补充不可变公司行为研究视图、显式特征/量单位、训练/推理分开选择视图、有效依赖哈希；两个真实模型任务证明未来修订不改变旧训练统计和拟合参数。",
+        "gap": "FeatureSet元数据/单位schema与冗余稳定性、可配置中性化完整治理缺失；Alpha158非强制。",
+        "evidence_paths": [
+          "apps/api/models.py",
+          "apps/api/research_adjustments.py",
+          "apps/api/research_views.py",
+          "apps/api/prediction_lineage.py",
+          "apps/api/portfolio_research.py",
+          "tests/test_cont13_independent.py",
+          "docs/continuation/cont13/CHECKPOINT.md",
+          "docs/continuation/cont13/review/core-acceptance.md",
+          "docs/continuation/cont13/review/clause-assessment.md",
+          "docs/continuation/cont13/evidence/round-4/full-backend.json",
+          "docs/continuation/cont13/evidence/round-4/managed-browser.json",
+          "apps/api/model_config.py",
+          "apps/api/research_config.py",
+          "tests/test_models.py",
+          "tests/test_model_config.py",
+          "tests/test_adjusted_models.py",
+          "docs/continuation/cont22/audit/full-matrix.json"
+        ],
+        "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。"
+      }
     },
     {
       "requirement_id": "RQ-Q11",
@@ -6153,8 +6222,8 @@
       "title": "标签 模型 预测分数与不确定性",
       "source_line": 846,
       "status": "partial",
-      "implemented_scope": "CONT13增加明确gross现金留存标签、next-open边界、模型产物固定研究视图、PredictionBatch可验证原始行/因子/预处理血缘；调整模型worker参数自洽伪造仍由权威输入重算拒绝，来源撤回阻断新推理而历史只读保留。",
-      "gap": "ridge链已验；LightGBM类候选和统一模型资源适配未完；不确定性为可选，不需伪造概率或强制每模型校准。",
+      "implemented_scope": "CONT13增加明确gross现金留存标签、next-open边界、模型产物固定研究视图、PredictionBatch可验证原始行/因子/预处理血缘；调整模型worker参数自洽伪造仍由权威输入重算拒绝，来源撤回阻断新推理而历史只读保留。 CONT53有限FeatureSet接入既有ridge与标准预测，标签隔离、训练/验证信息可用时点校验、最新无标签预测及血缘重算。",
+      "gap": "其他模型和统一资源适配未完；未新增校准不确定性或真实预测效果证据。",
       "evidence_paths": [
         "apps/api/models.py",
         "apps/api/research_adjustments.py",
@@ -6171,9 +6240,19 @@
         "tests/test_models.py",
         "tests/test_model_config.py",
         "tests/test_model_prediction_lineage.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/feature_expressions.py",
+        "apps/api/feature_sets.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/unified_replay.py",
+        "tests/test_feature_sets.py",
+        "tests/test_model_feature_sets.py",
+        "docs/continuation/cont53/review/acceptance.md",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-backend.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-browser.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-package.json"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
+      "verification": "CONT53候选3同冻结完整验收：后端3108、前端56、构建、48 Node+1 Python浏览器、隔离26正2反通过；独审GO。手算abs/rel1e-12、离线EXACT。候选1/2失败独立保留，不拼接。合成Linux工程范围，整体状态不升级。",
       "required_acceptance": "按 PRD.md 第 846 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont12": {
@@ -6192,7 +6271,31 @@
         "增加一类受控模型适配/统一ModelArtifact和PredictionBatch语义，重载/列错位/半产物验收。"
       ],
       "external_minimal_input": null,
-      "clause_acceptance": "12.4 RQ-Q11 标签 模型 预测分数与不确定性\nLabelDefinition 必须分别记录 decision_time、entry_reference、label_end、horizon、return_type、price_basis 和 availability_at。若在交易日收盘且日线数据发布后决策，可以研究下一交易日开盘至之后若干交易日开盘的原始价格回报，或有明确定义的公司行为调整回报；起止时间在创建实验前固定。下一交易日不可成交时，该预测标签仍可能有研究意义，但不能被当作真实策略收益。标签期限、真实持有期、调仓频率和日报周月汇总频率分别配置。\n候选模型先包括可解释线性模型与 LightGBM 类模型，复杂神经网络和论文方法依据预算与证据接入。ModelArtifact 保存模型类型、参数、训练窗口、特征集、标签、随机种子、环境、训练数据摘要、序列化校验与推理资源要求。模型的输出可为预测收益、排序分数或分类概率，但三种含义不可混用；排序分数为一点五不代表预测收益百分之一点五。概率输出若未做校准，应标为未经校准的模型值。\nPredictionBatch 的最小字段为 batch_id、model_id、feature_set_id、snapshot_id、decision_time、generated_at、horizon、score_semantics、rows、quality_status。每行保存 instrument_id、score、可选不确定性字段和缺失原因。研究优先级评分、论文证据等级和模型预测分数使用不同字段及页面样式，研究条目得分高不可以直接变成买入信号。预测排序与实际订单之间必须经过第十四章的组合及风控。\n验收：重载模型得到一致的证券索引和合理容差内的分数；故意颠倒列顺序时不允许静默预测；训练过程失败不得留下可部署的半成品模型。人为提交研究文献评分到预测接口应被 schema 校验拒绝。模型仅输出排名时，界面不得展示“预计涨幅”，没有经过校准的置信区间也不得标为可靠的投资概率。"
+      "clause_acceptance": "12.4 RQ-Q11 标签 模型 预测分数与不确定性\nLabelDefinition 必须分别记录 decision_time、entry_reference、label_end、horizon、return_type、price_basis 和 availability_at。若在交易日收盘且日线数据发布后决策，可以研究下一交易日开盘至之后若干交易日开盘的原始价格回报，或有明确定义的公司行为调整回报；起止时间在创建实验前固定。下一交易日不可成交时，该预测标签仍可能有研究意义，但不能被当作真实策略收益。标签期限、真实持有期、调仓频率和日报周月汇总频率分别配置。\n候选模型先包括可解释线性模型与 LightGBM 类模型，复杂神经网络和论文方法依据预算与证据接入。ModelArtifact 保存模型类型、参数、训练窗口、特征集、标签、随机种子、环境、训练数据摘要、序列化校验与推理资源要求。模型的输出可为预测收益、排序分数或分类概率，但三种含义不可混用；排序分数为一点五不代表预测收益百分之一点五。概率输出若未做校准，应标为未经校准的模型值。\nPredictionBatch 的最小字段为 batch_id、model_id、feature_set_id、snapshot_id、decision_time、generated_at、horizon、score_semantics、rows、quality_status。每行保存 instrument_id、score、可选不确定性字段和缺失原因。研究优先级评分、论文证据等级和模型预测分数使用不同字段及页面样式，研究条目得分高不可以直接变成买入信号。预测排序与实际订单之间必须经过第十四章的组合及风控。\n验收：重载模型得到一致的证券索引和合理容差内的分数；故意颠倒列顺序时不允许静默预测；训练过程失败不得留下可部署的半成品模型。人为提交研究文献评分到预测接口应被 schema 校验拒绝。模型仅输出排名时，界面不得展示“预计涨幅”，没有经过校准的置信区间也不得标为可靠的投资概率。",
+      "prior_assessment_cont53": {
+        "status": "partial",
+        "implemented_scope": "CONT13增加明确gross现金留存标签、next-open边界、模型产物固定研究视图、PredictionBatch可验证原始行/因子/预处理血缘；调整模型worker参数自洽伪造仍由权威输入重算拒绝，来源撤回阻断新推理而历史只读保留。",
+        "gap": "ridge链已验；LightGBM类候选和统一模型资源适配未完；不确定性为可选，不需伪造概率或强制每模型校准。",
+        "evidence_paths": [
+          "apps/api/models.py",
+          "apps/api/research_adjustments.py",
+          "apps/api/research_views.py",
+          "apps/api/prediction_lineage.py",
+          "apps/api/portfolio_research.py",
+          "tests/test_cont13_independent.py",
+          "docs/continuation/cont13/CHECKPOINT.md",
+          "docs/continuation/cont13/review/core-acceptance.md",
+          "docs/continuation/cont13/review/clause-assessment.md",
+          "docs/continuation/cont13/evidence/round-4/full-backend.json",
+          "docs/continuation/cont13/evidence/round-4/managed-browser.json",
+          "apps/api/model_config.py",
+          "tests/test_models.py",
+          "tests/test_model_config.py",
+          "tests/test_model_prediction_lineage.py",
+          "docs/continuation/cont22/audit/full-matrix.json"
+        ],
+        "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。"
+      }
     },
     {
       "requirement_id": "RQ-Q12",
@@ -6319,8 +6422,8 @@
       "title": "实验协议与不可变清单",
       "source_line": 864,
       "status": "partial",
-      "implemented_scope": "新增事前六个不可变版本及调仓/退出协议，真实逐折训练→独立无标签OOS预测集合→连续成本后组合→独立账本评价；candidate/同池等权/cash三臂固定且不自动选优。沿用问题、假设、来源、成本、预算、版本及摘要。",
-      "gap": "多个实验入口协议尚未统一；缺完整来源关联、版本环境和统一结果标识；无授权总收益基准正确显示缺失。",
+      "implemented_scope": "新增事前六个不可变版本及调仓/退出协议，真实逐折训练→独立无标签OOS预测集合→连续成本后组合→独立账本评价；candidate/同池等权/cash三臂固定且不自动选优。沿用问题、假设、来源、成本、预算、版本及摘要。 CONT53将FeatureSet定义、顺序、schema、实现及预处理身份绑定MODEL和既有五臂比较，撤回阻断新消费并保留历史证据。",
+      "gap": "多入口协议尚未完全统一；新FeatureSet尚未覆盖WF。",
       "evidence_paths": [
         "apps/api/quant.py",
         "tests/test_quant.py",
@@ -6355,9 +6458,19 @@
         "docs/continuation/cont16/evidence/round-4/full-backend.json",
         "docs/continuation/cont16/evidence/round-4/managed-browser.json",
         "tests/test_cont19_integration.py",
-        "docs/continuation/cont22/audit/full-matrix.json"
+        "docs/continuation/cont22/audit/full-matrix.json",
+        "apps/api/feature_expressions.py",
+        "apps/api/feature_sets.py",
+        "apps/api/research_training_replay.py",
+        "apps/api/unified_replay.py",
+        "tests/test_feature_sets.py",
+        "tests/test_model_feature_sets.py",
+        "docs/continuation/cont53/review/acceptance.md",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-backend.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-browser.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-package.json"
       ],
-      "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。",
+      "verification": "CONT53候选3同冻结完整验收：后端3108、前端56、构建、48 Node+1 Python浏览器、隔离26正2反通过；独审GO。手算abs/rel1e-12、离线EXACT。候选1/2失败独立保留，不拼接。合成Linux工程范围，整体状态不升级。",
       "required_acceptance": "按 PRD.md 第 864 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont13": {
@@ -6388,7 +6501,49 @@
         "统一不可变ExperimentManifest服务，成本变更新版本、三臂基线、失败保留和导出。"
       ],
       "external_minimal_input": "若要求外部总收益基准：授权总收益序列及日期/币种/含息口径；缺失本身应允许明确交付。",
-      "clause_acceptance": "13.1 RQ-Q15 实验协议与不可变清单\n每次实验开始前生成 ExperimentManifest，包含问题、假设、对照、市场、频率、股票池、数据快照、特征、标签、模型、组合、退出、规则、费用、撮合假设、训练验证测试区间、种子、预算和评价器版本。清单生成摘要，并关联研究来源与方案提出时间。启动后修改任何影响结果的字段，应生成新的实验版本，而非覆盖运行中的配置。\n基线至少包括现金、约定基准总收益口径和同股票池可交易等权组合；基准不具备所需授权或历史数据时，显示缺失，不擅自用价格指数替代总收益指数。首个规则基线用于验证链路，不能预先以业绩优劣淘汰使工程比较失去参照。实验报告应同时显示预测诊断、交易表现和工程运行状态，程序通过不等于策略通过。\n验收：相同清单重新运行，逐日净值与逐笔账务在登记容差内一致；用户能下载配置、输入摘要、成交明细和指标定义。改动一个费用参数后摘要变化且产生独立结果；未知依赖版本、缺失代码提交或缺少输入快照时，不得标记“可完全复现”。预登记门槛未满足的结果允许保留为失败，不通过隐藏差年或删掉坏交易使其通过。"
+      "clause_acceptance": "13.1 RQ-Q15 实验协议与不可变清单\n每次实验开始前生成 ExperimentManifest，包含问题、假设、对照、市场、频率、股票池、数据快照、特征、标签、模型、组合、退出、规则、费用、撮合假设、训练验证测试区间、种子、预算和评价器版本。清单生成摘要，并关联研究来源与方案提出时间。启动后修改任何影响结果的字段，应生成新的实验版本，而非覆盖运行中的配置。\n基线至少包括现金、约定基准总收益口径和同股票池可交易等权组合；基准不具备所需授权或历史数据时，显示缺失，不擅自用价格指数替代总收益指数。首个规则基线用于验证链路，不能预先以业绩优劣淘汰使工程比较失去参照。实验报告应同时显示预测诊断、交易表现和工程运行状态，程序通过不等于策略通过。\n验收：相同清单重新运行，逐日净值与逐笔账务在登记容差内一致；用户能下载配置、输入摘要、成交明细和指标定义。改动一个费用参数后摘要变化且产生独立结果；未知依赖版本、缺失代码提交或缺少输入快照时，不得标记“可完全复现”。预登记门槛未满足的结果允许保留为失败，不通过隐藏差年或删掉坏交易使其通过。",
+      "prior_assessment_cont53": {
+        "status": "partial",
+        "implemented_scope": "新增事前六个不可变版本及调仓/退出协议，真实逐折训练→独立无标签OOS预测集合→连续成本后组合→独立账本评价；candidate/同池等权/cash三臂固定且不自动选优。沿用问题、假设、来源、成本、预算、版本及摘要。",
+        "gap": "多个实验入口协议尚未统一；缺完整来源关联、版本环境和统一结果标识；无授权总收益基准正确显示缺失。",
+        "evidence_paths": [
+          "apps/api/quant.py",
+          "tests/test_quant.py",
+          "tests/test_independent.py",
+          "apps/api/comparison_engine.py",
+          "apps/api/comparison_research.py",
+          "apps/api/comparison_evaluation.py",
+          "tests/test_cont14_independent.py",
+          "tests/test_comparison_research.py",
+          "docs/continuation/cont14/CHECKPOINT.md",
+          "docs/continuation/cont14/review/core-acceptance.md",
+          "docs/continuation/cont14/review/clause-assessment.md",
+          "docs/continuation/cont14/evidence/round-4/full-backend.json",
+          "docs/continuation/cont14/evidence/round-4/managed-browser.json",
+          "apps/api/walkforward_engine.py",
+          "apps/api/walkforward_research.py",
+          "apps/api/research_access.py",
+          "tests/test_cont15_independent.py",
+          "tests/test_walkforward_research.py",
+          "docs/continuation/cont15/CHECKPOINT.md",
+          "docs/continuation/cont15/review/core-acceptance.md",
+          "docs/continuation/cont15/review/clause-assessment.md",
+          "docs/continuation/cont15/evidence/round-4/full-backend.json",
+          "docs/continuation/cont15/evidence/round-4/managed-browser.json",
+          "apps/api/walkforward_predictions.py",
+          "apps/api/walkforward_portfolio_engine.py",
+          "tests/test_cont16_independent.py",
+          "tests/test_walkforward_portfolio_research.py",
+          "docs/continuation/cont16/CHECKPOINT.md",
+          "docs/continuation/cont16/review/core-acceptance.md",
+          "docs/continuation/cont16/review/clause-assessment.md",
+          "docs/continuation/cont16/evidence/round-4/full-backend.json",
+          "docs/continuation/cont16/evidence/round-4/managed-browser.json",
+          "tests/test_cont19_integration.py",
+          "docs/continuation/cont22/audit/full-matrix.json"
+        ],
+        "verification": "CONT22逐条原文/源码/已有测试审计；静态审计不升级状态。最终选定流程执行证据另列。"
+      }
     },
     {
       "requirement_id": "RQ-Q16",
@@ -7207,8 +7362,8 @@
       "title": "结果 API 证据包与复现差异",
       "source_line": 892,
       "status": "partial",
-      "implemented_scope": "新增开发原始合成输入到重新拟合/选择/OOS预测/三臂账本/指标/压力的独立数值重建；完整包重训开发最后折模型再评价最终期，显式FINAL访问留痕。外部SHA锚点、零容差、无原数据库CLI；开发包不含最终行。 CONT41新增逐臂账本/单位净值/协议/统计复现核对与有界固定引用索引；缺失摘要UNKNOWN，不宣称自足重训包或全实验重建。 CONT42完成一种合成WALKFORWARD/DEVELOPMENT的原始输入重训→三臂账本→固定政策报告/归因重建；新锁定venv隔离进程禁止原repo/原DB及全部SQLite，实际重建EXACT并提供逐项差异。 CONT43在既有DEVELOPMENT训练报告重建包纳入固定分析政策、参考与持仓周期分析、治理事实快照；实际最终隔离重建与冻结验收另核。 CONT44新增六类现有日线家族统一API/CLI及隔离重建：规则、模型、固定预测组合、五臂比较、WF开发及显式已有FULL、周期报告；核对捕获治理事实与差异分类。",
-      "gap": "whole_experiment_reconstructed=false；固定预测家族不冒充原模型重训，当前任务投影不等于完整事件史，生产批准/撤销和许可真实性未重建，Windows及真实数据另验。",
+      "implemented_scope": "新增开发原始合成输入到重新拟合/选择/OOS预测/三臂账本/指标/压力的独立数值重建；完整包重训开发最后折模型再评价最终期，显式FINAL访问留痕。外部SHA锚点、零容差、无原数据库CLI；开发包不含最终行。 CONT41新增逐臂账本/单位净值/协议/统计复现核对与有界固定引用索引；缺失摘要UNKNOWN，不宣称自足重训包或全实验重建。 CONT42完成一种合成WALKFORWARD/DEVELOPMENT的原始输入重训→三臂账本→固定政策报告/归因重建；新锁定venv隔离进程禁止原repo/原DB及全部SQLite，实际重建EXACT并提供逐项差异。 CONT43在既有DEVELOPMENT训练报告重建包纳入固定分析政策、参考与持仓周期分析、治理事实快照；实际最终隔离重建与冻结验收另核。 CONT44新增六类现有日线家族统一API/CLI及隔离重建：规则、模型、固定预测组合、五臂比较、WF开发及显式已有FULL、周期报告；核对捕获治理事实与差异分类。 CONT53指定合成MODEL/COMPARISON链新增原始训练输入→拟合选参→预测→目标→五臂及压力重算，绑定治理身份、必需重算分支和外部SHA。",
+      "gap": "不代表所有家族重训或完整应用恢复；whole_experiment_reconstructed=false，完整事件史、许可真实性、生产治理、Windows和真实数据仍未验。",
       "evidence_paths": [
         "apps/api/quant.py",
         "tests/test_quant.py",
@@ -7282,9 +7437,17 @@
         "apps/api/first_trial.py",
         "apps/api/unified_replay.py",
         "apps/api/governance_reconstruction.py",
-        "scripts/replay-experiment-bundle.py"
+        "scripts/replay-experiment-bundle.py",
+        "apps/api/feature_expressions.py",
+        "apps/api/feature_sets.py",
+        "tests/test_feature_sets.py",
+        "tests/test_model_feature_sets.py",
+        "docs/continuation/cont53/review/acceptance.md",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-backend.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-browser.json",
+        "docs/continuation/cont53/evidence/candidate-3/round-4/final-package.json"
       ],
-      "verification": "CONT44四轮与最终冻结七门证据、独立审查见CHECKPOINT/review/acceptance.md；最终后端必须单次全集，旧失败及修复原证据保留，不拼接。",
+      "verification": "CONT53候选3同冻结完整验收：后端3108、前端56、构建、48 Node+1 Python浏览器、隔离26正2反通过；独审GO。手算abs/rel1e-12、离线EXACT。候选1/2失败独立保留，不拼接。合成Linux工程范围，整体状态不升级。",
       "required_acceptance": "按 PRD.md 第 892 行起对应需求正常/异常流程与验收补齐证据，不以本行映射代替验收",
       "evidence_path_semantics": "源码/测试/文档定位，不自动代表该需求全验收；需查实际运行证据",
       "prior_assessment_cont13": {
@@ -7474,6 +7637,87 @@
           "apps/web/src/ReportAnalysis.tsx"
         ],
         "verification": "CONT43实施范围与静态独审；最终冻结四轮证据尚待完成，见docs/continuation/cont43/CHECKPOINT.md及review/acceptance.md。既有结果保留，不拼接代替最终全量。"
+      },
+      "prior_assessment_cont53": {
+        "status": "partial",
+        "implemented_scope": "新增开发原始合成输入到重新拟合/选择/OOS预测/三臂账本/指标/压力的独立数值重建；完整包重训开发最后折模型再评价最终期，显式FINAL访问留痕。外部SHA锚点、零容差、无原数据库CLI；开发包不含最终行。 CONT41新增逐臂账本/单位净值/协议/统计复现核对与有界固定引用索引；缺失摘要UNKNOWN，不宣称自足重训包或全实验重建。 CONT42完成一种合成WALKFORWARD/DEVELOPMENT的原始输入重训→三臂账本→固定政策报告/归因重建；新锁定venv隔离进程禁止原repo/原DB及全部SQLite，实际重建EXACT并提供逐项差异。 CONT43在既有DEVELOPMENT训练报告重建包纳入固定分析政策、参考与持仓周期分析、治理事实快照；实际最终隔离重建与冻结验收另核。 CONT44新增六类现有日线家族统一API/CLI及隔离重建：规则、模型、固定预测组合、五臂比较、WF开发及显式已有FULL、周期报告；核对捕获治理事实与差异分类。",
+        "gap": "whole_experiment_reconstructed=false；固定预测家族不冒充原模型重训，当前任务投影不等于完整事件史，生产批准/撤销和许可真实性未重建，Windows及真实数据另验。",
+        "evidence_paths": [
+          "apps/api/quant.py",
+          "tests/test_quant.py",
+          "tests/test_independent.py",
+          "apps/api/comparison_engine.py",
+          "apps/api/comparison_research.py",
+          "apps/api/comparison_evaluation.py",
+          "tests/test_cont14_independent.py",
+          "tests/test_comparison_research.py",
+          "docs/continuation/cont14/CHECKPOINT.md",
+          "docs/continuation/cont14/review/core-acceptance.md",
+          "docs/continuation/cont14/review/clause-assessment.md",
+          "docs/continuation/cont14/evidence/round-4/full-backend.json",
+          "docs/continuation/cont14/evidence/round-4/managed-browser.json",
+          "apps/api/walkforward_engine.py",
+          "apps/api/walkforward_research.py",
+          "apps/api/research_access.py",
+          "tests/test_cont15_independent.py",
+          "tests/test_walkforward_research.py",
+          "docs/continuation/cont15/CHECKPOINT.md",
+          "docs/continuation/cont15/review/core-acceptance.md",
+          "docs/continuation/cont15/review/clause-assessment.md",
+          "docs/continuation/cont15/evidence/round-4/full-backend.json",
+          "docs/continuation/cont15/evidence/round-4/managed-browser.json",
+          "apps/api/walkforward_predictions.py",
+          "apps/api/walkforward_portfolio_engine.py",
+          "tests/test_cont16_independent.py",
+          "tests/test_walkforward_portfolio_research.py",
+          "docs/continuation/cont16/CHECKPOINT.md",
+          "docs/continuation/cont16/review/core-acceptance.md",
+          "docs/continuation/cont16/review/clause-assessment.md",
+          "docs/continuation/cont16/evidence/round-4/full-backend.json",
+          "docs/continuation/cont16/evidence/round-4/managed-browser.json",
+          "docs/continuation/cont18/CHECKPOINT.md",
+          "docs/continuation/cont18/review/core-acceptance.md",
+          "docs/continuation/cont18/evidence/round-3/full-backend.json",
+          "tests/test_cont18_integration.py",
+          "tests/test_cont18_independent.py",
+          "apps/api/research_replay.py",
+          "scripts/replay-research-bundle.py",
+          "docs/continuation/cont19/CHECKPOINT.md",
+          "docs/continuation/cont19/review/core-acceptance.md",
+          "docs/continuation/cont19/evidence/round-3/full-backend.json",
+          "tests/test_cont19_integration.py",
+          "tests/test_cont19_independent.py",
+          "apps/api/research_training_replay.py",
+          "tests/test_research_training_replay.py",
+          "docs/continuation/cont22/audit/full-matrix.json",
+          "docs/continuation/cont41/CONTRACT.md",
+          "docs/continuation/cont41/CHECKPOINT.md",
+          "docs/continuation/cont41/review/p018-final-assessment.md",
+          "apps/web/src/ComparisonProtocol.tsx",
+          "scripts/browser-comparison-test.cjs",
+          "docs/continuation/cont42/CONTRACT.md",
+          "docs/continuation/cont42/CHECKPOINT.md",
+          "docs/continuation/cont42/review/acceptance.md",
+          "apps/api/ledger_attribution.py",
+          "apps/api/research_report_governance.py",
+          "apps/api/research_report_replay.py",
+          "apps/web/src/ResearchReports.tsx",
+          "scripts/replay-report-bundle.py",
+          "tests/test_cont42_independent_attribution.py",
+          "tests/test_cont42_independent_governance.py",
+          "docs/continuation/cont43/CONTRACT.md",
+          "docs/continuation/cont43/review/stage-boundary-review.md",
+          "apps/api/report_analysis.py",
+          "apps/api/position_cycles.py",
+          "apps/web/src/ReportAnalysis.tsx",
+          "docs/continuation/cont44/CONTRACT.md",
+          "docs/continuation/cont44/review/acceptance.md",
+          "apps/api/first_trial.py",
+          "apps/api/unified_replay.py",
+          "apps/api/governance_reconstruction.py",
+          "scripts/replay-experiment-bundle.py"
+        ],
+        "verification": "CONT44四轮与最终冻结七门证据、独立审查见CHECKPOINT/review/acceptance.md；最终后端必须单次全集，旧失败及修复原证据保留，不拼接。"
       }
     },
     {
@@ -11324,7 +11568,7 @@
       "frontend_independent_probe": "Transpiled actual api.ts with fake fetch: uncertain same POST -> endSession -> same-token login -> same POST. Before fix 2 keys; after fix 1 same key. No network request."
     }
   ],
-  "continuation_checkpoint": "docs/continuation/cont40/CHECKPOINT.md",
+  "continuation_checkpoint": "docs/continuation/cont53/CHECKPOINT.md",
   "continuation_history": [
     {
       "at": "2026-10-05T18:27:56.260220+00:00",
@@ -16375,5 +16619,26 @@
     "final_acceptance": "docs/continuation/cont44/review/acceptance.md",
     "original_S1_status": "PARTIAL",
     "prior_matrix_sha256": "e35d370f554645fbbb4ee8f4c92c3ed942c480e380f453d6e09c504d13df1eef"
+  },
+  "prior_continuation_checkpoint_cont53": "docs/continuation/cont40/CHECKPOINT.md",
+  "continuation_cont53": {
+    "status": "ACCEPTED_BOUNDED_SOFTWARE_SCOPE",
+    "candidate": "candidate-3",
+    "requirements": [
+      "RQ-Q09",
+      "RQ-Q10",
+      "RQ-Q11",
+      "RQ-Q15",
+      "RQ-Q21"
+    ],
+    "state_counts_unchanged": {
+      "partial": 185,
+      "implemented": 19,
+      "not_implemented": 26,
+      "blocked": 4
+    },
+    "acceptance": "docs/continuation/cont53/review/acceptance.md",
+    "whole_prd_complete": false,
+    "live_enabled": false
   }
 }

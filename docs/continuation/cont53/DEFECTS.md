@@ -26,3 +26,7 @@
 包准备断言错误地禁止合法prediction_sessions=null，实际207原始行、69日期、3血缘/3预测完整，在线和离线均支持按原始日期推导。harness_prepare与preflight_review只读定位，最小修复提案未应用；需nullable/非法轴回归及重新冻结后的完整验收。候选2仍FAIL，26正2反隔离包未完成。
 
 capacity_review独立NO_GO：15GiB余9069391872 B，小于新完整候选9GiB规划594284544 B，未计修复及新增失败缓冲。已停止重跑，不删除、不新依赖、不新环境。详见planning/candidate-2-capacity-blocker.json。旧“未启动候选2”等段落是历史检查点，当前终态以本段及CHECKPOINT为准。
+
+## 候选3闭环（2026-10-19）
+
+在明确唯一清理/修订预算批准后，harness_prepare于新工具目录修复nullable轴契约，旧工具保留；19合成＋1真实输入只读helper复验PASS，preflight_review独审GO。重新冻结候选3后单次后端3108、前端56、构建、全部48Node＋1Python浏览器及隔离26正2反全部通过，最终独审GO。原有失败不抹除、不拼接。包内部release_id遗留candidate1文本属非阻断命名，实际candidate3由freeze/source/receipt锚定且逐项核验。
