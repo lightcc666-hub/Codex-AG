@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "reviewed_at": "2026-10-20T01:04:10.725327+00:00",
+  "reviewer": "capacity_review",
+  "independent_budget_reviewer": "capacity_review",
+  "initial_workspace_free_bytes": 11046293504,
+  "original_baseline_free_bytes": 9244110848,
+  "cleanup_credit_bytes": 1802182656,
+  "total_budget_bytes": 10737418240,
+  "physical_reserve_bytes": 268435456,
+  "transient_allowance_bytes": 268435456,
+  "runtime_root": "/workspace/cont54-runs",
+  "components_bytes": {
+    "development_preflight": 1073741824,
+    "backend": 6979321856,
+    "frontend_browser_package": 1073741824,
+    "freeze_exports_evidence_git": 536870912,
+    "failure_growth": 1073741824
+  },
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 1073741824,
+      "remaining_required_bytes": 8589934592,
+      "timeout_seconds": 7200,
+      "log_bytes": 16777216
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 8589934592,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 1610612736,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 1577058304,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 536870912,
+      "remaining_required_bytes": 1543503872,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 469762048,
+      "remaining_required_bytes": 1006632960,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "preflight_increment_limit_bytes": 1073741824,
+  "development_round_caps_bytes": {
+    "round1": 268435456,
+    "round2": 402653184,
+    "round3": 402653184
+  },
+  "specialized_recovery_suballocation_bytes": 268435456,
+  "specialized_recovery_suballocation_parent": "final_backend",
+  "preexisting_development_used_bytes": 225280,
+  "development_accounting_origin_cumulative_bytes": 0,
+  "observation_interval_seconds": 1,
+  "observation_max_bytes": 4194304,
+  "no_deletion": true,
+  "no_further_deletion": true,
+  "new_whole_backups_archives_restores": false,
+  "new_dependencies": false,
+  "cleanup_authorization_consumed": true,
+  "cleanup_result": "/workspace/cont54-approved-cleanup-result.json",
+  "cleanup_precheck": "/workspace/cont54-approved-cleanup-precheck.json",
+  "cleanup_review": {
+    "exact40_proposal_paths_absent": true,
+    "protected_objects_checked": 3111,
+    "protected_identity_mismatches": 0,
+    "preserved_symlinks_checked": 26,
+    "preserved_symlink_target_mismatches": 0,
+    "now_dangling_symlinks": 26,
+    "archive_sha256_from_result": "ca9744b37cef81b6404fd91b7e53e7ae9b136b1224bc5b6007c9a5cc17a0d308",
+    "archive_not_rehashed_by_this_review": true
+  },
+  "capacity_observation": {
+    "workspace_free_bytes": 11046068224,
+    "tmp_free_bytes": 9441300480,
+    "cumulative_new_work_used_bytes": 225280,
+    "remaining_work_budget_bytes": 10737192960,
+    "physical_free_minus_remaining_and_reserve_bytes": 40439808
+  },
+  "notes": [
+    "A new CONT5410GiB allocation, not the former CONT53 cumulative cap. All already consumed CONT54 planning/development bytes remain charged.",
+    "Adjusted baseline equals original CONT54 round-start free plus actual approved reclaim. Cleanup cannot appear as negative development consumption.",
+    "256MiB physical transient allowance is outside the10GiB work allocation. At any start check free>=complete_remaining_work+physical_reserve and available_work_budget>=complete_remaining_work; add reserve once only.",
+    "remaining_required_bytes values exclude physical reserve and exclude additional untouched failure buffer. Failure growth remains bounded by the global10GiB allocation, not a guarantee of another candidate.",
+    "Each preflight adds explicit planned_bytes to8GiB future complete final work; enforce all3development round caps and total1GiB cumulatively including prior planning/tool bytes.",
+    "The single authorized specialized256MiB synthetic backup/recovery drill runs only within the final backend full suite and is included in backend6.5GiB. Development round3 retains384MiB but must not execute this drill. No skipped final coverage and no automatic second execution, including after failure.",
+    "Frontend32MiB+build32MiB+browser512MiB+package448MiB=1GiB. Output ZIP, isolated package expansion,APIexports,logs and evidence within these phases count against whole-workspace stage growth.",
+    "Every phase runtime cap also limits entire workspace free decrease since that phase started; failed files retained, no automatic cleanup or automatic rerun.",
+    "Check capacity during execution and before phase handoff; stop and preserve partial evidence when a phase/global/physical limit fails. A1second observation interval is best effort, not a hard quota.",
+    "Product backup/recovery functionality remains tested within approved scope. No new whole-runtime/source backup, archive or restoration trees; delivery ZIP and reviewed narrow isolated test artifacts only.",
+    "All large writes run serially; subprocess temporary paths remain within workspace. tmpfs not combined with persistent capacity.",
+    "No further deletion: only the40approved paths were removed;26current symlinks remain unchanged and now dangling. Archive,inventory,receipt,parents,unlisted siblings and CONT53 data remain protected."
+  ],
+  "specialized_recovery_max_executions": 1,
+  "specialized_recovery_execution_policy": "FINAL_BACKEND_FULL_SUITE_ONLY_NO_DEVELOPMENT_RUN_NO_AUTOMATIC_RETRY"
+}

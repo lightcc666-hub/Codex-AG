@@ -116,6 +116,22 @@ class ChangeImpactTests(unittest.TestCase):
         after = copy.deepcopy(before); after['components']['model']['value'] = None
         self.assertTrue(core.classify_change(before, sealed(after))['blocked'])
 
+    def test_registered_report_basis_has_real_fixed_input_contract(self):
+        before = snapshot(); before['type'] = 'PERIOD_REPORT'
+        before['components']['dependencies']['value'] = {'diagnostic': {'status': 'UNKNOWN'}, 'optional_benchmark': None}
+        before['calculation'] = {'schema': 'REPORT_FEE_BASIS_V1', 'fee_basis': 'AFTER_COST',
+            'ledger_sha256': 'a'*64, 'engine_sha256': 'b'*64, 'report_input_sha256': 'c'*64, 'other_policy_sha256': 'd'*64}
+        before = sealed(before); after = copy.deepcopy(before)
+        after['calculation']['fee_basis'] = 'BEFORE_FEES_DIAGNOSTIC'; after = sealed(after)
+        result = core.classify_change(before, after)
+        self.assertEqual(result['categories'], ['CALCULATION'])
+        self.assertFalse(result['blocked'])
+        changed_ledger = copy.deepcopy(after); changed_ledger['calculation']['ledger_sha256'] = 'e'*64
+        self.assertTrue(core.classify_change(before, sealed(changed_ledger))['blocked'])
+        unresolved = copy.deepcopy(after); unresolved['components']['dependencies']['status'] = 'UNKNOWN'
+        self.assertTrue(core.classify_change(before, sealed(unresolved))['blocked'])
+        self.assertIn('UNKNOWN', core.classify_change(before, sealed(unresolved))['categories'])
+
     def test_typed_graph_independent_nodes_cycles_and_order(self):
         data = graph(snapshot()); nodes, edges, roots, coverage = data
         # Same lexical ID in a different type is a separate object.

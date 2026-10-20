@@ -81,6 +81,10 @@ def permitted(role,method,path):
         if read or path in ('/research-bindings/verify','/research-bindings/integration-verify'):
             return role in ('owner','researcher','viewer')
         return role=='owner'
+    if path.startswith('/change-controls'):
+        if read or path in ('/change-controls/preview','/change-controls/verify'):
+            return role in ('owner','researcher','viewer')
+        return role=='owner'
     if path.startswith('/research-strategy-versions'):
         if read or path in ('/research-strategy-versions/preview','/research-strategy-versions/verify'):
             return role in ('owner','researcher') or (read and role=='viewer')

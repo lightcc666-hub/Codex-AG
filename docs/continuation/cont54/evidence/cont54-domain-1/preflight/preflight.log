@@ -1,0 +1,228 @@
+.........................F.F...F....F.......................             [100%]
+=================================== FAILURES ===================================
+__________ test_model_decision_has_one_governance_authority_and_pause __________
+
+client = <starlette.testclient.TestClient object at 0x7f66119e55e0>
+app = <fastapi.applications.FastAPI object at 0x7f6611cd86b0>
+
+    def test_model_decision_has_one_governance_authority_and_pause(client, app):
+        version, after, change, result = prepare_decision(client, app)
+        assert result['status'] == 'SUCCEEDED'
+        applied = decision(client, change['id'], 'APPROVE_DEVELOPMENT')
+        event = applied['event']['content']; child = event['data']['strategy_version_id']
+        assert governance.history_value(app.state.var_dir, child)['historical_state'] == 'RESEARCH_USE_APPROVED'
+        with pytest.raises(HTTPException): governance.require_usage_eligible(app.state.var_dir, child)
+        scope = event['data']['scope']; target = scope['objects_actions'][0]
+        assert governance.require_usage_eligible(app.state.var_dir, child, object_ref=target['object'], action=target['action'])['status'] == 'APPROVED_CURRENT'
+        bundle = client.get('/api/v1/change-controls/' + change['id'] + '/bundle').json()
+>       assert changes.verify_change_bundle(bundle['snapshot'], bundle['expected_sha256'])['status'] == 'VERIFIED'
+E       AssertionError: assert 'REJECTED' == 'VERIFIED'
+E         
+E         - VERIFIED
+E         + REJECTED
+
+tests/test_change_control.py:105: AssertionError
+____________ test_unknown_source_is_saved_but_never_given_no_impact ____________
+
+client = <starlette.testclient.TestClient object at 0x7f6603d7f950>
+app = <fastapi.applications.FastAPI object at 0x7f6600200e90>
+
+    def test_unknown_source_is_saved_but_never_given_no_impact(client, app):
+        dataset = ok(client, '/datasets/demo', {})
+        source = ok(client, '/experiments', {'name': '明确未知组件的现金基线', 'dataset_id': dataset['id'], 'strategy': 'cash'})
+        version = register_source(app, 'RULE_BASELINE', source['id'])
+        change = register_change(client, {'before_strategy_version_id': version['id'], 'display_patch': {'title': '展示不能洗白未知来源'}, 'reason': '未知组件保守阻断'})
+>       assert change['content']['preview']['plan']['status'] == 'BLOCKED'
+E       AssertionError: assert 'EVIDENCE_REQUIRED' == 'BLOCKED'
+E         
+E         - BLOCKED
+E         + EVIDENCE_REQUIRED
+
+tests/test_change_control.py:135: AssertionError
+__________ test_old_event_request_null_and_omission_preserve_identity __________
+
+client = <starlette.testclient.TestClient object at 0x7f66123655e0>
+app = <fastapi.applications.FastAPI object at 0x7f66001dc620>
+
+    def test_old_event_request_null_and_omission_preserve_identity(client, app):
+        dataset = post(client, '/datasets/demo', {})
+        experiment = post(client, '/experiments', {'name': 'Independent legacy shape', 'dataset_id': dataset['id'], 'strategy': 'cash'})
+        version = register(app.state.var_dir, 'RULE_BASELINE', experiment['id'])
+        reason = 'Independent old request shape regression'
+        omitted = governance.EventInput(action='REQUESTED', reason=reason)
+        explicit = governance.EventInput(action='REQUESTED', reason=reason, change_control_scope=None)
+        key = str(uuid.uuid4())
+        first = governance.append_event(app.state.var_dir, version['id'], omitted, key, 'owner')
+        repeated = governance.append_event(app.state.var_dir, version['id'], explicit, key, 'owner')
+        request = first['event']['content']['request']
+        assert request == {'action': 'REQUESTED', 'expected_head_sha256': None, 'reason': reason}
+>       assert repeated['event'] == first['event']
+E       AssertionError: assert {'content': {...723ef6c', ...} == {'content': {...y_event', ...}
+E         
+E         Omitting 5 identical items, use -vv to show
+E         Left contains 1 more item:
+E         {'created_at': '2026-10-20T01:23:43.616332+00:00'}
+E         
+E         Full diff:
+E           {
+E               'content': {
+E                   'actor': 'owner',
+E                   'created_at': '2026-10-20T01:23:43.611379+00:00',
+E                   'idempotency_key': '1be57bbc-b934-4a27-a5b6-958eea7b6b56',
+E                   'live_authorized': False,
+E                   'previous_sha256': None,
+E                   'prior_state': None,
+E                   'promotion_authorized': False,
+E                   'request': {
+E                       'action': 'REQUESTED',
+E                       'expected_head_sha256': None,
+E                       'reason': 'Independent old request shape regression',
+E                   },
+E                   'sequence': 1,
+E                   'source_eligibility_at_decision': {
+E                       'dataset_states': {
+E                           'ds_4980a8dcd4482e6b550e4f4d': {
+E                               'events': [],
+E                               'ever_withdrawn': False,
+E                               'latest_event_id': None,
+E                               'status': 'ACTIVE',
+E                               'withdrawn': False,
+E                           },
+E                       },
+E                       'reason': 'NO_CURRENT_DATASET_WITHDRAWAL',
+E                       'status': 'RESOLVED_LOCAL_INPUTS',
+E                   },
+E                   'state': 'REQUESTED',
+E                   'version_id': 'pf_research_strategy_version_d9a785aee6bbe69af4c1ded3',
+E                   'version_sha256': 'd9a785aee6bbe69af4c1ded38062553f09784a932e93fb32cc29b8745109a1b6',
+E               },
+E               'content_sha256': 'ef449d055b8f3a9c6723ef6c0643d2c21fa621f93d70afb1276689391c649402',
+E         +     'created_at': '2026-10-20T01:23:43.616332+00:00',
+E               'id': 'pf_research_strategy_event_ef449d055b8f3a9c6723ef6c',
+E               'kind': 'research_strategy_event',
+E               'publication_ref': {
+E                   'manifest_path': 'artifact_manifests/pub_27e0ecbe1c3343868d01b40c8a90563a.json',
+E                   'manifest_sha256': '2e8f4ba1dc67464dc02081cc326f14d9e3a085d7493f9d4fbe60be35dd308b3e',
+E                   'path': 'artifact_objects/pub_27e0ecbe1c3343868d01b40c8a90563a/payload.json',
+E                   'publication_id': 'pub_27e0ecbe1c3343868d01b40c8a90563a',
+E                   'sha256': 'ef449d055b8f3a9c6723ef6c0643d2c21fa621f93d70afb1276689391c649402',
+E               },
+E           }
+
+tests/test_cont54_independent.py:40: AssertionError
+____________ test_report_fee_basis_independent_fixed_ledger_golden _____________
+
+    def test_report_fee_basis_independent_fixed_ledger_golden():
+        """B: real reporting calculations over synthetic cents, no training or DB.
+    
+        Start CNY1000; pay CNY10, then deposit CNY1000; next day pay CNY10.
+        Official TWR=(990/1000)*(1980/1990)-1=-299/19900.
+        Fixed-path fee addback restores 1000 then 2000: diagnostic TWR=0.
+        Deposit must not become profit; changing display basis cannot change official TWR.
+        """
+        from decimal import Decimal as D, localcontext
+        from apps.api.portfolio_evaluation import evaluate_portfolio
+        from apps.api.research_report_governance import ResearchReportPolicy, build_research_report
+        from test_cont43_independent_positions import ledger_fixture
+        from test_cont42_report_governance import POLICY
+        report, flows = ledger_fixture([(1, 1000, 1000, 1000), (-1, 1000, 1000, 1000)],
+                                       initial_cash=100000, deposit=100000)
+        for row in report['nav']:
+            row.update(valuation_status='CURRENT', stale_symbols=[])
+        arms = {'candidate': {'report': report, 'evaluation': evaluate_portfolio(report, flow_version=flows)}}
+        policy = ResearchReportPolicy(**POLICY).model_dump(mode='json')
+        body = {'arm': 'candidate', 'plan_id': 'golden-plan', 'period': 'MONTHLY', 'period_date': '2024-01-03'}
+        source = {'development_report_id': 'golden-development', 'synthetic': True,
+                  'expected_sessions': ['2024-01-02', '2024-01-03'], 'plan_id': 'golden-plan',
+                  'plan_sha256': 'a' * 64, 'development_report_sha256': 'b' * 64,
+                  'policy_id': 'golden-policy', 'policy_head_sha256': 'c' * 64}
+        original = copy.deepcopy((arms, policy, body, source, flows))
+        after = build_research_report(arms, policy, body, source, flows)['content']
+        before = build_research_report(arms, {**policy, 'fee_basis': 'BEFORE_FEES_DIAGNOSTIC'}, body, source, flows)['content']
+        with localcontext() as context:
+            context.prec = 60
+            golden = -D(299) / D(19900)
+            for content in (after, before):
+>               assert abs(D(content['total_return']) - golden) < D('1e-10')
+E               AssertionError: assert Decimal('0.0000502512562814070351758793969849246230737889447236180904523') < Decimal('1E-10')
+E                +  where Decimal('0.0000502512562814070351758793969849246230737889447236180904523') = abs((Decimal('-0.014974874371859296482412060301507537688484') - Decimal('-0.0150251256281407035175879396984924623115577889447236180904523')))
+E                +    where Decimal('-0.014974874371859296482412060301507537688484') = <class 'decimal.Decimal'>('-0.014974874371859296482412060301507537688484')
+E                +  and   Decimal('1E-10') = <class 'decimal.Decimal'>('1e-10')
+
+tests/test_cont54_independent.py:174: AssertionError
+=============================== warnings summary ===============================
+../cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/cont52-venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_change_control_resolver.py::test_real_model_prediction_target_comparison_edges_and_inventory_cas
+tests/test_change_control_resolver.py::test_walkforward_period_report_uses_actual_plan_and_report_hashes
+  /workspace/cont52-venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_change_control.py::test_model_decision_has_one_governance_authority_and_pause - AssertionError: assert 'REJECTED' == 'VERIFIED'
+  
+  - VERIFIED
+  + REJECTED
+FAILED tests/test_change_control.py::test_unknown_source_is_saved_but_never_given_no_impact - AssertionError: assert 'EVIDENCE_REQUIRED' == 'BLOCKED'
+  
+  - BLOCKED
+  + EVIDENCE_REQUIRED
+FAILED tests/test_cont54_independent.py::test_old_event_request_null_and_omission_preserve_identity - AssertionError: assert {'content': {...723ef6c', ...} == {'content': {...y_event', ...}
+  
+  Omitting 5 identical items, use -vv to show
+  Left contains 1 more item:
+  {'created_at': '2026-10-20T01:23:43.616332+00:00'}
+  
+  Full diff:
+    {
+        'content': {
+            'actor': 'owner',
+            'created_at': '2026-10-20T01:23:43.611379+00:00',
+            'idempotency_key': '1be57bbc-b934-4a27-a5b6-958eea7b6b56',
+            'live_authorized': False,
+            'previous_sha256': None,
+            'prior_state': None,
+            'promotion_authorized': False,
+            'request': {
+                'action': 'REQUESTED',
+                'expected_head_sha256': None,
+                'reason': 'Independent old request shape regression',
+            },
+            'sequence': 1,
+            'source_eligibility_at_decision': {
+                'dataset_states': {
+                    'ds_4980a8dcd4482e6b550e4f4d': {
+                        'events': [],
+                        'ever_withdrawn': False,
+                        'latest_event_id': None,
+                        'status': 'ACTIVE',
+                        'withdrawn': False,
+                    },
+                },
+                'reason': 'NO_CURRENT_DATASET_WITHDRAWAL',
+                'status': 'RESOLVED_LOCAL_INPUTS',
+            },
+            'state': 'REQUESTED',
+            'version_id': 'pf_research_strategy_version_d9a785aee6bbe69af4c1ded3',
+            'version_sha256': 'd9a785aee6bbe69af4c1ded38062553f09784a932e93fb32cc29b8745109a1b6',
+        },
+        'content_sha256': 'ef449d055b8f3a9c6723ef6c0643d2c21fa621f93d70afb1276689391c649402',
+  +     'created_at': '2026-10-20T01:23:43.616332+00:00',
+        'id': 'pf_research_strategy_event_ef449d055b8f3a9c6723ef6c',
+        'kind': 'research_strategy_event',
+        'publication_ref': {
+            'manifest_path': 'artifact_manifests/pub_27e0ecbe1c3343868d01b40c8a90563a.json',
+            'manifest_sha256': '2e8f4ba1dc67464dc02081cc326f14d9e3a085d7493f9d4fbe60be35dd308b3e',
+            'path': 'artifact_objects/pub_27e0ecbe1c3343868d01b40c8a90563a/payload.json',
+            'publication_id': 'pub_27e0ecbe1c3343868d01b40c8a90563a',
+            'sha256': 'ef449d055b8f3a9c6723ef6c0643d2c21fa621f93d70afb1276689391c649402',
+        },
+    }
+FAILED tests/test_cont54_independent.py::test_report_fee_basis_independent_fixed_ledger_golden - AssertionError: assert Decimal('0.0000502512562814070351758793969849246230737889447236180904523') < Decimal('1E-10')
+ +  where Decimal('0.0000502512562814070351758793969849246230737889447236180904523') = abs((Decimal('-0.014974874371859296482412060301507537688484') - Decimal('-0.0150251256281407035175879396984924623115577889447236180904523')))
+ +    where Decimal('-0.014974874371859296482412060301507537688484') = <class 'decimal.Decimal'>('-0.014974874371859296482412060301507537688484')
+ +  and   Decimal('1E-10') = <class 'decimal.Decimal'>('1e-10')
+4 failed, 56 passed, 3 warnings in 48.17s

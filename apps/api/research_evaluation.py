@@ -12,6 +12,8 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .core import database, digest
+from .admission import coordinated_mutation
+from .change_impact_core import canonical_digest as normalized_digest
 from . import unified_replay
 from .replay_exports import Family, export as export_source
 from .research_metrics import MetricsSpec, evaluate_research_metrics
@@ -145,6 +147,14 @@ def derive(source, proposal, strategy_history=None):
         strategy_facts = verify_strategy_history(snapshot, strategy_history['sha256'])
         if strategy_facts['status'] != 'VERIFIED' or snapshot['historical_state'] != 'RESEARCH_USE_APPROVED':
             raise ValueError('STRATEGY_HISTORICAL_APPROVAL_REQUIRED')
+        binding = version['content'].get('change_control_binding')
+        if binding is not None:
+            projection = {'subject_id': manifest['parent_version_id'], 'type': body.family, 'id': body.source_id,
+                          'component_resolution_version': 3, 'components': manifest['components']}
+            allowed = {'object': {'type': body.family, 'id': body.source_id, 'sha256': normalized_digest(projection)},
+                       'action': 'DEVELOPMENT_RESEARCH_USE'}
+            if body.scope != 'DEVELOPMENT' or binding['objects_actions'] != [allowed]:
+                raise ValueError('STRATEGY_CHANGE_SCOPE_ACTION_DENIED')
     elif strategy_history is not None:
         raise ValueError('UNBOUND_STRATEGY_HISTORY')
     family = body.family; inputs = source['inputs']; expected = source['expected']
@@ -227,6 +237,7 @@ def derive(source, proposal, strategy_history=None):
             'limitations': LIMITATIONS}
 
 
+@coordinated_mutation
 def _source(body, request):
     from .core import require_running
     from .research_strategy_governance import require_usage_eligible, export_strategy_history
@@ -235,8 +246,19 @@ def _source(body, request):
         history = None
         if body.strategy_version_id:
             require_running(request.app.state.var_dir)
-            require_usage_eligible(request.app.state.var_dir, body.strategy_version_id)
             history = export_strategy_history(request.app.state.var_dir, body.strategy_version_id)
+            version = history['snapshot']['version']['content']
+            if version.get('change_control_binding') is not None:
+                manifest = version['manifest']
+                if (manifest['family'], manifest['source_id'], manifest['component_scope']) != (body.family, body.source_id, body.scope):
+                    raise ValueError('STRATEGY_SOURCE_BINDING')
+                projection = {'subject_id': manifest['parent_version_id'], 'type': body.family, 'id': body.source_id,
+                              'component_resolution_version': 3, 'components': manifest['components']}
+                reference = {'type': body.family, 'id': body.source_id, 'sha256': normalized_digest(projection)}
+                require_usage_eligible(request.app.state.var_dir, body.strategy_version_id,
+                                       object_ref=reference, action='DEVELOPMENT_RESEARCH_USE')
+            else:
+                require_usage_eligible(request.app.state.var_dir, body.strategy_version_id)
         source = export_source(body.family, body.source_id, request, scope=body.scope)
     return source, history
 

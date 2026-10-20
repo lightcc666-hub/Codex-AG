@@ -1,4 +1,16 @@
-# CONT54 小型纯函数开发检查点
+# CONT54开发检查点
+
+## 2026-10-20恢复后当前状态
+
+IN_PROGRESS，尚未冻结或发布。用户已批准精确40目录清理与限定新合成备份恢复；清理COMPLETED_ONCE，实际回收1,802,182,656字节。原归档/保护对象及26软链保留；批准已消费，不再删除。回执见planning/cont54-approved-cleanup-result.json；当前预算以planning/capacity-plan.json为准，总10GiB+256MiB物理余量。
+
+断线后已只读核验回执、40路径不存在、当前代码与无测试进程，未重跑删除或测试。复核记录/workspace/cont54-reconnection-check-20261020.json。
+
+权威resolver、API、UI、三条浏览器旅程和新验收工具已落盘，正在收尾离线证据与独审；尚未执行新集成测试。共享治理已修复scope省略绕过、FeatureSet字段名和旧默认调用兼容；仅精确DEVELOPMENT研究评价消费新范围。缺已发表结果的变更重验明确阻断。专项恢复仅最终完整后端一次，256MiB纳入6.5GiB，不在开发轮执行。
+
+通过门槛不变：定向验证、同冻结候选完整后端/前端/构建/全部浏览器/隔离包/独审。旧11通过只属于下述历史纯函数输入，不能用于当前验收计数。详见planning/implementation-contract.md及DEFECTS.md。
+
+## 先前小型纯函数检查点（历史状态）
 
 状态：IN_PROGRESS；本轮仅纯函数逻辑，不是P060完整验收或新版本发布。
 

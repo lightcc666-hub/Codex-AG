@@ -10,6 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .core import database, digest, now, require_running
+from .change_impact_core import canonical_digest as normalized_digest
 from .portfolio_research import read_object, store_object
 
 router = APIRouter()
@@ -47,8 +48,16 @@ class SourceInput(Strict):
     parent_version_id: str | None = Field(default=None,max_length=180,pattern=r'^pf_research_strategy_version_[a-f0-9]{24}$')
 class RegisterInput(SourceInput):
     expected_source_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+class ChangeScopeObject(Strict):
+    object: dict
+    action: Literal['DEVELOPMENT_RESEARCH_USE']
+class ChangeScope(Strict):
+    change_id: str = Field(min_length=1,max_length=180)
+    plan_sha256: str = Field(pattern=r'^[a-f0-9]{64}$')
+    objects_actions: list[ChangeScopeObject] = Field(min_length=1,max_length=128)
 class EventInput(Strict):
     action: Action
+    change_control_scope: ChangeScope | None = None
     expected_head_sha256: str | None = Field(default=None,pattern=r'^[a-f0-9]{64}$')
     reason: str = Field(min_length=3,max_length=2000)
     @field_validator('reason')
@@ -74,8 +83,9 @@ def _key(request):
     return key
 
 
-def _source(var, family, identifier):
+def _source(var, family, identifier, *, resolution_version=2):
     """Stable registration identity only: never read numeric FINAL results or start work."""
+    if type(resolution_version) is not int or resolution_version not in (1,2,3): raise ValueError('COMPONENT_RESOLUTION_VERSION')
     if family in KINDS:
         obj = read_object(var,identifier,KINDS[family])
         return {'family':family,'source_id':identifier,'source_sha256':obj['content_sha256'],'content':obj['content']}
@@ -93,13 +103,20 @@ def _source(var, family, identifier):
             if meta['id'] != identifier or digest(meta['config']) != row['config_hash']: fail('STRATEGY_SOURCE_INTEGRITY')
             # Training changes status/results; the registered input version does not change.
             content = {k:meta.get(k) for k in ('config','configuration_snapshot','environment','data','research_view_snapshot')}
+            if resolution_version==3 and meta.get('feature_set_snapshot') is not None:
+                from .feature_sets import validate_snapshot
+                validate_snapshot(meta['feature_set_snapshot'])
+                content['feature_set_snapshot']=meta['feature_set_snapshot']
             sha = digest(content)
         else: fail('STRATEGY_SOURCE_FAMILY',status=422)
     return {'family':family,'source_id':identifier,'source_sha256':sha,'content':content}
 
 
 def _components(source, resolved_plan=None, resolved_rules=None, resolved_model=None, *, resolution_version=1):
-    if type(resolution_version) is not int or resolution_version not in (1,2):raise ValueError("COMPONENT_RESOLUTION_VERSION")
+    if type(resolution_version) is not int or resolution_version not in (1,2,3):raise ValueError("COMPONENT_RESOLUTION_VERSION")
+    if resolution_version==3:
+        from .change_control_resolver import normalized_components
+        return normalized_components(source,resolved_plan,resolved_rules,resolved_model,resolution_version=3)
     if source['family']=='PERIOD_REPORT' and resolved_plan is not None:
         return _components(resolved_plan,resolution_version=resolution_version)
     c = source['content']; family = source['family']
@@ -152,9 +169,9 @@ def _dataset_ids(source):
     return sorted(found)
 
 
-def preview_value(var, body:SourceInput):
-    source = _source(var,body.family,body.source_id)
-    resolved_plan=_source(var,'WALKFORWARD',source['content']['report_input']['plan_id']) if body.family=='PERIOD_REPORT' else None
+def preview_value(var, body:SourceInput, *, resolution_version=2):
+    source = _source(var,body.family,body.source_id,resolution_version=resolution_version)
+    resolved_plan=_source(var,'WALKFORWARD',source['content']['report_input']['plan_id'],resolution_version=resolution_version) if body.family=='PERIOD_REPORT' else None
     if resolved_plan and source['content']['source'].get('plan_sha256')!=resolved_plan['source_sha256']:fail('STRATEGY_REPORT_PLAN_CHANGED')
     resolved_rules=resolved_model=None
     if body.family in {'PORTFOLIO','COMPARISON'}:
@@ -164,13 +181,13 @@ def preview_value(var, body:SourceInput):
         with database(var) as db:
             row=db.execute('SELECT model_id,prediction_dataset_id,training_dataset_id FROM prediction_batches WHERE id=?',(bindings['prediction_batch_id'],)).fetchone()
         if row is None or row['prediction_dataset_id']!=bindings['dataset_id'] or row['training_dataset_id']!=bindings['training_dataset_id']:fail('STRATEGY_PREDICTION_BINDING')
-        resolved_model=_source(var,'MODEL',row['model_id'])
+        resolved_model=_source(var,'MODEL',row['model_id'],resolution_version=resolution_version)
         if body.family=='COMPARISON' and c['model_diagnostics']['model_id']!=row['model_id']:fail('STRATEGY_MODEL_BINDING')
     parent = read_object(var,body.parent_version_id,VERSION_KIND) if body.parent_version_id else None
     if parent and parent['content']['manifest']['family'] != body.family: fail('STRATEGY_PARENT_FAMILY')
     manifest = {'schema_version':SCHEMA,'family':body.family,'source_id':body.source_id,
         'source_sha256':source['source_sha256'],'source':source,'component_scope':body.component_scope,
-        'component_resolution_version':2,'components':_components(source,resolved_plan,resolved_rules,resolved_model,resolution_version=2),'resolved_plan':resolved_plan,
+        'component_resolution_version':resolution_version,'components':_components(source,resolved_plan,resolved_rules,resolved_model,resolution_version=resolution_version),'resolved_plan':resolved_plan,
         'resolved_rules':resolved_rules,'resolved_model':resolved_model,
         'dataset_ids':sorted(set(_dataset_ids(source)+(_dataset_ids(resolved_plan) if resolved_plan else []))),
         'parent_version_id':body.parent_version_id,'parent_sha256':parent['content_sha256'] if parent else None,
@@ -228,6 +245,13 @@ def _derive(version,events):
     if manifest['components']!=_components(source,resolved,rules,model,resolution_version=manifest.get('component_resolution_version',1)) or manifest['dataset_ids']!=ids:raise ValueError('COMPONENT_BINDING')
     if reg['actor']!='owner' or not reg['idempotency_key'] or reg['request'] != RegisterInput.model_validate(reg['request']).model_dump(mode='json'):raise ValueError('REGISTRATION_ACTOR_OR_REQUEST')
     if any(reg['request'][k]!=manifest[k] for k in ('family','source_id','component_scope','parent_version_id')) or reg['request']['expected_source_sha256']!=manifest['source_sha256']:raise ValueError('REGISTRATION_BINDING')
+    binding=reg.get('change_control_binding')
+    if binding is not None:
+        if ChangeScope.model_validate(binding).model_dump(mode='json')!=binding or manifest.get('component_resolution_version')!=3 or not manifest['parent_version_id']:raise ValueError('CHANGE_REGISTRATION_BINDING')
+        if len(binding['objects_actions'])!=1:raise ValueError('CHANGE_OBJECT_SCOPE')
+        obj=binding['objects_actions'][0]['object']
+        projection={'subject_id':manifest['parent_version_id'],'type':manifest['family'],'id':manifest['source_id'],'component_resolution_version':3,'components':manifest['components']}
+        if obj!={'type':manifest['family'],'id':manifest['source_id'],'sha256':normalized_digest(projection)}:raise ValueError('CHANGE_SOURCE_SCOPE')
     previous=None;state=None;keys=set()
     for seq,event in enumerate(events,1):
         _check_object(event,EVENT_KIND); e=event['content']; request=EventInput.model_validate(e['request'])
@@ -236,6 +260,11 @@ def _derive(version,events):
         if e['actor']!='owner' or not e['idempotency_key'] or e['idempotency_key'] in keys:raise ValueError('CHAIN_ACTOR_OR_KEY')
         if request.action not in TRANSITIONS[state]:raise ValueError('STATE_TRANSITION')
         if datetime.fromisoformat(e['created_at']).utcoffset() is None:raise ValueError('TIMEZONE_REQUIRED')
+        scope=e['request'].get('change_control_scope');validation=e.get('change_scope_validation')
+        if scope is not None:
+            if scope!=binding or request.action not in {'RESEARCH_USE_APPROVED','SUSPENDED','RETIRED'}:raise ValueError('CHANGE_EVENT_SCOPE')
+            if not isinstance(validation,dict) or validation.get('status')!='VERIFIED_CHANGE_SCOPE' or any(validation.get(k)!=v for k,v in binding.items()) or validation.get('live_authorized') is not False or validation.get('promotion_authorized') is not False or not isinstance(validation.get('evidence_sha256'),str) or len(validation['evidence_sha256'])!=64:raise ValueError('CHANGE_SCOPE_VALIDATION')
+        elif validation is not None or (binding is not None and request.action=='RESEARCH_USE_APPROVED'):raise ValueError('CHANGE_SCOPE_REQUIRED')
         eligibility=e['source_eligibility_at_decision']
         if eligibility['status'] not in {'BLOCKED','UNKNOWN','RESOLVED_LOCAL_INPUTS'} or (request.action=='RESEARCH_USE_APPROVED' and eligibility['status']=='BLOCKED'):raise ValueError('DECISION_SOURCE_BLOCKED')
         if e['prior_state']!=state or e['state']!=request.action or e['live_authorized'] is not False or e['promotion_authorized'] is not False:raise ValueError('STATE_PROJECTION')
@@ -256,13 +285,13 @@ def history_value(var,identifier):
 def source_eligibility(var,manifest):
     from .data_withdrawals import dataset_dependencies,withdrawal_status
     try:
-        current=_source(var,manifest['family'],manifest['source_id'])
+        current=_source(var,manifest['family'],manifest['source_id'],resolution_version=manifest.get('component_resolution_version',1))
         if current['source_sha256']!=manifest['source_sha256']:return {'status':'BLOCKED','reason':'SOURCE_CHANGED'}
         if manifest['resolved_rules'] is not None:
             obj=read_object(var,manifest['resolved_rules']['id'],'rules')
             if obj['content_sha256']!=manifest['resolved_rules']['content_sha256']:return {'status':'BLOCKED','reason':'RULES_CHANGED'}
         if manifest['resolved_model'] is not None:
-            model=manifest['resolved_model'];actual=_source(var,'MODEL',model['source_id'])
+            model=manifest['resolved_model'];actual=_source(var,'MODEL',model['source_id'],resolution_version=manifest.get('component_resolution_version',1))
             if actual!=model:return {'status':'BLOCKED','reason':'MODEL_CHANGED'}
         if manifest['family']=='COMPARISON':
             from .library_lineage import require_comparison_source_eligible
@@ -271,6 +300,14 @@ def source_eligibility(var,manifest):
                 code=exc.detail.get('code','') if isinstance(exc.detail,dict) else ''
                 if any(word in code for word in ('WITHDRAW','REVOK','INELIGIBLE','REVIEW_REQUIRED','NOT_ELIGIBLE')):return {'status':'BLOCKED','reason':'LIBRARY_SOURCE_NOT_ELIGIBLE'}
                 raise
+        if manifest.get('component_resolution_version')==3:
+            from .feature_sets import load_snapshot
+            for src in (manifest['source'],manifest.get('resolved_model')):
+                if src and src['content'].get('feature_set_snapshot'):
+                    feature=src['content']['feature_set_snapshot']
+                    identifier=src['content'].get('config',{}).get('feature_set_version_id')
+                    if not identifier or load_snapshot(var,identifier)!=feature:
+                        return {'status':'BLOCKED','reason':'FEATURE_SET_CHANGED_OR_WITHDRAWN'}
         dependencies=set()
         for identifier in manifest['dataset_ids']:dependencies.update(dataset_dependencies(var,identifier))
         if not dependencies:return {'status':'UNKNOWN','reason':'DEPENDENCIES_UNRESOLVED'}
@@ -304,19 +341,32 @@ def usage_eligibility(var,identifier):
     history=history_value(var,identifier);source=source_eligibility(var,history['version']['content']['manifest'])
     state=history['historical_state']
     status='APPROVED_CURRENT' if state=='RESEARCH_USE_APPROVED' and source['status']=='RESOLVED_LOCAL_INPUTS' else 'UNKNOWN' if state=='RESEARCH_USE_APPROVED' and source['status']=='UNKNOWN' else 'BLOCKED'
-    return {'status':status,'scope':SCOPE,'historical_state':state,'source_eligibility':source,
+    value={'status':status,'scope':SCOPE,'historical_state':state,'source_eligibility':source,
         'external_qualification':'UNKNOWN','existing_workers_governed':False,'live_authorized':False,'promotion_authorized':False,
         'head_sha256':history['head_sha256']}
+    approved=next((e for e in reversed(history['events']) if e['content']['state']=='RESEARCH_USE_APPROVED'),None)
+    scope=approved['content']['request'].get('change_control_scope') if approved else None
+    binding=history['version']['content'].get('change_control_binding')
+    if binding is not None and scope!=binding:value['status']='BLOCKED'
+    if scope is not None:
+        from .change_control import scoped_usage
+        current=scoped_usage(var,identifier,scope)
+        value.update(change_control_scope=scope,change_scope_eligibility=current)
+        if current.get('status')!='APPROVED_CURRENT':value['status']='BLOCKED'
+    return value
 
 
-def require_usage_eligible(var,identifier):
+def require_usage_eligible(var,identifier,*,object_ref=None,action=None):
     value=usage_eligibility(var,identifier)
     if value['status']!='APPROVED_CURRENT':fail('STRATEGY_RESEARCH_USE_NOT_ELIGIBLE')
+    scope=value.get('change_control_scope')
+    if scope is not None and {'object':object_ref,'action':action} not in scope['objects_actions']:
+        fail('STRATEGY_CHANGE_SCOPE_ACTION_DENIED')
     return value
 
 
 @coordinated_mutation
-def register_version(var,body:RegisterInput,key,actor):
+def register_version(var,body:RegisterInput,key,actor,*,resolution_version=2,change_control_binding=None):
     if actor!='owner':fail('STRATEGY_GOVERNANCE_OWNER_REQUIRED',status=403)
     require_running(var)
     if not isinstance(key,str) or not 1<=len(key)<=200 or not key.strip():fail('IDEMPOTENCY_KEY_REQUIRED',status=400)
@@ -325,11 +375,17 @@ def register_version(var,body:RegisterInput,key,actor):
         versions,_=_all(var)
         old=next((v for v in versions if v['content']['idempotency_key']==key),None)
         if old:
-            if old['content']['request']!=request or old['content']['actor']!=actor:fail('STRATEGY_IDEMPOTENCY_CONFLICT')
+            if old['content']['request']!=request or old['content']['actor']!=actor or old['content']['manifest'].get('component_resolution_version',1) not in ({1,2} if resolution_version==2 else {resolution_version}) or old['content'].get('change_control_binding')!=change_control_binding:fail('STRATEGY_IDEMPOTENCY_CONFLICT')
             return old
-        preview=preview_value(var,body)
+        preview=preview_value(var,body) if resolution_version==2 else preview_value(var,body,resolution_version=resolution_version)
         if body.expected_source_sha256!=preview['source_sha256']:fail('STRATEGY_SOURCE_CHANGED')
         content={'manifest':preview['manifest'],'request':request,'idempotency_key':key,'actor':actor,'created_at':now()}
+        if change_control_binding is not None:
+            binding=ChangeScope.model_validate(change_control_binding).model_dump(mode='json')
+            if resolution_version!=3 or binding!=change_control_binding:fail('STRATEGY_CHANGE_SCOPE_MISMATCH')
+            from .change_control import validate_registration_scope
+            validate_registration_scope(var,preview['manifest'],binding)
+            content['change_control_binding']=binding
         result=store_object(var,VERSION_KIND,content)
     return result
 
@@ -340,6 +396,7 @@ def append_event(var,identifier,body:EventInput,key,actor):
     require_running(var)
     if not isinstance(key,str) or not 1<=len(key)<=200 or not key.strip():fail('IDEMPOTENCY_KEY_REQUIRED',status=400)
     request=body.model_dump(mode='json')
+    if request.get('change_control_scope') is None:request.pop('change_control_scope',None)
     with database(var):
         h=history_value(var,identifier)
         old=next((e for e in h['events'] if e['content']['idempotency_key']==key),None)
@@ -351,10 +408,25 @@ def append_event(var,identifier,body:EventInput,key,actor):
         if body.action not in TRANSITIONS[prior]:fail('STRATEGY_TRANSITION_INVALID')
         eligibility=source_eligibility(var,h['version']['content']['manifest'])
         if body.action=='RESEARCH_USE_APPROVED' and eligibility['status']=='BLOCKED':fail('STRATEGY_SOURCE_BLOCKED')
+        binding=h['version']['content'].get('change_control_binding')
+        supplied_scope=request.get('change_control_scope')
+        if supplied_scope is not None and supplied_scope!=binding:fail('STRATEGY_CHANGE_SCOPE_MISMATCH')
+        if binding is not None and body.action=='RESEARCH_USE_APPROVED' and supplied_scope!=binding:fail('STRATEGY_CHANGE_SCOPE_REQUIRED')
+        scope_validation=None
+        if body.change_control_scope is not None:
+            scope=body.change_control_scope.model_dump(mode='json')
+            if body.action=='RESEARCH_USE_APPROVED':
+                from .change_control import validate_governance_scope
+                scope_validation=validate_governance_scope(var,identifier,scope)
+            else:
+                approved=next((e for e in reversed(h['events']) if e['content']['state']=='RESEARCH_USE_APPROVED'),None)
+                if body.action not in ('SUSPENDED','RETIRED') or not approved or approved['content']['request'].get('change_control_scope')!=scope:fail('STRATEGY_CHANGE_SCOPE_MISMATCH')
+                scope_validation=approved['content'].get('change_scope_validation')
         content={'version_id':identifier,'version_sha256':h['version']['content_sha256'],'sequence':len(h['events'])+1,
             'previous_sha256':h['head_sha256'],'prior_state':prior,'state':body.action,'request':request,
             'idempotency_key':key,'actor':actor,'created_at':now(),'source_eligibility_at_decision':eligibility,
             'live_authorized':False,'promotion_authorized':False}
+        if scope_validation is not None:content['change_scope_validation']=scope_validation
         event=store_object(var,EVENT_KIND,content)
     return {'event':event,'head_sha256':event['content_sha256'],'historical_state':body.action,'idempotent_replay':False}
 

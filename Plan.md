@@ -1105,3 +1105,8 @@ v43有限两包已完成最终独审及私有同步，历史候选措辞仅记�
 ## CONT52 有限五臂压力工程包
 
 按既有S1授权，在保留旧环境的新Codex-AG环境接续v0.51.0-rc.1。既有COMPARISON五臂的七场景压力、逐候选数值筛查、进度/失败保全和完整离线复核按八旅程验收；实际最终状态见docs/continuation/cont52/CHECKPOINT.md。不另建三臂、不把工程通过升级研究/实盘；全234条19/185/26/4及九大剩余工作包保留。
+
+
+## CONT54：有界研究变更控制候选
+
+在v0.53基线上实现P060研究切片，定向后端、独立手算/权限边界、前端与真实浏览器验证已执行；仍须同冻结完整验收。实现范围与限制见docs/continuation/cont54/planning/implementation-contract.md及CHECKPOINT.md；版本候选元数据不预告通过。234项按19 implemented /186 partial /25 not_implemented /4 blocked继续跟踪，P060仅partial，不扩大影子、模拟、实盘权限或前向资格。唯一256MiB新合成恢复专项只随最终后端全集执行一次。

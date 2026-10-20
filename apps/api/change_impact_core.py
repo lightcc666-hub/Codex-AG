@@ -10,11 +10,11 @@ import math
 import re
 from collections import deque
 
-RULE_VERSION = 'p060-field-rules-v1'
+RULE_VERSION = 'p060-field-rules-v2'
 GRAPH_VERSION = 'p060-typed-closure-v1'
 PLAN_VERSION = 'p060-revalidation-plan-v1'
 MAX_BYTES = 1024 * 1024
-MAX_DEPTH = 24
+MAX_DEPTH = 48
 MAX_ITEMS = 20000
 MAX_NODES = 128
 MAX_EDGES = 512
@@ -118,6 +118,19 @@ def _unknown(value):
     return False
 
 
+def _report_calculation_pair(before, after):
+    old, new = before.get('calculation'), after.get('calculation')
+    keys = {'schema', 'fee_basis', 'ledger_sha256', 'engine_sha256', 'report_input_sha256', 'other_policy_sha256'}
+    if before['type'] not in ('REPORT', 'PERIOD_REPORT') or after['type'] != before['type']:
+        return False
+    for value in (old, new):
+        if type(value) is not dict or set(value) != keys or value['schema'] != 'REPORT_FEE_BASIS_V1': return False
+        if value['fee_basis'] not in ('AFTER_COST', 'BEFORE_FEES_DIAGNOSTIC'): return False
+        if any(type(value[key]) is not str or not SHA.fullmatch(value[key]) for key in keys - {'schema', 'fee_basis'}): return False
+    return (_same(before['components'], after['components'])
+            and all(old[key] == new[key] for key in keys - {'fee_basis'}))
+
+
 def classify_change(before, after):
     """Classify actual server-resolved differences, ignoring no unknown inputs.
 
@@ -146,8 +159,7 @@ def classify_change(before, after):
         old, new = before['components'].get(name), after['components'].get(name)
         def unresolved(component):
             return (type(component) is not dict or set(component) != {'status', 'value'}
-                    or component.get('status') != 'RESOLVED' or component.get('value') is None
-                    or _unknown(component['value']))
+                    or component.get('status') != 'RESOLVED' or component.get('value') is None)
         if unresolved(old) or unresolved(new):
             categories.add('UNKNOWN'); reasons.add('UNRESOLVED_COMPONENT:' + name)
         if not _same(old, new):
@@ -175,12 +187,14 @@ def classify_change(before, after):
                     and value['schema'] == CALCULATION_SCHEMA
                     and all(type(value[key]) is str and 0 < len(value[key]) <= 180 for key in CALCULATION_FIELDS)
                     and bool(SHA.fullmatch(value['implementation_sha256'])))
-        if registered(old_calc) and registered(new_calc):
+        if _report_calculation_pair(before, after):
+            mark('calculation', old_calc, new_calc, 'CALCULATION')
+        elif registered(old_calc) and registered(new_calc):
             mark('calculation', old_calc, new_calc, 'CALCULATION')
             categories.add('UNKNOWN'); reasons.add('CALCULATION_SEMANTICS_UNVERIFIED')
         else:
             mark('calculation', old_calc, new_calc, 'UNKNOWN', 'UNREGISTERED_CALCULATION')
-    elif old_calc is not None:
+    elif old_calc is not None and not _report_calculation_pair(before, after):
         # Unchanged unsupported declarations still cannot establish known semantics.
         categories.add('UNKNOWN'); reasons.add('CALCULATION_SEMANTICS_UNVERIFIED')
     known = {'type', 'id', 'sha256', 'components', 'display', 'calculation', 'component_resolution_version', 'subject_id'}
@@ -262,6 +276,9 @@ def _verified_inputs(change, impact):
 
 # Explicit supported consumer actions. These are requested evidence, not jobs.
 OBJECT_EVIDENCE = {
+    'PREDICTION': {'DECISION': ('PREDICTION_REPLAY',), 'CALCULATION': ('PREDICTION_REPLAY',)},
+    'LOCAL_BINDING': {'DECISION': ('NEW_SOURCE_BINDING_REQUIRES_SEPARATE_LOCAL_SIM_ADMISSION',), 'CALCULATION': ('VERIFY_HISTORICAL_BINDING_REFERENCES',)},
+    'RULE_BASELINE': {'DECISION': ('RULE_BASELINE_REPLAY', 'OFFLINE_RECONSTRUCTION'), 'CALCULATION': ('FIXED_INPUT_NUMERIC_COMPARISON', 'RULE_BASELINE_REPLAY')},
     'MODEL': {'DECISION': ('MODEL_RETRAIN', 'PREDICTION_REPLAY', 'OFFLINE_RECONSTRUCTION'),
               'CALCULATION': ('FIXED_INPUT_NUMERIC_COMPARISON', 'PREDICTION_REPLAY')},
     'COMPARISON': {'DECISION': ('FIVE_ARM_AND_STRESS', 'OFFLINE_RECONSTRUCTION'),
@@ -277,6 +294,14 @@ OBJECT_EVIDENCE = {
     'WALKFORWARD': {'DECISION': ('WALKFORWARD_REEVALUATION', 'OFFLINE_RECONSTRUCTION'),
                     'CALCULATION': ('FIXED_INPUT_NUMERIC_COMPARISON', 'WALKFORWARD_REEVALUATION')},
 }
+
+# Resolver-specific types preserve provenance without granting new execution rights.
+for _kind in ('PORTFOLIO_REPORT', 'COMPARISON_REPORT', 'WALKFORWARD_REPORT', 'SHADOW_REPORT'):
+    OBJECT_EVIDENCE[_kind] = OBJECT_EVIDENCE['REPORT']
+OBJECT_EVIDENCE['SHADOW_STRATEGY'] = OBJECT_EVIDENCE['SHADOW']
+for _kind in ('REPORT_BINDING', 'LOCAL_APPLICATION'):
+    OBJECT_EVIDENCE[_kind] = {'DECISION': ('VERIFY_HISTORICAL_BINDING_REFERENCES',), 'CALCULATION': ('VERIFY_HISTORICAL_BINDING_REFERENCES',)}
+OBJECT_EVIDENCE['DAILY_RUN'] = {'DECISION': ('RECONCILE_HISTORICAL_REFERENCES_PRESERVE_OBSERVATIONS',), 'CALCULATION': ('RECONCILE_HISTORICAL_REFERENCES_PRESERVE_OBSERVATIONS',)}
 
 
 def build_revalidation_plan(change, impact):
