@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,9 +6,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont54-change-control';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont54-change-control');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext]of [['ChangeControl','tsx'],['changeControl','ts'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{changeBody,publicationBody,changeVerificationBody}=require('../'+cache+'/changeControl.js'),{ChangeImpact}=require('../'+cache+'/ChangeControl.js');
+const require=createRequire(import.meta.url),{changeBody,publicationBody,changeVerificationBody}=require(cache+'/changeControl.js'),{ChangeImpact}=require(cache+'/ChangeControl.js');
 const draft={before:'registered',kind:'DISPLAY',title:'新标题',feeBasis:'BEFORE_FEES_DIAGNOSTIC',family:'COMPARISON',source:'new-source',reason:'明确变更'};
 test('three kinds send only explicit inputs and cannot self-certify classification or authority',()=>{
  assert.deepEqual(changeBody({...draft,classification:{blocked:false},approved:true}),{before_strategy_version_id:'registered',reason:'明确变更',display_patch:{title:'新标题'}});

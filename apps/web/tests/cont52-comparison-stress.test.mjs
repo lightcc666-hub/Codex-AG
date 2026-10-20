@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,9 +6,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont52-stress';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont52-stress');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext]of [['ComparisonStress','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{stressProtocol,ComparisonStressEditor,ComparisonStressReport,ComparisonStressProgress}=require('../'+cache+'/ComparisonStress.js');
+const require=createRequire(import.meta.url),{stressProtocol,ComparisonStressEditor,ComparisonStressReport,ComparisonStressProgress}=require(cache+'/ComparisonStress.js');
 const draft=()=>({stress:{fee_multiplier:'2',slippage_add_bps:'10',execution_delay_sessions:'1',participation_multiplier:'.5',missing_session_offset:'2',missing_session_count:'1',concentration_top_n:'1',concentration_max_weight:'1',limit_down_session_offset:'3',limit_down_session_count:'2',limit_down_daily_fraction:'.1'},thresholds:{min_observations:'2',max_drawdown:'0.2',min_after_cost_return:'-1',min_stress_return:'-1',minimum_executed_stress_scenarios:'1',minimum_observable_stress_scenarios:'0',max_unfilled_order_fraction:'1'}});
 test('legacy is absent; enabled protocol requires all explicit values and retains strings',()=>{assert.equal(stressProtocol(null),null);assert.throws(()=>stressProtocol({stress:{},thresholds:{}}));const x=stressProtocol(draft());assert.equal(x.stress.participation_multiplier,'.5');assert.equal(x.thresholds.min_observations,2);assert.equal(x.schema_version,'comparison-execution-stress-v1');for(const group of ['stress','thresholds'])for(const key of Object.keys(draft()[group])){const d=draft();delete d[group][key];assert.throws(()=>stressProtocol(d),key);}});
 test('threshold validation rejects float rounding boundary escapes and nonplain numbers',()=>{for(const [key,values] of Object.entries({max_drawdown:['1.000000000000000000000001','-0.00000000000000001','1e-2','NaN',''],min_after_cost_return:['-1.00000000000000000001','1000000000000.00000001'],min_observations:['2.5','0']}))for(const value of values){const d=draft();d.thresholds[key]=value;assert.throws(()=>stressProtocol(d),value);}const d=draft();d.thresholds.min_after_cost_return='1000000000000';assert.equal(stressProtocol(d).thresholds.min_after_cost_return,'1000000000000');});

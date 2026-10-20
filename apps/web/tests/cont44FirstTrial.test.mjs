@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,9 +6,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont44-first-trial-render';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont44-first-trial-render');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext] of [['FirstTrial','tsx'],['Reconstruction','tsx'],['ResearchReports','tsx'],['ReportAnalysis','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{TrialProtocol,TrialExecution}=require('../'+cache+'/FirstTrial.js'),{ReconstructionResult}=require('../'+cache+'/Reconstruction.js');
+const require=createRequire(import.meta.url),{TrialProtocol,TrialExecution}=require(cache+'/FirstTrial.js'),{ReconstructionResult}=require(cache+'/Reconstruction.js');
 test('first trial identifies synthetic fixed protocol without inventing unavailable fields',()=>{
  const html=renderToStaticMarkup(React.createElement(TrialProtocol,{value:{preview_sha256:'test-hash',summary:{symbols:['TEST'],initial_cash_cny:'100000.00',max_holding_sessions:3,fee_basis:'AFTER_COST'},not_authorized:['LIVE']}}));
  for(const x of ['明确合成','UNKNOWN','100000.00','AFTER_COST','LIVE','不'])assert.ok(html.includes(x),x);

@@ -5,10 +5,11 @@ import path from 'node:path';
 import ts from 'typescript';
 import { pathToFileURL } from 'node:url';
 
-const cache = path.resolve('node_modules/.cache');
+const cache = path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache');
 await fs.mkdir(cache,{recursive:true});
 const target = path.join(cache,`api-test-${process.pid}.mjs`);
-const source = await fs.readFile('src/api.ts','utf8');
+// ESM ignores NODE_PATH; pin React to the installed dependency from this test location.
+const source = (await fs.readFile('src/api.ts','utf8')).replace("from 'react'", 'from '+JSON.stringify(import.meta.resolve('react')));
 await fs.writeFile(target,ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText);
 let loadId = 0;
 const storage = new Map();

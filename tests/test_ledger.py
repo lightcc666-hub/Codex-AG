@@ -1,6 +1,7 @@
 """Hand-calculated shadow-ledger golden cases, independent of internal fee helpers."""
 import sqlite3
 import tempfile
+from cont55_retained_temp import TemporaryDirectory
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,7 +16,7 @@ from apps.api.ledger import DB_NAME, router
 
 class LedgerTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
+        self.directory = TemporaryDirectory()
         self.path = Path(self.directory.name)
         init_core(self.path)
         app = FastAPI()

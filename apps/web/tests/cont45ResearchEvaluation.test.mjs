@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -6,9 +7,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont45-evaluation-render';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont45-evaluation-render');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext] of [['ResearchEvaluation','tsx'],['ResearchStrategyGovernance','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{PredictionDiagnosticView,EvaluationResult,MetricViews,EvaluationStrategySelect}=require('../'+cache+'/ResearchEvaluation.js');
+const require=createRequire(import.meta.url),{PredictionDiagnosticView,EvaluationResult,MetricViews,EvaluationStrategySelect}=require(cache+'/ResearchEvaluation.js');
 test('unmatured/tied predictions keep unknown diagnostics and visible denominators',()=>{
  const html=renderToStaticMarkup(React.createElement(PredictionDiagnosticView,{value:{status:'UNKNOWN',reason:'INSUFFICIENT_MATURE_CROSS_SECTION',coverage:{registered_predictions:6,mature_labels:1,denominator:'REGISTERED_ONLY'},daily:[{date:'2024-01-01',registered_predictions:6,mature_labels:1,missing_label_count:5,ic:null,mae:null}],groups:[{date:'2024-01-01',status:'UNKNOWN',reason:'TIE_CROSSES_GROUP_BOUNDARY',items:[],high_minus_low_label_mean:null}],windows:[]}}));
  for(const x of ['UNKNOWN','REGISTERED_ONLY','TIE_CROSSES_GROUP_BOUNDARY','6 / 1','未提供时间窗口诊断结果'])assert.ok(html.includes(x),x);
@@ -26,7 +27,7 @@ test('legacy rule statistics retain incompatible definitions instead of becoming
  const html=renderToStaticMarkup(React.createElement(MetricViews,{views:[{arm:'candidate',layer:'LEGACY_RULE_SIMULATION',legacy_metrics:{win_rate:'0.8',turnover:'0.2'},declared_metrics:{status:'UNKNOWN',reason:'NO_AUTHORITATIVE_CENT_LEDGER'}}]}));
  for(const x of ['正收益日比例','旧半因子','NO_AUTHORITATIVE_CENT_LEDGER','UNKNOWN'])assert.ok(html.includes(x),x);
 });
-const {StrategyEligibility,governanceVerificationBody}=require('../'+cache+'/ResearchStrategyGovernance.js');
+const {StrategyEligibility,governanceVerificationBody}=require(cache+'/ResearchStrategyGovernance.js');
 test('historical approval cannot conceal withdrawn current source or authorize workers',()=>{
  const html=renderToStaticMarkup(React.createElement(StrategyEligibility,{value:{historical_state:'RESEARCH_USE_APPROVED',status:'BLOCKED',source_eligibility:{status:'BLOCKED',reason:'SOURCE_WITHDRAWN'},external_qualification:'UNKNOWN',existing_workers_governed:false,live_authorized:false,promotion_authorized:false}}));
  for(const x of ['RESEARCH_USE_APPROVED','BLOCKED','SOURCE_WITHDRAWN','UNKNOWN','false','不覆盖当前来源撤回'])assert.ok(html.includes(x),x);

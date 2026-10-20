@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -6,9 +7,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont46-campaign-render';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont46-campaign-render');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext] of [['ResearchCampaign','tsx'],['CampaignBinding','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{CampaignBudget,CampaignStatus}=require('../'+cache+'/CampaignBinding.js'),{campaignVerificationBody}=require('../'+cache+'/ResearchCampaign.js');
+const require=createRequire(import.meta.url),{CampaignBudget,CampaignStatus}=require(cache+'/CampaignBinding.js'),{campaignVerificationBody}=require(cache+'/ResearchCampaign.js');
 test('unregistered history cannot render as zero spend or unlimited budget',()=>{
  const html=renderToStaticMarkup(React.createElement(CampaignStatus,{}));
  for(const phrase of ['UNKNOWN','不代表历史搜索为零或预算无限'])assert.ok(html.includes(phrase));
@@ -33,7 +34,7 @@ test('16 MiB check covers entire wire rather than only canonical field',()=>{
 });
 const selectionSource=readFileSync('src/WalkForwardSelection.tsx','utf8');
 writeFileSync(cache+'/WalkForwardSelection.js',ts.transpileModule(selectionSource,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const {WalkForwardSelection,walkForwardSelectionReady}=require('../'+cache+'/WalkForwardSelection.js');
+const {WalkForwardSelection,walkForwardSelectionReady}=require(cache+'/WalkForwardSelection.js');
 test('plan switching and delayed creation never mark mismatched or pending details ready',()=>{
  const states=[
   ['A',{id:'A'},true,false,false,null,false,'B create still pending'],

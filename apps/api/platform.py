@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, shutil, sqlite3, time, tempfile
+import json, shutil, sqlite3, time, tempfile, os, stat
 from contextlib import ExitStack
 from decimal import Decimal
 from pathlib import Path
@@ -191,11 +191,20 @@ def backups(request:Request):
 def backup(request:Request):
     return create_backup(request.app.state.var_dir)
 
-def create_backup(var_dir):
+def create_backup(var_dir, *, retain_failed=False):
     # Hold the API writer coordinator across all snapshots and immutable assets.
     # SQLite guards also exclude a separately launched local writer; workers use
     # the API and never compete with this writer. An offline CLI holds lifecycle.
+    if type(retain_failed) is not bool: raise ValueError('BACKUP_RETENTION_CONFIGURATION')
     var_dir=Path(var_dir)
+    from .backup_limits import ENV_NAME, LIMIT, BROWSER_ROOT
+    setting = os.environ.get(ENV_NAME)
+    if setting is not None or str(var_dir.absolute()) == BROWSER_ROOT:
+        if setting != str(LIMIT) or str(var_dir.absolute()) != BROWSER_ROOT or retain_failed:
+            raise ValueError('BACKUP_LIMIT_CONFIGURATION')
+        # Independent review has not established a WAL-safe, fd-bound SQLite
+        # opener. Fail before consuming the one-shot marker or creating output.
+        raise ValueError('BACKUP_DATABASE_IDENTITY_BINDING_UNRESOLVED')
     with account_coordinator(var_dir), storage_coordinator(var_dir), ExitStack() as stack:
         guards=[]
         for path in sorted(var_dir.glob('*.sqlite')):
@@ -225,7 +234,193 @@ def create_backup(var_dir):
             (dest/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
             return manifest
         except Exception:
-            shutil.rmtree(dest,ignore_errors=True)
+            if not retain_failed:
+                shutil.rmtree(dest,ignore_errors=True)
+            raise
+
+
+def _backup_directory_fd(path):
+    """Walk every directory without following a symlink, including ancestors."""
+    path = Path(path)
+    if not path.is_absolute(): raise ValueError('BACKUP_ABSOLUTE_ROOT_REQUIRED')
+    fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in path.parts[1:]:
+            next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd); fd = next_fd
+        return fd
+    except BaseException:
+        os.close(fd); raise
+
+
+def _backup_identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _backup_inventory(root_fd):
+    from .backup_limits import ASSET_DIRS, MAX_ENTRIES, relative_path
+    files = {}; directories = {}
+    def scan(fd, prefix):
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                name = prefix + '/' + entry.name
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    relative_path(name, directory=True); directories[name] = _backup_identity(info)
+                    if len(files) + len(directories) > MAX_ENTRIES: raise ValueError('BACKUP_ENTRY_LIMIT')
+                    child = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                    try:
+                        if _backup_identity(os.fstat(child)) != directories[name]: raise ValueError('BACKUP_SOURCE_CHANGED')
+                        scan(child, name)
+                    finally: os.close(child)
+                elif stat.S_ISREG(info.st_mode):
+                    relative_path(name); files[name] = _backup_identity(info)
+                else: raise ValueError('BACKUP_NONREGULAR_SOURCE')
+                if len(files) + len(directories) > MAX_ENTRIES: raise ValueError('BACKUP_ENTRY_LIMIT')
+    for name in ASSET_DIRS:
+        try: info = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+        except FileNotFoundError: continue
+        if not stat.S_ISDIR(info.st_mode): raise ValueError('BACKUP_NONREGULAR_SOURCE')
+        directories[name] = _backup_identity(info)
+        child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
+        try:
+            if _backup_identity(os.fstat(child)) != directories[name]: raise ValueError('BACKUP_SOURCE_CHANGED')
+            scan(child, name)
+        finally: os.close(child)
+    return files, directories
+
+
+def _backup_open_relative(root_fd, path, flags, directories):
+    """Open only a frozen path through the original no-follow directory identities."""
+    fd = os.dup(root_fd); prefix = []
+    try:
+        parts = path.split('/')
+        for part in parts[:-1]:
+            prefix.append(part)
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd); fd = child
+            if _backup_identity(os.fstat(fd)) != directories['/'.join(prefix)]: raise ValueError('BACKUP_SOURCE_CHANGED')
+        return os.open(parts[-1], flags | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+    finally: os.close(fd)
+
+
+def _limited_browser_backup(var_dir):
+    """One authorized synthetic backup; logical bytes only, never a disk quota.
+
+    No backup directory is created before the complete fixed payload and manifest
+    reservation fit. SQLite native backup produces each consistent memory DB;
+    serialize then yields the database image, preserving schema/user_version/data.
+    There is no disk SQLite target, journal, copytree or growing-source copy loop.
+    """
+    from .backup_limits import (ONCE_PATH, LIMIT, MAX_ENTRIES, plan_backup, manifest_value,
+                               validate_manifest, require_unused)
+    with account_coordinator(var_dir), storage_coordinator(var_dir), ExitStack() as stack:
+        root_fd = _backup_directory_fd(var_dir); stack.callback(os.close, root_fd)
+        marker = Path(ONCE_PATH)
+        marker_parent = _backup_directory_fd(marker.parent); stack.callback(os.close, marker_parent)
+        bid = uid('backup'); created_at = now(); started = time.monotonic()
+        # O_EXCL is the durable once fence. A later failure does not remove it.
+        try: marker_fd = os.open(marker.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=marker_parent)
+        except FileExistsError:
+            require_unused(True)
+        with os.fdopen(marker_fd, 'wb') as stream:
+            stream.write(json.dumps({'status': 'ATTEMPT_CONSUMED', 'id': bid, 'root': str(var_dir),
+                'created_at': created_at, 'logical_limit_bytes': LIMIT, 'restore_count': 0,
+                'retry_allowed': False, 'allocation_limit_enforced': False}, sort_keys=True).encode())
+            stream.flush(); os.fsync(stream.fileno())
+        os.fsync(marker_parent)
+        database_pages = {}; db_sources = {}; database_identities = {}; database_metadata = {}; database_schema = {}
+        def database_names():
+            return sorted(name for name in os.listdir(root_fd) if name.endswith('.sqlite'))
+        names = database_names()
+        if not names or len(names) > MAX_ENTRIES: raise ValueError('BACKUP_DATABASE_COUNT')
+        for name in names:
+            info = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode): raise ValueError('BACKUP_NONREGULAR_DATABASE')
+            path = var_dir / name
+            stack.enter_context(lock_for(path))
+            guard = sqlite3.connect(path, timeout=5); stack.callback(guard.close)
+            guard.execute('BEGIN IMMEDIATE')
+            source = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5); stack.callback(source.close)
+            source.execute('BEGIN')
+            pages = source.execute('PRAGMA page_count').fetchone()[0]
+            page_size = source.execute('PRAGMA page_size').fetchone()[0]
+            if pages * page_size + sum(count * size for count, size in database_pages.values()) > LIMIT: raise ValueError('BACKUP_LOGICAL_LIMIT')
+            current = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+            if (current.st_dev, current.st_ino, current.st_mode) != (info.st_dev, info.st_ino, info.st_mode): raise ValueError('BACKUP_SOURCE_CHANGED')
+            database_metadata[name] = {key: source.execute('PRAGMA ' + key).fetchone()[0] for key in ('user_version', 'application_id')}
+            database_schema[name] = source.execute('SELECT type,name,tbl_name,rootpage,sql FROM sqlite_schema ORDER BY type,name').fetchall()
+            database_pages[name] = (pages, page_size); db_sources[name] = source
+            database_identities[name] = _backup_identity(current)
+        asset_files, directories = _backup_inventory(root_fd)
+        plan = plan_backup({path: identity[3] for path, identity in asset_files.items()}, database_pages,
+                           list(directories), bid, created_at)
+        payloads = {}
+        for name, source in db_sources.items():
+            memory = sqlite3.connect(':memory:')
+            try:
+                def progress(status, remaining, total, expected=database_pages[name][0]):
+                    if total > expected: raise ValueError('BACKUP_DATABASE_GREW')
+                    if time.monotonic() - started > 3600: raise ValueError('BACKUP_TIME_LIMIT')
+                source.backup(memory, pages=64, progress=progress)
+                # Native SQLite backup intentionally updates the schema cookie.
+                # Compare actual schema definitions and application metadata instead.
+                if memory.execute('SELECT type,name,tbl_name,rootpage,sql FROM sqlite_schema ORDER BY type,name').fetchall() != database_schema[name]: raise ValueError('BACKUP_DATABASE_SCHEMA_CHANGED')
+                for key, value in database_metadata[name].items():
+                    if memory.execute('PRAGMA ' + key).fetchone()[0] != value: raise ValueError('BACKUP_DATABASE_METADATA_CHANGED')
+                if memory.execute('PRAGMA integrity_check').fetchall() != [('ok',)]: raise ValueError('BACKUP_DATABASE_INTEGRITY')
+                image = memory.serialize()
+                if len(image) != plan['files'][name]: raise ValueError('BACKUP_DATABASE_SIZE_CHANGED')
+                if image[:16] != b'SQLite format 3\x00' or image[18:20] not in (b'\x01\x01', b'\x02\x02'): raise ValueError('BACKUP_DATABASE_FORMAT')
+                payloads[name] = image
+            finally: memory.close()
+        for path, identity in sorted(asset_files.items()):
+            fd = _backup_open_relative(root_fd, path, os.O_RDONLY, directories)
+            with os.fdopen(fd, 'rb') as stream:
+                if _backup_identity(os.fstat(stream.fileno())) != identity: raise ValueError('BACKUP_SOURCE_CHANGED')
+                data = stream.read(plan['files'][path])
+                if len(data) != plan['files'][path] or stream.read(1): raise ValueError('BACKUP_SOURCE_CHANGED')
+                if _backup_identity(os.fstat(stream.fileno())) != identity: raise ValueError('BACKUP_SOURCE_CHANGED')
+                payloads[path] = data
+        def unchanged():
+            if database_names() != names or _backup_inventory(root_fd) != (asset_files, directories): raise ValueError('BACKUP_SOURCE_CHANGED')
+            for name, identity in database_identities.items():
+                if _backup_identity(os.stat(name, dir_fd=root_fd, follow_symlinks=False)) != identity: raise ValueError('BACKUP_SOURCE_CHANGED')
+        unchanged()
+        manifest = manifest_value(bid, created_at, payloads, time.monotonic() - started)
+        for entry in manifest['files']: entry['sha256'] = digest(payloads[entry['path']])
+        manifest_raw = validate_manifest(plan, manifest)
+        # Every file written below has an exact reserved length, including manifest.
+        # No bytes are copied directly from mutable paths during output creation.
+        try: os.mkdir('backups', mode=0o700, dir_fd=root_fd)
+        except FileExistsError: pass
+        parent_fd = os.open('backups', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
+        stack.callback(os.close, parent_fd)
+        if os.listdir(parent_fd): raise ValueError('BACKUP_BROWSER_DESTINATION_NOT_EMPTY')
+        os.mkdir(bid, mode=0o700, dir_fd=parent_fd)
+        dest = var_dir / 'backups' / bid
+        try:
+            dest_fd = os.open(bid, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent_fd)
+            stack.callback(os.close, dest_fd)
+            output_dirs = {}
+            for path in plan['directories']:
+                parts = path.split('/'); parent = '/'.join(parts[:-1]); fd = dest_fd if not parent else output_dirs[parent]
+                os.mkdir(parts[-1], mode=0o700, dir_fd=fd)
+                child = os.open(parts[-1], os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                stack.callback(os.close, child); output_dirs[path] = child
+            for path, data in [*payloads.items(), ('manifest.json', manifest_raw)]:
+                expected = len(manifest_raw) if path == 'manifest.json' else plan['files'][path]
+                if len(data) != expected: raise ValueError('BACKUP_WRITE_RESERVATION')
+                parts = path.split('/'); parent = '/'.join(parts[:-1]); fd = dest_fd if not parent else output_dirs[parent]
+                target = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+                with os.fdopen(target, 'wb') as stream:
+                    stream.write(data); stream.flush(); os.fsync(stream.fileno())
+            unchanged()
+            return manifest
+        except BaseException:
+            # Authorization covers exactly one cleanup attempt for this new ID.
+            # The external consumed marker and all other backups are preserved.
+            shutil.rmtree(bid, dir_fd=parent_fd, ignore_errors=True)
             raise
 
 

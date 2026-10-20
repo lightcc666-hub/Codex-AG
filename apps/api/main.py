@@ -127,7 +127,11 @@ def create_app(var_dir=None):
     @app.exception_handler(sqlite3.OperationalError)
     async def sqlite_error(request,exc):
         return error_response(request,503,{'code':'STORAGE_UNAVAILABLE'})
-    web=Path(__file__).resolve().parents[1]/'web'/'dist'
+    configured_web=os.environ.get('ASHARE_WEB_DIST')
+    web=Path(configured_web) if configured_web else Path(__file__).resolve().parents[1]/'web'/'dist'
+    if configured_web:
+        if not web.is_absolute() or '..' in web.parts or any(p.is_symlink() for p in (web,*web.parents)) or not (web/'index.html').is_file():
+            raise ValueError('Explicit web build directory must be an existing absolute nonsymlink build; no fallback')
     if web.exists():
         if (web/'assets').exists():app.mount('/assets',StaticFiles(directory=web/'assets'),name='assets')
         @app.get('/{path:path}',include_in_schema=False)

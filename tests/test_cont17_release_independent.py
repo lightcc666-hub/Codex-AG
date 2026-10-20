@@ -8,6 +8,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+from cont55_retained_temp import TemporaryDirectory
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -16,7 +17,7 @@ VALIDATOR = Path(__file__).resolve().parents[1] / 'scripts/validate-release.py'
 
 class ReleaseOwnershipTests(unittest.TestCase):
     def exercise(self, *, preexisting=False, stale=False, browser_failure=False):
-        with tempfile.TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory:
             base = Path(directory)
             runtime, evidence = base / 'runtime', base / 'evidence'
             if preexisting:

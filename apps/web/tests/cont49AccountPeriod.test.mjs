@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,11 +6,11 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont49-period-render';
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont49-period-render');
 mkdirSync(cache,{recursive:true});
 writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext] of [['AccountPeriodReports','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{pointFromEvent,CheckpointEditor,ReportPolicy,AccountPeriodReports}=require('../'+cache+'/AccountPeriodReports.js');
+const require=createRequire(import.meta.url),{pointFromEvent,CheckpointEditor,ReportPolicy,AccountPeriodReports}=require(cache+'/AccountPeriodReports.js');
 const event={id:'flow-a',event_hash:'a'.repeat(64),event_type:'DEPOSIT'};
 test('checkpoint selection preserves existing flow identity without client NAV or amount',()=>{
  const point=pointFromEvent('FLOW',event,'2026-02-02','2026-02-02T10:00:00+08:00');

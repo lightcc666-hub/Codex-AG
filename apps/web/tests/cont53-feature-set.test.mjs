@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,9 +6,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont53-feature-set';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont53-feature-set');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext]of [['FeatureSetPanel','tsx'],['featureSet','ts'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{modelFeatureBody,featurePublication}=require('../'+cache+'/featureSet.js'),{FeatureSetPanel}=require('../'+cache+'/FeatureSetPanel.js');
+const require=createRequire(import.meta.url),{modelFeatureBody,featurePublication}=require(cache+'/featureSet.js'),{FeatureSetPanel}=require(cache+'/FeatureSetPanel.js');
 test('FeatureSet input excludes every incompatible legacy key but retains prediction settings',()=>{
  const old={name:'study',dataset_id:'d',factors:['momentum'],lookback:5,configuration_version_id:'c',research_view_id:null,horizon:2,candidate_alphas:[1]};
  assert.deepEqual(modelFeatureBody(old,'fs'),{name:'study',dataset_id:'d',horizon:2,candidate_alphas:[1],feature_set_version_id:'fs'});

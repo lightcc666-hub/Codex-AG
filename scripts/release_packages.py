@@ -241,9 +241,12 @@ def inspect_package(archive_path):
     return _inspect(_archive_bytes(archive_path))[0]
 
 
-def build_package(source_root,archive_path,*,release_id,application_version,schema_contract,config_contract,migrations=None):
+def build_package(source_root,archive_path,*,release_id,application_version,schema_contract,config_contract,migrations=None,web_dist_root=None):
     source=_no_symlinks(source_root);target=_no_symlinks(archive_path)
     if target.exists(): fail('OUTPUT_EXISTS','不覆盖已有包')
+    explicit_web=_no_symlinks(web_dist_root) if web_dist_root is not None else None
+    if explicit_web is not None and (not explicit_web.is_absolute() or not (explicit_web/'index.html').is_file()):
+        fail('INVALID_WEB_BUILD','显式前端构建目录缺少入口；不能回退旧dist')
     files={}
     total=0
     def load(path,name):
@@ -260,7 +263,7 @@ def build_package(source_root,archive_path,*,release_id,application_version,sche
             if not path.is_file(): fail('UNSAFE_PATH','文件路径不是普通文件')
             load(path,name)
     for prefix in TREE_ROOTS:
-        tree=source/prefix
+        tree=explicit_web if prefix=='apps/web/dist' and explicit_web is not None else source/prefix
         if not tree.exists(): continue
         _no_symlinks(tree)
         for directory,subdirs,filenames in os.walk(tree,followlinks=False):
@@ -269,7 +272,9 @@ def build_package(source_root,archive_path,*,release_id,application_version,sche
             subdirs[:]=[d for d in subdirs if d not in {'__pycache__','node_modules','.git','.pytest_cache'}]
             for filename in filenames:
                 if filename.endswith(('.pyc','.pyo','.tsbuildinfo')): continue
-                path=Path(directory)/filename;name=path.relative_to(source).as_posix();_path(name)
+                path=Path(directory)/filename
+                name=(prefix+'/'+path.relative_to(tree).as_posix()) if prefix=='apps/web/dist' and explicit_web is not None else path.relative_to(source).as_posix()
+                _path(name)
                 if not path.is_file() or path.stat().st_size>MAX_FILE_BYTES: fail('PACKAGE_LIMIT','输入文件过大或非普通文件')
                 load(path,name)
     if not REQUIRED<=set(files): fail('INCOMPLETE_PACKAGE','构建目录缺少完整应用文件')

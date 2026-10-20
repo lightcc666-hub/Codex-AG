@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from cont55_retained_temp import TemporaryDirectory
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -11,7 +12,7 @@ from scripts.check_evidence import junit_node_id
 
 class JUnitClassIdentityTests(unittest.TestCase):
     def test_actual_pytest_junit_keeps_unittest_and_plain_class_qualifiers(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'tests').mkdir()
             module = root / 'tests/test_probe.py'
