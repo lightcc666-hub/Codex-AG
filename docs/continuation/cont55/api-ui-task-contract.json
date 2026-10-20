@@ -1,0 +1,50 @@
+{
+  "id": "CONT55-E057-LIGHT-API-UI",
+  "requirements": [
+    "RQ-E057",
+    "RQ-P063"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/preflight_review",
+  "inputs": [
+    "1596d37888aca66d45be0a0e3220f5d0c67abc10",
+    "CONT55 reviewed pure contract"
+  ],
+  "allowed_paths": [
+    "apps/api/retention_adapter.py",
+    "apps/api/main.py",
+    "apps/web/src/RetentionPreview.tsx",
+    "apps/web/src/LibraryLineage.tsx",
+    "tests/cont55_pure/test_retention_adapter.py",
+    "apps/web/tests/retentionPreview.test.mjs",
+    "docs/continuation/cont55",
+    "/workspace/cont55-lite-fixtures"
+  ],
+  "outputs": [
+    "server adapter",
+    "GET route",
+    "read-only UI",
+    "bounded tests and evidence"
+  ],
+  "acceptance": [
+    "20 adapter and 5 component tests pass",
+    "noEmit typecheck passes",
+    "independent review GO for light scope only"
+  ],
+  "budget": {
+    "total_cont55_increment_max_bytes": 134217728
+  },
+  "stop_conditions": [
+    "No deletion or backup",
+    "No full acceptance or main update",
+    "Fail closed for active journals and unsupported scope"
+  ],
+  "dependencies": [
+    "CONT55 pure core"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "api-ui-evidence.json",
+    "API-UI-CHECKPOINT.md"
+  ]
+}
