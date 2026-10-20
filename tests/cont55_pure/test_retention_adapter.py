@@ -13,13 +13,20 @@ from apps.api.retention_adapter import read_preview, router, _hash_asset, Unavai
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-BASE=Path('/workspace/cont55-lite-fixtures')
-BASE.mkdir(exist_ok=True)
+def fixture_base():
+    configured=os.environ.get('CONT55_ADAPTER_FIXTURE_ROOT')
+    base=Path(configured) if configured else Path('/workspace/cont55-lite-fixtures')
+    if configured and base != Path('/workspace/cont55-runs/candidate-1/backend/adapter-fixtures'):
+        raise ValueError('Final adapter fixture root differs from approved path')
+    if any(p.is_symlink() for p in (base,*base.parents)):
+        raise ValueError('Fixture root cannot cross symbolic links')
+    base.mkdir(parents=True,exist_ok=True)
+    return base
 
 class AdapterTests(unittest.TestCase):
     def setUp(self):
         import tempfile
-        self.root=Path(tempfile.mkdtemp(prefix=self._testMethodName+'-',dir=BASE))
+        self.root=Path(tempfile.mkdtemp(prefix=self._testMethodName+'-',dir=fixture_base()))
         (self.root/'research_library').mkdir()
         self.content=b'synthetic source';self.sha=hashlib.sha256(self.content).hexdigest()
         (self.root/'research_library/source.txt').write_bytes(self.content)

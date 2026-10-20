@@ -1,3 +1,4 @@
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -5,9 +6,9 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-const cache='node_modules/.cache/cont55-retention-preview';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
+const cache=path.resolve(process.env.ASHARE_WEB_TEST_CACHE_ROOT || 'node_modules/.cache','cont55-retention-preview');mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
 for(const [name,ext]of [['RetentionPreview','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
-const require=createRequire(import.meta.url),{createRetentionReader,RetentionPreview,RetentionReport}=require('../'+cache+'/RetentionPreview.js');
+const require=createRequire(import.meta.url),{createRetentionReader,RetentionPreview,RetentionReport}=require(cache+'/RetentionPreview.js');
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 test('selection makes no request; explicit refresh clears result and failure does not preserve stale data',async()=>{
  const states=[],requests=[],queue=[Promise.resolve({status:'PROTECTED'}),Promise.reject(Error('read failed'))];queue[1].catch(()=>{});
