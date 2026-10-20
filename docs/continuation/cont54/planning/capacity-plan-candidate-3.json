@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "reviewed_at": "2026-10-20T03:52:03.255863+00:00",
+  "reviewer": "capacity_review",
+  "independent_budget_reviewer": "capacity_review",
+  "initial_workspace_free_bytes": 11046293504,
+  "original_baseline_free_bytes": 9244110848,
+  "cleanup_credit_bytes": 1802182656,
+  "total_budget_bytes": 10737418240,
+  "physical_reserve_bytes": 268435456,
+  "transient_allowance_bytes": 268435456,
+  "runtime_root": "/workspace/cont54-runs",
+  "components_bytes": {
+    "development_preflight": 1073741824,
+    "backend": 6979321856,
+    "frontend_browser_package": 1073741824,
+    "freeze_exports_evidence_git": 536870912,
+    "failure_growth": 1073741824
+  },
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 60,
+      "log_bytes": 2097152
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2684354560,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2650800128,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 536870912,
+      "remaining_required_bytes": 2617245696,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 469762048,
+      "remaining_required_bytes": 2080374784,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "preflight_increment_limit_bytes": 33554432,
+  "development_round_caps_bytes": {
+    "round1": 268435456,
+    "round2": 402653184,
+    "round3": 402653184
+  },
+  "specialized_recovery_suballocation_bytes": 268435456,
+  "specialized_recovery_suballocation_parent": "final_backend",
+  "preexisting_development_used_bytes": 225280,
+  "development_accounting_origin_cumulative_bytes": 0,
+  "observation_interval_seconds": 1,
+  "observation_max_bytes": 4194304,
+  "no_deletion": true,
+  "no_further_deletion": true,
+  "new_whole_backups_archives_restores": false,
+  "new_dependencies": false,
+  "cleanup_authorization_consumed": true,
+  "cleanup_result": "/workspace/cont54-candidate3-cleanup-result.json",
+  "cleanup_precheck": "/workspace/cont54-candidate3-cleanup-precheck-v4.json",
+  "cleanup_review": {
+    "exact_four_targets_absent": true,
+    "protected_digest_matches_v4_precheck": true,
+    "protected_metadata_members": 465503,
+    "expected_parent_nlink_decrement_verified": true,
+    "persistent_archive_inventory_receipt_paths_retained": true,
+    "old_recovery_reservations_retained": true,
+    "ephemeral_sandbox_mount_roots_excluded": [
+      "/workspace/.agents",
+      "/workspace/.aws",
+      "/workspace/.codex",
+      "/workspace/.git"
+    ],
+    "source_archive_restored_content_coverage_before_cleanup": "PASS_RECOMPUTED_NO_EXTRACTION",
+    "approved_document_sha256_independently_checked": true,
+    "observed_reclaim_is_net_df_not_exact_pure_unlink_blocks": true
+  },
+  "capacity_observation": {
+    "workspace_free_bytes": 10286952448,
+    "net_retained_used_bytes": 759341056,
+    "remaining_net_budget_bytes": 9978077184,
+    "required_final_plus_failure_bytes": 9663676416,
+    "physical_reserve_bytes": 268435456,
+    "physical_headroom_bytes": 354840576,
+    "net_budget_headroom_bytes": 314400768
+  },
+  "notes": [
+    "Candidate3 approved net-retained CONT54 footprint10GiB. Baseline11046293504 unchanged; actual current df drives net-used. All prior gross receipts remain immutable; reclaim is never added again to baseline or subtracted twice.",
+    "Historical original_baseline and cleanup_credit fields describe earlier baseline provenance only. Current observed net reclamation is audit information, not additional arithmetic credit.",
+    "Candidate3 complete final8GiB plus finite failure1GiB reserved at every stage. remaining_required excludes the single256MiB physical reserve. Both physical and net-budget gates required.",
+    "Small128MiB-total external prevalidation was already authorized and executed before cleanup; its remaining files and all preparation count in actual net footprint. No new preflight is planned. Existing32MiB/60s/2MiB legacy-compatible limits remain strict suballocation within metadata0.5GiB, not a grant or another128MiB allowance.",
+    "Original development round fields are retained as provenance only; no old markers are reset. Any later preflight needs explicit reviewed scope and remains within current net/metadata caps.",
+    "Single renewed candidate3 synthetic recovery<=256MiB only within final backend full suite and backend6.5GiB. Old candidate1/2 recovery roots and reservations stay intact. New candidate3 permanent marker, no automatic retry or release.",
+    "All phase growth covers entire workspace; serial execution, retained failed outputs, bounded logs and1second monitoring. Monitoring is not filesystem hard quota.",
+    "Only the approved4directories were removed once. All non-target persistent files preserved. Excluded4root-level sandbox tmpfs overlays are not repository .git. All actual historical archives/original sources/inventories/receipts retained. No further cleanup authorization.",
+    "Immediate pre-marker df and post-unlink df were recorded durably; net increase includes marker and concurrent writes, not an exact pure allocated-block claim. Two earlier attempts stopped before START and did not delete.",
+    "Resource GO does not mean product acceptance. Single full same-identity candidate3 validation and independent review remain required."
+  ],
+  "specialized_recovery_max_executions": 1,
+  "specialized_recovery_execution_policy": "FINAL_BACKEND_FULL_SUITE_ONLY_NO_DEVELOPMENT_RUN_NO_AUTOMATIC_RETRY",
+  "approved_attempt": "candidate-3",
+  "approval_sha256": "d2e4911cf86781d1336d76c1e8708767cacfbdf0c6e3c2ac7a07b30d6d220479",
+  "authorization": "Sentinel_a77a46f243a481918f554566c011a879",
+  "accounting_policy": "APPROVED_NET_RETAINED_FOOTPRINT_ORIGINAL_BASELINE_UNCHANGED",
+  "preflight_accounting_origin_free_bytes": 10286956544,
+  "preflight_budget_parent": "freeze_exports_evidence_git",
+  "preflight_suballocation_bytes": 33554432,
+  "approved_cleanup_observed_net_reclaimed_bytes": 6304247808,
+  "additional_preflight_execution_planned": false,
+  "completed_external_prevalidation_increment_cap_bytes": 134217728
+}
