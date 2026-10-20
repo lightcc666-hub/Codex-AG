@@ -1,0 +1,448 @@
+{
+  "id": "pf_comparison_ac1ba424425f3d190a70797e",
+  "kind": "comparison",
+  "content_sha256": "ac1ba424425f3d190a70797e88b690fa29630f0fcd3d7a4fe6265c50e068490e",
+  "content": {
+    "schema_version": "same-condition-comparison-v1",
+    "config": {
+      "campaign": null,
+      "execution_stress": {
+        "schema_version": "comparison-execution-stress-v1",
+        "stress": {
+          "fee_multiplier": "2",
+          "slippage_add_bps": "10",
+          "execution_delay_sessions": 1,
+          "participation_multiplier": "0.5",
+          "missing_session_offset": 1,
+          "missing_session_count": 1,
+          "concentration_top_n": 1,
+          "concentration_max_weight": "1",
+          "limit_down_session_offset": 1,
+          "limit_down_session_count": 2,
+          "limit_down_daily_fraction": "0.1"
+        },
+        "thresholds": {
+          "scope": "SOFTWARE_RESEARCH_SCREEN",
+          "min_observations": 2,
+          "max_drawdown": "1",
+          "min_after_cost_return": "-1",
+          "min_stress_return": "-1",
+          "minimum_executed_stress_scenarios": 1,
+          "minimum_observable_stress_scenarios": 0,
+          "max_unfilled_order_fraction": "1"
+        }
+      },
+      "name": "CONT53五臂压力普通用户旅程",
+      "hypothesis": "固定数据与成交成本，仅改变退出规则；不足样本保留INCONCLUSIVE。",
+      "target_id": "pf_target_3a6b701c1cd679a433a86d4e",
+      "end_date": "2016-04-20",
+      "primary_metric": "TOTAL_RETURN_DIFFERENCE_VS_TRADABLE_EQUAL_WEIGHT",
+      "method_known_at": "2026-10-20T03:24:37.885000Z",
+      "historical_claim": "POST_HOC_TRANSFER",
+      "exit_policies": [
+        {
+          "id": "max-holding",
+          "version": 1,
+          "kind": "MAX_HOLDING_SESSIONS",
+          "max_holding_sessions": 2,
+          "drawdown_threshold": null,
+          "signal_time": "SESSION_END_AFTER_FLOWS",
+          "execution": "NEXT_DECLARED_SESSION_DAILY_CLOSE",
+          "reentry": "FORBIDDEN"
+        },
+        {
+          "id": "drawdown",
+          "version": 1,
+          "kind": "UNIT_NAV_DRAWDOWN",
+          "max_holding_sessions": null,
+          "drawdown_threshold": "0.01",
+          "signal_time": "SESSION_END_AFTER_FLOWS",
+          "execution": "NEXT_DECLARED_SESSION_DAILY_CLOSE",
+          "reentry": "FORBIDDEN"
+        }
+      ],
+      "uncertainty": {
+        "method": "PAIRED_CIRCULAR_MOVING_BLOCK",
+        "block_length": 2,
+        "repetitions": 50,
+        "seed": 14,
+        "confidence": "0.95",
+        "minimum_sessions": 20
+      },
+      "metrics": null,
+      "benchmark_version_id": null,
+      "max_seconds": 30
+    },
+    "input_hashes": {
+      "account": "c1bfc8d9d013f4acd328b9ca21364d7b0ac336123556617425ae7fef5ffc6be1",
+      "actions": "38d1c71ee14222736ea11e6d506acc6381b03973734b584ed08a12578192a544",
+      "dataset": "6177f25eb4a8e5fadedf59dc11126e3b9dfc6a812ab54e9519cef52ce613c28a",
+      "dataset_content": "fd6a3ad24b0cccfd028d753cfb2df2cf658c44445f133fcc6257479bb3a157ab",
+      "flows": "1853ebbc186f922284a1eda6364426688383d66e473316922fc2fb81ff744f45",
+      "policy": "9090a0f59a3769a5d3135e179d4d194b4545260fa2b2b968f0e79e335a5b3996",
+      "prediction": "3e643f32faf14c114e7cb27d557dddb80ddb7aaa274dd6a2e0aca3f128cd192f",
+      "reference": "5610d6a15e7053c342ddd2ec78c5a2bc15c3bf8250eb8690b0477e7f9bd5ab82",
+      "rules": "1649d4e65544d53b314dd1a98d647a109bbb31214ad0ebe945c00d2f58895f53",
+      "target": "3a6b701c1cd679a433a86d4e980d950c75ba3cb714759695476c10baa9c6813d",
+      "benchmark": null
+    },
+    "target_bindings": {
+      "account_snapshot_id": "pf_account_c1bfc8d9d013f4acd328b9ca",
+      "action_version_id": "pf_actions_38d1c71ee14222736ea11e6d",
+      "dataset_id": "ds_fd6a3ad24b0cccfd028d753c",
+      "flow_version_id": "pf_flows_1853ebbc186f922284a1eda6",
+      "policy_id": "pf_policy_9090a0f59a3769a5d3135e17",
+      "prediction_batch_id": "prediction_9c50324232a44a0d82b17eecd7dc271e",
+      "reference_id": "ref_2f18f2cfee81bd3875451b71",
+      "rules_id": "pf_rules_1649d4e65544d53b314dd1a9",
+      "training_dataset_id": "ds_fd6a3ad24b0cccfd028d753c"
+    },
+    "common_conditions": {
+      "metrics_spec": null,
+      "metrics_version": "declared-ledger-metrics-v1",
+      "market": "CN_A_SYNTHETIC",
+      "frequency": "1d",
+      "feature_definition": null,
+      "label_definition": {
+        "decision_time": "after_daily_publication_at_session_end",
+        "entry_reference": "next_session_open",
+        "label_end": "open_at_t_plus_horizon_plus_1",
+        "horizon": 1,
+        "return_type": "log_return",
+        "price_basis": "raw",
+        "unit": "dimensionless",
+        "tradability_assumed": false
+      },
+      "evaluator_version": "same-condition-ledger-evaluation-v1",
+      "dataset_id": "ds_fd6a3ad24b0cccfd028d753c",
+      "training_dataset_id": "ds_fd6a3ad24b0cccfd028d753c",
+      "prediction_batch_id": "prediction_9c50324232a44a0d82b17eecd7dc271e",
+      "decision_time": "2016-04-13T23:59:59+08:00",
+      "start_date": "2016-04-13",
+      "end_date": "2016-04-20",
+      "universe": [
+        "SH.600000",
+        "SH.600036",
+        "SZ.000001"
+      ],
+      "declared_universe": [
+        "SH.600000",
+        "SH.600036",
+        "SZ.000001"
+      ],
+      "eligible_universe": [
+        "SH.600000",
+        "SH.600036",
+        "SZ.000001"
+      ],
+      "decision_excluded_symbols": [],
+      "initial_account": {
+        "as_of": "2016-04-13T23:59:59+08:00",
+        "cash_cny": "100000.00",
+        "cashflows": [],
+        "frozen_cash_cny": "0.00",
+        "id": "synthetic-account-example",
+        "lots": [],
+        "mode": "HISTORICAL_RESEARCH",
+        "version": 1
+      },
+      "portfolio_policy": {
+        "allowed_symbols": [
+          "SH.600000",
+          "SH.600036",
+          "SZ.000001"
+        ],
+        "cash_buffer": "0.20",
+        "data_cutoff_time": "23:59",
+        "fill_model": "NEXT_SESSION_DAILY_CLOSE_ESTIMATE",
+        "id": "synthetic-policy-example",
+        "max_participation": "0.001",
+        "max_weight": "0.40",
+        "missing_policy": "BLOCK",
+        "session_close_time": "15:00",
+        "slippage_bps": "5",
+        "strategy_version": "synthetic-ridge-equal-v1",
+        "top_n": 2,
+        "valid_until": "2016-04-28T23:59:00+08:00",
+        "version": 1,
+        "weighting": "EQUAL"
+      },
+      "rules_id": "pf_rules_1649d4e65544d53b314dd1a9",
+      "action_version_id": "pf_actions_38d1c71ee14222736ea11e6d",
+      "flow_version_id": "pf_flows_1853ebbc186f922284a1eda6",
+      "reference_id": "ref_2f18f2cfee81bd3875451b71",
+      "model_split_protocol": {
+        "policy": "chronological-60-20-20-v1",
+        "gap_sessions": 2,
+        "label_end_must_precede_partition_boundary": true,
+        "partitions": {
+          "train": {
+            "count": 135,
+            "start_date": "2016-01-08",
+            "end_date": "2016-03-15",
+            "feature_start": "2016-01-11",
+            "feature_end": "2016-03-11",
+            "maximum_label_end": "2016-03-15",
+            "maximum_label_available_at": "2016-03-15T07:05:00+00:00"
+          },
+          "validation": {
+            "count": 36,
+            "start_date": "2016-03-18",
+            "end_date": "2016-04-06",
+            "feature_start": "2016-03-18",
+            "feature_end": "2016-04-04",
+            "maximum_label_end": "2016-04-06",
+            "maximum_label_available_at": "2016-04-06T07:05:00+00:00"
+          },
+          "test": {
+            "count": 24,
+            "start_date": "2016-04-11",
+            "end_date": "2016-04-28",
+            "feature_start": "2016-04-11",
+            "feature_end": "2016-04-26",
+            "maximum_label_end": "2016-04-28",
+            "maximum_label_available_at": "2016-04-28T07:05:00+00:00"
+          }
+        }
+      },
+      "fixed_model_parameters_sha256": "0766dbb5cad22f3b79120af4e19da3cf4768f331f9dc1034bdec69659944753b",
+      "fill_model": "NEXT_SESSION_DAILY_CLOSE_ESTIMATE",
+      "equal_weight_definition": "ALL_SAME_ELIGIBLE_UNIVERSE_EQUAL_WEIGHTS_SAME_CAP_BUFFER_LOTS_COST_FILLS",
+      "cash_definition": "SAME_FLAT_CASH_AND_FLOW_LEDGER_ZERO_INTEREST",
+      "arm_ids": [
+        "candidate_none",
+        "candidate_max_holding",
+        "candidate_drawdown",
+        "universe_equal_weight_none",
+        "cash"
+      ],
+      "feature_set_snapshot": {
+        "version_id": "pf_feature_set_f620077b75a11396db075ba2",
+        "columns": [
+          "历史价格动量"
+        ],
+        "definitions": [
+          {
+            "analysis": {
+              "ast_sha256": "42341672b6d9dd1dfa9601a84441b3bf852b81472f59b7341a85a9f771ba82c2",
+              "availability_rule": "EVERY_READ_AVAILABLE_BY_SAMPLE_DECISION",
+              "estimated_operations": 14,
+              "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+              "lookback": 1,
+              "max_future_offset": 0,
+              "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+              "node_count": 6,
+              "output_unit": {
+                "price_power": 0,
+                "share_power": 0
+              },
+              "required_fields": [
+                "close"
+              ],
+              "research_view": "RAW",
+              "role": "FEATURE",
+              "source_locations": [
+                {
+                  "column": 1,
+                  "end_column": 30,
+                  "line": 1,
+                  "node": 0
+                },
+                {
+                  "column": 2,
+                  "end_column": 23,
+                  "line": 1,
+                  "node": 1
+                },
+                {
+                  "column": 2,
+                  "end_column": 7,
+                  "line": 1,
+                  "node": 2
+                },
+                {
+                  "column": 10,
+                  "end_column": 23,
+                  "line": 1,
+                  "node": 3
+                },
+                {
+                  "column": 14,
+                  "end_column": 19,
+                  "line": 1,
+                  "node": 4
+                },
+                {
+                  "column": 27,
+                  "end_column": 30,
+                  "line": 1,
+                  "node": 5
+                }
+              ],
+              "tree": {
+                "left": {
+                  "left": {
+                    "name": "close",
+                    "op": "field"
+                  },
+                  "op": "div",
+                  "right": {
+                    "arg": {
+                      "name": "close",
+                      "op": "field"
+                    },
+                    "op": "lag",
+                    "window": 1
+                  }
+                },
+                "op": "sub",
+                "right": {
+                  "op": "constant",
+                  "value": 1
+                }
+              }
+            },
+            "expression": "((close / lag(close, 1)) - 1.0)",
+            "hypothesis": "仅使用当前及过去交易会话的价格变化",
+            "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+            "name": "历史价格动量",
+            "research_view": "RAW",
+            "version_id": "pf_feature_definition_3875afcd853cb6a453077573"
+          }
+        ],
+        "estimated_operations_per_row": 14,
+        "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+        "lookback": 1,
+        "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+        "preprocessing": "TRAIN_ONLY_STANDARDIZE_V1",
+        "research_view": "RAW",
+        "schema": [
+          {
+            "name": "历史价格动量",
+            "role": "FEATURE",
+            "type": "finite_float64",
+            "unit": {
+              "price_power": 0,
+              "share_power": 0
+            },
+            "version_id": "pf_feature_definition_3875afcd853cb6a453077573"
+          }
+        ],
+        "schema_hash": "17ed1703d9d145918fbe39b2e758e2289fd6aaefc871a338204d778d5158edb0"
+      },
+      "feature_set_version_id": "pf_feature_set_f620077b75a11396db075ba2",
+      "feature_set_schema_hash": "17ed1703d9d145918fbe39b2e758e2289fd6aaefc871a338204d778d5158edb0"
+    },
+    "code_identity": {
+      "research_campaign.py": "865f59dadc07d91b02f7f6909925106ea3b1feab642f44051b5df62fdd3af13e",
+      "research_campaign_statistics.py": "6bae0e3b1230e90a9f863565d33fc6c9db7abac3cefed14bd37eca4e804480f6",
+      "comparison_research.py": "a7b1d9d8a5b761cf47bd9f884c430742e8e303738c54977dc2640e2097062aad",
+      "comparison_engine.py": "427d0aebc2a872081e16e571758ef4653cedc653fff4c2956e3a48ec47f8ce8d",
+      "comparison_evaluation.py": "176a4aeda3fe4814a12d7080175fba14db438c0f1893809b0d585002ab0c44fd",
+      "portfolio_engine.py": "6284ed8f686e3ce4a0b78284d0632f0afe51f52ed0e6d921cc39b28ae42e02e6",
+      "portfolio_actions.py": "9775cc6f66b849d14b862d6fafd836bed1c10358e18a92d8fcf2eb746298cd5b",
+      "portfolio_evaluation.py": "993d8de49e1567f5187694e0daf74be3915a60787d420279decb3c77b3e8d6dc",
+      "portfolio_research.py": "86538d0c8a329c32125c754cd0f3b21a1c1b5b46cce7b48aa07bbed172683184",
+      "research_views.py": "a9fb730d2493eac5d523d9192d5240b776d8f4f16ccae3d78c086ec54b8dcb50",
+      "research_adjustments.py": "a24deaa3882cba6274081ff9993472d36a05dfaea17c1fbb2e913f88bf9786d5",
+      "research_metrics.py": "41c56f7b74bc878620a16c9534ae3c457c81317d7da34c8d5ed51d153bb5825f",
+      "comparison_stress.py": "0b58a24e0fba0a88f459252bbe69931780d42af2992492fd432b4d6914d32800",
+      "comparison_progress.py": "565718e0b8eada9352273381b052d807b2ac760514eead9ffb3012c27f038af3",
+      "comparison_progress_schema.py": "13999ff9512eecdf8f50e353932bf17c3298aff5a9df734c5795ab8bc2d75d8b",
+      "research_stress.py": "d0093949c582a96a37880298bd33fcccbde2c0fb7981dcfb626cb53ef910021f"
+    },
+    "environment": {
+      "dependency_locks": {
+        "requirements.lock": "c5329987b6daca63c62899f00ca7c8f29f31f6fc2cfaef7311e5d3df6b877bd3",
+        "apps/web/pnpm-lock.yaml": "6c96d958779b817f0bd226ebc41cf0478807729e3474ceb831db2011eb19eef2"
+      },
+      "code_commit": null,
+      "code_version_kind": "CONTENT_HASHES_NO_GIT_COMMIT",
+      "full_clean_environment_reproduction_verified": false
+    },
+    "method_timing": {
+      "method_known_at": "2026-10-20T03:24:37.885000+00:00",
+      "proposal_created_at": "2026-10-20T03:24:38.578198+00:00",
+      "historical_claim": "POST_HOC_TRANSFER",
+      "blind_test": false,
+      "holdout_access": {
+        "access_id": "holdout_372f6c712df2409e9f99b4800c94cd25",
+        "previous_overlapping_accesses": 0,
+        "test_reused": false,
+        "assessment": "EXPLORATORY",
+        "independent_evaluator": false,
+        "selection_before_access": true,
+        "access_reservation": "conservative_overlapping_dates_across_snapshots"
+      },
+      "assessment": "ALREADY_EXPOSED_HISTORICAL_EXPLORATORY",
+      "llm_provider": null,
+      "llm_model": null,
+      "prompt_version": null,
+      "paper_version_date": null,
+      "retrieval_cutoff": null
+    },
+    "model_diagnostics": {
+      "model_id": "mex_0d989ae762fe4b07b91a374dfb7cc99b",
+      "training": {
+        "count": 135,
+        "mse": 0.000004008747073868525,
+        "mae": 0.0015539376163173526,
+        "correlation": 0.8087568327562638,
+        "status": "DIAGNOSTIC_ONLY",
+        "units": "log_return",
+        "costs_included": false
+      },
+      "validation": {
+        "count": 36,
+        "mse": 0.0000035361072867358873,
+        "mae": 0.0014681517212702842,
+        "correlation": 0.8272313170996118,
+        "status": "DIAGNOSTIC_ONLY",
+        "units": "log_return",
+        "costs_included": false
+      },
+      "test": {
+        "count": 24,
+        "mse": 0.0000034843101187476776,
+        "mae": 0.00146053438165873,
+        "correlation": 0.8620410309016322,
+        "status": "DIAGNOSTIC_ONLY",
+        "units": "log_return",
+        "costs_included": false
+      },
+      "label": {
+        "decision_time": "after_daily_publication_at_session_end",
+        "entry_reference": "next_session_open",
+        "label_end": "open_at_t_plus_horizon_plus_1",
+        "horizon": 1,
+        "return_type": "log_return",
+        "price_basis": "raw",
+        "unit": "dimensionless",
+        "tradability_assumed": false
+      },
+      "purpose": "PREDICTIVE_DIAGNOSTICS_NOT_TRADABLE_PROFIT"
+    },
+    "budget": {
+      "max_arms": 35,
+      "max_seconds": 30,
+      "max_rows": 20000,
+      "max_sessions": 60,
+      "max_symbols": 20,
+      "external_calls": 0,
+      "paid_calls": 0,
+      "all_arms_predeclared": true,
+      "max_execution_seconds": 30,
+      "max_publication_verification_seconds": 30,
+      "max_total_compute_seconds": 60,
+      "max_simulated_arm_executions": 70
+    },
+    "scope_key": "704605576c3c851520a2d0e9f2b730df110f1a7c7a7d7ece0ec237a8a537d91f"
+  },
+  "publication_ref": {
+    "publication_id": "pub_d03c2f7c6a4b4372ae17fff042415831",
+    "path": "artifact_objects/pub_d03c2f7c6a4b4372ae17fff042415831/payload.json",
+    "sha256": "ac1ba424425f3d190a70797e88b690fa29630f0fcd3d7a4fe6265c50e068490e",
+    "manifest_path": "artifact_manifests/pub_d03c2f7c6a4b4372ae17fff042415831.json",
+    "manifest_sha256": "012d7b5eb93ca48d8686447381f94835793eadbe3832feb31b76f1057bb7b3be"
+  }
+}

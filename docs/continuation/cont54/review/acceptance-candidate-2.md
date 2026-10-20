@@ -1,3 +1,15 @@
-# CONT54 candidate-2最终验收
+# CONT54 candidate-2：FAIL / NOT_RELEASED
 
-PENDING / NOT_RELEASED。当前仅修复定向2通过，完整同冻结验收尚未执行。最终结果以本候选round-4全部回执和独审为准，不累计历史候选通过数。
+冻结代码8040f4f07e13c92232a774ad65690f695b60e181；源码499文件ee2c65ca1805d2fdb43ff7bb4037fbfab38f1ac21e9f2e509b97666f9ae002e5；freeze SHA256 3ef4f356e6c7c5ac60eaefead9c9c425d41508403b01208dcc1a0304ed87e149。正式main仍v0.53基线9bab5645964e21d12d2c36b87a561414085bba05，不发布此候选。
+
+同一冻结身份实际执行：后端3148通过/0失败/0跳过（2119.21秒）；前端60通过/0失败/0跳过；构建通过（现存chunk>500kB提示）；全部50浏览器旅程产物通过（49Node+1Python）。五阶段收据inputs_unchanged均true。断线后后端PASS已落盘、原调度进程不存在，按runner规则只显式启动未执行阶段，未重复后端或专项。浏览器服务停止、端口关闭、进程记录清除；first-trial真实封存前提下CONT51/52/53/54通过，CONT52仍既有五臂×七场景。
+
+隔离包FAIL(exit1)：冻结工具package-exercise.py第399行对所有变更无条件要求NUMERICAL_EVIDENCE_RECOMPUTED。实际展示变更DISPLAY_REVISION/COSMETIC证据为空，CLI返回VERIFIED与NO_NUMERICAL_EXECUTION_CLAIMED，符合产品不声称数值执行契约。独审确认是验收工具契约错误，不是把数值重算省略放行。当前仅26正例与2压力反例完成；展示CLI运行但未通过工具门禁/未计入正例，计算/决策正例、2变更反例及registered正控均未执行。不能宣称29正4反1正控通过。
+
+修复仅保存独立源码副本和diff于planning/pending-package-fix，未覆盖冻结工具、未重跑。非作者preflight_review静态复核：共享5检查/外部锚/三权限false/旧反例全部保留，A严格DISPLAY_REVISION+COSMETIC+空证据+NO_NUMERICAL，B/C分别类型一致且非空证据+NUMERICAL，checks精确相等。待应用修复SHA256 c210e711b903fe096f64007b8ae4a3273ab018c8f21e944e7269ebc6d776a395；原冻结工具ed42af2a55c3da451c067dec05149cbf2bff5382cab3a806e0b83bd89b2c3d7e保持。未动态验证，不是发布GO。
+
+唯一候选2专项在完整后端实际通过：70文件、非空恢复、展示及失败/成功数值历史读回、数值重算、STOP保持，凭据不入备份且权限不恢复。仅获批新合成专项，不是全现场应用恢复，OS进程/socket不恢复。旧及候选2预约均永久保留，次数不重置。
+
+现场保全：当前所有CONT54运行树双遍157574成员、122416文件（118523非空）、1356软链，内容/记录元数据/链接零差异。清单/workspace/cont54-preserved-candidate-2/inventory.jsonl SHA256472b3d7b72ea635ebef4124cafe15b9066b08973e9df264a2e96cfaf64fc0042；atime不作稳定身份，软链不跟随。没有新增整场景归档/副本；候选1获批py删除如实记录，旧清单不能声称其内容仍存在。当前验收输出独立索引evidence/candidate-2/evidence-index.json。
+
+下一完整候选受剩余容量和已消费恢复授权阻塞，见planning/post-candidate-2-capacity.json。没有重复删除、自动重验或追加恢复。仅保存私有未发布检查点。真实数据授权未知，Windows/真实接口未验，真实前向0/至少60交易日，实盘关闭；234项19 implemented/186 partial/25 not_implemented/4 blocked，总体未完成。

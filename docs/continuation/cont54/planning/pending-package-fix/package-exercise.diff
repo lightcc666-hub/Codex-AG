@@ -1,0 +1,23 @@
+--- /workspace/cont54-candidate2-tools/package_tools/package-exercise.py
++++ /workspace/cont54-pending-package-fix/package-exercise.py
+@@ -396,7 +396,19 @@
+                 assert sha(Path(case['browser_summary_path']))==case['browser_summary_sha256']
+             if case['kind']=='CHANGE_CONTROL':
+                 assert result['current_authority_restored'] is False and result['live_authorized'] is False and result['promotion_authorized'] is False
+-                assert {'SOURCE_CONTENT_BINDING','ACTUAL_DIFFERENCES','TYPED_IMPACT_CLOSURE','REVALIDATION_PLAN','EVENT_CHAIN','NUMERICAL_EVIDENCE_RECOMPUTED'}<=set(result['checks'])
++                shared_checks={'SOURCE_CONTENT_BINDING','ACTUAL_DIFFERENCES','TYPED_IMPACT_CLOSURE','REVALIDATION_PLAN','EVENT_CHAIN'}
++                checks=set(result['checks']);assert shared_checks<=checks and result['external_anchor_matched'] is True
++                snapshot=json.loads(json.loads(input_path.read_text())['canonical_snapshot_json'])
++                preview=snapshot['request']['content']['preview']
++                if case['name']=='change-display':
++                    assert preview['journey']=='DISPLAY_REVISION' and preview['classification']['categories']==['COSMETIC']
++                    assert snapshot['evidence']==[]
++                    assert checks==shared_checks|{'NO_NUMERICAL_EXECUTION_CLAIMED'}
++                else:
++                    journey,category={'change-calculation':('REPORT_FEE_BASIS','CALCULATION'),'change-decision':('DECISION_VERSION','DECISION')}[case['name']]
++                    assert preview['journey']==journey and preview['classification']['categories']==[category]
++                    assert snapshot['evidence'], 'B/C require actual numerical revalidation evidence'
++                    assert checks==shared_checks|{'NUMERICAL_EVIDENCE_RECOMPUTED'}
+                 assert sha(Path(case['anchor_path']))==case['anchor_file_sha256'] and sha(Path(case['browser_summary_path']))==case['browser_summary_sha256']
+                 if case['name']=='change-display':record.update(change_negative(case,folder,a.output_dir,checkout,PYTHON,run,write_new,sha))
+             if case['kind']=='STRESS_UNIFIED':

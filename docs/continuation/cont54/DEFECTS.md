@@ -35,3 +35,7 @@ cont54-domain-2：14通过；cont54-ui-tests-1：60通过；构建通过；cont5
 ## 候选2定向修复验证
 
 精确两个失败nodeid在--noconftest下实际2通过/0.35秒，源身份待新冻结，非最终全集。获批清理事后脚本误判父nlink变化，已只读核对原保护digest一致并补真实完成回执；不重试删除，后续以实际free核算。
+
+## 候选2最终包失败
+
+完整后端3148、前端60、构建及50浏览器通过，package FAIL：纯展示空evidence返回NO_NUMERICAL_EXECUTION_CLAIMED，包验收器错误统一要求NUMERICAL_EVIDENCE_RECOMPUTED。已保存独立修复副本、严格分型检查及静态独审，冻结原件不变、未重跑。仅26包正例+2压力反例完成，其余未完成。原始失败全部保留，非最终发布。
