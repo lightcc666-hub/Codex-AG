@@ -1,0 +1,62 @@
+{
+  "label": "预览MODEL运行前协议",
+  "url": "/model-experiments/preview",
+  "status": 200,
+  "value": {
+    "status": "PREVIEW_ONLY",
+    "family": "MODEL",
+    "scope": "TEST",
+    "proposal": {
+      "question": "运行前固定预测诊断是否保留完整分母",
+      "hypothesis": "方向与窗口不随结果改变，未知不补零",
+      "primary_diagnostic": "IC",
+      "diagnostic_spec": {
+        "version": "prediction-diagnostics-v1",
+        "group_count": 3,
+        "score_direction": "HIGHER_IS_BETTER",
+        "minimum_cross_section": 3,
+        "minimum_group_size": 1,
+        "windows": []
+      },
+      "evaluation_cutoff": "2023-04-21T23:59:59.999999+08:00"
+    },
+    "input_identity": {
+      "dataset_id": "ds_0ed9188e72c99941fca9618c",
+      "data_sha256": "a904ad4c9bc98ccee6a9d7a9818fc39c95cfedbda49e8cf577718d6c557d7b79",
+      "content_sha256": "0ed9188e72c99941fca9618cd2f2011076fe4a09ff3aa957ed4f8dd784026647",
+      "configuration_version_sha256": null,
+      "research_view": null,
+      "environment": {
+        "code_sha256": "e67ea2ba77f0e6fdf454e59a6c8a071315cd4df348207136358d4b7b2f3cf88b",
+        "dependency_lock_sha256": "39545a4d069926acff795d46b7fc56db1b86cf2a14d1df9349b168efbd5836fc",
+        "python": "3.12.14",
+        "numpy": "2.2.5"
+      },
+      "requested_config_sha256": "1364553d813861a05ed87fe45de4d2b8c2db9c1bfee3aba86d036cfb511a447d",
+      "protocol_code": {
+        "prediction_protocol.py": "c8871314256ca052f5437b29c9d2067eb0cf4c1398fba20252d77146ef0b2512",
+        "prediction_diagnostics.py": "390262e5cbec69b5c074c0b72c809fba9589c14909d96c58cb96cef1012e2253",
+        "models.py": "e67ea2ba77f0e6fdf454e59a6c8a071315cd4df348207136358d4b7b2f3cf88b",
+        "walkforward_research.py": "3180b0dbb673fb05bf7786784fe84e49750e182c973a06deee3e872e593f6a67",
+        "research_training_replay.py": "8fe979a809a72ec07d1265d79cb8e6a1bab3d0ca3a88c457f64832c1d6feb06f",
+        "unified_replay.py": "72e6571fe846a0a6ab103a7ba532f928a4845f99ca16b35814f2ef7acb0d61fb"
+      }
+    },
+    "budget": {
+      "authority": "MODEL_TRAINING_BUDGET",
+      "limits": {
+        "max_rows": 20000,
+        "max_seconds": 30
+      },
+      "campaign_id": null
+    },
+    "semantics": "PRE_RUN_FROZEN_NOT_HISTORICAL_BLIND",
+    "blind_status": "NOT_ESTABLISHED",
+    "warnings": [
+      "HISTORICAL_EXPOSURE_NOT_RESET",
+      "NO_CALIBRATED_SIGNIFICANCE_OR_PROMOTION",
+      "MARKET_PERMISSION_UNKNOWN"
+    ],
+    "expected_preview_sha256": "2a2e23d4faee7f4acebce21f5cfa7ed0a488bb9f01849dc8366621e46826cdea"
+  }
+}

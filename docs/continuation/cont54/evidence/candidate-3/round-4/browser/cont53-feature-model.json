@@ -1,0 +1,737 @@
+{
+  "definition": {
+    "id": "pf_feature_definition_3875afcd853cb6a453077573",
+    "kind": "feature_definition",
+    "content_sha256": "3875afcd853cb6a453077573ce159250076588730e1ab770c002073274a65718",
+    "content": {
+      "name": "历史价格动量",
+      "hypothesis": "仅使用当前及过去交易会话的价格变化",
+      "expression": "((close / lag(close, 1)) - 1.0)",
+      "analysis": {
+        "tree": {
+          "op": "sub",
+          "left": {
+            "op": "div",
+            "left": {
+              "op": "field",
+              "name": "close"
+            },
+            "right": {
+              "op": "lag",
+              "arg": {
+                "op": "field",
+                "name": "close"
+              },
+              "window": 1
+            }
+          },
+          "right": {
+            "op": "constant",
+            "value": 1
+          }
+        },
+        "ast_sha256": "42341672b6d9dd1dfa9601a84441b3bf852b81472f59b7341a85a9f771ba82c2",
+        "source_locations": [
+          {
+            "node": 0,
+            "line": 1,
+            "column": 1,
+            "end_column": 30
+          },
+          {
+            "node": 1,
+            "line": 1,
+            "column": 2,
+            "end_column": 23
+          },
+          {
+            "node": 2,
+            "line": 1,
+            "column": 2,
+            "end_column": 7
+          },
+          {
+            "node": 3,
+            "line": 1,
+            "column": 10,
+            "end_column": 23
+          },
+          {
+            "node": 4,
+            "line": 1,
+            "column": 14,
+            "end_column": 19
+          },
+          {
+            "node": 5,
+            "line": 1,
+            "column": 27,
+            "end_column": 30
+          }
+        ],
+        "required_fields": [
+          "close"
+        ],
+        "lookback": 1,
+        "output_unit": {
+          "price_power": 0,
+          "share_power": 0
+        },
+        "role": "FEATURE",
+        "research_view": "RAW",
+        "max_future_offset": 0,
+        "availability_rule": "EVERY_READ_AVAILABLE_BY_SAMPLE_DECISION",
+        "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+        "node_count": 6,
+        "estimated_operations": 14,
+        "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5"
+      },
+      "research_view": "RAW",
+      "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5"
+    },
+    "publication_ref": {
+      "publication_id": "pub_eac403cd37844d8c846e415594ccda3f",
+      "path": "artifact_objects/pub_eac403cd37844d8c846e415594ccda3f/payload.json",
+      "sha256": "3875afcd853cb6a453077573ce159250076588730e1ab770c002073274a65718",
+      "manifest_path": "artifact_manifests/pub_eac403cd37844d8c846e415594ccda3f.json",
+      "manifest_sha256": "2ded3afacce587d050a6982af4f4f971508a44dd81f98506c7442fc48d1d63f0"
+    }
+  },
+  "featureSet": {
+    "id": "pf_feature_set_f620077b75a11396db075ba2",
+    "kind": "feature_set",
+    "content_sha256": "f620077b75a11396db075ba22a25cfefeaca917c850a8b990c25361077b64e22",
+    "content": {
+      "definitions": [
+        {
+          "version_id": "pf_feature_definition_3875afcd853cb6a453077573",
+          "analysis": {
+            "ast_sha256": "42341672b6d9dd1dfa9601a84441b3bf852b81472f59b7341a85a9f771ba82c2",
+            "availability_rule": "EVERY_READ_AVAILABLE_BY_SAMPLE_DECISION",
+            "estimated_operations": 14,
+            "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+            "lookback": 1,
+            "max_future_offset": 0,
+            "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+            "node_count": 6,
+            "output_unit": {
+              "price_power": 0,
+              "share_power": 0
+            },
+            "required_fields": [
+              "close"
+            ],
+            "research_view": "RAW",
+            "role": "FEATURE",
+            "source_locations": [
+              {
+                "column": 1,
+                "end_column": 30,
+                "line": 1,
+                "node": 0
+              },
+              {
+                "column": 2,
+                "end_column": 23,
+                "line": 1,
+                "node": 1
+              },
+              {
+                "column": 2,
+                "end_column": 7,
+                "line": 1,
+                "node": 2
+              },
+              {
+                "column": 10,
+                "end_column": 23,
+                "line": 1,
+                "node": 3
+              },
+              {
+                "column": 14,
+                "end_column": 19,
+                "line": 1,
+                "node": 4
+              },
+              {
+                "column": 27,
+                "end_column": 30,
+                "line": 1,
+                "node": 5
+              }
+            ],
+            "tree": {
+              "left": {
+                "left": {
+                  "name": "close",
+                  "op": "field"
+                },
+                "op": "div",
+                "right": {
+                  "arg": {
+                    "name": "close",
+                    "op": "field"
+                  },
+                  "op": "lag",
+                  "window": 1
+                }
+              },
+              "op": "sub",
+              "right": {
+                "op": "constant",
+                "value": 1
+              }
+            }
+          },
+          "expression": "((close / lag(close, 1)) - 1.0)",
+          "hypothesis": "仅使用当前及过去交易会话的价格变化",
+          "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+          "name": "历史价格动量",
+          "research_view": "RAW"
+        }
+      ],
+      "columns": [
+        "历史价格动量"
+      ],
+      "schema": [
+        {
+          "name": "历史价格动量",
+          "version_id": "pf_feature_definition_3875afcd853cb6a453077573",
+          "unit": {
+            "price_power": 0,
+            "share_power": 0
+          },
+          "role": "FEATURE",
+          "type": "finite_float64"
+        }
+      ],
+      "schema_hash": "17ed1703d9d145918fbe39b2e758e2289fd6aaefc871a338204d778d5158edb0",
+      "lookback": 1,
+      "estimated_operations_per_row": 14,
+      "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+      "research_view": "RAW",
+      "preprocessing": "TRAIN_ONLY_STANDARDIZE_V1",
+      "missing_policy": "STRICT_FIXED_SESSION_WINDOW"
+    },
+    "publication_ref": {
+      "publication_id": "pub_3485eb49f33140edb600116150af4682",
+      "path": "artifact_objects/pub_3485eb49f33140edb600116150af4682/payload.json",
+      "sha256": "f620077b75a11396db075ba22a25cfefeaca917c850a8b990c25361077b64e22",
+      "manifest_path": "artifact_manifests/pub_3485eb49f33140edb600116150af4682.json",
+      "manifest_sha256": "35e678f2ce2876b4e3378f358e93673e04c138d7c9d8661531041ca04dc1af4c"
+    }
+  },
+  "model": {
+    "id": "mex_0a907a5e96af45bda3419be3b5da8115",
+    "name": "CONT53 FeatureSet真实worker训练",
+    "created_at": "2026-10-20T04:36:57.202322+00:00",
+    "status": "COMPLETED",
+    "config": {
+      "name": "CONT53 FeatureSet真实worker训练",
+      "dataset_id": "ds_487d8758fb55d2460eefa268",
+      "feature_set_version_id": "pf_feature_set_f620077b75a11396db075ba2",
+      "max_rows": 20000,
+      "max_seconds": 30,
+      "horizon": 1,
+      "candidate_alphas": [
+        0.1,
+        1,
+        10
+      ]
+    },
+    "config_sha256": "b991cccfceb1c836d723ff73b7ced4f329b6ffc9b9a8d24815faf09865e245e7",
+    "configuration_snapshot": {
+      "origin": "REGISTERED_FEATURE_SET",
+      "version_id": null,
+      "version_sha256": null,
+      "effective_parameters": {
+        "horizon": 1,
+        "candidate_alphas": [
+          0.1,
+          1,
+          10
+        ],
+        "max_rows": 20000,
+        "max_seconds": 30
+      },
+      "scope": "local_model_research_only",
+      "raw_input": null
+    },
+    "configuration_snapshot_sha256": "ceeaffad5129b506f2d567ef81126cee84055e559b1d90f6e607e8d1173e6ab8",
+    "implementation_version": "daily-ridge-v1",
+    "allowed_modes": [
+      "research"
+    ],
+    "auto_promotion": false,
+    "external_calls": 0,
+    "environment": {
+      "code_sha256": "e67ea2ba77f0e6fdf454e59a6c8a071315cd4df348207136358d4b7b2f3cf88b",
+      "dependency_lock_sha256": "39545a4d069926acff795d46b7fc56db1b86cf2a14d1df9349b168efbd5836fc",
+      "python": "3.12.14",
+      "numpy": "2.2.5",
+      "feature_set_implementation": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5"
+    },
+    "data": {
+      "id": "ds_487d8758fb55d2460eefa268",
+      "synthetic": true,
+      "source": "cont53-owned-synthetic-fixture",
+      "license": "SELF-AUTHORED",
+      "content_sha256": "487d8758fb55d2460eefa268add6a8ae0b6c1662df07b6aa67136c2aa94f4eaa",
+      "sha256": "4947f21fcdfa2efff350a5e9ad460e61d316762579660cb156e4d709b1b1a1c1",
+      "row_count": 240
+    },
+    "feature_set_snapshot": {
+      "version_id": "pf_feature_set_f620077b75a11396db075ba2",
+      "columns": [
+        "历史价格动量"
+      ],
+      "definitions": [
+        {
+          "analysis": {
+            "ast_sha256": "42341672b6d9dd1dfa9601a84441b3bf852b81472f59b7341a85a9f771ba82c2",
+            "availability_rule": "EVERY_READ_AVAILABLE_BY_SAMPLE_DECISION",
+            "estimated_operations": 14,
+            "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+            "lookback": 1,
+            "max_future_offset": 0,
+            "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+            "node_count": 6,
+            "output_unit": {
+              "price_power": 0,
+              "share_power": 0
+            },
+            "required_fields": [
+              "close"
+            ],
+            "research_view": "RAW",
+            "role": "FEATURE",
+            "source_locations": [
+              {
+                "column": 1,
+                "end_column": 30,
+                "line": 1,
+                "node": 0
+              },
+              {
+                "column": 2,
+                "end_column": 23,
+                "line": 1,
+                "node": 1
+              },
+              {
+                "column": 2,
+                "end_column": 7,
+                "line": 1,
+                "node": 2
+              },
+              {
+                "column": 10,
+                "end_column": 23,
+                "line": 1,
+                "node": 3
+              },
+              {
+                "column": 14,
+                "end_column": 19,
+                "line": 1,
+                "node": 4
+              },
+              {
+                "column": 27,
+                "end_column": 30,
+                "line": 1,
+                "node": 5
+              }
+            ],
+            "tree": {
+              "left": {
+                "left": {
+                  "name": "close",
+                  "op": "field"
+                },
+                "op": "div",
+                "right": {
+                  "arg": {
+                    "name": "close",
+                    "op": "field"
+                  },
+                  "op": "lag",
+                  "window": 1
+                }
+              },
+              "op": "sub",
+              "right": {
+                "op": "constant",
+                "value": 1
+              }
+            }
+          },
+          "expression": "((close / lag(close, 1)) - 1.0)",
+          "hypothesis": "仅使用当前及过去交易会话的价格变化",
+          "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+          "name": "历史价格动量",
+          "research_view": "RAW",
+          "version_id": "pf_feature_definition_3875afcd853cb6a453077573"
+        }
+      ],
+      "estimated_operations_per_row": 14,
+      "implementation_identity": "eb297f78372f6fa14d45e0f3d4b1f48b7dc0295d0d21477fd1502db967704fe5",
+      "lookback": 1,
+      "missing_policy": "STRICT_FIXED_SESSION_WINDOW",
+      "preprocessing": "TRAIN_ONLY_STANDARDIZE_V1",
+      "research_view": "RAW",
+      "schema": [
+        {
+          "name": "历史价格动量",
+          "role": "FEATURE",
+          "type": "finite_float64",
+          "unit": {
+            "price_power": 0,
+            "share_power": 0
+          },
+          "version_id": "pf_feature_definition_3875afcd853cb6a453077573"
+        }
+      ],
+      "schema_hash": "17ed1703d9d145918fbe39b2e758e2289fd6aaefc871a338204d778d5158edb0"
+    },
+    "budget_snapshot": {
+      "id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+      "job_id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+      "experiment_id": "mex_0a907a5e96af45bda3419be3b5da8115",
+      "limits": {
+        "max_rows": 20000,
+        "max_seconds": 30,
+        "max_candidates": 3
+      },
+      "configuration_version_id": null,
+      "configuration_sha256": null,
+      "policy_version_id": "bpv_811c2b77e29d4846873b2787c4ab3732",
+      "policy_sha256": "ddbffacc48bf5922f0eaa21702e039b49226158d3a7e6365435d55e4c4f2f782",
+      "policy_limits": {
+        "max_total_attempts": 100,
+        "max_concurrent": 2,
+        "max_seconds": 30,
+        "max_rows": 20000,
+        "max_candidates": 8
+      },
+      "cost_basis": {
+        "kind": "LOCAL_NO_EXTERNAL_CALLS",
+        "external_api_cost_cny": "0.00",
+        "total_cost_status": "UNKNOWN"
+      },
+      "created_at": "2026-10-20T04:36:57.730707+00:00",
+      "sha256": "871ae6be6c7972e4f0b61a860cdc1ad351187ed7701bfb8c117cdb7b8fb4d1f0"
+    },
+    "job_id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+    "holdout": {
+      "access_id": "holdout_4c8fb4ed65ce4c1cb0e95236d58e08df",
+      "previous_overlapping_accesses": 0,
+      "test_reused": false,
+      "assessment": "EXPLORATORY",
+      "independent_evaluator": false,
+      "selection_before_access": true,
+      "access_reservation": "conservative_overlapping_dates_across_snapshots"
+    },
+    "run_manifest": {
+      "experiment_id": "mex_0a907a5e96af45bda3419be3b5da8115",
+      "job_id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+      "configuration_snapshot": {
+        "origin": "REGISTERED_FEATURE_SET",
+        "version_id": null,
+        "version_sha256": null,
+        "effective_parameters": {
+          "horizon": 1,
+          "candidate_alphas": [
+            0.1,
+            1,
+            10
+          ],
+          "max_rows": 20000,
+          "max_seconds": 30
+        },
+        "scope": "local_model_research_only",
+        "raw_input": null
+      },
+      "budget_snapshot": {
+        "id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+        "job_id": "job_9a2a514a994a4a2ebc748df4ab4b689e",
+        "experiment_id": "mex_0a907a5e96af45bda3419be3b5da8115",
+        "limits": {
+          "max_rows": 20000,
+          "max_seconds": 30,
+          "max_candidates": 3
+        },
+        "configuration_version_id": null,
+        "configuration_sha256": null,
+        "policy_version_id": "bpv_811c2b77e29d4846873b2787c4ab3732",
+        "policy_sha256": "ddbffacc48bf5922f0eaa21702e039b49226158d3a7e6365435d55e4c4f2f782",
+        "policy_limits": {
+          "max_total_attempts": 100,
+          "max_concurrent": 2,
+          "max_seconds": 30,
+          "max_rows": 20000,
+          "max_candidates": 8
+        },
+        "cost_basis": {
+          "kind": "LOCAL_NO_EXTERNAL_CALLS",
+          "external_api_cost_cny": "0.00",
+          "total_cost_status": "UNKNOWN"
+        },
+        "created_at": "2026-10-20T04:36:57.730707+00:00",
+        "sha256": "871ae6be6c7972e4f0b61a860cdc1ad351187ed7701bfb8c117cdb7b8fb4d1f0"
+      }
+    },
+    "split_protocol": {
+      "policy": "chronological-60-20-20-v1",
+      "gap_sessions": 2,
+      "label_end_must_precede_partition_boundary": true,
+      "partitions": {
+        "train": {
+          "count": 135,
+          "start_date": "2016-01-08",
+          "end_date": "2016-03-15",
+          "feature_start": "2016-01-11",
+          "feature_end": "2016-03-11",
+          "maximum_label_end": "2016-03-15",
+          "maximum_label_available_at": "2016-03-15T07:05:00+00:00"
+        },
+        "validation": {
+          "count": 36,
+          "start_date": "2016-03-18",
+          "end_date": "2016-04-06",
+          "feature_start": "2016-03-18",
+          "feature_end": "2016-04-04",
+          "maximum_label_end": "2016-04-06",
+          "maximum_label_available_at": "2016-04-06T07:05:00+00:00"
+        },
+        "test": {
+          "count": 24,
+          "start_date": "2016-04-11",
+          "end_date": "2016-04-28",
+          "feature_start": "2016-04-11",
+          "feature_end": "2016-04-26",
+          "maximum_label_end": "2016-04-28",
+          "maximum_label_available_at": "2016-04-28T07:05:00+00:00"
+        }
+      }
+    },
+    "excluded_samples": {
+      "late_or_unavailable": 0,
+      "nontrading": 3,
+      "window_missing": 3,
+      "expression_missing": 3
+    },
+    "label": {
+      "decision_time": "after_daily_publication_at_session_end",
+      "entry_reference": "next_session_open",
+      "label_end": "open_at_t_plus_horizon_plus_1",
+      "horizon": 1,
+      "return_type": "log_return",
+      "price_basis": "raw",
+      "unit": "dimensionless",
+      "tradability_assumed": false
+    },
+    "candidates": [
+      {
+        "alpha": 0.1,
+        "validation": {
+          "count": 36,
+          "mse": 0.0000035361072867358873,
+          "mae": 0.0014681517212702842,
+          "correlation": 0.8272313170996118,
+          "status": "DIAGNOSTIC_ONLY",
+          "units": "log_return",
+          "costs_included": false
+        },
+        "status": "COMPLETED"
+      },
+      {
+        "alpha": 1,
+        "validation": {
+          "count": 36,
+          "mse": 0.000003539189663161088,
+          "mae": 0.001467763844512096,
+          "correlation": 0.8272313170996114,
+          "status": "DIAGNOSTIC_ONLY",
+          "units": "log_return",
+          "costs_included": false
+        },
+        "status": "COMPLETED"
+      },
+      {
+        "alpha": 10,
+        "validation": {
+          "count": 36,
+          "mse": 0.000003598325808326267,
+          "mae": 0.0014684757472766012,
+          "correlation": 0.8272313170996118,
+          "status": "DIAGNOSTIC_ONLY",
+          "units": "log_return",
+          "costs_included": false
+        },
+        "status": "COMPLETED"
+      }
+    ],
+    "selected_alpha": 0.1,
+    "selection_metric": "validation_mse",
+    "training": {
+      "count": 135,
+      "mse": 0.000004008747073868525,
+      "mae": 0.0015539376163173526,
+      "correlation": 0.8087568327562638,
+      "status": "DIAGNOSTIC_ONLY",
+      "units": "log_return",
+      "costs_included": false
+    },
+    "validation": {
+      "count": 36,
+      "mse": 0.0000035361072867358873,
+      "mae": 0.0014681517212702842,
+      "correlation": 0.8272313170996118,
+      "status": "DIAGNOSTIC_ONLY",
+      "units": "log_return",
+      "costs_included": false
+    },
+    "test": {
+      "count": 24,
+      "mse": 0.0000034843101187476776,
+      "mae": 0.00146053438165873,
+      "correlation": 0.8620410309016322,
+      "status": "DIAGNOSTIC_ONLY",
+      "units": "log_return",
+      "costs_included": false
+    },
+    "baseline": {
+      "type": "training_mean_return",
+      "validation": {
+        "count": 36,
+        "mse": 0.000011179389424468349,
+        "mae": 0.0026533006277473705,
+        "correlation": null,
+        "status": "DIAGNOSTIC_ONLY",
+        "units": "log_return",
+        "costs_included": false
+      },
+      "test": {
+        "count": 24,
+        "mse": 0.000014952257656144523,
+        "mae": 0.0033089138411194334,
+        "correlation": null,
+        "status": "DIAGNOSTIC_ONLY",
+        "units": "log_return",
+        "costs_included": false
+      }
+    },
+    "evidence": {
+      "decision": "INSUFFICIENT_EVIDENCE",
+      "reasons": [
+        "合成数据仅验证软件",
+        "预测误差属于诊断，未验证成本后交易表现或前向影子结果",
+        "最终测试由可信组件读取，尚无独立受保护评价服务"
+      ]
+    },
+    "candidate_count": 3,
+    "result_sha256": "c671bc9f8329bbf6558846e449f15a522d3791030bfb71818521245818360305",
+    "artifact": {
+      "path": "models/model_71d0722845b7d5e7e372a518a52688a7f6032225aba258776be962ef16b459df.json",
+      "sha256": "71d0722845b7d5e7e372a518a52688a7f6032225aba258776be962ef16b459df",
+      "format": "json",
+      "immutable": true
+    },
+    "publication_ref": {
+      "publication_id": "pub_4e2ea725b0564dbfb89e17d64ba6b571",
+      "path": "models/model_71d0722845b7d5e7e372a518a52688a7f6032225aba258776be962ef16b459df.json",
+      "sha256": "71d0722845b7d5e7e372a518a52688a7f6032225aba258776be962ef16b459df",
+      "manifest_path": "artifact_manifests/pub_4e2ea725b0564dbfb89e17d64ba6b571.json",
+      "manifest_sha256": "fc51bf062a8615e7d88993c2307a37eed83ae4a13b0bc0b52c00964f3c03e1cb"
+    },
+    "publication_status": "PUBLISHED",
+    "reassessment": {
+      "status": "NOT_REQUIRED",
+      "withdrawn_dataset_ids": [],
+      "historically_withdrawn_dataset_ids": [],
+      "events": [],
+      "historical_artifact_preserved": true,
+      "new_runs_allowed": true,
+      "current_eligibility": "ELIGIBLE"
+    }
+  },
+  "batch": {
+    "batch_id": "prediction_cb9f7148f10a4c4b8060e8961e1e3bbf",
+    "model_id": "mex_0a907a5e96af45bda3419be3b5da8115",
+    "feature_set_id": "17ed1703d9d145918fbe39b2e758e2289fd6aaefc871a338204d778d5158edb0",
+    "snapshot_id": "ds_487d8758fb55d2460eefa268",
+    "synthetic": true,
+    "source": "cont53-owned-synthetic-fixture",
+    "model_training_synthetic": true,
+    "generated_at": "2026-10-20T04:37:01.916068+00:00",
+    "decision_time": "2016-04-13T23:59:59+08:00",
+    "model_information_available_at": "2016-04-06T07:05:00+00:00",
+    "horizon": 1,
+    "score_semantics": "predicted_log_return_next_open_to_future_open",
+    "quality_status": "PASS",
+    "excluded_samples": {
+      "late_or_unavailable": 0,
+      "nontrading": 0,
+      "window_missing": 3,
+      "expression_missing": 0
+    },
+    "reference_version_id": "ref_2f18f2cfee81bd3875451b71",
+    "rows": [
+      {
+        "instrument_id": "ins_SH_600000",
+        "date": "2016-04-13",
+        "score": -0.0011055270602486583,
+        "uncertainty": null,
+        "feature_available_at": "2016-04-13T07:05:00+00:00",
+        "prediction_id": "prediction_cb9f7148f10a4c4b8060e8961e1e3bbf:0",
+        "symbol": "SH.600000"
+      },
+      {
+        "instrument_id": "ins_SH_600036",
+        "date": "2016-04-13",
+        "score": 0.0030312235751066715,
+        "uncertainty": null,
+        "feature_available_at": "2016-04-13T07:05:00+00:00",
+        "prediction_id": "prediction_cb9f7148f10a4c4b8060e8961e1e3bbf:1",
+        "symbol": "SH.600036"
+      },
+      {
+        "instrument_id": "ins_SZ_000001",
+        "date": "2016-04-13",
+        "score": 0.0015179474214254574,
+        "uncertainty": null,
+        "feature_available_at": "2016-04-13T07:05:00+00:00",
+        "prediction_id": "prediction_cb9f7148f10a4c4b8060e8961e1e3bbf:2",
+        "symbol": "SZ.000001"
+      }
+    ],
+    "allowed_modes": [
+      "research"
+    ],
+    "trading_authorized": false,
+    "limitations": [
+      "预测值不等于可交易收益，未提供校准置信区间",
+      "该接口不读取未来标签"
+    ],
+    "publication_ref": {
+      "publication_id": "pub_89227d6d4c7e416da135186f2c3f236f",
+      "path": "artifact_objects/pub_89227d6d4c7e416da135186f2c3f236f/payload.json",
+      "sha256": "909c3a9be3015dbae3b603259daaaf46754475cb7c62fed923bd64547cdd6c51",
+      "manifest_path": "artifact_manifests/pub_89227d6d4c7e416da135186f2c3f236f.json",
+      "manifest_sha256": "8a5b1138c052c2ede98e9757486ed436f3ea390fe315a935104b691bbd686ce4"
+    },
+    "lineage_available": true,
+    "integrity_status": "VERIFIED",
+    "reassessment": {
+      "status": "NOT_REQUIRED",
+      "withdrawn_dataset_ids": [],
+      "historically_withdrawn_dataset_ids": [],
+      "events": [],
+      "historical_artifact_preserved": true,
+      "new_runs_allowed": true,
+      "current_eligibility": "ELIGIBLE"
+    }
+  }
+}
