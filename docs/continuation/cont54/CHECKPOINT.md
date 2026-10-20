@@ -1,6 +1,12 @@
 # CONT54开发检查点
 
-## 2026-10-20 candidate-1终态：BLOCKED / NOT_RELEASED
+## 2026-10-20候选2：IN_PROGRESS / NOT_RELEASED
+
+用户02:27:20明确批准精确py目录清理及候选2一次256MiB专项。删除已执行一次；后校验将父目录正常nlink7→6误判，随后只读重放核验416740保护成员身份一致，不重复删除。净df增加5809885184字节（预检至结束期间净变化，非独立纯块释放计数）；按实际df净占用门禁，不再加第二份credit。旧candidate-1恢复/预约/错误日志/冻结及归档全部保留；旧py内容按批准永久删除，旧清单仅证明原身份，不是现存或可恢复内容。
+
+两处修复定向2/2通过，0.35秒，无业务备份或大夹具；证据evidence/candidate-2-preflight-fixes/preflight。新工具和预算经独审，计划candidate-2完整同身份后端/前端/构建/全部浏览器/隔离包，不能复用candidate-1通过数。净保留10GiB，额外256MiB物理余量，每阶段保留1GiB失败缓冲；专项仅候选2完整后端一次，旧预约不改。正式main仍v0.53，发布须当前完整门禁及独审。
+
+## 2026-10-20 candidate-1历史终态：BLOCKED / NOT_RELEASED
 
 正式main及versions/v0.53.0-rc.1仍为9bab5645964e21d12d2c36b87a561414085bba05。候选代码f24ba49ba966e41cef886059e24a5c2e8cb99272，冻结SHA256 3f66ecbe4755486f272b5cf63f5398b1bb63c73d5deee341f5c85cc8389e2f7e。后续检查点含修复，已不等同失败冻结输入，必须重新冻结及完整验收。
 

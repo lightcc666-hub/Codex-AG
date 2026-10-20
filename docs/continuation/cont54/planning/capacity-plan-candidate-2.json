@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "reviewed_at": "2026-10-20T02:32:38.101094+00:00",
+  "reviewer": "capacity_review",
+  "independent_budget_reviewer": "capacity_review",
+  "initial_workspace_free_bytes": 11046293504,
+  "original_baseline_free_bytes": 9244110848,
+  "cleanup_credit_bytes": 1802182656,
+  "total_budget_bytes": 10737418240,
+  "physical_reserve_bytes": 268435456,
+  "transient_allowance_bytes": 268435456,
+  "runtime_root": "/workspace/cont54-runs",
+  "components_bytes": {
+    "development_preflight": 1073741824,
+    "backend": 6979321856,
+    "frontend_browser_package": 1073741824,
+    "freeze_exports_evidence_git": 536870912,
+    "failure_growth": 1073741824
+  },
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 60,
+      "log_bytes": 2097152
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2684354560,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2650800128,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 536870912,
+      "remaining_required_bytes": 2617245696,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 469762048,
+      "remaining_required_bytes": 2080374784,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "preflight_increment_limit_bytes": 33554432,
+  "development_round_caps_bytes": {
+    "round1": 268435456,
+    "round2": 402653184,
+    "round3": 402653184
+  },
+  "specialized_recovery_suballocation_bytes": 268435456,
+  "specialized_recovery_suballocation_parent": "final_backend",
+  "preexisting_development_used_bytes": 225280,
+  "development_accounting_origin_cumulative_bytes": 0,
+  "observation_interval_seconds": 1,
+  "observation_max_bytes": 4194304,
+  "no_deletion": true,
+  "no_further_deletion": true,
+  "new_whole_backups_archives_restores": false,
+  "new_dependencies": false,
+  "cleanup_authorization_consumed": true,
+  "cleanup_result": "/workspace/cont54-candidate2-cleanup-result.json",
+  "cleanup_precheck": "/workspace/cont54-candidate2-cleanup-precheck.json",
+  "cleanup_review": {
+    "exact_approved_target_absent": true,
+    "protected_digest_matches_precheck": true,
+    "protected_metadata_members": 416740,
+    "parent_expected_link_count_change": [
+      7,
+      6
+    ],
+    "small_critical_files_independently_rehashed": {
+      "/workspace/cont54-next-run-approval/CONT54-candidate2-exact-approval.md": "46d4efb7d73edceae7ee31727ed97a44078fa3a8c97b626aa171d05f2fd5568c",
+      "/workspace/cont54-preserved-candidate-1/inventory.jsonl": "acfa4f844acc22696faca968d24f8c32277d962fc6fa9ebdd5b50150264424c9",
+      "/workspace/cont54-runs/specialized-recovery-once.json": "94cf7acba9e257ea73934ccd0eb535bec9991a692312376126f1597419af9c9b",
+      "/workspace/cont54-runs/candidate-1/backend/specialized-recovery/drill-receipt.json": "f7ec86a454f733ad4695eacda4bff84a1f8a49f051e4d74ec9f235103969288c",
+      "/workspace/Codex-AG/docs/continuation/cont54/planning/freeze-candidate-1.json": "3f66ecbe4755486f272b5cf63f5398b1bb63c73d5deee341f5c85cc8389e2f7e"
+    },
+    "large_archive_not_rehashed": true,
+    "observed_reclaim_is_net_df_not_exact_pure_unlink_blocks": true
+  },
+  "capacity_observation": {
+    "workspace_free_bytes": 10637938688,
+    "net_retained_used_bytes": 408354816,
+    "remaining_net_budget_bytes": 10329063424,
+    "required_final_plus_failure_bytes": 9663676416,
+    "physical_reserve_bytes": 268435456,
+    "headroom_after_final_failure_reserve_bytes": 705826816
+  },
+  "notes": [
+    "New explicit approval permits net-retained CONT54 footprint10GiB. Baseline11046293504 unchanged; current actual df drives net-used. Candidate1 gross receipts remain immutable. This cleanup is not separately added to baseline or subtracted again.",
+    "Historical original_baseline and cleanup_credit fields describe earlier baseline provenance only. Current observed net reclaim is audit information, not an additional arithmetic credit.",
+    "Candidate2 complete final8GiB plus finite failure1GiB reserved at every stage; remaining_required excludes the single256MiB physical reserve. No automatic retries.",
+    "Targeted preflight32MiB total includes tool/planning growth since post-cleanup origin;60second timeout,2MiB log. This is a suballocation within metadata0.5GiB, not new budget; conservative stage thresholds retain full metadata allowance and do not spend it twice.",
+    "Original three development round fields are retained as provenance only; candidate2 preflight uses its own origin and immutable markers, not old round ledger.",
+    "Single renewed candidate2 synthetic recovery<=256MiB only in final backend full suite, included in backend6.5GiB. Candidate1 marker and source/backup/restored remain intact. New permanent candidate2 marker; no release after failure or startup failure.",
+    "All phase growth includes whole-workspace writes; serial execution, retained failed outputs, bounded logs and1second monitoring. Monitoring is not a hard filesystem quota.",
+    "Only authorized candidate1/backend/py was removed; all siblings/docs/source/dependencies and historical artifacts retained. No more deletion authorization, backups or dependencies implied.",
+    "Actual observed df increase includes filesystem metadata and concurrent writes; immediate pre-unlink df was not persisted. Do not claim precise pure-unlink reclamation.",
+    "Current status GO is resource readiness and reviewed policy only, not product acceptance or publication approval."
+  ],
+  "specialized_recovery_max_executions": 1,
+  "specialized_recovery_execution_policy": "FINAL_BACKEND_FULL_SUITE_ONLY_NO_DEVELOPMENT_RUN_NO_AUTOMATIC_RETRY",
+  "approved_attempt": "candidate-2",
+  "approval_sha256": "46d4efb7d73edceae7ee31727ed97a44078fa3a8c97b626aa171d05f2fd5568c",
+  "authorization": "Sentinel_28cc3a586b7081919ed53c4113a57dc1",
+  "accounting_policy": "APPROVED_NET_RETAINED_FOOTPRINT_ORIGINAL_BASELINE_UNCHANGED",
+  "preflight_accounting_origin_free_bytes": 10637942784,
+  "preflight_budget_parent": "freeze_exports_evidence_git",
+  "preflight_suballocation_bytes": 33554432,
+  "approved_cleanup_observed_net_reclaimed_bytes": 5809885184
+}

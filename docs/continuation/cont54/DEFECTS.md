@@ -31,3 +31,7 @@ cont54-domain-2：14通过；cont54-ui-tests-1：60通过；构建通过；cont5
 ## 冻结candidate-1最终后端失败（2026-10-20）
 
 完整3148项：3146通过、2失败、0跳过；冻结身份未变。测试test_cont17_release_independent精确顺序遗漏新增CONT54；test_cont48_schema仍把已明确实现的resolution3当非法。非作者preflight_review核对实现合同、源码及JUnit，确认补入CONT54且保留旧顺序；保留v1/v2原断言，新增v3精确等于该PORTFOLIO的v2完整结果、复核默认与v2不变，并拒绝未知4。已落盘，未重验；不减弱旧保护、不改产品输出。第二完整候选受容量和专项恢复单次授权阻塞。
+
+## 候选2定向修复验证
+
+精确两个失败nodeid在--noconftest下实际2通过/0.35秒，源身份待新冻结，非最终全集。获批清理事后脚本误判父nlink变化，已只读核对原保护digest一致并补真实完成回执；不重试删除，后续以实际free核算。

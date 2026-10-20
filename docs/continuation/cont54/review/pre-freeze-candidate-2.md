@@ -1,0 +1,9 @@
+# 候选2冻结前审查
+
+非作者preflight_review核对两处最小断言修复、当前499源码与targeted receipt一致；相对candidate1冻结仅两个测试文件变化。定向2通过0.35秒，inputs_unchanged=true，源ee2c65ca1805d2fdb43ff7bb4037fbfab38f1ac21e9f2e509b97666f9ae002e5。旧v1/v2/未知版本保护及精确浏览器序列保留。
+
+独立capacity_review核对精确获批删除后保护回执，净预算GO；原始baseline不变、无重复credit、1GiB失败缓冲和256MiB物理余量。清理postcheck误判父nlink变化仅作只读归因修正，未重复删除。新tools显式限制候选2与审批SHA，新永久一次专项预约；旧21工具SHA保持。
+
+RELEASE遗留candidate_id已在冻结前改为candidate-2；源码/evidence/acceptance/source_inventory均一致。337外部输入无缺失/不安全项；包29正4反及1原件正控不减少。29Python锁匹配，既有Chromium及Node复用，不下载。
+
+冻结及完整验收的GO与最终发布GO分开，尚无最终验收结果。运行期间禁止修改冻结输入；失败保留、无自动再跑。
