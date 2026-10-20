@@ -1,0 +1,121 @@
+{
+  "status": "FAILED_RUN_PRESERVED",
+  "release_go": false,
+  "failed_run_mode": true,
+  "phase_states": {
+    "backend": {
+      "state": "RECEIPT_PRESENT",
+      "status": "PASS",
+      "sha256": "8a45f3776f5973606005c1cf5c78c155d4fb4c3d1a14c4a0bf1a89f053067119",
+      "freeze_matches": true,
+      "inputs_unchanged": true
+    },
+    "frontend": {
+      "state": "RECEIPT_PRESENT",
+      "status": "PASS",
+      "sha256": "c8a2581bc53c87116ab633164439cd5445b9d6bd694a8887b940d9e8340ea3ff",
+      "freeze_matches": true,
+      "inputs_unchanged": true
+    },
+    "build": {
+      "state": "RECEIPT_PRESENT",
+      "status": "PASS",
+      "sha256": "7ce2bd2adb69613767e4c4d89ad0656694fb9e9d61f7fbcf04c1c9c25a465401",
+      "freeze_matches": true,
+      "inputs_unchanged": true
+    },
+    "browser": {
+      "state": "RECEIPT_PRESENT",
+      "status": "PASS",
+      "sha256": "a92f2a651c1005e18a4a8fb47650c06595d8b06e5193a25617bedc20070993de",
+      "freeze_matches": true,
+      "inputs_unchanged": true
+    },
+    "package": {
+      "state": "RECEIPT_PRESENT",
+      "status": "FAIL",
+      "sha256": "6c61546cb2c11207a71761ccce155a9baf8401e68a9d7e904217cbaefe8ed6dd",
+      "freeze_matches": true,
+      "inputs_unchanged": true
+    }
+  },
+  "root_states": {
+    "runtime": "PRESENT",
+    "evidence": "PRESENT",
+    "C2": "PRESENT"
+  },
+  "freeze_sha256": "e99f92d0f9e59667550d86fddef56b62235ef764ad1bc154fa2263d21568a3c4",
+  "roots": {
+    "runtime": "/workspace/cont55-runs",
+    "evidence": "/workspace/Codex-AG/docs/continuation/cont55/evidence/candidate-1",
+    "C2": "/workspace/cont54-runs/cont55-candidate-1/backend/specialized-recovery"
+  },
+  "manifest": "/workspace/cont55-preserved-candidate-1/inventory.jsonl",
+  "manifest_bytes": 61607283,
+  "manifest_sha256": "106b04d369ed893578c7096bd1ddbac949cd2ac4ff560a96a1de54478c8d08bf",
+  "members": 151660,
+  "checked": 151660,
+  "nonempty_files": 114724,
+  "kinds": {
+    "directory": 31836,
+    "file": 118517,
+    "symlink": 1306,
+    "special_metadata_only": 1
+  },
+  "recoveries": [
+    {
+      "scope": "C2",
+      "receipt_present": true,
+      "reservation_present": true,
+      "success_claimed": false,
+      "receipt_sha256": "9e40f149c682c8ca37df471055ce036ad2d2dc1f59acf0874109229b090dde08",
+      "reported_status": "PASS",
+      "reservation_sha256": "dc711986534bef40910eb468ac7673935b5664e147275c0993349dd9ec0a8aab",
+      "reservation_freeze_matches": true,
+      "verification": {
+        "scope": "C2",
+        "receipt": "/workspace/cont54-runs/cont55-candidate-1/backend/specialized-recovery/drill-receipt.json",
+        "receipt_sha256": "9e40f149c682c8ca37df471055ce036ad2d2dc1f59acf0874109229b090dde08",
+        "manifest_sha256": "b2e590d80e01b2f9d7bde787ae7effb6cecc4d583eaa3ed5391665ca06632b35",
+        "validated_members": 70,
+        "nonempty_restored_members": 70,
+        "checks": "Backup SHA; restored existence/nonempty/independent inode; C3 restored SHA exact. C2 post-app-readback state relies on same-freeze passed drill, not byte equality after app opens."
+      },
+      "verification_state": "EXISTING_RECEIPT_AND_FILES_VERIFIED"
+    },
+    {
+      "scope": "C3",
+      "receipt_present": true,
+      "reservation_present": true,
+      "success_claimed": false,
+      "receipt_sha256": "c2b9618e001c48341a2038f07492d58b139413bdbaf36c638d61495d23262084",
+      "reported_status": "PASS",
+      "reservation_sha256": "b329fc3ec3bbd7a93478d9d9804ff0aeb0de50dcba73bc88cb068e72e4a2d1e8",
+      "reservation_freeze_matches": true,
+      "verification": {
+        "scope": "C3",
+        "receipt": "/workspace/cont55-runs/candidate-1/backend/retention-recovery/tmp/receipt.json",
+        "receipt_sha256": "c2b9618e001c48341a2038f07492d58b139413bdbaf36c638d61495d23262084",
+        "manifest_sha256": "6309aa925d4bcf1367c465da83da71663475cf7b6ef93a07de514f73dda4df61",
+        "validated_members": 2,
+        "nonempty_restored_members": 2,
+        "checks": "Backup SHA; restored existence/nonempty/independent inode; C3 restored SHA exact. C2 post-app-readback state relies on same-freeze passed drill, not byte equality after app opens."
+      },
+      "verification_state": "EXISTING_RECEIPT_AND_FILES_VERIFIED"
+    }
+  ],
+  "mismatches": [],
+  "error": null,
+  "free_before_bytes": 3700031488,
+  "free_after_bytes": 3638411264,
+  "archive_created": false,
+  "content_copied": false,
+  "new_restore_performed": false,
+  "limitations": [
+    "Hash-only inventory is not a recoverable content backup.",
+    "No process/socket state restoration; socket/special entries are metadata only.",
+    "atime excluded because reads affect it.",
+    "C2/C3 receipts are existing authorized synthetic application drills, not full environment recovery.",
+    "Output128MiB within existing metadata allocation; 1s/chunk best-effort global capacity checks, not filesystem quota."
+  ]
+}
