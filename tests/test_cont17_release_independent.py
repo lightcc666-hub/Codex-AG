@@ -128,6 +128,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont51-protocol.cjs',
                 'browser-cont52-stress.cjs',
                 'browser-cont53-feature-set.cjs',
+                'browser-cont54-change-control.cjs',
                 'browser-cont33-queue-clock.cjs',
             )
         ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])

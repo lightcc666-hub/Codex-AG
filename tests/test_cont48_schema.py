@@ -50,4 +50,9 @@ def test_old_and_new_portfolio_component_resolution_are_separate():
     assert new['exit']['status']=='RESOLVED'
     assert new['exit']['value']['candidate_policy']=='NONE'
     assert _components(source)==old
-    with pytest.raises(ValueError):_components(source,resolution_version=3)
+    # CONT54 explicitly adds v3; this portfolio has no FeatureSet override.
+    latest=_components(source,resolution_version=3)
+    assert latest==new
+    assert _components(source)==old
+    assert _components(source,resolution_version=2)==new
+    with pytest.raises(ValueError):_components(source,resolution_version=4)
