@@ -131,6 +131,7 @@ class ReleaseOwnershipTests(unittest.TestCase):
                 'browser-cont53-feature-set.cjs',
                 'browser-cont54-change-control.cjs',
                 'browser-cont33-queue-clock.cjs',
+                'browser-cont55-retention.cjs',
             )
         ]+[[sys.executable,'scripts/browser-cont37-storage-diagnostics.py']])
         self.assertEqual(result['actions'], ['start', 'diagnose', 'stop', 'diagnose'])

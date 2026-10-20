@@ -1,0 +1,55 @@
+{
+  "status": "STATIC_REVIEW_GO_FINAL_EXECUTION_REQUIRED",
+  "scope": "ONLY_FROZEN_CONT55_SYNTHETIC_BROWSER_RUNTIME",
+  "root": "/workspace/cont55-runs/candidate-1/browser/managed-runtime",
+  "creation": "scripts/validate-release.py atomic mkdir(exist_ok=False), never reuse existing runtime",
+  "participants": [
+    {
+      "code": "scripts/validate-release.py",
+      "role": "exclusive lifecycle owner; sequential browser scripts"
+    },
+    {
+      "code": "scripts/manage.py",
+      "role": "start and stop only newly recorded API/worker PIDs with creation-time checks"
+    },
+    {
+      "code": "apps/api/core.py",
+      "role": "API writes under storage_coordinator; account coordinator before backup SQLite transactions"
+    },
+    {
+      "code": "services/worker/main.py",
+      "role": "business facts via HTTP; generated assets may change and backup must reject observed source changes"
+    },
+    {
+      "code": "scripts/browser-test.cjs",
+      "role": "one POST /backups in first journey; no direct filesystem database writes"
+    }
+  ],
+  "database_namespace": "Allowed participants do not rename/unlink root-level *.sqlite or replace runtime/ancestors while backup runs. Offline migration/restore/manual tools are not invoked concurrently. SQLite owns its -wal/-shm/-journal lifecycle.",
+  "enforcement": [
+    "exact runtime and env value",
+    "all source root ancestors nofollow directories",
+    "database and present sidecars regular nofollow files",
+    "mode=rw guards forbid missing DB creation; mode=ro source retains real WAL semantics",
+    "existing coordinators and SQLite write guards held across fixed source inventory and snapshot",
+    "namespace identity checks before/after opens and output; fail closed on observed replacement",
+    "all parent-agent tools and child agents refrain from writing runtime; no external CLI/migration/restore in browser phase",
+    "source/test/harness/metadata frozen together; no unregistered writer introduced"
+  ],
+  "not_claimed": [
+    "general untrusted runtime support",
+    "SQLite connection bound directly to an OS file descriptor",
+    "protection against arbitrary hostile same-UID filesystem mutation",
+    "physical allocation hard quota"
+  ],
+  "logical_backup_limit": 16777216,
+  "attempts": 1,
+  "restores": 0,
+  "new_permission_or_scope": false,
+  "sources": [
+    "https://www.sqlite.org/uri.html",
+    "https://www.sqlite.org/backup.html"
+  ],
+  "reviewer": "/root/preflight_review",
+  "runtime_evidence": "cont55-browser-namespace.json pre-execution attestation plus actual once/manifest/final browser receipt"
+}

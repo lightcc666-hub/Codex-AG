@@ -25,6 +25,28 @@ def lifecycle(action):
     records.append(record);print(json.dumps(record,ensure_ascii=False),flush=True);return result.returncode
 code=lifecycle('start')
 try:
+    if not code and env.get('ASHARE_BROWSER_BACKUP_LOGICAL_LIMIT'):
+        import psutil
+        if str(runtime)!='/workspace/cont55-runs/candidate-1/browser/managed-runtime':
+            raise ValueError('Bounded backup requires the exclusive CONT55 browser runtime')
+        state=json.loads((runtime/'processes.json').read_text())
+        participants={}
+        for name in ('api','worker'):
+            record=state[name]
+            process=psutil.Process(record['pid'])
+            if process.create_time()!=record['created'] or not process.is_running():
+                raise ValueError('Managed browser participant identity changed')
+            participants[name]={'pid':record['pid'],'created':record['created']}
+        identity=runtime.stat()
+        with (OUT/'cont55-browser-namespace.json').open('x') as output:
+            json.dump({'runtime':str(runtime),'exclusive_mkdir':True,
+                'root_device':identity.st_dev,'root_inode':identity.st_ino,
+                'participants':participants,'backup_journey':'scripts/browser-test.cjs',
+                'record_type':'PRE_EXECUTION_NAMESPACE_ATTESTATION',
+                'planned_backup_calls':1,'planned_restore_calls':0,
+                'contract':'docs/continuation/cont55/planning/browser-namespace-contract.json',
+                'scope':'FROZEN_SUPERVISED_SYNTHETIC_NAMESPACE_NOT_HOSTILE_SAME_UID_ISOLATION'},
+                output,indent=2)
     if not code:code=lifecycle('diagnose')
     if not code:code=subprocess.call(['node','scripts/browser-test.cjs'],cwd=ROOT,env=env)
     if not code:code=subprocess.call(['node','scripts/browser-reference-test.cjs'],cwd=ROOT,env=env)

@@ -78,5 +78,69 @@ class BackupLimitPlanningTests(unittest.TestCase):
             limits.validate_manifest(plan, manifest)
 
 
+
+
+class BackupNamespaceMockTests(unittest.TestCase):
+    """Execute only two extracted helper functions against fake OS/SQLite objects."""
+    def helpers(self, os_fake, sqlite_fake):
+        import ast
+        import stat
+        source = Path(__file__).resolve().parents[2] / 'apps/api/platform.py'
+        tree = ast.parse(source.read_text())
+        names = {'_backup_database_namespace', '_backup_open_database_pair'}
+        selected = ast.Module(body=[node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names], type_ignores=[])
+        namespace = {'os': os_fake, 'stat': stat, 'sqlite3': sqlite_fake}
+        exec(compile(selected, str(source), 'exec'), namespace)
+        return namespace
+
+    def regular(self):
+        import stat
+        from types import SimpleNamespace
+        return SimpleNamespace(st_dev=1, st_ino=2, st_mode=stat.S_IFREG | 0o600, st_nlink=1)
+
+    def test_rw_then_lock_then_ro_without_create(self):
+        calls = []
+        info = self.regular()
+        os_fake = Mock()
+        def stat_name(name, **kwargs):
+            self.assertEqual(kwargs, {'dir_fd': 12, 'follow_symlinks': False})
+            if name.endswith(('-wal', '-shm', '-journal')): raise FileNotFoundError(name)
+            return info
+        os_fake.stat.side_effect = stat_name
+        guard = Mock(); source = Mock(); stack = Mock()
+        guard.execute.side_effect = lambda sql: calls.append(sql)
+        source.execute.side_effect = lambda sql: calls.append(sql)
+        sqlite_fake = Mock()
+        def connect(database_uri, **kwargs):
+            self.assertEqual(kwargs, {'uri': True, 'timeout': 5})
+            calls.append(database_uri)
+            return guard if database_uri.endswith('mode=rw') else source
+        sqlite_fake.connect.side_effect = connect
+        namespace = self.helpers(os_fake, sqlite_fake)
+        actual = namespace['_backup_open_database_pair'](12, Path('/synthetic/business.sqlite'), stack)
+        self.assertIs(actual, source)
+        self.assertEqual(calls, ['file:///synthetic/business.sqlite?mode=rw', 'BEGIN IMMEDIATE', 'file:///synthetic/business.sqlite?mode=ro', 'BEGIN'])
+        self.assertEqual(stack.callback.call_count, 2)
+
+    def test_symlink_refused_before_sqlite_open(self):
+        import stat
+        info = self.regular(); info.st_mode = stat.S_IFLNK | 0o777
+        os_fake = Mock(); os_fake.stat.return_value = info
+        sqlite_fake = Mock()
+        namespace = self.helpers(os_fake, sqlite_fake)
+        with self.assertRaisesRegex(ValueError, 'BACKUP_NONREGULAR_DATABASE'):
+            namespace['_backup_open_database_pair'](12, Path('/synthetic/business.sqlite'), Mock())
+        sqlite_fake.connect.assert_not_called()
+
+    def test_changed_identity_refused_before_sql(self):
+        os_fake = Mock(); sqlite_fake = Mock(); guard = Mock()
+        sqlite_fake.connect.return_value = guard
+        namespace = self.helpers(os_fake, sqlite_fake)
+        namespace['_backup_database_namespace'] = Mock(side_effect=[{'business.sqlite': (1, 2, 3)}, {'business.sqlite': (1, 9, 3)}])
+        with self.assertRaisesRegex(ValueError, 'BACKUP_SOURCE_CHANGED'):
+            namespace['_backup_open_database_pair'](12, Path('/synthetic/business.sqlite'), Mock())
+        guard.execute.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

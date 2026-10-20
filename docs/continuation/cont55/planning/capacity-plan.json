@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "status": "GO",
+  "blockers": [],
+  "approved_attempt": "candidate-1",
+  "approval_files": {
+    "/workspace/cont55-approval/CONT55-有限可见性与验收副作用补充确认.md": "59c4557ffc17cad0307a360384410d1e6543d8e172d37b45ead534ff94b3ae2e",
+    "/workspace/cont55-approval/CONT55-完整验收最小清理与合成恢复审批方案.md": "e1b57bb98f32843a52d52fd2f4b9218979c57552b6b8e5e45fd6baad2d4ec722",
+    "/workspace/cont55-approval/logical-cap-user-approval.json": "bdc7251afbe46d9c8a99e358758cf6e0a74938277d1aed0cb34c1452b3f50513"
+  },
+  "initial_workspace_free_bytes": 10149081088,
+  "total_budget_bytes": 9797894144,
+  "physical_reserve_bytes": 268435456,
+  "minimum_initial_free_bytes": 10066329600,
+  "runtime_root": "/workspace/cont55-runs",
+  "components_bytes": {
+    "preparation": 134217728,
+    "backend": 6979321856,
+    "frontend_build_browser_package": 1073741824,
+    "metadata_exports_git": 536870912,
+    "failure_buffer": 1073741824
+  },
+  "phase_limits": {
+    "preflight": {
+      "runtime_bytes": 134217728,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 7200,
+      "log_bytes": 16777216
+    },
+    "backend": {
+      "runtime_bytes": 6979321856,
+      "remaining_required_bytes": 9663676416,
+      "timeout_seconds": 10800,
+      "log_bytes": 25165824
+    },
+    "frontend": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2684354560,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "build": {
+      "runtime_bytes": 33554432,
+      "remaining_required_bytes": 2650800128,
+      "timeout_seconds": 900,
+      "log_bytes": 8388608
+    },
+    "browser": {
+      "runtime_bytes": 536870912,
+      "remaining_required_bytes": 2617245696,
+      "timeout_seconds": 5400,
+      "log_bytes": 33554432
+    },
+    "package": {
+      "runtime_bytes": 469762048,
+      "remaining_required_bytes": 2080374784,
+      "timeout_seconds": 3600,
+      "log_bytes": 25165824
+    }
+  },
+  "preflight_increment_limit_bytes": 134217728,
+  "preflight_accounting_origin_free_bytes": 10149081088,
+  "browser_backup_environment": {
+    "ASHARE_BROWSER_BACKUP_LOGICAL_LIMIT": "16777216"
+  },
+  "observation_interval_seconds": 1,
+  "observation_max_bytes": 4194304,
+  "new_dependencies": false,
+  "no_further_deletion": true,
+  "notes": [
+    "Template only: root must record actual free B0 AFTER authorized cleanup and BEFORE controlled preparation; never add reclaim a second time.",
+    "Logical16MiB browser backup cap is not an allocation quota; actual allocation separately monitored.",
+    "C2 root outside main runtime tree separately monitored within backend allocation.",
+    "Single candidate; no retry or restoration of old runtime."
+  ],
+  "cleanup_receipt": "/workspace/cont55-cleanup-result.json",
+  "independent_reviewer": "/root/capacity_review",
+  "cleanup_receipt_sha256": "e6e033be96b45773fd5213f7eb57131c97319fd0873e7c977139f1a0ee48703b"
+}

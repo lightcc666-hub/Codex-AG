@@ -35,7 +35,9 @@ def manifest_value(identifier, created_at, paths, elapsed_seconds):
             'elapsed_seconds': round(elapsed_seconds, 4), 'credentials_included': False,
             'status': 'VERIFIED', 'consistency': 'coordinated-all-database-snapshot',
             'logical_size_limit_bytes': LIMIT, 'allocation_limit_enforced': False,
-            'database_snapshot_method': 'sqlite-native-backup-memory-serialize'}
+            'database_snapshot_method': 'sqlite-native-backup-memory-serialize',
+            'namespace_contract': 'exclusive-fresh-runtime-registered-api-http-worker-no-external-namespace-writers',
+            'sqlite_fd_identity_binding': False}
 
 
 def plan_backup(asset_sizes, database_pages, directories, identifier, created_at, *, limit=LIMIT):
