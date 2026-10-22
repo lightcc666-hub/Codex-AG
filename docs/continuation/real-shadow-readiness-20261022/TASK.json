@@ -1,0 +1,59 @@
+{
+  "id": "REAL-SHADOW-PREFLIGHT-20261022",
+  "requirements": [
+    "P7 readiness",
+    "Q30 daily run",
+    "Q31 shadow review"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/shadow_review",
+  "inputs": {
+    "base_commit": "7a73881109831108c8814d612a7a4662e0ecd8cb"
+  },
+  "allowed_paths": [
+    "apps/api/shadow_readiness.py",
+    "scripts/check-shadow-readiness.py",
+    "tests/test_shadow_readiness.py",
+    "tests/test_shadow_readiness_cli.py",
+    "tests/test_shadow_readiness_independent.py",
+    "docs/continuation/real-shadow-readiness-20261022/"
+  ],
+  "outputs": [
+    "pure preflight",
+    "CLI",
+    "contract",
+    "tests",
+    "evidence"
+  ],
+  "acceptance": [
+    "malformed/withdrawn/late/missing inputs reject",
+    "no runtime authorization or valid-day increment"
+  ],
+  "budget": {
+    "external_spend": 0,
+    "data_purchase": false,
+    "scope": "targeted standard-library tests only"
+  },
+  "stop_conditions": [
+    "real execution required",
+    "license absent",
+    "authority expansion required"
+  ],
+  "dependencies": [
+    "fixed repository baseline"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "EVIDENCE.json",
+    "TESTS.log",
+    "REVIEW.md"
+  ],
+  "task_graph": [
+    "source audit -> contract -> pure implementation -> targeted tests -> independent review -> branch commit"
+  ],
+  "limits": [
+    "partial repository materialized through GitHub plugin, not full clone",
+    "no full release acceptance",
+    "DONE covers offline preflight slice only, full integration remains incomplete"
+  ]
+}
