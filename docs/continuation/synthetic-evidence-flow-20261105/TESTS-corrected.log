@@ -1,0 +1,72 @@
+FFF.......F......................................................        [100%]
+=================================== FAILURES ===================================
+__________ test_actual_ingestion_to_bound_symbols_actions_and_window ___________
+
+client = <starlette.testclient.TestClient object at 0x7f30c1c501d0>
+app = <fastapi.applications.FastAPI object at 0x7f30c1acca10>
+tmp_path = PosixPath('/tmp/evidence-flow-corrected/test_actual_ingestion_to_bound0')
+
+    def test_actual_ingestion_to_bound_symbols_actions_and_window(client, app, tmp_path):
+        s = scenario(client); before = copy.deepcopy(s); files = store_hashes(app.state.var_dir)
+        r = execute(app, s)
+>       assert r['flow_completed'], r
+E       AssertionError: {'blocking_gates': ['AUTHORITATIVE_LICENSE_MISSING', 'ACTIONS_CALENDAR_STATE_UNVERIFIED', 'REAL_RUNTIME_NOT_CONNECTED'], 'daily_evidence': [], 'effective_day_increment': 0, 'effective_real_observation_days': 0, ...}
+E       assert False
+
+tests/test_synthetic_evidence_flow.py:52: AssertionError
+_________ test_action_revision_is_selected_at_each_decision_not_latest _________
+
+client = <starlette.testclient.TestClient object at 0x7f30c02a6600>
+app = <fastapi.applications.FastAPI object at 0x7f30c14510a0>
+
+    def test_action_revision_is_selected_at_each_decision_not_latest(client, app):
+        s = scenario(client); a,w = s[-2:]
+        prior = a['versions'][0]
+        revision = {**prior, 'revision':2, 'previous_sha256':version_sha256(prior),
+            'status':'CANCELLED', 'available_at':w['records'][1]['decision_at'],
+            'received_at':w['records'][1]['decision_at']}
+        a['versions'].append(revision)
+        r = execute(app,s)
+>       assert r['flow_completed']
+E       assert False
+
+tests/test_synthetic_evidence_flow.py:75: AssertionError
+_______________ test_action_chain_failure_invalidates_daily_data _______________
+
+client = <starlette.testclient.TestClient object at 0x7f30c02b8ad0>
+app = <fastapi.applications.FastAPI object at 0x7f30c0409850>
+
+    def test_action_chain_failure_invalidates_daily_data(client, app):
+        s = scenario(client); s[-2]['versions'][0]['previous_sha256'] = 'f'*64
+        r = execute(app,s)
+>       assert r['flow_completed']
+E       assert False
+
+tests/test_synthetic_evidence_flow.py:82: AssertionError
+___ test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward ___
+
+client = <starlette.testclient.TestClient object at 0x7f30c014ef90>
+app = <fastapi.applications.FastAPI object at 0x7f30c02539b0>
+
+    def test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward(client, app):
+        s = scenario(client)
+        for row in s[-1]['records']:
+            row.update(decision_at=s[3], recorded_at=s[3], finalized_at=s[3], mode='BACKFILL')
+        r = execute(app,s)
+>       assert r['flow_completed']
+E       assert False
+
+tests/test_synthetic_evidence_flow.py:127: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+------------- generated xml file: /tmp/evidence-flow-corrected.xml -------------
+=========================== short test summary info ============================
+FAILED tests/test_synthetic_evidence_flow.py::test_actual_ingestion_to_bound_symbols_actions_and_window
+FAILED tests/test_synthetic_evidence_flow.py::test_action_revision_is_selected_at_each_decision_not_latest
+FAILED tests/test_synthetic_evidence_flow.py::test_action_chain_failure_invalidates_daily_data
+FAILED tests/test_synthetic_evidence_flow.py::test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward
+4 failed, 61 passed, 1 warning in 9.36s

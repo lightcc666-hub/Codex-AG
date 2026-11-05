@@ -1,0 +1,39 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ test_universe_exchange_cannot_be_missing_from_window_calendar _________
+
+tmp_path = PosixPath('/tmp/review-flow-scope/test_universe_exchange_cannot_0')
+
+    def test_universe_exchange_cannot_be_missing_from_window_calendar(tmp_path):
+     from zoneinfo import ZoneInfo
+     from test_shadow_receipt_readiness import prepared as ingest
+     from test_shadow_window_readiness import fixture as window_fixture
+     from test_shadow_action_readiness import fixture as action_fixture
+     from apps.api.data import aware
+     app=create_app(tmp_path/'scope-runtime')
+     with TestClient(app) as c:
+      c.headers['Authorization']='Bearer '+app.state.tokens['owner']
+      today=datetime.datetime.now(ZoneInfo('Asia/Shanghai')).date().isoformat()
+      def mutate(rows):
+       row=rows[0];row['date']=today;row['available_at']=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(seconds=5)).isoformat();row['event_time']=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(seconds=10)).isoformat();rows[:]=[row]
+      source,run,receipt,cutoff,_=ingest(c,mutate=mutate)
+      symbol='SH.600000';frozen=(datetime.date.fromisoformat(today)-datetime.timedelta(days=1)).isoformat()+'T12:00:00+08:00'
+      w=window_fixture(1);w['protocol'].update(start_date=today,frozen_at=frozen,exchanges=['SZ'])
+      w['calendar'].update(coverage_start=today,coverage_end=today,sessions=[{'exchange':'SZ','date':today,'is_open':True,'available_at':frozen}])
+      r=w['records'][0];r.update(business_date=today,received_at=cutoff,recorded_at=cutoff,decision_at=cutoff,finalized_at=cutoff)
+      a=action_fixture();a['symbols']=['SH600000'];a['versions'][0].update(symbol='SH600000',effective_date=today,available_at=frozen,received_at=frozen)
+      result=run_synthetic_flow(app.state.var_dir,run['id'],symbols=[symbol],actions=a,window=w,as_of=cutoff)
+>     assert not result['flow_completed'] or result['window']['hypothetical_qualifying_days']==0, result
+E     AssertionError: {'blocking_gates': ['AUTHORITATIVE_LICENSE_MISSING', 'ACTIONS_CALENDAR_STATE_UNVERIFIED', 'REAL_RUNTIME_NOT_CONNECTED'...00810daca46ba2267afce1a4fe210b99797ad', ...}], 'effective_day_increment': 0, 'effective_real_observation_days': 0, ...}
+E     assert (not True or 1 == 0)
+
+/tmp/test_review_synthetic_flow.py:65: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_synthetic_flow.py::test_universe_exchange_cannot_be_missing_from_window_calendar
+1 failed, 7 deselected, 1 warning in 1.48s

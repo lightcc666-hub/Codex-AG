@@ -1,0 +1,306 @@
+FFFFFFFFFFF......................................................        [100%]
+=================================== FAILURES ===================================
+__________ test_actual_ingestion_to_bound_symbols_actions_and_window ___________
+
+client = <starlette.testclient.TestClient object at 0x7f5542a54770>
+app = <fastapi.applications.FastAPI object at 0x7f5542a54ce0>
+tmp_path = PosixPath('/tmp/evidence-flow-final/test_actual_ingestion_to_bound0')
+
+    def test_actual_ingestion_to_bound_symbols_actions_and_window(client, app, tmp_path):
+>       s = scenario(client); before = copy.deepcopy(s); files = store_hashes(app.state.var_dir)
+
+tests/test_synthetic_evidence_flow.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542a54770>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+_________ test_action_revision_is_selected_at_each_decision_not_latest _________
+
+client = <starlette.testclient.TestClient object at 0x7f5542282570>
+app = <fastapi.applications.FastAPI object at 0x7f5542282d20>
+
+    def test_action_revision_is_selected_at_each_decision_not_latest(client, app):
+>       s = scenario(client); a,w = s[-2:]
+
+tests/test_synthetic_evidence_flow.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542282570>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+_______________ test_action_chain_failure_invalidates_daily_data _______________
+
+client = <starlette.testclient.TestClient object at 0x7f5542282c30>
+app = <fastapi.applications.FastAPI object at 0x7f55411920f0>
+
+    def test_action_chain_failure_invalidates_daily_data(client, app):
+>       s = scenario(client); s[-2]['versions'][0]['previous_sha256'] = 'f'*64
+
+tests/test_synthetic_evidence_flow.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542282c30>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+___________________ test_revoked_license_source_fails_closed ___________________
+
+client = <starlette.testclient.TestClient object at 0x7f5533dd6600>
+app = <fastapi.applications.FastAPI object at 0x7f5533dd5fa0>
+
+    def test_revoked_license_source_fails_closed(client, app):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:88: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5533dd6600>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+______________________ test_unknown_license_fails_closed _______________________
+
+client = <starlette.testclient.TestClient object at 0x7f5533bbcfb0>
+app = <fastapi.applications.FastAPI object at 0x7f5533aa09b0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f5533dce450>
+
+    def test_unknown_license_fails_closed(client, app, monkeypatch):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5533bbcfb0>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+_________________ test_corrupt_retained_original_fails_closed __________________
+
+client = <starlette.testclient.TestClient object at 0x7f5533dccad0>
+app = <fastapi.applications.FastAPI object at 0x7f5533dcf230>
+
+    def test_corrupt_retained_original_fails_closed(client, app):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5533dccad0>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+____________ test_invalid_inputs_never_credit_observation[missing] _____________
+
+client = <starlette.testclient.TestClient object at 0x7f5542850980>
+app = <fastapi.applications.FastAPI object at 0x7f5542852cc0>
+change = 'missing'
+
+    @pytest.mark.parametrize('change',['missing','duplicate','real','wrong_symbol'])
+    def test_invalid_inputs_never_credit_observation(client, app, change):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542850980>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+___________ test_invalid_inputs_never_credit_observation[duplicate] ____________
+
+client = <starlette.testclient.TestClient object at 0x7f5533b70ef0>
+app = <fastapi.applications.FastAPI object at 0x7f5533b706e0>
+change = 'duplicate'
+
+    @pytest.mark.parametrize('change',['missing','duplicate','real','wrong_symbol'])
+    def test_invalid_inputs_never_credit_observation(client, app, change):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5533b70ef0>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+______________ test_invalid_inputs_never_credit_observation[real] ______________
+
+client = <starlette.testclient.TestClient object at 0x7f5533bf6900>
+app = <fastapi.applications.FastAPI object at 0x7f5542258f80>, change = 'real'
+
+    @pytest.mark.parametrize('change',['missing','duplicate','real','wrong_symbol'])
+    def test_invalid_inputs_never_credit_observation(client, app, change):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5533bf6900>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+__________ test_invalid_inputs_never_credit_observation[wrong_symbol] __________
+
+client = <starlette.testclient.TestClient object at 0x7f5542741d30>
+app = <fastapi.applications.FastAPI object at 0x7f554121c800>
+change = 'wrong_symbol'
+
+    @pytest.mark.parametrize('change',['missing','duplicate','real','wrong_symbol'])
+    def test_invalid_inputs_never_credit_observation(client, app, change):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542741d30>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+___ test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward ___
+
+client = <starlette.testclient.TestClient object at 0x7f5542ac0f50>
+app = <fastapi.applications.FastAPI object at 0x7f5533f565d0>
+
+    def test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward(client, app):
+>       s = scenario(client)
+
+tests/test_synthetic_evidence_flow.py:123: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f5542ac0f50>
+
+    def scenario(client):
+        source, run, receipt, cutoff, _ = prepared(client)
+        # Persisted original dates are historical. Never forge a forward reception.
+        from apps.api.data import demo_payload
+        symbol = demo_payload().rows[0].symbol
+        days = sorted({r.date for r in demo_payload().rows if r.symbol == symbol})[:3]
+        w = window_fixture(3)
+        w['protocol']['start_date'] = days[0]
+>       frozen = (aware(days[0]+'T00:00:00+08:00')-timedelta(days=1)).isoformat()
+E       TypeError: unsupported operand type(s) for +: 'datetime.date' and 'str'
+
+tests/test_synthetic_evidence_flow.py:22: TypeError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+--------------- generated xml file: /tmp/evidence-flow-final.xml ---------------
+=========================== short test summary info ============================
+FAILED tests/test_synthetic_evidence_flow.py::test_actual_ingestion_to_bound_symbols_actions_and_window
+FAILED tests/test_synthetic_evidence_flow.py::test_action_revision_is_selected_at_each_decision_not_latest
+FAILED tests/test_synthetic_evidence_flow.py::test_action_chain_failure_invalidates_daily_data
+FAILED tests/test_synthetic_evidence_flow.py::test_revoked_license_source_fails_closed
+FAILED tests/test_synthetic_evidence_flow.py::test_unknown_license_fails_closed
+FAILED tests/test_synthetic_evidence_flow.py::test_corrupt_retained_original_fails_closed
+FAILED tests/test_synthetic_evidence_flow.py::test_invalid_inputs_never_credit_observation[missing]
+FAILED tests/test_synthetic_evidence_flow.py::test_invalid_inputs_never_credit_observation[duplicate]
+FAILED tests/test_synthetic_evidence_flow.py::test_invalid_inputs_never_credit_observation[real]
+FAILED tests/test_synthetic_evidence_flow.py::test_invalid_inputs_never_credit_observation[wrong_symbol]
+FAILED tests/test_synthetic_evidence_flow.py::test_current_review_binds_evidence_but_cannot_turn_backfill_into_forward
+11 failed, 54 passed, 1 warning in 10.98s
