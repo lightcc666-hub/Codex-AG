@@ -1,0 +1,39 @@
+...F                                                                     [100%]
+=================================== FAILURES ===================================
+_________ test_malformed_validly_hashed_term_has_structured_rejection __________
+
+    def test_malformed_validly_hashed_term_has_structured_rejection():
+     f,_=setup();t=f['action_timeline'];r=t['declarations']['versions'][0]
+     term=t['terms'].pop(r['terms_sha256']);term['cash_per_share']='-1'
+     r['terms_sha256']=version_sha256(term);t['terms'][r['terms_sha256']]=term
+>    with pytest.raises(HTTPException) as e:select_timeline(t,f['action_version'],decision_at='2025-01-06T15:00:00+08:00')
+
+/tmp/test_review_action_timeline.py:34: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+timeline = {'declarations': {'schema_version': 'shadow-action-declarations-v1', 'source_event_id': 'fixture-1', 'source_id': 'syn... 'CASH_DIVIDEND', 'announcement_time': '2025-01-07T13:00:00+08:00', 'available_at': '2025-01-07T14:00:00+08:00', ...}}}
+base = {'actions': [], 'available_at': '2025-01-01T00:00:00+08:00', 'coverage': [{'coverage_end': '2025-01-09', 'coverage_start': '2025-01-02', 'status': 'COMPLETE', 'symbol': 'SH.600000'}], 'id': 'golden-actions', ...}
+
+    def select_timeline(timeline,base,*,decision_at,previous=None):
+        require(type(timeline) is dict and set(timeline)=={'synthetic','declarations','terms'}
+            and timeline['synthetic'] is True,'SHADOW_SYNTHETIC_ACTION_TIMELINE_REQUIRED')
+        require(not base['actions'],'SHADOW_TIMELINE_REQUIRES_EMPTY_BASE_ACTIONS')
+        declaration=timeline['declarations'];terms=timeline['terms']
+        selection=select_action_versions(declaration,decision_at=decision_at)
+        require(selection['contract_checks_passed'],'SHADOW_ACTION_TIMELINE_INVALID')
+        expected={convert_symbol(c['symbol'],source_format='DOTTED_V1',target_format='COMPACT_V1') for c in base['coverage']}
+        require(set(declaration['symbols'])==expected,'SHADOW_ACTION_TIMELINE_UNIVERSE')
+        require(type(terms) is dict and len(terms)<=10000,'SHADOW_ACTION_TERMS_INVALID')
+        by_hash={}
+        used=set()
+        for row in declaration['versions']:
+            key=row['terms_sha256'];require(key in terms and version_sha256(terms[key])==key,'SHADOW_ACTION_TERMS_BINDING')
+>           term=CompanyAction.model_validate(terms[key])
+E           pydantic_core._pydantic_core.ValidationError: 1 validation error for CompanyAction
+E             Value error, 公司行为金额、比例或税率无效 [type=value_error, input_value={'action_id': 'cash1', 'i...'withholding_rate': '0'}, input_type=dict]
+E               For further information visit https://errors.pydantic.dev/2.13/v/value_error
+
+apps/api/shadow_action_timeline.py:32: ValidationError
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_action_timeline.py::test_malformed_validly_hashed_term_has_structured_rejection
+1 failed, 3 passed in 0.56s

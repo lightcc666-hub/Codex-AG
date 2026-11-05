@@ -1,0 +1,6 @@
+# 独立复核
+
+/root/review_action_pit 最终16项通过（9项项目重跑+7项独立）。覆盖收据max时点、登记后取消/重新公告拒绝、缺日恢复的经济时点、冻结输入变化拒绝恢复、真实标记拒绝、实际注册→5日日账→恢复包EXACT。
+首次反例发现正确重哈希但非法负金额terms抛ValidationError导致500，现入口统一转HTTP422 SHADOW_ACTION_TIMELINE_MALFORMED；API反例确认不新增策略。首次失败保留。
+模块SHA256 6ffa71b104e21508c8ce4f9c5e9971e75e3cbd10b046dd01b2f7737814e83053；engine 5431f07792bde4ec58a3fa3f57c218f5c803169ce96a102cccdd9fe6fb572ebf；runtime c67ca70aa6cffeacd6ccd55f8bd6455ee3bdc0c7f0efd28703323b363f252ceb。
+仅不可变合成声明，不认证真实收据；真实日0，84314530冻结。

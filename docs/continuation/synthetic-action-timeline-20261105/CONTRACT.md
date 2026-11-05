@@ -1,0 +1,25 @@
+# 合成公司行为逐决策选版与实际账本
+
+基于7565f311ba631fabf62a5175a65b48dfd266d5e2，独立分支continuation/synthetic-action-timeline-20261105；待确认84314530冻结。
+
+## 原缺口和接入
+
+shadow_runtime原来只在注册时冻结action_version，shadow_engine要求所有行动在初始账户时点已知。现新增StrategyInput.action_timeline可选字段，并写入不可变策略及恢复包frozen数据；既有不含此字段的合成模式保持原行为。
+
+该字段仅接受{synthetic:true,declarations:既有shadow-action-declarations-v1契约,terms:{terms_sha256:CompanyAction}}。基础action_version必须有显式完整合成覆盖且actions为空，避免两个来源混合。声明compact证券代码显式转换为terms点分代码，校验行动ID、ex_date、source_version、available_at、terms摘要和完整版本链；未引用terms拒绝。
+
+每日按当前经济决策时刻调用已实现的select_action_versions，选择同时满足available_at与received_at的版本，取消保留tombstone。BACKFILL按历史业务日cutoff，不按今天执行时间；缺日恢复按缺失业务日cutoff，不用恢复时点偷看未来。选中版本引用写入new_batch.action_selection，并交给当前特征排除和实际公司行为经济计算。
+
+选中terms.available_at使用max(公告可用,声明接收)，既有经济内核继续要求条款不晚于登记收盘。保留冻结协议与已接受预测批次，以及原账本/估值/成交前缀检查。已发生阶段之后才到达的新增、更正或取消直接SHADOW_ACTION_REVISION_AFTER_ACCOUNTED_STAGE拒绝，不能重算改写既有权益；初始日权益也不猜测。
+
+## 可执行路径
+
+通过既有POST /api/v1/shadow-strategies在原配置中附加action_timeline；随后既有shadow-observations与shadow-runs路径直接执行，不需另一个离线工具。tests/test_shadow_action_timeline.py给出完整合同构造和实际API注册、模型训练、5日模拟账本、恢复导出/重放的可运行示例。
+
+本次实际场景包括：初日未知、次日可见、登记/除权/支付分阶段入账；登记前更正调整应付金额；取消不付款；未来更正不影响早期决策/账本，晚于已入账阶段时阻断；terms篡改拒绝；初日登记阶段拒绝猜测。
+
+## 精确边界
+
+这是预先注册、不可变的合成时间线；不是运行中实时追加供应商公告接口。received_at/raw_sha/receipt_sha仍是清楚标记的合成声明，只有terms内容摘要实际绑定。真实输入、真实账户/许可和实盘守卫未改变，真实观察日仍0。尚未实现登记后的修正补偿账务，发生此类情况应停止并登记独立研究版本，不修改旧账或自动恢复权限。
+
+恢复包包含同一冻结时间线，因此每一步可按原经济时点重选并重算；不恢复真实许可、凭据或数据库。代码identity加入新模块、时点选择器与证券代码转换模块。旧冻结策略仍按原代码变更规则要求新版本，不静默迁移。

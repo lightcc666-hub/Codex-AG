@@ -20,7 +20,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -101,6 +101,7 @@ class DailySchedule(Strict):
         if self.end_date<self.start_date or self.latest_decision_time<self.scheduled_time:raise ValueError('日程边界无效')
         return self
 class StrategyInput(Strict):
+    action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
     model_experiment_id:str
@@ -184,6 +185,10 @@ def create_strategy(body:StrategyInput,request:Request):
         selected=[d for d in axis if str(daily.start_date)<=d<=str(daily.end_date)]
         if not selected or len(selected)>daily.max_sessions:fail('SHADOW_SESSION_BUDGET','日程必须包含有界有效会话')
         content={'config':body.model_dump(mode='json'),'model':model,'model_sha256':digest(model),'model_config':config.model_dump(mode='json'),**objects,'reference':ref,'session_dates':axis,'scheduled_sessions':selected,'training_dataset_id':config.dataset_id,'model_experiment_id':body.model_experiment_id,'code_identity':identity(),'created_at':stamp(),'account_mode':a['content']['mode'],'synthetic':True,'live_enabled':False}
+        if body.action_timeline is not None:
+            from .shadow_action_timeline import select_timeline
+            select_timeline(body.action_timeline,objects['action_version'],decision_at=freeze_clock.isoformat())
+            content['action_timeline']=body.action_timeline
         identifier='shs_'+digest(content)[:24]
         prior_versions=[r[0] for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(body.account_id,))]
         c.execute('UPDATE shadow_strategies SET active=0 WHERE account_id=?',(body.account_id,))
@@ -246,6 +251,7 @@ def _frozen_state(s,a,initial_time=None):
     prior=s['state']
     initial=prior['frozen_account'] if prior else AccountSnapshot(id=a['id'],version=1,as_of=initial_time,cash_cny=a['content']['initial_cash'],frozen_cash_cny='0.00',lots=[]).model_dump(mode='json')
     frozen={key:s['content'][key] for key in ('model','model_sha256','model_config','policy','rules','action_version','flow_version','reference','session_dates')}
+    if 'action_timeline' in s['content']:frozen['action_timeline']=s['content']['action_timeline']
     frozen.update(account=initial,strategy_version=frozen['policy']['strategy_version'],protocol_sha256=s['sha'],schedule_policy=s['content']['config']['schedule_policy'],exit_policy=s['content']['config']['exit_policy'])
     return frozen,initial
 

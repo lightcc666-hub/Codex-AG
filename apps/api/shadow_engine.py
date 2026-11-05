@@ -24,7 +24,7 @@ def fail(code):raise HTTPException(422,{'code':code,'message':code})
 
 def _validate(frozen):
     required={'model','model_sha256','model_config','policy','rules','action_version','flow_version','schedule_policy','exit_policy','account','strategy_version','protocol_sha256','reference','session_dates'}
-    if set(frozen)!=required:fail('SHADOW_FROZEN_INPUT_KEYS')
+    if set(frozen) not in (required,required|{'action_timeline'}):fail('SHADOW_FROZEN_INPUT_KEYS')
     model=frozen['model'];config=models.ModelExperiment.model_validate(frozen['model_config'])
     if digest(model)!=frozen['model_sha256']:fail('SHADOW_MODEL_IDENTITY')
     if model.get('model_type')!='ridge' or model.get('input',{}).get('synthetic') is not True:fail('SHADOW_SYNTHETIC_PUBLISHED_RIDGE_REQUIRED')
@@ -148,7 +148,21 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
     deadline=time.monotonic()+min(config.max_seconds,120)
     _,_,_,_,calendar=_context(frozen['reference'],frozen['rules'],account.as_of)
     if not all(calendar(symbol,session) for symbol in policy.allowed_symbols):fail('SHADOW_SESSION_NOT_OPEN')
-    batch=_forecast(frozen,rows,config,model,policy,session,decision,deadline)
+    action_version=frozen['action_version'];action_selection=None
+    if 'action_timeline' in frozen:
+        from .shadow_action_timeline import select_timeline
+        action_version,action_selection=select_timeline(frozen['action_timeline'],action_version,
+            decision_at=decision.isoformat(),previous=previous)
+    if action_selection is not None and previous is None:
+        if any(a.get(k) and a[k]<=session for a in action_version['actions'] for k in ('record_date','ex_date','pay_date','share_credit_date','tradable_date')):
+            fail('SHADOW_INITIAL_ACTION_STAGE_UNSUPPORTED')
+    decision_frozen={**frozen,'action_version':action_version}
+    batch=_forecast(decision_frozen,rows,config,model,policy,session,decision,deadline)
+    if action_selection is not None:
+        batch['action_selection']={'decision_at':action_selection['decision_at'],
+            'selection_sha256':action_selection['selection_sha256'],
+            'selected_versions':action_selection['selected_versions'],
+            'authority':'SYNTHETIC_DECLARED_TIMELINE_ONLY'}
     if missing:
         batch.update(rows=[],feature_evidence=[],observation_state='MISSING_SESSION_RECONCILED_NO_DECISION',actual_decision_at=None,server_observed_at=server.isoformat(),exclusions=[{'symbol':s,'reason_code':'MISSING_OBSERVATION_NO_DECISION'} for s in policy.allowed_symbols])
         batch.pop('batch_id',None);batch['batch_id']='shadow_prediction_'+digest(batch)[:24]
@@ -158,6 +172,7 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
     batches=copy.deepcopy(accepted_batches)+[batch]
     if len(batches)>60:fail('SHADOW_SESSION_BUDGET')
     common={k:frozen[k] for k in ('policy','account','reference','rules','action_version','flow_version','schedule_policy','exit_policy')}
+    common['action_version']=action_version
     if previous is None:
         marks=[];index={(r['symbol'],r['date']):r for r in rows}
         for symbol in sorted(policy.allowed_symbols):
@@ -175,7 +190,7 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
         event['event_id']='shadow_event_'+digest({'protocol':frozen['protocol_sha256'],'sequence':0,'event':event})[:24]
         target=None
         if len(batch['rows'])==len(policy.allowed_symbols):
-            target=build_target(batch,frozen['policy'],frozen['account'],rows,frozen['reference'],frozen['rules'],action_version=frozen['action_version'],flow_version=frozen['flow_version'])
+            target=build_target(batch,frozen['policy'],frozen['account'],rows,frozen['reference'],frozen['rules'],action_version=action_version,flow_version=frozen['flow_version'])
         engine=None;report=None;evaluation=None;canonical=[event];order_map={};event_map={};checkpoints=[checkpoint];status='AWAIT_NEXT_SESSION'
     else:
         clocks={b['date']:None if b.get('observation_state')=='MISSING_SESSION_RECONCILED_NO_DECISION' else b.get('actual_decision_at',b['decision_time']) for b in batches}
@@ -212,6 +227,8 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
             'initialization':'EXPLICIT_INITIAL_CASH_NO_SIMULATED_FILL' if previous is None else 'INDEPENDENT_PORTFOLIO_EVALUATOR'},
         'limitations':['SYNTHETIC_ENGINE_RULES_NOT_REAL_FORWARD_ACCEPTANCE','HISTORICAL_KERNEL_REPLAY_WITH_IMMUTABLE_ECONOMIC_PREFIX',
             'NO_RETROACTIVE_LATE_BARS','FROZEN_KNOWN_SYNTHETIC_ACTIONS_FLOWS_ONLY_NO_ADJUSTED_MODEL','MISSING_EX_DATE_QUOTE_BLOCKS_RECOVERY']}
+    if action_selection is not None:
+        state['selected_action_version']=action_version
     state['account_state']={'cash_cents':cash,'positions':copy.deepcopy(report['nav'][-1]['positions']) if report else [],'lots':copy.deepcopy(report.get('account_lots',[])) if report else [],'pending_orders':[{**copy.deepcopy(o),'order_id':order_map[o['order_id']]} for o in report['orders'] if o['remaining_quantity'] and not o['status'].startswith('CANCELLED')] if report else [],'risk_state':copy.deepcopy(report.get('exit_state')) if report else None,'receivable_cash_cents':latest['receivable_cash_cents'],'receivable_shares':latest['receivable_shares']}
     for i,lot in enumerate(state['account_state']['lots']):
         lot['lot_id']='shadow_lot_'+digest({'protocol':frozen['protocol_sha256'],'sequence':i,'symbol':lot['symbol'],'acquired_date':lot['acquired_date']})[:24]
