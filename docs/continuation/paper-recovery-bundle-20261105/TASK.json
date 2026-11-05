@@ -1,0 +1,55 @@
+{
+  "id": "paper-recovery-bundle-20261105",
+  "requirements": [
+    "复用独立paper engine、每日记录和恢复对账，交付可运行合成端到端切片"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "3d0fc6630cf25ba7b62bf5b631c917882a4d5acd",
+    "既有shadow engine/runtime及恢复测试"
+  ],
+  "allowed_paths": [
+    "apps/api/paper_recovery_bundle.py",
+    "scripts/paper-recovery-bundle.py",
+    "tests/test_paper_recovery_bundle.py",
+    "docs/continuation/paper-recovery-bundle-20261105"
+  ],
+  "outputs": [
+    "暂停账户恢复核对包",
+    "独立进程重算CLI",
+    "合成真实执行和故障证据"
+  ],
+  "acceptance": [
+    "已提交每日事件绑定",
+    "数值重算EXACT",
+    "缺失日无决策恢复",
+    "无数据库凭据重算",
+    "失败关闭",
+    "不恢复权限或实盘"
+  ],
+  "budget": {
+    "repair_attempts": 3,
+    "external_network": "无"
+  },
+  "stop_conditions": [
+    "真实数据或账户",
+    "需要覆盖原线程或推送"
+  ],
+  "dependencies": [
+    "现有合成engine/runtime"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CONTRACT.md",
+    "TESTS-first.log",
+    "TESTS-final.log",
+    "TESTS-final.xml",
+    "REVIEW-first.log",
+    "REVIEW-final.log",
+    "REVIEW.md",
+    "E2E-replay.json",
+    "EVIDENCE.json"
+  ],
+  "scope_limit": "可运行合成paper数值恢复核对链路；未接真实paper运行时或恢复权限"
+}

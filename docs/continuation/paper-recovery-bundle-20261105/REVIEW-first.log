@@ -1,0 +1,28 @@
+...F                                                                     [100%]
+=================================== FAILURES ===================================
+__________________ test_export_rejects_omitted_committed_day ___________________
+
+prepared = (<fastapi.applications.FastAPI object at 0x7fe43fdd3ef0>, {'account': {'created_at': '2026-10-10T08:00:00+00:00', 'id'...b80785e26cb0ab763091ebf5d', ...}, 'bundle_sha256': 'b55a83057ec960d10443b5d897e736ecf1af7280a371fb94ca2686b1ee95a25a'})
+
+    def test_export_rejects_omitted_committed_day(prepared):
+     app,f,p=prepared
+     with database(app.state.var_dir) as c:
+      row=c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1',(f['strategy']['id'],)).fetchone()
+      c.execute("UPDATE shadow_daily_runs SET status='DEFERRED' WHERE id=?",(row['id'],))
+>    with pytest.raises(ValueError):export_bundle(app.state.var_dir,f['strategy']['id'])
+E    Failed: DID NOT RAISE <class 'ValueError'>
+
+/tmp/test_review_paper_bundle.py:37: Failed
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+test_review_paper_bundle.py::test_honest_replay_and_original_anchor_rejects_edit
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_paper_bundle.py::test_export_rejects_omitted_committed_day
+1 failed, 3 passed, 2 warnings in 7.60s
