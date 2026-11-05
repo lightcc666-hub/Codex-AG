@@ -1,0 +1,24 @@
+.......F                                                                 [100%]
+=================================== FAILURES ===================================
+______________ test_changed_units_cannot_reuse_checked_permission ______________
+
+local = (<fastapi.applications.FastAPI object at 0x7f7fc05b11f0>, <starlette.testclient.TestClient object at 0x7f7fd0439790>)
+
+    def test_changed_units_cannot_reuse_checked_permission(local):
+     from apps.api.shadow_admission import admit_snapshot
+     a,c=local;b=payload();first=post(c,b);assert first.status_code==201,first.text;v=first.json()
+     normalized=c.post('/api/v1/data/normalization-runs',json={'raw_file_id':v['raw_file_id'],'name':'changed units','reference_version_id':v['reference_version_id'],'units':{'volume':'shares','amount':'CNY','price':'CNY_PER_SHARE'}},headers={'Idempotency-Key':str(uuid.uuid4())})
+     assert normalized.status_code==201,normalized.text
+>    with pytest.raises(HTTPException):admit_snapshot(a.state.var_dir,normalized.json()['dataset_id'])
+E    Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+/tmp/test_review_checked_import.py:52: Failed
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_checked_import.py::test_changed_units_cannot_reuse_checked_permission
+1 failed, 7 passed, 1 warning in 3.67s

@@ -1,0 +1,57 @@
+.......F                                                                 [100%]
+=================================== FAILURES ===================================
+______________ test_checked_import_to_actual_paper_run_and_report ______________
+
+client = <starlette.testclient.TestClient object at 0x7fd9ff689460>
+app = <fastapi.applications.FastAPI object at 0x7fd9fcf1cda0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd9ff381f40>
+
+    def test_checked_import_to_actual_paper_run_and_report(client,app,monkeypatch):
+        from test_walkforward_portfolio_research import prepare_portfolio_plan
+        from test_models import train_model
+        from test_reference_data import reference_payload
+        from apps.api.data import demo_payload
+        _,plan,template,dates=prepare_portfolio_plan(client,app,register=False)
+        original=demo_payload().model_dump(mode='json')
+        # Same declared limits as the portfolio fixture, actual uploaded bytes.
+        for r in original['rows']:
+            r['limit_up_price']=str((Decimal(r['high'])*Decimal('1.2')).quantize(Decimal('.01')))
+            r['limit_down_price']=str((Decimal(r['low'])*Decimal('.8')).quantize(Decimal('.01')))
+            r['amount']=str(Decimal(r['close'])*r['volume'])
+        ref=json.dumps(reference_payload(original),ensure_ascii=False).encode()
+        license_bytes=b'Self authored synthetic data; offline inspection and synthetic paper research permitted.'
+        def imported(rows,name):
+            sample=json.dumps(rows).encode();spec=fixture()[3]
+            spec.update(source_id='self-authored-paper-journey',sample_sha256=digest(sample),reference_sha256=digest(ref),
+                license_evidence_sha256=digest(license_bytes),units={'volume':'shares','amount':'CNY','price':'CNY_PER_SHARE'})
+            body=payload((sample,ref,license_bytes,spec));body['name']=name
+            return ok(client,'/data/checked-sample-imports',body)
+>       training=imported([r for r in original['rows'] if r['date']<=dates[29]],'past training')
+
+tests/test_checked_sample_import.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_checked_sample_import.py:67: in imported
+    return ok(client,'/data/checked-sample-imports',body)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fd9ff689460>
+path = '/data/checked-sample-imports'
+body = {'declaration': {'format': 'json', 'license_evidence_sha256': '93331cb129bb7d7d682bb7d5fdf56d61d2a563aeec512d2620e2abe...MDFUMDA6MDA6MDArMDg6MDAiLCAicmVhc29uIjogIuWQiOaIkOW3peS9nOaXpeaXpeWOhu+8jOmdnuecn+WunuS6pOaYk+aJgOaVsOaNriJ9XX0=', ...}
+app = None, role = None
+
+    def ok(client,path,body,app=None,role=None):
+>       r=post(client,path,body,app,role);assert r.status_code<300,r.text;return r.json()
+E       AssertionError: {"error":{"code":"CHECKED_SAMPLE_REJECTED","message":"输入未满足业务约束，请检查字段","request_id":"req_1525fae445fa4236b4e24dc58ae6fc3b","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_1525fae445fa4236b4e24dc58ae6fc3b"}
+E       assert 422 < 300
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_portfolio_research.py:14: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_checked_sample_import.py::test_checked_import_to_actual_paper_run_and_report
+1 failed, 7 passed, 1 warning in 4.31s

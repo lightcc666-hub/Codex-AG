@@ -41,3 +41,7 @@
 ## 本轮验收边界
 
 `check`只探测前置条件，不创建数据库、不读取令牌、不启动API/worker、不联网、不自动修复。返回0只表示LOCAL_PREREQUISITES_PRESENT；返回2表示有阻塞。前端文件存在不等于对应当前源码已构建，也不等于浏览器可用；仍须按锁文件重新构建并完成使用验收。已有运行库时钟/停止状态应在启动后用diagnose核验。
+
+## 合成样本到paper的新增API衔接
+
+现有离线检查现可通过显式自有合成研究声明接入正式快照发布，随后使用既有训练、模拟账户、逐日运行和报告API。具体请求、限制与实测链路见 [CHECKED_SAMPLE_TO_PAPER.md](CHECKED_SAMPLE_TO_PAPER.md)。本轮没有新增UI或Windows验收；真实来源仍关闭。

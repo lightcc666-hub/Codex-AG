@@ -42,6 +42,9 @@ def admit_snapshot(var, identifier):
     license_text = meta.get('license')
     if not isinstance(license_text, str) or not license_text.strip() or license_text.strip().upper() in ('UNKNOWN','UNVERIFIED','NONE'):
         reject('SHADOW_LICENSE_DECLARATION_REQUIRED')
+    from .checked_sample_import import LICENSE_PREFIX, verify_checked_snapshot
+    if license_text.startswith(LICENSE_PREFIX):
+        verify_checked_snapshot(var, meta)
     lineage = meta.get('paged_ingestion_lineage')
     if lineage:
         run = paging.get_run(var, lineage['run_id'])

@@ -1,0 +1,24 @@
+..F....                                                                  [100%]
+=================================== FAILURES ===================================
+_______________________ test_reference_original_retained _______________________
+
+local = (<fastapi.applications.FastAPI object at 0x7f231e5bf9e0>, <starlette.testclient.TestClient object at 0x7f231d93bfe0>)
+
+    def test_reference_original_retained(local):
+     a,c=local;b=payload();r=post(c,b);assert r.status_code==201,r.text
+     ref=base64.b64decode(b['reference_base64']);p=a.state.var_dir/'raw_inputs'/(digest(ref)+'.bin')
+>    assert p.exists() and p.read_bytes()==ref
+E    AssertionError: assert (False)
+E     +  where False = exists()
+E     +    where exists = PosixPath('/tmp/review-checked-tests/test_reference_original_retain0/fresh/raw_inputs/212dbfc2cd71f0135784e7f4d4fef41333f0135fd57b219ad41f1af8cc7d4b0d.bin').exists
+
+/tmp/test_review_checked_import.py:36: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_checked_import.py::test_reference_original_retained
+1 failed, 6 passed, 1 warning in 2.73s
