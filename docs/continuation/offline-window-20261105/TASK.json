@@ -1,0 +1,52 @@
+{
+  "id": "offline-window-20261105",
+  "requirements": [
+    "观察窗口至少60有效交易日，无效日不占目标或截断；日历、重复、缺失、断点和回填边界"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "d7735d1f3b0e595dcaf4b5a419b4a676a4d42ee3"
+  ],
+  "allowed_paths": [
+    "apps/api/shadow_window_readiness.py",
+    "tests/test_shadow_window_readiness.py",
+    "docs/continuation/offline-window-20261105"
+  ],
+  "outputs": [
+    "离线窗口核对纯函数",
+    "合成测试",
+    "完整失败与复测证据"
+  ],
+  "acceptance": [
+    "61次含1无效可累计60",
+    "超过60不截断",
+    "重复不膨胀",
+    "未知日历不掩盖断点",
+    "实际同日接收声明约束",
+    "恢复锚点",
+    "真实日总数和增量固定0"
+  ],
+  "budget": {
+    "repair_attempts": 3,
+    "network": "无"
+  },
+  "stop_conditions": [
+    "需要真实数据或真实观察",
+    "需要覆盖原线程"
+  ],
+  "dependencies": [
+    "离线预检与公司行为切片"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CONTRACT.md",
+    "TESTS-initial.log",
+    "REVIEW-initial.log",
+    "TESTS-final.log",
+    "REVIEW-final.log",
+    "REVIEW.md",
+    "EVIDENCE.json"
+  ],
+  "scope_limit": "离线窗口算法完成；真实运行时未接入，旧60批次限制未修改"
+}

@@ -1,0 +1,32 @@
+test_asof_utc_equivalence (__main__.Review.test_asof_utc_equivalence) ... ok
+test_backfill_excluded_and_needs_recovery (__main__.Review.test_backfill_excluded_and_needs_recovery) ... ok
+test_conflict_drops_day_without_advancing_anchor (__main__.Review.test_conflict_drops_day_without_advancing_anchor) ... ok
+test_exact_duplicate_does_not_increment (__main__.Review.test_exact_duplicate_does_not_increment) ... ok
+test_future_closed_calendar_cannot_mask_gap (__main__.Review.test_future_closed_calendar_cannot_mask_gap) ... FAIL
+test_future_finalization_not_counted (__main__.Review.test_future_finalization_not_counted) ... ok
+test_future_record_cannot_change_historical_count (__main__.Review.test_future_record_cannot_change_historical_count) ... FAIL
+test_missing_calendar_fails_closed (__main__.Review.test_missing_calendar_fails_closed) ... ok
+test_missing_recovery_and_state_anchor_rejected (__main__.Review.test_missing_recovery_and_state_anchor_rejected) ... ok
+test_sixty_valid_days_after_sixty_first_attempt (__main__.Review.test_sixty_valid_days_after_sixty_first_attempt) ... ok
+
+======================================================================
+FAIL: test_future_closed_calendar_cannot_mask_gap (__main__.Review.test_future_closed_calendar_cannot_mask_gap)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/review_shadow_window.py", line 37, in test_future_closed_calendar_cannot_mask_gap
+    self.assertTrue(not r['contract_checks_passed'] or any('CALENDAR' in reason for d in r['daily_assessments'] for reason in d['reasons']))
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_future_record_cannot_change_historical_count (__main__.Review.test_future_record_cannot_change_historical_count)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/review_shadow_window.py", line 34, in test_future_record_cannot_change_historical_count
+    b=fixture(1);before=self.runwindow(b,0);future=copy.deepcopy(b['records'][0]);future.update(record_id='future',recorded_at=t(1,15),received_at=t(1,15),closing_state_sha256=H('future'));b['records'].append(future);after=self.runwindow(b,0);self.assertEqual(after['hypothetical_qualifying_days'],before['hypothetical_qualifying_days'])
+                                                                                                                                                                                                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.010s
+
+FAILED (failures=2)
