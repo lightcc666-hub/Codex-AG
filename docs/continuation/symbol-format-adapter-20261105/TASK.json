@@ -1,0 +1,55 @@
+{
+  "id": "symbol-format-adapter-20261105",
+  "requirements": [
+    "显式可逆且拒绝歧义的证券代码转换；冻结现有待推送提交"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "84314530ec59eda018b054f82a5303d99c039e80",
+    "apps/api/data.py",
+    "apps/api/reference_data.py",
+    "apps/api/shadow_readiness.py",
+    "apps/api/shadow_action_readiness.py"
+  ],
+  "allowed_paths": [
+    "apps/api/symbol_encoding.py",
+    "tests/test_symbol_encoding.py",
+    "docs/continuation/symbol-format-adapter-20261105"
+  ],
+  "outputs": [
+    "显式转换函数",
+    "合成衔接验证",
+    "证据及边界"
+  ],
+  "acceptance": [
+    "8000种语法往返",
+    "歧义和重复拒绝",
+    "输入不变",
+    "预检仍阻止真实开始",
+    "旧分支保持84314530"
+  ],
+  "budget": {
+    "repair_attempts": 3,
+    "external_network": "无"
+  },
+  "stop_conditions": [
+    "需要真实数据/账户/浏览器",
+    "需要修改待推送分支或推送"
+  ],
+  "dependencies": [
+    "现有离线预检及公司行为选择"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CONTRACT.md",
+    "TESTS-first-failure.log",
+    "TESTS-final.log",
+    "TESTS-final.xml",
+    "REVIEW.md",
+    "REVIEW.log",
+    "independent-check.py",
+    "EVIDENCE.json"
+  ],
+  "scope_limit": "只提供显式语法适配器，尚未自动接入运行时"
+}
