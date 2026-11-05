@@ -1,0 +1,67 @@
+F..F..........                                                           [100%]
+=================================== FAILURES ===================================
+_____ test_persisted_receipt_raw_and_declared_availability_bind_read_only ______
+
+client = <starlette.testclient.TestClient object at 0x7fc2ea9063c0>
+app = <fastapi.applications.FastAPI object at 0x7fc2eab684d0>
+
+    def test_persisted_receipt_raw_and_declared_availability_bind_read_only(client, app):
+        source, run, receipt, cutoff, _ = prepared(client)
+        before = store_hashes(app.state.var_dir)
+        result = assess(app, run, cutoff)
+        assert result['binding_checks_passed'], result
+        assert len(result['row_bindings']) == 3
+        for row in result['row_bindings']:
+            assert row['raw_sha256'] == receipt['raw_sha256']
+            assert row['page_receipt_sha256'] == digest(paging.receipt(app.state.var_dir, run['id'], 0))
+            assert row['source_version_id'] == source['id']
+            assert aware(row['effective_available_at']) == aware(receipt['received_at'])
+            assert aware(row['declared_available_at']) < aware(row['server_received_at'])
+            assert row['binding_sha256'] == digest({k:v for k,v in row.items() if k != 'binding_sha256'})
+>       assert before == store_hashes(app.state.var_dir)
+E       AssertionError: assert {'.account-wr...39a3912', ...} == {'.account-wr...39a3912', ...}
+E         
+E         Omitting 13 identical items, use -vv to show
+E         Differing items:
+E         {'business.sqlite-shm': '28c02cb3502a16050838413101bc689794b972cd60cff24eac79204940eea0ba'} != {'business.sqlite-shm': '4a588ddc631f0e4002e9b212ecdc0e04fe0a2dab9e64bc19a5f042d6b7647b69'}
+E         Use -v to get more diff
+
+tests/test_shadow_receipt_readiness.py:54: AssertionError
+______________ test_future_available_at_blocks_even_after_receipt ______________
+
+client = <starlette.testclient.TestClient object at 0x7fc2e81f9bb0>
+app = <fastapi.applications.FastAPI object at 0x7fc2e82f62a0>
+
+    def test_future_available_at_blocks_even_after_receipt(client, app):
+        def future(rows):
+            for row in rows: row['available_at'] = '2098-01-01T16:00:00+08:00'
+>       _, run, _, cutoff, _ = prepared(client, mutate=future)
+
+tests/test_shadow_receipt_readiness.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_shadow_receipt_readiness.py:21: in prepared
+    receipts = accept_all(client, run, content)
+tests/test_cont50_data_continuity.py:56: in accept_all
+    return [ok(post(client, f'/data/paged-runs/{run["id"]}/pages/{i}', page_body(content, i))) for i, content in enumerate(contents)]
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+response = <Response [422 Unprocessable Entity]>
+
+    def ok(response):
+>       assert response.status_code in (200, 201), response.text
+E       AssertionError: {"error":{"code":"DATA_QUALITY_FAILED","message":"页数据质量失败","request_id":"req_bbc8d2570bdf403e8f92c86b9df9ff79","retryable":false,"resource_scope":"当前请求涉及的资源","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。"},"request_id":"req_bbc8d2570bdf403e8f92c86b9df9ff79"}
+E       assert 422 in (200, 201)
+E        +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+
+tests/test_cont50_data_continuity.py:21: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+-------------- generated xml file: /tmp/receipt-bridge-first.xml ---------------
+=========================== short test summary info ============================
+FAILED tests/test_shadow_receipt_readiness.py::test_persisted_receipt_raw_and_declared_availability_bind_read_only
+FAILED tests/test_shadow_receipt_readiness.py::test_future_available_at_blocks_even_after_receipt
+2 failed, 12 passed, 1 warning in 5.69s

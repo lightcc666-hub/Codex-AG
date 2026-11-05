@@ -1,0 +1,53 @@
+{
+  "id": "synthetic-receipt-bridge-20261105",
+  "requirements": [
+    "真实影子合同：原件摘要、服务端接收回执与available_at证据绑定，失败关闭与防前视"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "8a7f111168c29a388dda79c8a80b5544c23712a7",
+    "既有合成分页导入存储与转换器"
+  ],
+  "allowed_paths": [
+    "apps/api/shadow_receipt_readiness.py",
+    "tests/test_shadow_receipt_readiness.py",
+    "docs/continuation/synthetic-receipt-bridge-20261105"
+  ],
+  "outputs": [
+    "只读合成持久收据核对器",
+    "实际本地API导入反例",
+    "独立复核与故障证据"
+  ],
+  "acceptance": [
+    "复用原件和收据",
+    "不早于服务器接收",
+    "错误整体关闭",
+    "发布与诊断读取互斥",
+    "UNKNOWN许可不升级",
+    "真实日增量0"
+  ],
+  "budget": {
+    "repair_attempts": 3,
+    "network": "无外部网络"
+  },
+  "stop_conditions": [
+    "需要真实行情或真实观察",
+    "需要修改主分支或覆盖原线程"
+  ],
+  "dependencies": [
+    "现有CONT50合成分页导入"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CONTRACT.md",
+    "TESTS-first.log",
+    "TESTS-regression.log",
+    "TESTS-regression.xml",
+    "REVIEW-first.log",
+    "REVIEW-final.log",
+    "REVIEW.md",
+    "EVIDENCE.json"
+  ],
+  "scope_limit": "仅既有合成未发布持久导入的证据桥接；许可认证和真实runtime未完成"
+}

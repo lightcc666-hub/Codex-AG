@@ -1,0 +1,36 @@
+....F.                                                                   [100%]
+=================================== FAILURES ===================================
+_____________ test_concurrent_governance_waits_until_read_finishes _____________
+
+ready = (<fastapi.applications.FastAPI object at 0x7f9198452fc0>, <starlette.testclient.TestClient object at 0x7f91984024e0>, ...accepted_rows': 1, 'duplicate': False, 'id': 'pagerun_1445ccdb92ba444883b37fa4ae6b7a08_2', 'input_cursor': 'c2', ...}])
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f91984a5880>
+
+    def test_concurrent_governance_waits_until_read_finishes(ready,monkeypatch):
+     import threading
+     app,c,s,run,_=ready;normalize=raw_normalization.normalize_bytes;started=threading.Event();done=threading.Event();results=[];threads=[]
+     def writer():
+      started.set()
+      try:results.append(post(c,f'/data/source-versions/{s["id"]}/withdraw',{'expected_event_id':None,'reason':'concurrent independent review'}))
+      finally:done.set()
+     def observe(*a,**kw):
+      if not threads:
+       th=threading.Thread(target=writer,daemon=True);threads.append(th);th.start();assert started.wait(1)
+      assert not done.wait(.1),'writer completed while receipt diagnostic held coordinator'
+      return normalize(*a,**kw)
+     monkeypatch.setattr(raw_normalization,'normalize_bytes',observe)
+     r=inspect(app,run)
+>    threads[0].join(5);assert done.is_set();assert results and results[0].status_code==201,results
+E    AssertionError: [<Response [200 OK]>]
+E    assert ([<Response [200 OK]>] and 200 == 201)
+E     +  where 200 = <Response [200 OK]>.status_code
+
+/tmp/test_review_shadow_receipts_final.py:53: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_shadow_receipts_final.py::test_concurrent_governance_waits_until_read_finishes
+1 failed, 5 passed, 1 warning in 4.41s

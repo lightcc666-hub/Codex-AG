@@ -1,0 +1,34 @@
+.....F                                                                   [100%]
+=================================== FAILURES ===================================
+____________ test_no_published_row_decoding_during_publication_race ____________
+
+ready = (<fastapi.applications.FastAPI object at 0x7fb3bcfc8710>, <starlette.testclient.TestClient object at 0x7fb3ccab34a0>, ...accepted_rows': 1, 'duplicate': False, 'id': 'pagerun_68d81369c9ee4d3a8382bdff7e15e087_2', 'input_cursor': 'c2', ...}])
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb3ccae6690>
+
+    def test_no_published_row_decoding_during_publication_race(ready,monkeypatch):
+     app,c,s,run,_=ready;collect=paging.collect_receipts;normalize=raw_normalization.normalize_bytes;changed=False;decoded_published=[]
+     def inject(*a,**kw):
+      nonlocal changed
+      result=collect(*a,**kw)
+      if not changed:
+       changed=True;ok(post(c,f'/data/paged-runs/{run["id"]}/publish'))
+      return result
+     def observe(*a,**kw):
+      decoded_published.append(paging.get_run(app.state.var_dir,run['id'])['status']=='PUBLISHED')
+      return normalize(*a,**kw)
+     monkeypatch.setattr(paging,'collect_receipts',inject);monkeypatch.setattr(raw_normalization,'normalize_bytes',observe)
+>    r=inspect(app,run);assert not r['binding_checks_passed'];assert not any(decoded_published), 'published pages were parsed before final output rejection'
+E    AssertionError: published pages were parsed before final output rejection
+E    assert not True
+E     +  where True = any([True, True, True])
+
+/tmp/test_review_shadow_receipts.py:61: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_shadow_receipts.py::test_no_published_row_decoding_during_publication_race
+1 failed, 5 passed, 1 warning in 3.87s
