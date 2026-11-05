@@ -49,3 +49,5 @@
 近期核对：Windows队列时钟当前仍拒绝非Linux，原线程安装/时钟成果未接回。本轮只补导入到模型的明确快照衔接（避免默选另一快照），未改平台适配。详见continuation/model-snapshot-handoff-20261105/WINDOWS.md。
 
 当前交付位置、环境与精确接回条件见[本次可用性差距审查](continuation/usability-gap-review-20261105/RESULT.md)。
+
+最新本机安装状态：续作目录已建立独立项目虚拟环境、官方源锁定依赖及对应前端构建，只读check五项通过，退出0。此前“缺.venv”阻塞已解除；未启动服务或验收Windows/浏览器。见[安装与源码产物证据](continuation/local-install-20261105/RESULT.md)。
