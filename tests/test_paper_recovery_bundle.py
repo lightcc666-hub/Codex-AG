@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import pytest
+from fastapi import HTTPException
 
 from apps.api.core import digest, database
 from apps.api.paper_recovery_bundle import export_bundle, replay_bundle
@@ -115,8 +116,11 @@ def test_daily_result_tampering_detected_against_commit_event(client, app, monke
         row = c.execute('SELECT id,content FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1', (f['strategy']['id'],)).fetchone()
         value = json.loads(row['content']); value['result']['account_state']['cash_cents'] += 1
         c.execute('UPDATE shadow_daily_runs SET content=? WHERE id=?', (json.dumps(value), row['id']))
-    with pytest.raises(ValueError, match='DAILY_COMMIT_BINDING_MISMATCH'):
+    # Mandatory runtime history admission now rejects before exporter checks.
+    with pytest.raises(HTTPException) as rejected:
         export_bundle(app.state.var_dir, f['strategy']['id'])
+    assert rejected.value.status_code == 409
+    assert rejected.value.detail['code'] == 'SHADOW_DAILY_COMMIT_INTEGRITY'
 
 
 @pytest.mark.parametrize('change', ['status', 'delete', 'fence'])
@@ -128,8 +132,10 @@ def test_committed_daily_history_cannot_be_hidden_or_reidentified(client, app, m
         if change == 'status': c.execute("UPDATE shadow_daily_runs SET status='DEFERRED' WHERE id=?", (identifier,))
         elif change == 'delete': c.execute('DELETE FROM shadow_daily_runs WHERE id=?', (identifier,))
         else: c.execute('UPDATE shadow_daily_runs SET fence=fence+1 WHERE id=?', (identifier,))
-    with pytest.raises(ValueError, match='COMMITTED_DAY_STATUS_MISMATCH|COMMITTED_DAY_COVERAGE_MISMATCH|DAILY_COMMIT_OPERATION_MISMATCH'):
+    with pytest.raises(HTTPException) as rejected:
         export_bundle(app.state.var_dir, f['strategy']['id'])
+    assert rejected.value.status_code == 409
+    assert rejected.value.detail['code'] == 'SHADOW_DAILY_COMMIT_INTEGRITY'
 
 
 @pytest.mark.parametrize('content', ['{"bundle":{},"bundle":{}}', '{"x":NaN}'])

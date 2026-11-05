@@ -1,0 +1,29 @@
+......F.                                                                 [100%]
+=================================== FAILURES ===================================
+_________ test_committed_older_public_result_cannot_claim_real_credit __________
+
+local = (<fastapi.applications.FastAPI object at 0x7efe874b7110>, <starlette.testclient.TestClient object at 0x7efe6cd9a0c0>)
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7efe6ce5e690>
+
+    def test_committed_older_public_result_cannot_claim_real_credit(local,monkeypatch):
+     app,c=local;f=prepare_shadow(c,app,monkeypatch);first=daily(c,f,62).json();assert daily(c,f,63).status_code==200
+     with database(app.state.var_dir) as conn:
+      row=conn.execute('SELECT content FROM shadow_daily_runs WHERE id=?',(first['id'],)).fetchone();content=json.loads(row[0]);content['result']['synthetic']=False;content['result']['effective_forward_days']=1;conn.execute('UPDATE shadow_daily_runs SET content=? WHERE id=?',(json.dumps(content),first['id']))
+     with database(app.state.var_dir) as conn:
+>     with pytest.raises(HTTPException):runtime.check_history(conn,f['account']['id'])
+E     Failed: DID NOT RAISE <class 'fastapi.exceptions.HTTPException'>
+
+/tmp/test_review_shadow_admission.py:54: Failed
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+test_review_shadow_admission.py::test_strict_zero_result_cannot_commit[0.0]
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_shadow_admission.py::test_committed_older_public_result_cannot_claim_real_credit
+1 failed, 7 passed, 2 warnings in 8.47s

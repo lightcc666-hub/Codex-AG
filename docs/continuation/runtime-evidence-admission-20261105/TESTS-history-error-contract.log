@@ -1,0 +1,148 @@
+........................................................................ [ 61%]
+...........................FFFF..............                            [100%]
+=================================== FAILURES ===================================
+__________ test_daily_result_tampering_detected_against_commit_event ___________
+
+client = <starlette.testclient.TestClient object at 0x7fb56444cd70>
+app = <fastapi.applications.FastAPI object at 0x7fb56444d130>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb55ef9a8d0>
+
+    def test_daily_result_tampering_detected_against_commit_event(client, app, monkeypatch):
+        f = prepare(client, app, monkeypatch)
+        with database(app.state.var_dir) as c:
+            row = c.execute('SELECT id,content FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1', (f['strategy']['id'],)).fetchone()
+            value = json.loads(row['content']); value['result']['account_state']['cash_cents'] += 1
+            c.execute('UPDATE shadow_daily_runs SET content=? WHERE id=?', (json.dumps(value), row['id']))
+        with pytest.raises(ValueError, match='DAILY_COMMIT_BINDING_MISMATCH'):
+>           export_bundle(app.state.var_dir, f['strategy']['id'])
+
+tests/test_paper_recovery_bundle.py:119: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/paper_recovery_bundle.py:51: in export_bundle
+    history = runtime.check_history(c, account['id'])
+apps/api/shadow_runtime.py:468: in check_history
+    fail('SHADOW_DAILY_COMMIT_INTEGRITY','日结果与不可变提交事件不一致')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SHADOW_DAILY_COMMIT_INTEGRITY', message = '日结果与不可变提交事件不一致', status = 409
+
+>   def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 409: {'code': 'SHADOW_DAILY_COMMIT_INTEGRITY', 'message': '日结果与不可变提交事件不一致'}
+
+apps/api/shadow_runtime.py:21: HTTPException
+____ test_committed_daily_history_cannot_be_hidden_or_reidentified[status] _____
+
+client = <starlette.testclient.TestClient object at 0x7fb55ef99df0>
+app = <fastapi.applications.FastAPI object at 0x7fb55ef9b140>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb564d4dd60>
+change = 'status'
+
+    @pytest.mark.parametrize('change', ['status', 'delete', 'fence'])
+    def test_committed_daily_history_cannot_be_hidden_or_reidentified(client, app, monkeypatch, change):
+        f = prepare(client, app, monkeypatch)
+        with database(app.state.var_dir) as c:
+            identifier = c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1',
+                                   (f['strategy']['id'],)).fetchone()[0]
+            if change == 'status': c.execute("UPDATE shadow_daily_runs SET status='DEFERRED' WHERE id=?", (identifier,))
+            elif change == 'delete': c.execute('DELETE FROM shadow_daily_runs WHERE id=?', (identifier,))
+            else: c.execute('UPDATE shadow_daily_runs SET fence=fence+1 WHERE id=?', (identifier,))
+        with pytest.raises(ValueError, match='COMMITTED_DAY_STATUS_MISMATCH|COMMITTED_DAY_COVERAGE_MISMATCH|DAILY_COMMIT_OPERATION_MISMATCH'):
+>           export_bundle(app.state.var_dir, f['strategy']['id'])
+
+tests/test_paper_recovery_bundle.py:132: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/paper_recovery_bundle.py:51: in export_bundle
+    history = runtime.check_history(c, account['id'])
+apps/api/shadow_runtime.py:460: in check_history
+    if row['id'] in committed:fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日状态被改写')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SHADOW_DAILY_COMMIT_INTEGRITY', message = '已提交日状态被改写', status = 409
+
+>   def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 409: {'code': 'SHADOW_DAILY_COMMIT_INTEGRITY', 'message': '已提交日状态被改写'}
+
+apps/api/shadow_runtime.py:21: HTTPException
+____ test_committed_daily_history_cannot_be_hidden_or_reidentified[delete] _____
+
+client = <starlette.testclient.TestClient object at 0x7fb55c603290>
+app = <fastapi.applications.FastAPI object at 0x7fb55c6013d0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb55c6285c0>
+change = 'delete'
+
+    @pytest.mark.parametrize('change', ['status', 'delete', 'fence'])
+    def test_committed_daily_history_cannot_be_hidden_or_reidentified(client, app, monkeypatch, change):
+        f = prepare(client, app, monkeypatch)
+        with database(app.state.var_dir) as c:
+            identifier = c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1',
+                                   (f['strategy']['id'],)).fetchone()[0]
+            if change == 'status': c.execute("UPDATE shadow_daily_runs SET status='DEFERRED' WHERE id=?", (identifier,))
+            elif change == 'delete': c.execute('DELETE FROM shadow_daily_runs WHERE id=?', (identifier,))
+            else: c.execute('UPDATE shadow_daily_runs SET fence=fence+1 WHERE id=?', (identifier,))
+        with pytest.raises(ValueError, match='COMMITTED_DAY_STATUS_MISMATCH|COMMITTED_DAY_COVERAGE_MISMATCH|DAILY_COMMIT_OPERATION_MISMATCH'):
+>           export_bundle(app.state.var_dir, f['strategy']['id'])
+
+tests/test_paper_recovery_bundle.py:132: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/paper_recovery_bundle.py:51: in export_bundle
+    history = runtime.check_history(c, account['id'])
+apps/api/shadow_runtime.py:470: in check_history
+    if seen!=set(committed):fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日记录缺失')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SHADOW_DAILY_COMMIT_INTEGRITY', message = '已提交日记录缺失', status = 409
+
+>   def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 409: {'code': 'SHADOW_DAILY_COMMIT_INTEGRITY', 'message': '已提交日记录缺失'}
+
+apps/api/shadow_runtime.py:21: HTTPException
+_____ test_committed_daily_history_cannot_be_hidden_or_reidentified[fence] _____
+
+client = <starlette.testclient.TestClient object at 0x7fb564ff8080>
+app = <fastapi.applications.FastAPI object at 0x7fb55c6dd340>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fb5653f1e50>
+change = 'fence'
+
+    @pytest.mark.parametrize('change', ['status', 'delete', 'fence'])
+    def test_committed_daily_history_cannot_be_hidden_or_reidentified(client, app, monkeypatch, change):
+        f = prepare(client, app, monkeypatch)
+        with database(app.state.var_dir) as c:
+            identifier = c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date LIMIT 1',
+                                   (f['strategy']['id'],)).fetchone()[0]
+            if change == 'status': c.execute("UPDATE shadow_daily_runs SET status='DEFERRED' WHERE id=?", (identifier,))
+            elif change == 'delete': c.execute('DELETE FROM shadow_daily_runs WHERE id=?', (identifier,))
+            else: c.execute('UPDATE shadow_daily_runs SET fence=fence+1 WHERE id=?', (identifier,))
+        with pytest.raises(ValueError, match='COMMITTED_DAY_STATUS_MISMATCH|COMMITTED_DAY_COVERAGE_MISMATCH|DAILY_COMMIT_OPERATION_MISMATCH'):
+>           export_bundle(app.state.var_dir, f['strategy']['id'])
+
+tests/test_paper_recovery_bundle.py:132: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/paper_recovery_bundle.py:51: in export_bundle
+    history = runtime.check_history(c, account['id'])
+apps/api/shadow_runtime.py:468: in check_history
+    fail('SHADOW_DAILY_COMMIT_INTEGRITY','日结果与不可变提交事件不一致')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'SHADOW_DAILY_COMMIT_INTEGRITY', message = '日结果与不可变提交事件不一致', status = 409
+
+>   def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
+E   fastapi.exceptions.HTTPException: 409: {'code': 'SHADOW_DAILY_COMMIT_INTEGRITY', 'message': '日结果与不可变提交事件不一致'}
+
+apps/api/shadow_runtime.py:21: HTTPException
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_shadow_admission.py::test_unknown_actual_paged_license_rejected_without_offline_harness
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+----------- generated xml file: /tmp/runtime-admission-reviewed.xml ------------
+=========================== short test summary info ============================
+FAILED tests/test_paper_recovery_bundle.py::test_daily_result_tampering_detected_against_commit_event
+FAILED tests/test_paper_recovery_bundle.py::test_committed_daily_history_cannot_be_hidden_or_reidentified[status]
+FAILED tests/test_paper_recovery_bundle.py::test_committed_daily_history_cannot_be_hidden_or_reidentified[delete]
+FAILED tests/test_paper_recovery_bundle.py::test_committed_daily_history_cannot_be_hidden_or_reidentified[fence]
+4 failed, 113 passed, 2 warnings in 69.59s (0:01:09)

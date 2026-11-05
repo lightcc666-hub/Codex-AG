@@ -1,0 +1,7 @@
+# 独立复核
+
+/root/review_action_pit 最终12项独立测试通过。首次8项中1项暴露较早已提交日可伪造实日数的缺口，修复后拒绝真实标记、非零计日、删行及状态降级，并校验commit摘要/fence/kind。
+测试另覆盖严格整数0、计算期间账户权限篡改、恢复期间伪造实日、来源撤回恢复、旧SYNTHETIC_SHADOW兼容及新增准入依赖identity。
+shadow_admission.py SHA256 5ea1a0f41b25d33fa4687cb011b814e75b4328ea3b841a161f83a837c0072ee7。
+shadow_runtime.py SHA256 fcd84eb0e3e55aa92d74ddd6990a2fd8c7d4a907cdc42397494b77ccfc2a8f46。
+范围仅隔离合成准入，不证明真实许可、行情或实盘获准。
