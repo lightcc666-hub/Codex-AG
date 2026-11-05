@@ -1,0 +1,60 @@
+{
+  "id": "offline-sample-inspection-20261105",
+  "requirements": [
+    "人工行情样本与许可证据离线检查，不开启真实观察"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "24a3f598892bf15d79e2f06de82616e0d8ca82c4",
+    "现有raw_inputs/raw_normalization/data/reference_data"
+  ],
+  "allowed_paths": [
+    "apps/api/sample_inspection.py",
+    "scripts/check-market-sample.py",
+    "tests/test_sample_inspection.py",
+    "README.md",
+    "docs/OFFLINE_SAMPLE_CHECK.md",
+    "examples/offline-market-sample",
+    "docs/continuation/offline-sample-inspection-20261105"
+  ],
+  "outputs": [
+    "用户可运行离线CLI",
+    "6行合成样本及声明",
+    "真实命令报告与负例"
+  ],
+  "acceptance": [
+    "复用正式字段单位日历校验",
+    "许可文件摘要绑定而不认证授权",
+    "本地真实检查时间",
+    "无运行库副作用",
+    "缺授权/损坏失败关闭"
+  ],
+  "budget": {
+    "external_network": "无",
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "真实来源/交易/浏览器",
+    "修改待推送提交"
+  ],
+  "dependencies": [
+    "现有锁定Python依赖"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CLI-first-path-error.log",
+    "CLI-success.log",
+    "CONTRACT.md",
+    "EVIDENCE.json",
+    "REVIEW-audit.log",
+    "REVIEW-tests.log",
+    "REVIEW.md",
+    "SAMPLE-report.json",
+    "TESTS-final.log",
+    "TESTS-final.xml",
+    "TESTS-first.log",
+    "independent-check.py"
+  ],
+  "scope_limit": "仅本地声明和文件一致性，未取得/核验真实数据许可"
+}

@@ -1,0 +1,4 @@
+# 独立复核
+
+/root/review_action_pit 25项通过：17项主测试重跑+8项独立；真实CLI审计无DB/token读取、网络/子进程，只创建指定report，不初始化运行目录。许可正文不输出。建议保留具体质量错误码已采纳并复验；重复行失败保留具体code，summary/bindings均清空。无剩余阻断问题。
+模块SHA256 e0674091af142003359ec1684cce752f63165d8547efa84f1d43b23d4cc74b09；CLI abec363c53cb1c7c95c2c21b04ee0dd2940fd3fbe0fee34b88f1bb2d7f91047c。
