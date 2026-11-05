@@ -1,0 +1,14 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const root='/workspace/Codex-AG-action-pit/apps/web';
+const req=require('module').createRequire('/workspace/Codex-AG/apps/web/package.json');const ts=req('typescript');
+const out=ts.transpileModule(fs.readFileSync(root+'/src/checkedSample.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const mod={exports:{}};vm.runInNewContext(out,{module:mod,exports:mod.exports,require:req,TextEncoder,TextDecoder,Uint8Array,crypto:require('crypto').webcrypto,btoa});
+for (const raw of ['{\"units\":{\"volume\":\"shares\",\"volume\":\"lots\"}}', String.raw`{"source_id":"a","source_\u0069d":"b"}`]) assert.throws(()=>mod.exports.strictDeclarationJson(raw),/重复/);
+console.log('PASS nested and escaped duplicate keys rejected');
+const file=t=>{let b=new TextEncoder().encode(t);return {size:b.length,arrayBuffer:async()=>b.buffer}};
+(async()=>{const hash=require('crypto').createHash('sha256').update('x').digest('hex');let d={synthetic:true,source_id:'self-authored',format:'json',permission_assertion:'SELF_AUTHORED_SYNTHETIC',permission_scope:'OFFLINE_SAMPLE_CHECK',sample_sha256:hash,reference_sha256:hash,license_evidence_sha256:hash};
+const files={sample:file('x'),reference:file('x'),license:file('x'),declaration:file(JSON.stringify(d))};
+let b=await mod.exports.checkedSampleRequest('sample',files,true);assert.equal(b.sample_base64,'eA==');console.log('PASS exact original bytes');
+files.declaration=file('{"synthetic":false,'+JSON.stringify(d).slice(1));
+await assert.rejects(mod.exports.checkedSampleRequest('sample',files,true),/JSON|重复/);console.log('PASS duplicate declarations rejected');
+})().catch(e=>{console.error(e);process.exitCode=1});
