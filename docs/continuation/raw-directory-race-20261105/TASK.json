@@ -1,0 +1,50 @@
+{
+  "id": "raw-directory-race-20261105",
+  "requirements": [
+    "评估实际路径竞态威胁",
+    "兼容加固与前后端回归"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "f137f8645ba389682a9662fe1ad2b8252992f20b"
+  ],
+  "allowed_paths": [
+    "apps/api/raw_inputs.py",
+    "tests/test_raw_directory_race.py",
+    "docs/continuation/raw-directory-race-20261105"
+  ],
+  "outputs": [
+    "目录句柄加固",
+    "确定性竞态测试",
+    "兼容与威胁边界"
+  ],
+  "acceptance": [
+    "路径替换不重定向读写",
+    "FIFO不阻塞",
+    "运行错误不降级",
+    "能力缺失保持原实现",
+    "相关前后端测试通过"
+  ],
+  "budget": {
+    "network": "synthetic loopback only",
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "真实数据或实盘",
+    "权限扩大、推送、Windows假验收"
+  ],
+  "dependencies": [
+    "已有Python/Node锁定环境"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "RESULT.md",
+    "THREAT-MODEL.md",
+    "backend.log",
+    "backend.xml",
+    "frontend.log",
+    "independent-review.log",
+    "independent-review-test.py"
+  ]
+}

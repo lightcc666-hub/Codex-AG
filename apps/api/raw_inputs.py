@@ -5,6 +5,9 @@ import binascii
 import json
 import os
 import re
+import secrets
+import stat
+from contextlib import contextmanager
 import sqlite3
 import tempfile
 from decimal import Decimal
@@ -77,9 +80,63 @@ def raw_folder(var_dir):
     return folder
 
 
+def anchored_io_available():
+    return (hasattr(os, 'O_NOFOLLOW') and hasattr(os, 'O_DIRECTORY')
+            and all(fn in os.supports_dir_fd for fn in (os.open,os.stat,os.mkdir,os.link,os.unlink))
+            and os.link in os.supports_follow_symlinks)
+
+
+@contextmanager
+def raw_directory(var_dir, create=False):
+    """Pin the configured root and raw directory; never downgrade on I/O errors.
+
+    Configured root/ancestors must remain controlled by the service operator.
+    A same-UID attacker is not isolated from the rest of this local application.
+    """
+    root_fd=folder_fd=None
+    try:
+        root_fd=os.open(Path(var_dir).resolve(),os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+        if create:
+            try:os.mkdir('raw_inputs',mode=0o700,dir_fd=root_fd)
+            except FileExistsError:pass
+        folder_fd=os.open('raw_inputs',os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=root_fd)
+        def current():
+            named=os.stat('raw_inputs',dir_fd=root_fd,follow_symlinks=False)
+            opened=os.fstat(folder_fd)
+            if not stat.S_ISDIR(named.st_mode) or (named.st_dev,named.st_ino)!=(opened.st_dev,opened.st_ino):
+                reject('RAW_INTEGRITY','原件目录在操作期间发生变化')
+        current()
+        yield folder_fd,current
+        current()
+    except OSError:
+        reject('RAW_INTEGRITY','原件目录或文件操作异常，停止读写')
+    finally:
+        if folder_fd is not None:os.close(folder_fd)
+        if root_fd is not None:os.close(root_fd)
+
+
+def read_at(folder_fd, checksum, limit):
+    name=checksum+'.bin'
+    descriptor=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|getattr(os,'O_NONBLOCK',0),dir_fd=folder_fd)
+    with os.fdopen(descriptor,'rb') as handle:
+        opened=os.fstat(handle.fileno())
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size>limit:
+            reject('RAW_INTEGRITY','原件不是限量普通文件')
+        content=handle.read(limit+1)
+        named=os.stat(name,dir_fd=folder_fd,follow_symlinks=False)
+        if (named.st_dev,named.st_ino)!=(opened.st_dev,opened.st_ino):
+            reject('RAW_INTEGRITY','原件在读取期间发生变化')
+    if len(content)>limit or digest(content)!=checksum:
+        reject('RAW_INTEGRITY','原件超限或摘要不匹配，停止使用')
+    return content
+
+
 def read_blob(var_dir, checksum, limit):
     if not isinstance(checksum, str) or not re.fullmatch('[a-f0-9]{64}', checksum):
         reject('RAW_INTEGRITY', '原件摘要格式异常')
+    if anchored_io_available():
+        with raw_directory(var_dir) as (folder_fd,current):
+            return read_at(folder_fd,checksum,limit)
     path = raw_folder(var_dir)/(checksum+'.bin')
     if path.is_symlink() or not path.is_file():
         reject('RAW_INTEGRITY', '原始字节缺失或路径异常')
@@ -103,6 +160,21 @@ def raw_content(var_dir, identifier):
 def retain_bytes(var_dir, checksum, content):
     if not isinstance(checksum,str) or not re.fullmatch('[a-f0-9]{64}',checksum) or digest(content)!=checksum:
         reject('RAW_INTEGRITY', '原件摘要格式或内容异常')
+    if anchored_io_available():
+        with raw_directory(var_dir,create=True) as (folder_fd,current):
+            temporary='.raw-'+secrets.token_hex(16)
+            descriptor=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600,dir_fd=folder_fd)
+            try:
+                with os.fdopen(descriptor,'wb') as handle:
+                    handle.write(content);handle.flush();os.fsync(handle.fileno())
+                current()
+                try:os.link(temporary,checksum+'.bin',src_dir_fd=folder_fd,dst_dir_fd=folder_fd,follow_symlinks=False)
+                except FileExistsError:pass
+                read_at(folder_fd,checksum,len(content))
+            finally:
+                try:os.unlink(temporary,dir_fd=folder_fd)
+                except FileNotFoundError:pass
+        return
     folder = raw_folder(var_dir)
     folder.mkdir(parents=True, exist_ok=True)
     target = folder/(checksum+'.bin')
