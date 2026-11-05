@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {api,ApiError,errorDescription} from './api';
+import {api,ApiError,errorDescription,TOKEN_KEY} from './api';
 import type {Row} from './api';
 import {Field,Info,JsonDetails,Panel} from './ui';
 import {checkedSampleRequest} from './checkedSample';
@@ -9,14 +9,15 @@ export function CheckedSampleResult({value}:{value:Row}){
  return <section aria-label="合成样本导入结果"><h3>合成研究快照已发布</h3><p>快照：{value.dataset_id}</p><p>原件：{value.raw_file_id}；参考版本：{value.reference_version_id}</p><Info>这只完成样本导入，尚未创建模拟账户或执行交易日。请先训练历史时段模型，再明确选择账户、规则与日程。真实观察仍关闭，真实有效日不增加。</Info><div className="button-row"><a className="button secondary" href={'#data?id='+encodeURIComponent(value.dataset_id)}>查看快照与质量结果</a><a className="button secondary" href="#research">前往模型研究</a><a className="button primary" href={'#shadow-daily?id='+encodeURIComponent(value.dataset_id)}>带入快照，配置模拟运行</a></div><JsonDetails title="导入回执与证据摘要" value={value}/></section>;
 }
 export function CheckedSampleImport({onPublished}:{onPublished:()=>void}){
- const [files,setFiles]=useState<Partial<SampleSelection>>({}),[name,setName]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState<Row|null>(null),[error,setError]=useState(''),[result,setResult]=useState<Row|null>(null);
+ const [files,setFiles]=useState<Partial<SampleSelection>>({}),[name,setName]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState<{body:Row;identity:string}|null>(null),[error,setError]=useState(''),[result,setResult]=useState<Row|null>(null);
  const locked=busy||Boolean(pending);
  const changed=()=>{setConfirmed(false);setResult(null);setError('');};
- async function send(body:Row){
+ async function send(body:Row,identity:string){
+  if(sessionStorage.getItem(TOKEN_KEY)!==identity)throw new Error('当前身份与原请求不一致，已停止重试。请恢复原发起身份后确认结果；不要换身份重建请求。');
   try{const value=await api('/data/checked-sample-imports','POST',body);setPending(null);setResult(value);onPublished();}
-  catch(e){if(e instanceof ApiError&&e.idempotencyKey)setPending(body);else setPending(null);throw e;}
+  catch(e){if(e instanceof ApiError&&e.idempotencyKey)setPending({body,identity});else setPending(null);throw e;}
  }
- async function submit(){setBusy(true);setError('');try{const body=pending||await checkedSampleRequest(name,files as SampleSelection,confirmed);await send(body);}catch(e){setError(errorDescription(e));}finally{setBusy(false);}}
+ async function submit(){setBusy(true);setError('');try{const identity=pending?.identity??sessionStorage.getItem(TOKEN_KEY)??'';const body=pending?.body||await checkedSampleRequest(name,files as SampleSelection,confirmed);await send(body,identity);}catch(e){setError(errorDescription(e));}finally{setBusy(false);}}
  return <Panel title="检查并导入合成研究样本" subtitle="选择原文件 → 明确研究声明 → 获取快照 → 配置模拟运行">
   <Info>仅用于你有权用于研究的自有合成数据。真实供应商样本请继续使用离线检查；检查通过不等于取得数据许可。此入口不会开启真实行情、真实观察或实盘。</Info>
   <form onSubmit={e=>{e.preventDefault();void submit();}}><fieldset disabled={locked}><Field label="合成快照名称"><input aria-label="合成快照名称" required maxLength={120} value={name} onChange={e=>{changed();setName(e.target.value);}}/></Field>

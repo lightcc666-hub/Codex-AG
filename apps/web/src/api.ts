@@ -62,6 +62,7 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown)
   const previousSignature = `${method}:${path}:${serialized}`;
   const [hash,identity] = method === 'GET' ? ['', ''] : await Promise.all([sha256(previousSignature),sha256(token)]);
   const signature = `v2:${identity}:${method}:${path}:${hash}`;
+  let reusingPending = false;
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json';
     // Legacy versions did not record identity. Never transfer such a key to a
@@ -69,6 +70,7 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown)
     const legacyKey = pending.get(`${method}:${path}:${hash}`) || pending.get(previousSignature);
     if (legacyKey) throw new ApiError(`发现旧版未确认请求，无法核验原身份，已暂停自动重试。请查询关联业务记录并核对请求标识：${legacyKey}。退出或更换身份不会删除该记录。`,409,'LEGACY_REQUEST_OUTCOME_UNKNOWN',legacyKey);
     let key = pending.get(signature);
+    reusingPending = Boolean(key);
     if (!key) { key = crypto.randomUUID(); pending.set(signature, key); savePending(); }
     headers['Idempotency-Key'] = key;
   }
@@ -82,7 +84,9 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown)
     const detail = data.error ?? data.detail ?? data;
     const record: Row = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {};
     const code = typeof record.code === 'string' ? record.code : '';
-    const uncertain = response.status >= 500 || /UNKNOWN|UNCERTAIN|IDEMPOTENCY_CONFLICT/.test(code);
+    // Losing authorization on a retry cannot settle an earlier unknown write.
+    const uncertain = response.status >= 500 || /UNKNOWN|UNCERTAIN|IDEMPOTENCY_CONFLICT/.test(code)
+      || (reusingPending && [401,403].includes(response.status));
     if (!uncertain) {pending.delete(signature);savePending();}
     let message = typeof detail === 'string' ? detail : typeof record.message === 'string' ? record.message : undefined;
     // Compatibility for legacy validation arrays; never display submitted input or arbitrary objects.

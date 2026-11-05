@@ -100,3 +100,20 @@ test('version conflict exposes only safe latest fields and requires manual reapp
  });
  assert.deepEqual(JSON.parse(storage.get('ashare.pending-writes')),[]);assert.equal(keys.length,1,'No automatic retry or write follows conflict');
 });
+
+test('authorization failure on uncertain retry preserves original identity and key',async()=>{
+ for(const status of [401,403]){
+  storage.clear();storage.set('ashare.session','synthetic-owner');let phase=0;const keys=[];
+  globalThis.fetch=async(_url,o)=>{keys.push(o.headers['Idempotency-Key']);if(phase++===0)throw Error('lost response');if(phase===2)return json(status,{error:{code:'FORBIDDEN',message:'本次无权访问'}});return json(201,{id:'original'});};
+  let client=await load();await assert.rejects(client.api('/data/checked-sample-imports','POST',{synthetic:true}),e=>Boolean(e.idempotencyKey));
+  await assert.rejects(client.api('/data/checked-sample-imports','POST',{synthetic:true}),e=>e.status===status&&Boolean(e.idempotencyKey));
+  assert.equal(JSON.parse(storage.get('ashare.pending-writes')).length,1);client=await load();
+  assert.deepEqual(await client.api('/data/checked-sample-imports','POST',{synthetic:true}),{id:'original'});assert.equal(new Set(keys).size,1);
+ }
+});
+test('first-attempt definitive authorization refusal does not create an unresolved write',async()=>{
+ for(const status of [401,403]){
+  storage.clear();globalThis.fetch=async()=>json(status,{error:{code:'FORBIDDEN',message:'拒绝'}});const client=await load();
+  await assert.rejects(client.api('/data/checked-sample-imports','POST',{}),e=>e.status===status&&!e.idempotencyKey);assert.equal(JSON.parse(storage.get('ashare.pending-writes')).length,0);
+ }
+});

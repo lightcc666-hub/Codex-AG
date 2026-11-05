@@ -1,0 +1,55 @@
+.F.                                                                      [100%]
+=================================== FAILURES ===================================
+________________ test_ui_pending_cannot_switch_request_identity ________________
+
+app = <fastapi.applications.FastAPI object at 0x7efccc560fb0>
+tmp_path = PosixPath('/workspace/cont54-runs/checked-ui-api-20261105/first/test_ui_pending_cannot_switch_0')
+local_server = 'http://127.0.0.1:58525'
+
+    def test_ui_pending_cannot_switch_request_identity(app,tmp_path,local_server):
+>       receipt=browserless_import(app,local_server,tmp_path,journey.payload(),mode='identity')
+
+tests/test_checked_ui_api.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+app = <fastapi.applications.FastAPI object at 0x7efccc560fb0>
+url = 'http://127.0.0.1:58525'
+tmp_path = PosixPath('/workspace/cont54-runs/checked-ui-api-20261105/first/test_ui_pending_cannot_switch_0')
+body = {'declaration': {'format': 'json', 'license_evidence_sha256': 'c66f664e81565411437175ee32fef6c985affb21ea01969e91d7592...LTAxVDAwOjAwOjAwKzA4OjAwIiwgInJlYXNvbiI6ICLlkIjmiJDlt6XkvZzml6Xml6XljobvvIzpnZ7nnJ/lrp7kuqTmmJPmiYDmlbDmja4ifV19', ...}
+mode = 'identity'
+
+    def browserless_import(app,url,tmp_path,body,mode='success'):
+        folder=tmp_path/('ui-'+str(len(list(tmp_path.glob('ui-*')))));folder.mkdir()
+        files=[]
+        for key in ('sample_base64','reference_base64','license_evidence_base64'):
+            p=folder/key;p.write_bytes(base64.b64decode(body[key]));files.append(str(p))
+        p=folder/'declaration.json';p.write_text(json.dumps(body['declaration']));files.append(str(p))
+        cfg={'base_url':url,'token':app.state.tokens['owner'],'other_token':app.state.tokens['researcher'],'files':files,'name':body['name'],'mode':mode}
+        env=os.environ.copy()
+        # Linked validation worktree reuses the already locked dependency tree.
+        if not (ROOT/'apps/web/node_modules').exists():env['CHECKED_UI_NODE_PACKAGE']='/workspace/Codex-AG/apps/web/package.json'
+        result=subprocess.run(['node',str(ROOT/'tests/support/checked_ui_api.cjs')],input=json.dumps(cfg),capture_output=True,text=True,env=env,cwd=ROOT,timeout=45)
+        (folder/'node.log').write_text(result.stdout+result.stderr)
+>       assert result.returncode==0,result.stderr
+E       AssertionError: changed identity must not submit pending import
+E         
+E         2 !== 1
+E         
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['node', '/workspace/Codex-AG-action-pit/tests/support/checked_ui_api.cjs'], returncode=1, stdout='', stderr='changed identity must not submit pending import\n\n2 !== 1\n\n').returncode
+
+tests/test_checked_ui_api.py:53: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_checked_ui_api.py::test_ui_actual_api_lost_response_then_paper_and_report
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_checked_ui_api.py::test_ui_pending_cannot_switch_request_identity
+1 failed, 2 passed, 2 warnings in 9.05s
