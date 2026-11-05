@@ -1,0 +1,11 @@
+# 首次使用入口与可用性盘点
+
+基于83e4c62fb6dc8979bf3af1859785ffef1e221e60；独立分支continuation/first-use-readiness-20261105。待确认推送84314530冻结。
+
+交付docs/FIRST_USE_STATUS.md，按用户操作区分实现、实测、未接入及外部阻塞，分开Windows首次研究与真实行情影子最短路径。原线程安装前检查/旧产物保护/Windows时钟工作仅有可信会话报告，未取得源码，不重复改安装器或时钟适配。
+
+新增现有manage.py的check命令，纯只读验证项目虚拟环境、Python3.12、锁定包版本、前端资源存在和实际queue_clock.sample；检查在mkdir前执行，不创建运行库、不读凭据、不联网、不启动进程。仅LOCAL_PREREQUISITES_PRESENT/退出0或BLOCKED/退出2；不证明浏览器/Windows/源代码对应构建已验收。
+
+本机真实CLI发现当前worktree无.venv，之前测试复用另一个目录的虚拟环境，因此正确阻塞，未安装或修改已有环境。README入口更新，并把陈旧README_CURRENT的CONT31内容标为历史。Linux实际CLI与命令副作用检查通过；Windows仅验证不支持错误的呈现，未做真机验收。
+
+可信会话索引：Sentinel_4d9847b50f2c81918b2613796b15aac2（原线程安装检查/时钟阻塞），Sentinel_1c5d2731bb788191a49ef52b2691419a（17提交/阶段交付等待），Sentinel_3e7e72562c7881919f9e837f86fc20f7（15文件仍未交付），Sentinel_e4dbffbbcee88191aa5a95e9e055e506（来源声明导出离线验证）。这些不是本环境源码核验结果。

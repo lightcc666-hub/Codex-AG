@@ -312,9 +312,13 @@ def diagnose_services(root):
 
 def main():
     parser=argparse.ArgumentParser(description='衡川量化本地服务管理')
-    parser.add_argument('action',choices=['start','stop','status','diagnose','backup','restore','token'])
+    parser.add_argument('action',choices=['check','start','stop','status','diagnose','backup','restore','token'])
     parser.add_argument('--source');parser.add_argument('--target');args=parser.parse_args()
     root=Path(os.getenv('ASHARE_VAR_DIR',ROOT/'var')).resolve()
+    if args.action=='check':
+        from first_use_readiness import inspect_checkout,display
+        report=inspect_checkout(ROOT);display(report)
+        raise SystemExit(2 if report['status']=='BLOCKED' else 0)
     if args.action not in ('status','diagnose'):root.mkdir(parents=True,exist_ok=True)
     pidfile=root/'processes.json'
     if args.action in ('start','stop'):

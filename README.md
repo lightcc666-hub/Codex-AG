@@ -8,6 +8,12 @@
 
 **交付口径：研究与手工影子模拟。PRD 全量产品尚未全部实现或验收，实盘固定关闭。** 详见 `docs/requirements-audit.json` 的逐项审计与 `docs/TEST_REPORT.md` 的真实验证记录。演示数据不能证明策略有效，模拟订单不代表真实成交。
 
+## 首次使用：先检查当前代码能否运行
+
+本续作仍基于旧基线，未包含原线程尚未推送的安装与 Windows 时钟修复。**当前 Windows 队列时钟存在明确代码阻塞，不能把下方 PowerShell 脚本视为已经可用的 Windows 安装包。** [当前可用性与两条最短路径](docs/FIRST_USE_STATUS.md)。
+
+先运行 `py -3.12 scripts/manage.py check`（Windows）或 `python3 scripts/manage.py check`（Linux）。检查不安装、不启动服务、不读令牌或修改运行数据；缺依赖时用安装后的 `.venv` Python 重跑。退出码2表示仍有阻塞，0仅表示本机前置条件通过，仍需启动后的 `diagnose` 与实际用户旅程验收。
+
 ## 安装与启动
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。

@@ -1,0 +1,61 @@
+{
+  "id": "first-use-readiness-20261105",
+  "requirements": [
+    "从用户角度盘点可用性与双路径，推进直接可用入口"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "83e4c62fb6dc8979bf3af1859785ffef1e221e60",
+    "原线程可信会话报告（无源码）",
+    "README/Windows gap audit/manage.py/queue_clock.py"
+  ],
+  "allowed_paths": [
+    "scripts/manage.py",
+    "scripts/first_use_readiness.py",
+    "tests/test_first_use_readiness.py",
+    "README.md",
+    "README_CURRENT.md",
+    "docs/FIRST_USE_STATUS.md",
+    "docs/continuation/first-use-readiness-20261105"
+  ],
+  "outputs": [
+    "首次使用check命令",
+    "双路径状态盘点",
+    "实际副作用验证"
+  ],
+  "acceptance": [
+    "不初始化库或读取令牌",
+    "不启动/联网/安装",
+    "当前worktree无venv正确阻塞",
+    "Windows不支持明确显示",
+    "原线程成果不冒称合入"
+  ],
+  "budget": {
+    "external_network": "无",
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "需浏览器/真实交易",
+    "需覆盖原线程或冻结提交"
+  ],
+  "dependencies": [
+    "Python标准库；时钟探测仅锁定环境可用时调用"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "CLI-before-project-venv-check.log",
+    "CLI-final-blocked.log",
+    "CONTRACT.md",
+    "EVIDENCE.json",
+    "REVIEW-audit.log",
+    "REVIEW-final.log",
+    "REVIEW-fixture-failure.log",
+    "REVIEW.md",
+    "TESTS-final.log",
+    "TESTS-final.xml",
+    "TESTS-fixture-error.log",
+    "TESTS-initial.log"
+  ],
+  "scope_limit": "缩短首次排查路径，未完成Windows适配/真机/浏览器/真实影子"
+}
