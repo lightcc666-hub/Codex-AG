@@ -1,0 +1,41 @@
+F..                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_evidence_decision_ledger_restart_recovery_and_exact_replay ________
+
+client = <starlette.testclient.TestClient object at 0x7f87c2fa4350>
+app = <fastapi.applications.FastAPI object at 0x7f87c2fa4470>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f87c2ba52e0>
+tmp_path = PosixPath('/tmp/evidence-paper-bound/test_evidence_decision_ledger_0')
+
+    def test_evidence_decision_ledger_restart_recovery_and_exact_replay(client,app,monkeypatch,tmp_path):
+        p=prepare_chain(client,app,monkeypatch);f=p[0]
+        flow,published,snapshot=bind_and_publish(client,app,p)
+        first=daily(client,f,62);assert first.status_code==200,first.text
+        second=daily(client,f,63);assert second.status_code==200,second.text
+        for r in (first.json(),second.json()):
+            assert r['status']=='COMPLETED' and r['snapshot_id']==published['dataset_id']
+            assert r['snapshot_sha256']==snapshot['content_sha256']
+        assert second.json()['result']['canonical_fills']
+        before=second.json()['result']['canonical_ledger']
+        # New interpreter loads durable state; day64 is recovered as missing, not traded.
+        cold=cold_advance(app,f,65,tmp_path/'cold.json')['result']
+>       assert cold['status']=='COMPLETED' and cold['reconciliation']['status']=='EXACT'
+E       AssertionError: assert ('PAUSED' == 'COMPLETED'
+E         
+E         - COMPLETED
+E         + PAUSED)
+
+tests/test_evidence_paper_e2e.py:139: AssertionError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_evidence_paper_e2e.py::test_evidence_decision_ledger_restart_recovery_and_exact_replay
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_evidence_paper_e2e.py::test_evidence_decision_ledger_restart_recovery_and_exact_replay
+1 failed, 2 passed, 2 warnings in 4.24s

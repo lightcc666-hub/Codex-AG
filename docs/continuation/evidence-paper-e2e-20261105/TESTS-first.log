@@ -1,0 +1,47 @@
+F..                                                                      [100%]
+=================================== FAILURES ===================================
+_______ test_evidence_decision_ledger_restart_recovery_and_exact_replay ________
+
+client = <starlette.testclient.TestClient object at 0x7fa1169a8080>
+app = <fastapi.applications.FastAPI object at 0x7fa1169a8320>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa116540e60>
+tmp_path = PosixPath('/tmp/evidence-paper-first/test_evidence_decision_ledger_0')
+
+    def test_evidence_decision_ledger_restart_recovery_and_exact_replay(client,app,monkeypatch,tmp_path):
+        p=prepare_chain(client,app,monkeypatch);f=p[0]
+>       flow,published,snapshot=bind_and_publish(client,app,p)
+
+tests/test_evidence_paper_e2e.py:122: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7fa1169a8080>
+app = <fastapi.applications.FastAPI object at 0x7fa1169a8320>
+prepared = ({'account': {'created_at': '2026-10-10T08:00:00+00:00', 'id': 'sha_3c1da11bd3664084b57c898feaca8399', 'initial_cash':...ty-coverage', 'source_id': 'srcv_0f7c5b6d1459e194e9c60371', 'symbols': ['SH600000', 'SH600036', 'SZ000001'], ...}, ...)
+
+    def bind_and_publish(client, app, prepared):
+        f,source,run,cutoff,symbols,actions,w = prepared
+        flow = run_synthetic_flow(app.state.var_dir,run['id'],symbols=symbols,actions=actions,window=w,as_of=cutoff)
+        # This is an explicit test-side prerequisite, not a new runtime authorization.
+        if not flow['flow_completed'] or any(d['errors'] for d in flow['daily_evidence']):
+            raise ValueError('SYNTHETIC_EVIDENCE_GATE_FAILED')
+        assert flow['window']['hypothetical_qualifying_days']==0
+        assert flow['effective_real_observation_days']==0
+        with database(app.state.var_dir) as c:
+            frozen=runtime.strategy(c,f['strategy']['id'])['content']
+>           assert frozen['actions']['actions']==[]  # Never pretend dynamic actions entered frozen engine.
+E           KeyError: 'actions'
+
+tests/test_evidence_paper_e2e.py:72: KeyError
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_evidence_paper_e2e.py::test_evidence_decision_ledger_restart_recovery_and_exact_replay
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_evidence_paper_e2e.py::test_evidence_decision_ledger_restart_recovery_and_exact_replay
+1 failed, 2 passed, 2 warnings in 2.64s
