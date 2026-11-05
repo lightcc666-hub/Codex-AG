@@ -1,0 +1,100 @@
+....F                                                                    [100%]
+=================================== FAILURES ===================================
+___________ test_successful_import_evidence_fits_own_admission_limit ___________
+
+var = PosixPath('/tmp/review-security-cases/test_successful_import_evidenc0/fresh')
+meta = {'contains_revisions': False, 'content_sha256': '08e2bec28d4fb1ae17529dc649cc35804cb5afc807d9a44fd20d39954400c9c3', 'created_at': '2026-11-05T13:43:05.464207+00:00', 'end_date': '2025-01-03', ...}
+
+    def verify_checked_snapshot(var, meta):
+        """Recheck this import's retained declarations at every runtime admission."""
+        def read(sha, limit):
+            if len(sha)!=64 or any(c not in '0123456789abcdef' for c in sha):
+                raise ValueError('digest')
+            path=Path(var)/'raw_inputs'/(sha+'.bin')
+            if path.is_symlink():raise ValueError('symlink')
+            with path.open('rb') as f:value=f.read(limit+1)
+            if len(value)>limit or digest(value)!=sha:raise ValueError('evidence integrity')
+            return value
+        try:
+            raw_inputs.verify_dataset_lineage(var,meta)
+            raw, sample=raw_inputs.raw_content(var,meta['normalization_lineage']['raw_file_id'])
+            if raw['license']!=meta['license'] or raw['source']!=meta['source']:raise ValueError('source')
+>           evidence=inspection.strict_json(read(meta['license'][len(LICENSE_PREFIX):],2*1024*1024))
+
+apps/api/checked_sample_import.py:86: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sha = '284415f5729f0b8fe5f2411c22c060a30cb20cf3f535654fe0ee8715e5805bb9'
+limit = 2097152
+
+    def read(sha, limit):
+        if len(sha)!=64 or any(c not in '0123456789abcdef' for c in sha):
+            raise ValueError('digest')
+        path=Path(var)/'raw_inputs'/(sha+'.bin')
+        if path.is_symlink():raise ValueError('symlink')
+        with path.open('rb') as f:value=f.read(limit+1)
+>       if len(value)>limit or digest(value)!=sha:raise ValueError('evidence integrity')
+E       ValueError: evidence integrity
+
+apps/api/checked_sample_import.py:80: ValueError
+
+During handling of the above exception, another exception occurred:
+
+local = (<fastapi.applications.FastAPI object at 0x7f7f6e1df560>, <starlette.testclient.TestClient object at 0x7f7f6df6e990>)
+
+    def test_successful_import_evidence_fits_own_admission_limit(local):
+     app,c=local;b=payload();b['declaration']['valid_until']='2099-01-01T00:00:00.'+'0'*2200000+'Z'
+     r=post(c,b)
+     assert r.status_code in (201,413,422),r.text
+>    if r.status_code==201:assert admit_snapshot(app.state.var_dir,r.json()['dataset_id'])['synthetic'] is True
+
+/tmp/test_review_checked_security.py:54: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/shadow_admission.py:47: in admit_snapshot
+    verify_checked_snapshot(var, meta)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var = PosixPath('/tmp/review-security-cases/test_successful_import_evidenc0/fresh')
+meta = {'contains_revisions': False, 'content_sha256': '08e2bec28d4fb1ae17529dc649cc35804cb5afc807d9a44fd20d39954400c9c3', 'created_at': '2026-11-05T13:43:05.464207+00:00', 'end_date': '2025-01-03', ...}
+
+    def verify_checked_snapshot(var, meta):
+        """Recheck this import's retained declarations at every runtime admission."""
+        def read(sha, limit):
+            if len(sha)!=64 or any(c not in '0123456789abcdef' for c in sha):
+                raise ValueError('digest')
+            path=Path(var)/'raw_inputs'/(sha+'.bin')
+            if path.is_symlink():raise ValueError('symlink')
+            with path.open('rb') as f:value=f.read(limit+1)
+            if len(value)>limit or digest(value)!=sha:raise ValueError('evidence integrity')
+            return value
+        try:
+            raw_inputs.verify_dataset_lineage(var,meta)
+            raw, sample=raw_inputs.raw_content(var,meta['normalization_lineage']['raw_file_id'])
+            if raw['license']!=meta['license'] or raw['source']!=meta['source']:raise ValueError('source')
+            evidence=inspection.strict_json(read(meta['license'][len(LICENSE_PREFIX):],2*1024*1024))
+            if evidence['research_permission']!='SELF_AUTHORED_SYNTHETIC_RESEARCH':raise ValueError('permission')
+            declaration=inspection.Declaration.model_validate(evidence['declaration'])
+            if not declaration.synthetic or declaration.source_id!=raw['source']:raise ValueError('source')
+            lineage=meta['normalization_lineage']
+            if (lineage['units']!=declaration.units.model_dump(mode='json',exclude_none=True)
+                    or lineage['reference_version_id']!=evidence['reference_version_id']
+                    or meta['reference_version_id']!=evidence['reference_version_id']
+                    or raw['format']!=declaration.format):raise ValueError('normalization binding')
+            report=inspection.inspect_sample(sample,read(declaration.reference_sha256,4*1024*1024),
+                base64.b64decode(evidence['license_evidence_base64'],validate=True),evidence['declaration'])
+            if not report['offline_checks_passed']:raise ValueError('inspection')
+        except (ValueError,TypeError,KeyError,OSError,HTTPException):
+>           raise HTTPException(409,{'code':'CHECKED_SAMPLE_EVIDENCE_UNAVAILABLE',
+                'message':'合成样本来源或研究许可声明不可核验，停止模拟运行'})
+E           fastapi.exceptions.HTTPException: 409: {'code': 'CHECKED_SAMPLE_EVIDENCE_UNAVAILABLE', 'message': '合成样本来源或研究许可声明不可核验，停止模拟运行'}
+
+apps/api/checked_sample_import.py:99: HTTPException
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_checked_security.py::test_successful_import_evidence_fits_own_admission_limit
+1 failed, 4 passed, 1 warning in 2.61s

@@ -1,0 +1,72 @@
+FF...F                                                                   [100%]
+=================================== FAILURES ===================================
+________________ test_raw_storage_directory_symlink_is_rejected ________________
+
+client = <starlette.testclient.TestClient object at 0x7f89d951ec00>
+app = <fastapi.applications.FastAPI object at 0x7f89d951f0b0>
+tmp_path = PosixPath('/workspace/cont54-runs/checked-security-20261105/first/test_raw_storage_directory_sym0')
+
+    def test_raw_storage_directory_symlink_is_rejected(client,app,tmp_path):
+        outside=tmp_path/'outside-synthetic';outside.mkdir()
+        folder=app.state.var_dir/'raw_inputs';assert not folder.exists()
+        folder.symlink_to(outside,target_is_directory=True)
+        result=post(client,'/data/checked-sample-imports',payload())
+>       assert result.status_code==409,result.text
+E       AssertionError: {"dataset_id":"ds_aaa182041f2be43f03e46fa9","normalization_id":"norm_812af2f808bfa8d42245b043","raw_file_id":"raw_571a5db87f90a687774eb51a","reference_version_id":"ref_d90ef8d50ba0212291bba33b","evidence_sha256":"1a7557907b0baa1da014ad7cc9794103c1dbfc16ca0744822584a8de311c21cd","duplicate":false,"published":true,"synthetic":true,"permission_status":"SELF_AUTHORED_DECLARATION_NOT_VERIFIED_LICENSE","license_authorized":false,"real_shadow_start":"BLOCKED","effective_day_increment":0,"next":{"dataset":"/api/v1/datasets/ds_aaa182041f2be43f03e46fa9","accounts":"/api/v1/shadow-accounts","runs":"/api/v1/shadow-runs","reports":"/api/v1/shadow-reports"}}
+E       assert 201 == 409
+E        +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_checked_sample_security.py:15: AssertionError
+___________ test_oversized_declaration_is_rejected_before_publishing ___________
+
+client = <starlette.testclient.TestClient object at 0x7f89d328e3c0>
+app = <fastapi.applications.FastAPI object at 0x7f89d91ebd70>
+
+    def test_oversized_declaration_is_rejected_before_publishing(client,app):
+        body=payload();body['declaration']['valid_until']='2099-01-01T00:00:00.'+'0'*70000+'Z'
+        result=post(client,'/data/checked-sample-imports',body)
+>       assert result.status_code in (413,422),result.text
+E       AssertionError: {"dataset_id":"ds_a314ac0c7018b0cfd25dc51c","normalization_id":"norm_7dd7bc75f572748aa597ff4a","raw_file_id":"raw_b41c1c7a694bef1c60a28198","reference_version_id":"ref_d90ef8d50ba0212291bba33b","evidence_sha256":"0f2758716a6e5232c66893b44fdd4ce05be0eacb175cb3da53c256f4e50fcfe6","duplicate":false,"published":true,"synthetic":true,"permission_status":"SELF_AUTHORED_DECLARATION_NOT_VERIFIED_LICENSE","license_authorized":false,"real_shadow_start":"BLOCKED","effective_day_increment":0,"next":{"dataset":"/api/v1/datasets/ds_a314ac0c7018b0cfd25dc51c","accounts":"/api/v1/shadow-accounts","runs":"/api/v1/shadow-runs","reports":"/api/v1/shadow-reports"}}
+E       assert 201 in (413, 422)
+E        +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_checked_sample_security.py:22: AssertionError
+______________________ test_raw_original_read_is_bounded _______________________
+
+client = <starlette.testclient.TestClient object at 0x7f89bea363c0>
+app = <fastapi.applications.FastAPI object at 0x7f89beb9caa0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f89bed93aa0>
+
+    def test_raw_original_read_is_bounded(client,app,monkeypatch):
+        from apps.api import raw_inputs
+        from fastapi import HTTPException
+        r=post(client,'/data/checked-sample-imports',payload());assert r.status_code==201
+        meta=raw_inputs.read_record(app.state.var_dir,'raw_files',r.json()['raw_file_id'])
+        p=app.state.var_dir/'raw_inputs'/(meta['raw_sha256']+'.bin');p.write_bytes(b'x'*(raw_inputs.MAX_BYTES+1))
+        # A corrupted file must not trigger the old unbounded read_bytes path.
+        monkeypatch.setattr(type(p),'read_bytes',lambda _:pytest.fail('unbounded original read'))
+>       with pytest.raises(HTTPException):raw_inputs.raw_content(app.state.var_dir,meta['id'])
+
+tests/test_checked_sample_security.py:44: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/raw_inputs.py:80: in raw_content
+    content = path.read_bytes()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+_ = PosixPath('/workspace/cont54-runs/checked-security-20261105/first/test_raw_original_read_is_boun0/raw_inputs/bd2909342de40464055600c2f554ecda0d687b4e8da8fa9948bed510ca61faab.bin')
+
+>   monkeypatch.setattr(type(p),'read_bytes',lambda _:pytest.fail('unbounded original read'))
+E   Failed: unbounded original read
+
+tests/test_checked_sample_security.py:43: Failed
+=============================== warnings summary ===============================
+../Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_checked_sample_security.py::test_raw_storage_directory_symlink_is_rejected
+FAILED tests/test_checked_sample_security.py::test_oversized_declaration_is_rejected_before_publishing
+FAILED tests/test_checked_sample_security.py::test_raw_original_read_is_bounded
+3 failed, 3 passed, 1 warning in 3.32s

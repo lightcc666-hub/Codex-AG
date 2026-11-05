@@ -1,0 +1,44 @@
+{
+  "base_commit": "3e0a9ebfd0351d2e0700224d867077cd1b92a1ca",
+  "source_sha256": {
+    "apps/api/checked_sample_import.py": "823fa9e08cf4b31f9330eac59a2fef0a85e252413c16c76ae224a64488328eff",
+    "apps/api/raw_inputs.py": "2440efa47a20f557c5bfe826a0629f0bde1e46a2d3e8521236a8a3a4701241a1",
+    "apps/api/security.py": "3f5b4a0c615bfb6ea9c9d63c8a00435887226a26a64602c22ccfbd45b44008df",
+    "tests/test_checked_sample_security.py": "0feda2c38ac1e1f594445537951354208e6276ca2b91712e58672d71bcce509a",
+    "tests/test_checked_sample_accounts.py": "8538fe764438ccc80b54ed4c232dfcd835b1ff4005d05039c4d13d721557979f"
+  },
+  "regression": {
+    "passed": 156,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 94.37
+  },
+  "roles_accounts": {
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "seconds": 0.76
+  },
+  "independent": {
+    "passed": 14,
+    "failed": 0,
+    "overlap_note": "6 independent cases plus 8 primary security cases; not 14 additional unique cases"
+  },
+  "first_run": {
+    "passed": 3,
+    "failed": 3
+  },
+  "fixed_findings": [
+    "raw_inputs directory symlink permitted writes outside storage folder",
+    "oversized declaration could publish unreadable evidence",
+    "tampered original used unbounded read_bytes"
+  ],
+  "additional_hardening": "checked entry rejects streamed body over 10MiB before consuming remaining chunks",
+  "frontend_unchanged": true,
+  "whole_backend_rerun": false,
+  "browser": false,
+  "real_data": false,
+  "live": false,
+  "frozen_pending": "84314530ec59eda018b054f82a5303d99c039e80",
+  "push": false
+}

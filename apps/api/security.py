@@ -132,9 +132,21 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             if origin and origin not in request.app.state.allowed_origins and origin != str(request.base_url).rstrip('/'):return fail('ORIGIN_DENIED','请求来源不在本机允许列表',403)
             key=request.headers.get('idempotency-key','')
             if not key or len(key)>160:return fail('IDEMPOTENCY_REQUIRED','写操作需要不超过160字符的幂等键',400)
-            body=await request.body()
             # Bounded offline bundles have a declared 16 MiB wire contract.
             limit_mib=16 if subpath in ('/data/continuity-replay/verify','/reconstruction/verify','/research-evaluations/verify','/research-strategy-versions/verify','/research-campaigns/verify','/accounts/lifecycle/verify','/accounts/period-reports/verify','/accounts/monthly-reports/verify','/research-bindings/verify','/research-bindings/integration-verify') else 10
+            if subpath == '/data/checked-sample-imports':
+                chunks=[];size=0
+                async for chunk in request.stream():
+                    size+=len(chunk)
+                    if size>limit_mib*1024*1024:
+                        return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
+                    chunks.append(chunk)
+                body=b''.join(chunks)
+                # Starlette's cached Request replays _body to the downstream
+                # application after this middleware has consumed its stream.
+                request._body=body
+            else:
+                body=await request.body()
             if len(body)>limit_mib*1024*1024:return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
             scope=digest({'actor':role,'key':key})
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)

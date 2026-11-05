@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from decimal import Decimal
@@ -69,22 +70,40 @@ def read_record(var_dir, table, identifier):
         conn.close()
 
 
+def raw_folder(var_dir):
+    folder = Path(var_dir).resolve()/'raw_inputs'
+    if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+        reject('RAW_INTEGRITY', '原件目录异常，停止读写')
+    return folder
+
+
+def read_blob(var_dir, checksum, limit):
+    if not isinstance(checksum, str) or not re.fullmatch('[a-f0-9]{64}', checksum):
+        reject('RAW_INTEGRITY', '原件摘要格式异常')
+    path = raw_folder(var_dir)/(checksum+'.bin')
+    if path.is_symlink() or not path.is_file():
+        reject('RAW_INTEGRITY', '原始字节缺失或路径异常')
+    with path.open('rb') as handle:
+        content = handle.read(limit+1)
+    if len(content)>limit or digest(content)!=checksum:
+        reject('RAW_INTEGRITY', '原件超限或摘要不匹配，停止使用')
+    return content
+
+
 def raw_content(var_dir, identifier):
     meta = read_record(var_dir, 'raw_files', identifier)
     if 'raw_'+digest(meta['declaration'])[:24] != identifier or meta['raw_sha256'] != meta['declaration']['raw_sha256']:
         reject('RAW_INTEGRITY', '原件声明摘要不匹配')
-    folder = Path(var_dir).resolve()/'raw_inputs'
-    path = folder/(meta['raw_sha256']+'.bin')
-    if path.is_symlink() or not path.is_file():
-        reject('RAW_INTEGRITY', '原始字节缺失或路径异常')
-    content = path.read_bytes()
+    content = read_blob(var_dir, meta['raw_sha256'], MAX_BYTES)
     if digest(content) != meta['raw_sha256'] or len(content) != meta['size_bytes']:
         reject('RAW_INTEGRITY', '原始字节摘要不匹配；禁止静默覆盖或继续使用')
     return meta, content
 
 
 def retain_bytes(var_dir, checksum, content):
-    folder = Path(var_dir)/'raw_inputs'
+    if not isinstance(checksum,str) or not re.fullmatch('[a-f0-9]{64}',checksum) or digest(content)!=checksum:
+        reject('RAW_INTEGRITY', '原件摘要格式或内容异常')
+    folder = raw_folder(var_dir)
     folder.mkdir(parents=True, exist_ok=True)
     target = folder/(checksum+'.bin')
     descriptor, temporary = tempfile.mkstemp(prefix='.raw-', dir=folder)
@@ -96,8 +115,7 @@ def retain_bytes(var_dir, checksum, content):
         try:
             os.link(temporary, target)  # exclusive create, never replace a retained original
         except FileExistsError:
-            if target.is_symlink() or not target.is_file() or digest(target.read_bytes()) != checksum:
-                reject('RAW_INTEGRITY', '已有原件摘要不匹配；重新导入不能覆盖原件')
+            read_blob(var_dir, checksum, len(content))
     finally:
         Path(temporary).unlink(missing_ok=True)
 
