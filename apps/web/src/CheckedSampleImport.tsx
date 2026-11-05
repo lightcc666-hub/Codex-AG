@@ -6,7 +6,7 @@ import {checkedSampleRequest} from './checkedSample';
 import type {SampleSelection} from './checkedSample';
 
 export function CheckedSampleResult({value}:{value:Row}){
- return <section aria-label="合成样本导入结果"><h3>合成研究快照已发布</h3><p>快照：{value.dataset_id}</p><p>原件：{value.raw_file_id}；参考版本：{value.reference_version_id}</p><Info>这只完成样本导入，尚未创建模拟账户或执行交易日。请先训练历史时段模型，再明确选择账户、规则与日程。真实观察仍关闭，真实有效日不增加。</Info><div className="button-row"><a className="button secondary" href={'#data?id='+encodeURIComponent(value.dataset_id)}>查看快照与质量结果</a><a className="button secondary" href="#research">前往模型研究</a><a className="button primary" href={'#shadow-daily?id='+encodeURIComponent(value.dataset_id)}>带入快照，配置模拟运行</a></div><JsonDetails title="导入回执与证据摘要" value={value}/></section>;
+ return <section aria-label="合成样本导入结果"><h3>合成研究快照已发布</h3><p>快照：{value.dataset_id}</p><p>原件：{value.raw_file_id}；参考版本：{value.reference_version_id}</p><Info>这只完成样本导入，尚未创建模拟账户或执行交易日。请先训练历史时段模型，再明确选择账户、规则与日程。真实观察仍关闭，真实有效日不增加。</Info><div className="button-row"><a className="button secondary" href={'#data?id='+encodeURIComponent(value.dataset_id)}>查看快照与质量结果</a><a className="button secondary" href={'#research?dataset='+encodeURIComponent(value.dataset_id)}>前往模型研究</a><a className="button primary" href={'#shadow-daily?id='+encodeURIComponent(value.dataset_id)}>带入快照，配置模拟运行</a></div><JsonDetails title="导入回执与证据摘要" value={value}/></section>;
 }
 export function CheckedSampleImport({onPublished}:{onPublished:()=>void}){
  const [files,setFiles]=useState<Partial<SampleSelection>>({}),[name,setName]=useState(''),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[pending,setPending]=useState<{body:Row;identity:string}|null>(null),[error,setError]=useState(''),[result,setResult]=useState<Row|null>(null);

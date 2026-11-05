@@ -45,3 +45,5 @@
 ## 合成样本到paper的新增API衔接
 
 现有离线检查现可通过显式自有合成研究声明接入正式快照发布，随后使用既有训练、模拟账户、逐日运行和报告API。具体请求、限制与实测链路见 [CHECKED_SAMPLE_TO_PAPER.md](CHECKED_SAMPLE_TO_PAPER.md)。本轮没有新增UI或Windows验收；真实来源仍关闭。
+
+近期核对：Windows队列时钟当前仍拒绝非Linux，原线程安装/时钟成果未接回。本轮只补导入到模型的明确快照衔接（避免默选另一快照），未改平台适配。详见continuation/model-snapshot-handoff-20261105/WINDOWS.md。
