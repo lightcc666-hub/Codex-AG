@@ -187,7 +187,11 @@ def test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger(cl
     latest = [record for record in records if record['date'] == dates[-1]]
     expected = models.predict_values(reloaded['parameters'], [record['x'] for record in latest])
     assert [row['score'] for row in prediction['rows']] == pytest.approx(expected.tolist(), abs=1e-12)
-    assert client.get('/api/v1/model-experiments/' + first['id']).json() == first
+    current = client.get('/api/v1/model-experiments/' + first['id']).json()
+    assert first['current_holdout_exposure']['current_reuse_detected'] is False
+    assert current['current_holdout_exposure']['current_reuse_detected'] is True
+    # Current access history changes; every frozen run-time result stays identical.
+    assert {k:v for k,v in current.items() if k != 'current_holdout_exposure'} == {k:v for k,v in first.items() if k != 'current_holdout_exposure'}
     assert len(client.get('/api/v1/model-experiments').json()['items']) == 2
     assert Path(app.state.var_dir, first['artifact']['path']).suffix == '.json'
 

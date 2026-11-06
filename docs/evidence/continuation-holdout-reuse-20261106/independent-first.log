@@ -1,0 +1,43 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_final_requires_frozen_selection_and_repeat_cancel_retains_one_reservation _
+
+client = <starlette.testclient.TestClient object at 0x7f11000c2c30>
+app = <fastapi.applications.FastAPI object at 0x7f11000c45f0>
+
+    def test_final_requires_frozen_selection_and_repeat_cancel_retains_one_reservation(client,app):
+        plan,body,data,dates=prepare_plan(client,app)
+        path='/walk-forward-plans/'+plan['id']
+        denied=post(client,path+'/final-evaluations',{'selection_id':'unfrozen'})
+        assert denied.status_code==409
+        assert not any(e['kind']=='FINAL_ACCESS_RESERVED' for e in _read(app.state.var_dir)[1])
+>       report,_=development(client,app,plan)
+
+tests/test_independent_holdout_reuse.py:13: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+client = <starlette.testclient.TestClient object at 0x7f11000c2c30>
+app = <fastapi.applications.FastAPI object at 0x7f11000c45f0>
+plan = {'content': {'benchmark': 'TRAIN_MEAN_SAME_TEST_SAMPLES_NOT_TRADABLE_PORTFOLIO', 'budget': {'external_calls': 0, 'max_...5ce2a5a321e5454e6dd8108579fe7ce614806292842844bd', 'id': 'pf_wf_plan_db01fbcea52a83b25ce2a5a3', 'kind': 'wf_plan', ...}
+
+    def development(client,app,plan):
+        job=claim(client,app,plan);result=execute_development(job['payload'],app.state.var_dir)
+>       reply=complete(client,app,job,result);assert reply.status_code==200,reply.text
+E       AssertionError: {"error":{"code":"WALKFORWARD_CODE_ENVIRONMENT","message":"代码或环境已变化，须保留旧版本并登记新计划","request_id":"req_509c52ad403d437aa21661c50d3e9658","retryable":false,"resource_scope":"本次内部任务请求","next_action":"请刷新当前资源并检查输入；其他资源查询可以继续。","task_id":"job_a502e82b86444e909710ee87e2eedfe7"},"request_id":"req_509c52ad403d437aa21661c50d3e9658"}
+E       assert 409 == 200
+E        +  where 409 = <Response [409 Conflict]>.status_code
+
+tests/test_walkforward_research.py:33: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_independent_holdout_reuse.py::test_final_requires_frozen_selection_and_repeat_cancel_retains_one_reservation
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_holdout_reuse.py::test_final_requires_frozen_selection_and_repeat_cancel_retains_one_reservation
+1 failed, 2 warnings in 1.90s

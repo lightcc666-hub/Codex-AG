@@ -1,0 +1,68 @@
+...............F...................                                      [100%]
+=================================== FAILURES ===================================
+__ test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger ___
+
+client = <starlette.testclient.TestClient object at 0x7f9aafed32c0>
+app = <fastapi.applications.FastAPI object at 0x7f9aafed3c80>
+
+    def test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger(client, app):
+        demo = post(client, '/datasets/demo', {})
+        assert demo.status_code == 201, demo.text
+        dataset_id = demo.json()['id']
+        payload = {'dataset_id': dataset_id, 'name': '可复现价量研究'}
+        first_response = train_model(client, app, payload)
+        assert first_response.status_code == 200, first_response.text
+        first = first_response.json()
+        assert first['status'] == 'COMPLETED'
+        assert first['data']['synthetic'] is True
+        assert first['evidence']['decision'] == 'INSUFFICIENT_EVIDENCE'
+        assert first['external_calls'] == 0
+        assert first['holdout']['previous_overlapping_accesses'] == 0
+        assert first['holdout']['selection_before_access'] is True
+        assert all('test' not in item for item in first['candidates'])
+        again = train_model(client, app, payload).json()
+        assert again['status'] == 'COMPLETED'
+        assert again['artifact'] == first['artifact']
+        assert again['training'] == first['training']
+        assert again['validation'] == first['validation']
+        assert again['test'] == first['test']
+        assert again['holdout']['test_reused'] is True
+        assert again['holdout']['previous_overlapping_accesses'] == 1
+        model = client.get('/api/v1/model-experiments/' + first['id'] + '/artifact').json()
+        assert model['preprocessing_fit_partition'] == 'train'
+        assert model['feature_order'] == ['momentum', 'volatility', 'volume_ratio']
+        prediction = post(client, '/model-experiments/' + first['id'] + '/predict', {'dataset_id': dataset_id})
+        assert prediction.status_code == 200, prediction.text
+        prediction = prediction.json()
+        assert prediction['quality_status'] == 'PASS'
+        assert len(prediction['rows']) == 3
+        assert prediction['rows'][0]['date'] == demo.json()['end_date']
+        assert prediction['trading_authorized'] is False
+        reloaded = models.load_model(app.state.var_dir, first['artifact'])
+        records, dates, _, _ = models.feature_rows(models.load_rows(app.state.var_dir, dataset_id), models.ModelExperiment(**first['config']))
+        latest = [record for record in records if record['date'] == dates[-1]]
+        expected = models.predict_values(reloaded['parameters'], [record['x'] for record in latest])
+        assert [row['score'] for row in prediction['rows']] == pytest.approx(expected.tolist(), abs=1e-12)
+>       assert client.get('/api/v1/model-experiments/' + first['id']).json() == first
+E       AssertionError: assert {'allowed_mod...8, ...}}, ...} == {'allowed_mod...8, ...}}, ...}
+E         
+E         Omitting 35 identical items, use -vv to show
+E         Differing items:
+E         {'current_holdout_exposure': {'assessment': 'EXPLORATORY', 'blind_test': False, 'current_reuse_detected': True, 'event_head_sha256': '708e326760cdb5982714fb9ffee73a4cafe83875a9ea8d3769f9ae35369bc601', ...}} != {'current_holdout_exposure': {'assessment': 'EXPLORATORY', 'blind_test': False, 'current_reuse_detected': False, 'event_head_sha256': 'd01adc249ba82ba0e9bc06278932ded9676b633ec2bfdfa07dd63cbfac8f0a37', ...}}
+E         Use -v to get more diff
+
+tests/test_models.py:190: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/test_models.py::test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger
+tests/test_walkforward_research.py::test_actual_two_fold_separate_final_and_private_bundle_restore
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/pydantic/_internal/_generate_schema.py:2274: UnsupportedFieldAttributeWarning: The 'exclude' attribute with value True was provided to the `Field()` function, which has no effect in the context it was used. 'exclude' is field-specific metadata, and can only be attached to a model field using `Annotated` metadata or by assignment. This may have happened because an `Annotated` type alias using the `type` statement was used, or if the `Field()` function was attached to a single member of a union type.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_models.py::test_full_api_reproducibility_reload_latest_prediction_and_holdout_ledger
+1 failed, 34 passed, 3 warnings in 33.75s

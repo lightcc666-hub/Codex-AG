@@ -118,3 +118,39 @@ def read_bounds(var,meta,as_of=None):
         if not _covered(a,b,exposures):fail('SEALED_HOLDOUT_ACCESS','该日期范围已封存；开发或旧入口不能读取最终保留集，请使用已冻结选择的独立最终评价')
     if not scope and as_of is None:return None
     return {'start':start,'end':end,'plan_id':scope['plan_id'] if scope else None,'phase':scope['phase'] if scope else 'PUBLIC_ALREADY_EXPOSED'}
+
+
+def model_exposure(var, experiment_id, reservation_id):
+    """Current read overlay; never rewrites a model's frozen run-time evidence."""
+    _, events, legacy = _read(var)
+    # The append-only event must not disappear from the current projection if a
+    # mutable legacy reservation row is deleted or its immutable identity changes.
+    by_id = {row['id']: row for row in legacy}
+    for event in events:
+        if event['kind'] != 'LEGACY_MODEL_ACCESS_RESERVED':
+            continue
+        row = by_id.get(event['details'].get('legacy_access_id'))
+        if row is None or any(row[key] != event[key] for key in ('dataset_id','start_date','end_date')) or row['experiment_id'] != event['details'].get('experiment_id'):
+            fail('RESEARCH_ACCESS_HISTORY_INTEGRITY','模型预约与不可变访问记录不一致，不能判为未复用')
+    own = next((r for r in legacy if r['id'] == reservation_id and r['experiment_id'] == experiment_id), None)
+    base = {'assessment': 'EXPLORATORY', 'blind_test': False, 'fresh_unbiased_evidence': False,
+            'scope_matching': 'CONSERVATIVE_FULL_SNAPSHOT_DATE_OVERLAP_ACROSS_NAMES_AND_DATASETS',
+            'failed_and_cancelled_reservations_retained': True,
+            'history_limit': 'TRUSTED_LOCAL_RECORDS_NOT_OS_ISOLATION_OR_ANTI_ROLLBACK_PROOF',
+            'event_head_sha256': events[-1]['sha256'] if events else None}
+    if own is None:
+        return {**base, 'status': 'HISTORY_UNAVAILABLE' if reservation_id else 'NOT_RESERVED',
+                'current_reuse_detected': None, 'reason': 'Own reservation not verifiable; absence is not unexposed evidence.'}
+    start, end = own['start_date'], own['end_date']
+    others = [r for r in legacy if r['id'] != own['id'] and _overlap(start,end,r['start_date'],r['end_date'])]
+    wf = [e for e in events if e['kind'] in ('FINAL_ACCESS_RESERVED','DEVELOPMENT_ACCESS_RESERVED')
+          and e['start_date'] and e['end_date'] and _overlap(start,end,e['start_date'],e['end_date'])]
+    reused = bool(others or wf)
+    return {**base, 'status': 'OVERLAPPING_RESEARCH_REUSE' if reused else 'NO_OTHER_RESERVATION_RECORDED',
+            'current_reuse_detected': reused, 'own_access_id': own['id'],
+            'observed_range': {'start': start, 'end': end},
+            'other_model_reservations': len(others),
+            'other_model_accesses': [{k:r[k] for k in ('id','experiment_id','dataset_id','start_date','end_date','purpose')} for r in others],
+            'walkforward_reservations': len(wf),
+            'walkforward_events': [{k:e[k] for k in ('sequence','kind','plan_id','start_date','end_date')} for e in wf],
+            'warning': 'Reservations include failed/cancelled attempts and full input windows, not proven final-label reads. External or unrecorded use remains unknown.'}

@@ -17,7 +17,7 @@ test('training selector selects the passed snapshot and never silently selects f
 const all=n=>!n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(all)];
 function harness(initialDataset,resource={data:{items:options},loading:false,error:null}){
  const state=[],calls=[],errors=[];let i=0,invalidations=0;
- const stubs={};for(const [file,names] of Object.entries({ModelLabelCoverage:['ModelLabelCoverage'],FeatureSetPanel:['FeatureSetPanel'],PredictionProtocol:['PredictionProtocolForm','PredictionProtocolResult'],WalkForwardResearch:['WalkForwardResearch'],ResearchViews:['ResearchViews','ResearchViewSelect','ResearchViewIdentity','ResearchSourceReview'],PredictionLineage:['PredictionLineage','Reassessment']}))stubs['./'+file]=Object.fromEntries(names.map(n=>[n,n]));
+ const stubs={};for(const [file,names] of Object.entries({ModelHoldoutExposure:['ModelHoldoutExposure'],ModelLabelCoverage:['ModelLabelCoverage'],FeatureSetPanel:['FeatureSetPanel'],PredictionProtocol:['PredictionProtocolForm','PredictionProtocolResult'],WalkForwardResearch:['WalkForwardResearch'],ResearchViews:['ResearchViews','ResearchViewSelect','ResearchViewIdentity','ResearchSourceReview'],PredictionLineage:['PredictionLineage','Reassessment']}))stubs['./'+file]=Object.fromEntries(names.map(n=>[n,n]));
  stubs['./PredictionProtocol'].usePredictionProtocol=()=>({capture(){},creation:b=>b,invalidate(){invalidations++;}});
  const ui={useMutation:()=>({busy:false,run:async f=>{try{return await f();}catch(e){errors.push(e.message);}}})};for(const n of ['Badge','Field','Info','JsonDetails','Panel','ResourceState','RowLink','Submit','Table'])ui[n]=n;
  Object.assign(ui,{dateTime:x=>x,shortId:x=>x});

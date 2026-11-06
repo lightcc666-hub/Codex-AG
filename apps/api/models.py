@@ -831,6 +831,8 @@ def _public_detail(var_dir, experiment_id):
         except HTTPException as exc:
             result['published_status']=result['status'];result['status']='BLOCKED'
             result['publication_status']='BLOCKED';result['integrity_error']=exc.detail
+    from .research_access import model_exposure
+    result["current_holdout_exposure"] = model_exposure(var_dir, experiment_id, result.get("holdout", {}).get("access_id"))
     from .data_withdrawals import impact_overlay
     from .research_views import research_source_overlay
     return research_source_overlay(var_dir,impact_overlay(var_dir,result,[result['config']['dataset_id']]),[result.get('research_view_snapshot')])
