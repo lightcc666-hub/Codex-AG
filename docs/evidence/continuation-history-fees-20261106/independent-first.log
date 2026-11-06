@@ -1,0 +1,50 @@
+........F......                                                          [100%]
+=================================== FAILURES ===================================
+_________________ test_coverage_even_cash_strategy[2023-8-28] __________________
+
+day = '2023-8-28'
+
+    @pytest.mark.parametrize('day',['2015-07-31','2026-11-07','2023-8-28'])
+    def test_coverage_even_cash_strategy(day):
+        bars=rows(1);bars[0].update(date=day,available_at=day+'T16:00:00+08:00')
+        with pytest.raises(ValueError,match='FEE_DATE_UNSUPPORTED'):
+>           simulate(bars,cfg(strategy='cash'),False,[day],fee_policy=HistoricalFees())
+
+tests/test_independent_history_fees.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+apps/api/quant.py:283: in simulate
+    rows = sorted(rows, key=lambda r: (r['date'], r['symbol'], _timestamp(r['available_at']), r.get('revision', 0)))
+apps/api/quant.py:283: in <lambda>
+    rows = sorted(rows, key=lambda r: (r['date'], r['symbol'], _timestamp(r['available_at']), r.get('revision', 0)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+value = '2023-8-28T16:00:00+08:00'
+
+    def _timestamp(value):
+>       result = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+E       ValueError: Invalid isoformat string: '2023-8-28T16:00:00+08:00'
+
+apps/api/quant.py:269: ValueError
+
+During handling of the above exception, another exception occurred:
+
+day = '2023-8-28'
+
+    @pytest.mark.parametrize('day',['2015-07-31','2026-11-07','2023-8-28'])
+    def test_coverage_even_cash_strategy(day):
+        bars=rows(1);bars[0].update(date=day,available_at=day+'T16:00:00+08:00')
+>       with pytest.raises(ValueError,match='FEE_DATE_UNSUPPORTED'):
+E       AssertionError: Regex pattern did not match.
+E        Regex: 'FEE_DATE_UNSUPPORTED'
+E        Input: "Invalid isoformat string: '2023-8-28T16:00:00+08:00'"
+
+tests/test_independent_history_fees.py:24: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_history_fees.py::test_coverage_even_cash_strategy[2023-8-28]
+1 failed, 14 passed, 1 warning in 0.20s

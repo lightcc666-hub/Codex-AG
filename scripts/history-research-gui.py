@@ -15,7 +15,7 @@ class HistoryWindow:
         self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None
         root.title('本地历史研究 · 不开启实盘');root.geometry('900x760')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
-        for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5')]:self.variables[k]=tk.StringVar(value=v)
+        for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收')]:self.variables[k]=tk.StringVar(value=v)
         self.confirmed=tk.BooleanVar(value=False);self.status=tk.StringVar(value='请选择文件。选择文件不会计算、上传或生成报告。')
         frame=ttk.Frame(root,padding=18);frame.pack(fill='both',expand=True)
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
@@ -27,6 +27,13 @@ class HistoryWindow:
         for key,label in [('name','报告名称'),('initial_cash','研究初始资金（元，不是实际入金）'),('holding_days','持有周期（1—252 个交易日）')]:self.row(frame,key,label)
         line=ttk.Frame(frame);line.pack(fill='x',pady=3);ttk.Label(line,text='策略',width=38).pack(side='left')
         combo=ttk.Combobox(line,textvariable=self.variables['strategy'],values=['等权持有','动量','现金对照'],state='readonly');combo.pack(side='left',fill='x',expand=True);self.controls.append((combo,'readonly'))
+        costs=ttk.Frame(frame);costs.pack(fill='x',pady=3)
+        for key,label in [('commission_rate','佣金比例'),('minimum_commission','最低佣金(元)')]:
+            ttk.Label(costs,text=label).pack(side='left')
+            entry=ttk.Entry(costs,textvariable=self.variables[key],width=10);entry.pack(side='left',padx=4);self.controls.append((entry,'normal'))
+        treatment=ttk.Combobox(costs,textvariable=self.variables['transfer_fee_treatment'],values=['过户费另收','佣金已含过户费'],state='readonly',width=18)
+        treatment.pack(side='left');self.controls.append((treatment,'readonly'))
+        ttk.Label(frame,text='费用是假设，请按约定修改：0.0003=万分之三，最低5元并非统一报价。印花税/过户费按成交日规则计算。',wraplength=850).pack(anchor='w')
         self.row(frame,'output','报告导出位置（新 .html 文件）',self.select_output)
         ttk.Label(frame,text='原始日线须有明确涨跌停价格、交易状态、company_action=NONE 和 price_type=raw。\n两个声明文件不可互相替代；系统不会自动改写摘要或推定已获许可。',wraplength=850).pack(anchor='w',pady=8)
         consent=ttk.Checkbutton(frame,text='我确认拥有这些文件的本地历史回测使用权限，并同意本次研究；不是仅有样本检查许可。',variable=self.confirmed)
@@ -73,6 +80,8 @@ class HistoryWindow:
         try:
             values={k:v.get() for k,v in self.variables.items()}
             values['strategy']={'等权持有':'equal_weight','动量':'momentum','现金对照':'cash'}[values['strategy']]
+            if 'transfer_fee_treatment' in values:
+                values['transfer_fee_treatment']={'过户费另收':'separate','佣金已含过户费':'included_in_commission'}[values['transfer_fee_treatment']]
             values['holding_days']=int(values['holding_days']);values['confirmed']=self.confirmed.get()
             prepared=self.flow.begin(values)
         except Exception as exc:self.status.set(error_message(exc));return

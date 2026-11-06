@@ -272,7 +272,7 @@ def _timestamp(value):
     return result
 
 
-def simulate(rows, config, synthetic=True, session_dates=None):
+def simulate(rows, config, synthetic=True, session_dates=None, *, fee_policy=None):
     """Pure simulator: decisions only inspect available revisions; next-bar execution is explicit."""
     if len(rows) > 200000:
         raise ValueError('数据行数超出单任务预算')
@@ -289,6 +289,10 @@ def simulate(rows, config, synthetic=True, session_dates=None):
         raise ValueError('SESSION_AXIS_INVALID: 隔离快照交易日轴缺失或不一致')
     if len(dates) > 5000:
         raise ValueError('交易日数超出单任务预算')
+    if fee_policy is not None:
+        fee_symbols = {r['symbol'] for r in rows}
+        for day in dates:
+            for symbol in fee_symbols:fee_policy.validate(day, symbol)
     originals = {}
     for r in rows:
         originals.setdefault((r['date'], r['symbol']), r)
@@ -338,6 +342,9 @@ def simulate(rows, config, synthetic=True, session_dates=None):
                 while quantity > 0:
                     notional = price * quantity
                     fee = max(minimum, notional * commission_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+                    if fee_policy is not None:
+                        _, transfer_charge, _ = fee_policy.quote(day, symbol, 'BUY', notional, fee)
+                        fee += transfer_charge
                     if notional + fee <= cash:
                         break
                     quantity -= 100
@@ -349,7 +356,11 @@ def simulate(rows, config, synthetic=True, session_dates=None):
             notional = (price * quantity).quantize(CENT)
             commission = max(minimum, notional * commission_rate).quantize(CENT, rounding=ROUND_HALF_UP)
             tax = (notional * stamp).quantize(CENT, rounding=ROUND_HALF_UP) if side == 'SELL' else D(0)
-            fee = commission + tax
+            fee_details = {}
+            transfer_charge = D(0)
+            if fee_policy is not None:
+                tax, transfer_charge, fee_details = fee_policy.quote(day, symbol, side, notional, commission)
+            fee = commission + tax + transfer_charge
             if side == 'SELL' and cash + notional < fee:
                 blocked.append({'date': day, 'symbol': symbol, 'side': side,
                                 'reason': 'INSUFFICIENT_CASH_FOR_SELL_COST',
@@ -366,7 +377,7 @@ def simulate(rows, config, synthetic=True, session_dates=None):
                     del positions[symbol]
                 if quantity < intent['quantity']:
                     new_pending[symbol] = {**intent, 'quantity': intent['quantity'] - quantity}
-            trades.append({'date': day, 'decision_date': intent['decision_date'], 'symbol': symbol, 'side': side, 'quantity': quantity, 'price': money(price), 'notional': money(notional), 'commission': money(commission), 'stamp_tax': money(tax), 'fee': money(fee), 'cash_after': money(cash), 'reason': intent['reason']})
+            trades.append({'date': day, 'decision_date': intent['decision_date'], 'symbol': symbol, 'side': side, 'quantity': quantity, 'price': money(price), 'notional': money(notional), 'commission': money(commission), 'stamp_tax': money(tax), 'fee': money(fee), 'cash_after': money(cash), 'reason': intent['reason'], **fee_details})
             if quantity < intent['quantity']:
                 blocked.append({'date': day, 'symbol': symbol, 'side': side, 'reason': 'PARTIAL_FILL_RESIDUAL', 'requested_quantity': intent['quantity'], 'filled_quantity': quantity})
         pending = new_pending

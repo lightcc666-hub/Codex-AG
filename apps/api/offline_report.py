@@ -20,7 +20,7 @@ def render(report):
             or report.get('historical_permission_sha256')!=digest(report.get('historical_permission'))):
         raise ValueError('OFFLINE_REPORT_INVALID')
     notice=('用户提供历史行情文件。研究许可及历史可用时点由用户声明，未独立验证。' if historical else '自编合成数据研究。')
-    labels={'initial_cash':'初始现金（元）','final_equity':'期末权益（元）','total_return':'累计收益率','max_drawdown':'最大回撤','annualized_return':'年化收益率','annualized_volatility':'年化波动率','sharpe':'夏普比率','turnover':'换手率','total_fees':'费用合计（元）','trade_count':'模拟成交笔数','win_rate':'正收益日占比','annualization_days':'年化交易日假设','date':'日期','equity':'权益（元）','cash':'现金（元）','nav':'净值','drawdown':'回撤','symbol':'证券代码','side':'方向','quantity':'数量（股）','price':'价格（元）','fee':'费用（元）','name':'名称','strategy':'策略'}
+    labels={'transfer_fee':'过户费计算额（元）','transfer_fee_charged':'额外扣收过户费（元）','transfer_fee_treatment':'过户费处理','fee_model':'费用模型','commission':'配置佣金（元）','stamp_tax':'卖出印花税（元）','initial_cash':'初始现金（元）','final_equity':'期末权益（元）','total_return':'累计收益率','max_drawdown':'最大回撤','annualized_return':'年化收益率','annualized_volatility':'年化波动率','sharpe':'夏普比率','turnover':'换手率','total_fees':'费用合计（元）','trade_count':'模拟成交笔数','win_rate':'正收益日占比','annualization_days':'年化交易日假设','date':'日期','equity':'权益（元）','cash':'现金（元）','nav':'净值','drawdown':'回撤','symbol':'证券代码','side':'方向','quantity':'数量（股）','price':'价格（元）','fee':'费用（元）','name':'名称','strategy':'策略'}
     def escape(value):return html.escape(str(value),quote=True)
     def table(rows):
         if not rows:return '<p>无记录</p>'
@@ -31,13 +31,20 @@ def render(report):
         metrics.append({'对照':label,**{k:v for k,v in report[key]['metrics'].items() if k!='metric_definitions'}})
     title=escape(report['configuration']['name'])
     warnings=''.join('<li>'+escape(w)+'</li>' for w in report['warnings'])
+    policy=report.get('fee_policy')
+    fee_section=('<h2>费用模型</h2>'+table([{'版本':policy['version'],
+        '覆盖起始':policy.get('coverage_from','固定假设'), '覆盖截止':policy.get('coverage_through','未按历史日期核验'),
+        '过户费处理':policy.get('transfer_fee_treatment','未建模'),
+        '佣金说明':'用户配置假设，不是统一官方费率',
+        '舍入说明':'逐笔四舍五入到分，不保证与券商按委托归并一致'}]) if policy else
+        '<p>旧报告：按报告内原始费用假设解释，未重算。</p>')
     details=escape(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
     return '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
 <h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。</p>
-<h2>研究参数</h2>'''+table([report['configuration']])+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
+<h2>研究参数</h2>'''+table([report['configuration']])+fee_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
 def write_new(path, report):

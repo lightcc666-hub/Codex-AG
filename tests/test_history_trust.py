@@ -15,6 +15,6 @@ def test_contradictory_price_limits_rejected(field,value):
 
 def test_report_discloses_cost_execution_and_metric_limits():
     values,rights=history_inputs();report=run(values,rights);html=render(report)
-    for phrase in ['未单列过户费','不按历史生效日切换','事后全日成交量','不是逐笔胜率','不强制清仓','幸存者偏差']:
+    for phrase in ['按成交日选择版本化印花税与过户费','不是统一官方费率','事后全日成交量','不是逐笔胜率','不强制清仓','幸存者偏差']:
         assert phrase in html
     assert report['effective_forward_days']==0 and report['license_authorized'] is False

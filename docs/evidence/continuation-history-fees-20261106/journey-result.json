@@ -1,0 +1,157 @@
+{
+  "fixture": "ARTIFICIAL_NOT_MARKET_DATA",
+  "receipt": {
+    "status": "COMPLETED",
+    "message": "报告已保存：/workspace/cont54-runs/history-fees-20261106/journey/中文报告.html",
+    "path": "/workspace/cont54-runs/history-fees-20261106/journey/中文报告.html",
+    "sha256": "4dc4124b8fbc44474becfb2ea38c4075513a0ea2b365023891401b34a6965e35"
+  },
+  "policy": {
+    "version": "cn_a_history_v1",
+    "coverage_from": "2015-08-01",
+    "coverage_through": "2026-11-06",
+    "market": "SH_SZ_MAINBOARD_DOMESTIC_A_SHARE",
+    "selection": "execution_date_Asia_Shanghai",
+    "transfer_fee_treatment": "included_in_commission",
+    "commission": "USER_CONFIGURED_ASSUMPTION_NOT_OFFICIAL_RATE",
+    "rounding": "ROUND_HALF_UP_TO_CNY_CENT_PER_SIMULATED_FILL_NOT_VERIFIED_BROKER_AGGREGATION",
+    "rules": [
+      {
+        "id": "stamp_2008",
+        "effective_from": "2008-09-19",
+        "effective_until_exclusive": "2023-08-28",
+        "kind": "stamp_tax",
+        "side": "SELL",
+        "rate": "0.001"
+      },
+      {
+        "id": "stamp_2023",
+        "effective_from": "2023-08-28",
+        "effective_until_exclusive": null,
+        "kind": "stamp_tax",
+        "side": "SELL",
+        "rate": "0.0005"
+      },
+      {
+        "id": "transfer_2015",
+        "effective_from": "2015-08-01",
+        "effective_until_exclusive": "2022-04-29",
+        "kind": "transfer_fee",
+        "side": "BOTH",
+        "rate": "0.00002"
+      },
+      {
+        "id": "transfer_2022",
+        "effective_from": "2022-04-29",
+        "effective_until_exclusive": null,
+        "kind": "transfer_fee",
+        "side": "BOTH",
+        "rate": "0.00001"
+      }
+    ],
+    "sources": {
+      "stamp_2008": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/200809/t20080919_76432.htm",
+      "stamp_2023": "https://shanghai.chinatax.gov.cn/zcfw/zcfgk/yhs/202308/t468451.html",
+      "transfer_2015": "https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20150912_3988866.shtml",
+      "transfer_2022": "https://jrj.wuhan.gov.cn/ynzx_57/xwzx/202204/t20220429_1964160.shtml",
+      "bundled_commission_case": "https://www.csrc.gov.cn/csrc/c105938/c905d6f8c17234a5e8c17e41de0d05e8f/content.shtml"
+    },
+    "reviewed_on": "2026-11-06",
+    "source_notes": {
+      "transfer_2022": "Wuhan government website republishes Financial News/China Financial News reporting that quotes ChinaClear notice; original issuer page not retrieved"
+    },
+    "sha256": "f4720bae6b45b144736f3abd0c5faf5b555c5e188e2899c25f06f00b5a4b7e5b"
+  },
+  "configuration": {
+    "name": "人工GUI历史样例",
+    "dataset_id": "offline-user-declared-history",
+    "configuration_version_id": null,
+    "strategy": "equal_weight",
+    "initial_cash": "100000.00",
+    "lookback": 5,
+    "top_n": 2,
+    "holding_days": 5,
+    "stop_loss": "0.08",
+    "commission_rate": "0.0004",
+    "minimum_commission": "3.00",
+    "slippage_bps": "5",
+    "train_ratio": 0.6,
+    "max_participation": "0.01",
+    "annualization_days": 252,
+    "fee_model": "cn_a_history_v1",
+    "transfer_fee_treatment": "included_in_commission"
+  },
+  "metrics": {
+    "initial_cash": "100000.00",
+    "final_equity": "107339.99",
+    "total_return": "0.07339990",
+    "max_drawdown": "0.03981869",
+    "annualized_return": "0.24996797",
+    "annualized_volatility": "0.06961161",
+    "sharpe": "3.24092753",
+    "turnover": "13.38727489",
+    "total_fees": "1794.01",
+    "trade_count": 54,
+    "win_rate": "0.56250000",
+    "annualization_days": 252,
+    "metric_definitions": {
+      "win_rate": "positive daily returns / all observed days",
+      "volatility": "sample stdev daily returns * sqrt(annualization_days)",
+      "turnover": "gross traded notional / (2 * mean daily equity)",
+      "drawdown": "positive loss fraction of NAV including initial NAV=1",
+      "cash_flow": "no external cash flows supported",
+      "annualized_return": "suppressed below 20 observations"
+    }
+  },
+  "first_trades": [
+    {
+      "date": "2025-01-03",
+      "decision_date": "2025-01-02",
+      "symbol": "SH.600000",
+      "side": "BUY",
+      "quantity": 4900,
+      "price": "10.10",
+      "notional": "49490.00",
+      "commission": "19.80",
+      "stamp_tax": "0.00",
+      "fee": "19.80",
+      "cash_after": "50490.20",
+      "reason": "equal_weight_entry",
+      "fee_model": "cn_a_history_v1",
+      "fee_trade_date": "2025-01-03",
+      "stamp_tax_rule": "stamp_2023",
+      "stamp_tax_rate": "0",
+      "transfer_fee_rule": "transfer_2022",
+      "transfer_fee_rate": "0.00001",
+      "transfer_fee": "0.49",
+      "transfer_fee_charged": "0.00",
+      "transfer_fee_treatment": "included_in_commission"
+    },
+    {
+      "date": "2025-01-03",
+      "decision_date": "2025-01-02",
+      "symbol": "SH.600036",
+      "side": "BUY",
+      "quantity": 2900,
+      "price": "17.08",
+      "notional": "49532.00",
+      "commission": "19.81",
+      "stamp_tax": "0.00",
+      "fee": "19.81",
+      "cash_after": "938.39",
+      "reason": "equal_weight_entry",
+      "fee_model": "cn_a_history_v1",
+      "fee_trade_date": "2025-01-03",
+      "stamp_tax_rule": "stamp_2023",
+      "stamp_tax_rate": "0",
+      "transfer_fee_rule": "transfer_2022",
+      "transfer_fee_rate": "0.00001",
+      "transfer_fee": "0.50",
+      "transfer_fee_charged": "0.00",
+      "transfer_fee_treatment": "included_in_commission"
+    }
+  ],
+  "old_report_unchanged": true,
+  "windows_native": false,
+  "browser_opened": false
+}

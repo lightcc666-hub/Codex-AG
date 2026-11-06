@@ -25,6 +25,9 @@ class HistoryForm(BaseModel):
     strategy:Literal['equal_weight','momentum','cash']='equal_weight'
     initial_cash:str=Field(pattern=r'^[0-9]{1,16}(?:\.[0-9]{1,12})?$')
     holding_days:int=Field(ge=1,le=252)
+    commission_rate:str = '0.0003'
+    minimum_commission:str = '5.00'
+    transfer_fee_treatment:Literal['separate','included_in_commission'] = 'separate'
     confirmed:bool
 
 @dataclass(frozen=True)
@@ -59,7 +62,9 @@ class HistoryFlow:
             if not 0<len(raw)<=limit:raise ValueError('INPUT_SIZE')
             content[key]=raw
         prepared=Prepared(uuid.uuid4().hex,output,content,{'name':form.name,'strategy':form.strategy,
-            'initial_cash':form.initial_cash,'holding_days':form.holding_days})
+            'initial_cash':form.initial_cash,'holding_days':form.holding_days,
+            'commission_rate':form.commission_rate,'minimum_commission':form.minimum_commission,
+            'fee_model':'cn_a_history_v1','transfer_fee_treatment':form.transfer_fee_treatment})
         self.active=prepared.token;self.cancelled=False
         return prepared
     def cancel(self):
@@ -82,7 +87,11 @@ def error_message(error):
     from pydantic import ValidationError
     if isinstance(error,ValidationError):return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
-    messages={'HISTORICAL_PRICES_OUTSIDE_LIMITS':'行情最高或最低价超出声明涨跌停价，请核对价格、单位与当日规则；未生成报告。','OUTPUT_EXISTS':'输出文件已存在，请选择新文件名。旧文件未覆盖。',
+    messages={'FEE_DATE_UNSUPPORTED':'税费规则仅覆盖2015-08-01至2026-11-06；所选时段缺少规则证据，未生成报告。',
+      'FEE_MARKET_UNSUPPORTED':'历史税费仅支持沪深主板境内A股，未生成报告。',
+      'FEE_BUNDLED_COMMISSION_TOO_SMALL':'声明佣金已含过户费，但佣金不足覆盖该费用；请核对佣金设置。',
+      'FEE_CONFIG_CONFLICT':'历史规则与固定税率设置冲突，请勿同时指定。',
+      'HISTORICAL_PRICES_OUTSIDE_LIMITS':'行情最高或最低价超出声明涨跌停价，请核对价格、单位与当日规则；未生成报告。','OUTPUT_EXISTS':'输出文件已存在，请选择新文件名。旧文件未覆盖。',
       'HISTORICAL_PERMISSION_REQUIRED':'请勾选本次研究许可确认；样本检查许可不能代替回测许可。',
       'INPUT_FILE_REQUIRED':'请选择全部五个有效文件。', 'INPUT_SIZE':'输入文件为空或超过标注的大小上限。',
       'HTML_OUTPUT_REQUIRED':'报告文件名必须以 .html 结尾。','OUTPUT_DIRECTORY_REQUIRED':'请选择已存在的输出文件夹。',

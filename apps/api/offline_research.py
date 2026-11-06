@@ -40,6 +40,14 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         raise ValueError('SOURCE_REQUIRED')
     if not isinstance(config, dict) or {'dataset_id', 'configuration_version_id'} & config.keys():
         raise ValueError('OFFLINE_CONFIG_ID_FORBIDDEN')
+    config = dict(config)
+    fee_model = config.pop('fee_model', 'cn_a_history_v1' if historical else 'legacy_fixed_v1')
+    transfer_treatment = config.pop('transfer_fee_treatment', 'separate')
+    from .historical_fees import HistoricalFees
+    if fee_model not in ('cn_a_history_v1','legacy_fixed_v1'):raise ValueError('FEE_MODEL_INVALID')
+    if fee_model == 'legacy_fixed_v1' and transfer_treatment != 'separate':raise ValueError('FEE_CONFIG_CONFLICT')
+    if fee_model == 'cn_a_history_v1' and 'stamp_tax' in config:raise ValueError('FEE_CONFIG_CONFLICT')
+    fee_policy = HistoricalFees(transfer_treatment) if fee_model == 'cn_a_history_v1' else None
     for key in ('initial_cash','stop_loss','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation'):
         if key in config and (not isinstance(config[key],str) or not re.fullmatch(r'[0-9]{1,16}(?:\.[0-9]{1,12})?',config[key])):
             raise ValueError('OFFLINE_DECIMAL_FORMAT')
@@ -72,11 +80,11 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         and day['exchange'] in exchanges and rows[0]['date'] <= day['date'] <= rows[-1]['date']})
     if len(sessions) < 2:
         raise ValueError('RESEARCH_HISTORY_TOO_SHORT')
-    results = {strategy:simulate(rows, {**settings, 'strategy':strategy}, spec.synthetic, sessions)
+    results = {strategy:simulate(rows, {**settings, 'strategy':strategy}, spec.synthetic, sessions, fee_policy=fee_policy)
                for strategy in set((settings['strategy'], 'cash', 'equal_weight'))}
     identity = _source_identity()
     identity['offline_modules'] = {name:digest(Path(__file__).with_name(name).read_bytes())
-        for name in ('offline_research.py','sample_inspection.py','raw_normalization.py','reference_data.py')}
+        for name in ('offline_research.py','sample_inspection.py','raw_normalization.py','reference_data.py','historical_fees.py')}
     identity['offline_code_sha256'] = digest(identity['offline_modules'])
     result = {'schema_version':'offline-synthetic-research-v1', 'status':'COMPLETED',
         'mode':'OFFLINE_SYNTHETIC_RESEARCH', 'synthetic':True, 'published':False,
@@ -100,8 +108,12 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
             '历史回测不是前向观察，不创建模拟账户，不授权真实行情接入或实盘',
             '仅支持原始价与无公司行为的日线样本；缺涨跌停价格、公司行为或复权数据拒绝研究',
             *result['warnings'][1:3]]
+    result['fee_policy'] = fee_policy.manifest() if fee_policy else {'version':'legacy_fixed_v1','commission':'USER_CONFIGURED_ASSUMPTION_NOT_OFFICIAL_RATE','stamp_tax':settings['stamp_tax'],'transfer_fee':'NOT_MODELED'}
+    result['configuration'].update(fee_model=fee_model,transfer_fee_treatment=transfer_treatment)
+    if fee_policy:
+        result['configuration'].pop('stamp_tax',None)
     result['warnings'].extend([
-        '费用仅计配置佣金（按成交笔数应用最低佣金）和卖出印花税；未单列过户费，费率固定且不按历史生效日切换，不等于券商交割单费用',
+        ('按成交日选择版本化印花税与过户费；佣金及最低佣金是用户配置假设，不是统一官方费率；过户费处理方式为 '+transfer_treatment+'，请核对是否已包含在佣金中。逐笔四舍五入至分仅为模型假设，不等于券商交割单费用' if fee_policy else '费用仅计配置佣金（按成交笔数应用最低佣金）和卖出印花税；未单列过户费，费率固定且不按历史生效日切换，不等于券商交割单费用'),
         '信号在声明可用时点不晚于当日18:00时形成，次交易日按开盘价加减滑点估算；滑点是等效成本，可超出日线高低价，不是可验证的逐笔成交价格',
         '成交量上限使用事后全日成交量，不能证明开盘时可成交数量；触及买入涨停或卖出跌停价一律阻断，未模拟排队与盘中开板',
         '主数据仅支持沪深主板；100股整手、无初始持仓，不支持科创板、创业板、北交所及零股处理；无涨跌幅限制日缺少适用模型',

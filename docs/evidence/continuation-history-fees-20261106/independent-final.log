@@ -1,0 +1,52 @@
+...............FF                                                        [100%]
+=================================== FAILURES ===================================
+_ test_gui_cost_mapping_actual_report_and_reconfirmation[\u8fc7\u6237\u8d39\u53e6\u6536-separate] _
+
+tmp_path = PosixPath('/workspace/cont54-runs/history-fees-review-20261106/temp-final/test_gui_cost_mapping_actual_r0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1258fe0410>
+label = '过户费另收', treatment = 'separate'
+
+    @pytest.mark.parametrize('label,treatment',[('过户费另收','separate'),('佣金已含过户费','included_in_commission')])
+    def test_gui_cost_mapping_actual_report_and_reconfirmation(tmp_path,monkeypatch,label,treatment):
+        from test_history_gui import form,window
+        values=form(tmp_path)
+        values.update(commission_rate='0.0004',minimum_commission='6.00',transfer_fee_treatment=label)
+        w=window(values,monkeypatch);w.start()
+        prepared,result,error=w.messages.get_nowait()
+        assert error is None
+        assert prepared.config['transfer_fee_treatment']==treatment
+        assert result['fee_policy']['transfer_fee_treatment']==treatment
+>       assert result['config']['commission_rate']=='0.0004' and result['config']['minimum_commission']=='6.00'
+E       KeyError: 'config'
+
+tests/test_independent_history_fees.py:105: KeyError
+_ test_gui_cost_mapping_actual_report_and_reconfirmation[\u4f63\u91d1\u5df2\u542b\u8fc7\u6237\u8d39-included_in_commission] _
+
+tmp_path = PosixPath('/workspace/cont54-runs/history-fees-review-20261106/temp-final/test_gui_cost_mapping_actual_r1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f1258c3dd00>
+label = '佣金已含过户费', treatment = 'included_in_commission'
+
+    @pytest.mark.parametrize('label,treatment',[('过户费另收','separate'),('佣金已含过户费','included_in_commission')])
+    def test_gui_cost_mapping_actual_report_and_reconfirmation(tmp_path,monkeypatch,label,treatment):
+        from test_history_gui import form,window
+        values=form(tmp_path)
+        values.update(commission_rate='0.0004',minimum_commission='6.00',transfer_fee_treatment=label)
+        w=window(values,monkeypatch);w.start()
+        prepared,result,error=w.messages.get_nowait()
+        assert error is None
+        assert prepared.config['transfer_fee_treatment']==treatment
+        assert result['fee_policy']['transfer_fee_treatment']==treatment
+>       assert result['config']['commission_rate']=='0.0004' and result['config']['minimum_commission']=='6.00'
+E       KeyError: 'config'
+
+tests/test_independent_history_fees.py:105: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_history_fees.py::test_gui_cost_mapping_actual_report_and_reconfirmation[\u8fc7\u6237\u8d39\u53e6\u6536-separate]
+FAILED tests/test_independent_history_fees.py::test_gui_cost_mapping_actual_report_and_reconfirmation[\u4f63\u91d1\u5df2\u542b\u8fc7\u6237\u8d39-included_in_commission]
+2 failed, 15 passed, 1 warning in 0.33s
