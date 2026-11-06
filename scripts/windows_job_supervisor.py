@@ -103,7 +103,7 @@ class JobSupervisorCandidate:
 
 class CandidateJournal:
     """Exclusive durable synthetic receipts, not trusted native recovery evidence."""
-    def __init__(self,directory):
+    def __init__(self,directory,*,handshake=False):
         self.pid=os.getpid();self.lock=threading.RLock()
         from apps.api.release_runtime import safe_directory
         from apps.api.workbench_writer import require_owner,owner_session
@@ -111,7 +111,8 @@ class CandidateJournal:
         self.directory.mkdir(parents=True,exist_ok=True)
         self.owner_session=owner_session(self.directory)
         from scripts.local_evidence_pins import LocalEvidencePins
-        self.pins=LocalEvidencePins(self.directory)
+        self.handshake=handshake
+        self.pins=LocalEvidencePins(self.directory,max_files=5 if handshake else 4)
         self.session=None;self.sequence=0;self.previous='GENESIS'
     @serialized
     def append(self,receipt):
@@ -128,7 +129,7 @@ class CandidateJournal:
                 or not isinstance(receipt.get('session'),str) or not re.fullmatch('[a-f0-9]{32}',receipt.get('session',''))
                 or self.session is not None and receipt['session']!=self.session):
             raise SupervisorBlocked('JOB_JOURNAL_SCOPE_INVALID')
-        order=('INTENT','BOUND_SUSPENDED','JOB_EMPTY_OBSERVED')
+        order=('INTENT','BOUND_SUSPENDED','READY','JOB_EMPTY_OBSERVED') if self.handshake else ('INTENT','BOUND_SUSPENDED','JOB_EMPTY_OBSERVED')
         if self.sequence>=len(order) or receipt.get('state')!=order[self.sequence]:raise SupervisorBlocked('JOB_JOURNAL_SEQUENCE_INVALID')
         value={'receipt':receipt,'sequence':self.sequence,'previous_sha256':self.previous}
         encoded=canonical(value)

@@ -12,9 +12,12 @@ class EvidenceChanged(RuntimeError):
 
 
 class LocalEvidencePins:
-    def __init__(self, directory):
+    def __init__(self, directory, *, max_files=4):
         if sys.platform != 'linux':
             raise EvidenceChanged('EVIDENCE_NATIVE_PERSISTENCE_UNVERIFIED')
+        if type(max_files) is not int or max_files not in (4, 5):
+            raise EvidenceChanged('EVIDENCE_FILE_LIMIT_INVALID')
+        self.max_files = max_files
         self.pid = os.getpid()
         self.directory = safe_directory(directory)
         self.owner = owner_session(self.directory)
@@ -52,7 +55,7 @@ class LocalEvidencePins:
 
     def bind(self, name, content):
         self.check()
-        if '/' in name or '\\' in name or name in ('', '.', '..') or name in self.files or len(self.files) >= 4:
+        if '/' in name or '\\' in name or name in ('', '.', '..') or name in self.files or len(self.files) >= self.max_files:
             raise EvidenceChanged('EVIDENCE_BINDING_INVALID')
         if len(content) > 65536:
             raise EvidenceChanged('EVIDENCE_SIZE_LIMIT')

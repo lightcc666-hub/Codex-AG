@@ -1,0 +1,92 @@
+...F.F                                                                   [100%]
+=================================== FAILURES ===================================
+______________ test_ready_binding_and_persist_before_go[oversize] ______________
+
+tmp_path = PosixPath('/workspace/cont54-runs/job-handshake-review-20261106/pytest/test_ready_binding_and_persist3')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f37c64f47d0>
+mode = 'oversize'
+
+    @pytest.mark.parametrize('mode',['valid','wrong_role_digest','eof','oversize','persist_failure'])
+    def test_ready_binding_and_persist_before_go(tmp_path,monkeypatch,mode):
+        left,right=socket.socketpair();right.settimeout(3);seen=[];errors=[]
+        with RuntimeWriter(tmp_path/'control'):
+            api=JobDouble();s=WorkerServiceCandidate(tmp_path/'data',control_directory=tmp_path/'control',_api=api,handshake_channel=left)
+            original=s.journal.append
+            def append(receipt):
+                if mode=='persist_failure' and receipt['state']=='READY':raise OSError('synthetic READY fsync failure')
+                return original(receipt)
+            monkeypatch.setattr(s.journal,'append',append)
+            def peer():
+                try:
+                    packet=json.loads(right.recv(16384));binding=packet['binding']
+                    assert s.journal.sequence==2 and 'resume' in api.calls
+                    assert binding['role']=='worker' and binding['process']==s.result['process']
+                    if mode=='eof':right.close();return
+                    altered=dict(binding)
+                    if mode=='wrong_role_digest':altered['role']='api'
+                    response=canonical({'state':'READY','nonce':binding['nonce'],'binding_sha256':sha(altered)})+b'\n'
+                    if mode=='oversize':response=b'x'*16385+b'\n'
+                    right.sendall(response)
+                    data=right.recv(16384)
+                    if data:
+                        seen.append(json.loads(data));assert s.journal.sequence==3
+                except BaseException as exc:errors.append(exc)
+                finally:right.close()
+            t=threading.Thread(target=peer);t.start()
+            try:
+                if mode=='valid':
+                    s.start('a'*32,r'C:\trusted\python.exe',r'C:\trusted',{})
+                    assert s.ready
+                else:
+                    with pytest.raises(Exception):s.start('a'*32,r'C:\trusted\python.exe',r'C:\trusted',{})
+                    assert not s.ready and api.closed
+                t.join(4);assert not t.is_alive()
+>               assert not errors,errors
+E               AssertionError: [ConnectionResetError(104, 'Connection reset by peer')]
+E               assert not [ConnectionResetError(104, 'Connection reset by peer')]
+
+tests/test_independent_job_handshake.py:46: AssertionError
+__________ test_controller_rejects_changed_pid_before_touching_locks ___________
+
+tmp_path = PosixPath('/workspace/cont54-runs/job-handshake-review-20261106/pytest/test_controller_rejects_change0')
+
+    def test_controller_rejects_changed_pid_before_touching_locks(tmp_path):
+        class ForbiddenLock:
+            def __enter__(self):raise AssertionError('inherited lock touched before PID rejection')
+            def __exit__(self,*a):pass
+        with RuntimeWriter(tmp_path/'control'):
+            services=[];peers=[]
+            for role in ('api','worker'):
+                a,b=socket.socketpair();peers.append(b)
+                s=WorkerServiceCandidate(tmp_path/'data',control_directory=tmp_path/'control',role=role,_api=JobDouble(),handshake_channel=a)
+                services.append(s)
+            old=[(s.pid,s.lock) for s in services]
+            try:
+                for s in services:s.pid=os.getpid()+1;s.lock=ForbiddenLock()
+                with pytest.raises(SupervisorBlocked,match='PROCESS_CHANGED'):
+>                   start_job_candidates(services,{'api':{},'worker':{}})
+
+tests/test_independent_job_handshake.py:67: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/persistent_supervision.py:111: in start_job_candidates
+    for s in sorted(services,key=lambda s:s.role):locks.enter_context(s.lock)
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:526: in enter_context
+    result = _enter(cm)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_independent_job_handshake.test_controller_rejects_changed_pid_before_touching_locks.<locals>.ForbiddenLock object at 0x7f37c64f56d0>
+
+>   def __enter__(self):raise AssertionError('inherited lock touched before PID rejection')
+E   AssertionError: inherited lock touched before PID rejection
+
+tests/test_independent_job_handshake.py:55: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_job_handshake.py::test_ready_binding_and_persist_before_go[oversize]
+FAILED tests/test_independent_job_handshake.py::test_controller_rejects_changed_pid_before_touching_locks
+2 failed, 4 passed, 1 warning in 0.15s

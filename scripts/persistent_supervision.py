@@ -95,3 +95,46 @@ def supervise_job_candidates(services, stop_event, *, interval=0.1):
                 with s.lock:s.serving=False
     return {'observations':observations,'cleanup':cleanup,'native_windows_verified':False,
             'tree_exit_proven':False,'recovery_allowed':False,'backend':'TEST_DOUBLE'}
+
+
+def start_job_candidates(services, requests):
+    """Closed two-role controller: only restricted synthetic handshake channels.
+
+    Native backends and business entry points remain blocked independently.
+    Durable role intents refuse adoption after restart; no recovery override.
+    """
+    from scripts.windows_job_supervisor import SupervisorBlocked
+    if (len(services)!=2 or {s.role for s in services}!={'api','worker'}
+            or set(requests)!={'api','worker'}):raise SupervisorBlocked('JOB_CONTROLLER_ROLES_INVALID')
+    import os
+    if any(s.pid!=os.getpid() or s.supervisor.pid!=os.getpid() for s in services):
+        raise SupervisorBlocked('JOB_SUPERVISOR_PROCESS_CHANGED')
+    from contextlib import ExitStack
+    with ExitStack() as locks:
+        for s in sorted(services,key=lambda s:s.role):locks.enter_context(s.lock)
+        return _start_locked_job_candidates(services,requests)
+
+
+def _start_locked_job_candidates(services,requests):
+    from scripts.windows_job_supervisor import SupervisorBlocked
+    first=services[0]
+    for s in services:
+        if (s.channel is None or s.request is not None or s.serving or s.failed
+                or s.supervisor.state!='NEW' or s.control!=first.control
+                or s.runtime!=first.runtime or s.owner!=first.owner):
+            raise SupervisorBlocked('JOB_CONTROLLER_SCOPE_INVALID')
+    try:
+        for s in sorted(services,key=lambda s:s.role):
+            s._check()
+            s.start(**requests[s.role])
+            if not s.ready:raise SupervisorBlocked('JOB_CONTROLLER_UNBOUND')
+        for s in services:s._check()
+        return {'state':'SYNTHETIC_READY','roles':['api','worker'],'backend':'TEST_DOUBLE',
+                'tree_exit_proven':False,'native_windows_verified':False,'recovery_allowed':False}
+    except BaseException:
+        for s in services:
+            try:s.supervisor.abort()
+            except BaseException:pass
+            try:s.close()
+            except BaseException:pass
+        raise
