@@ -1,0 +1,52 @@
+{
+  "id": "windows-offline-entry-20261106",
+  "requirements": [
+    "离线安装入口",
+    "明确Windows门禁",
+    "只读前置检查"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "dcec3132"
+  ],
+  "allowed_paths": [
+    "scripts/install.ps1",
+    "scripts/start.ps1",
+    "scripts/install_locked_dependencies.py",
+    "scripts/manage.py",
+    "scripts/first_use_readiness.py",
+    "tests",
+    "README.md",
+    "docs"
+  ],
+  "outputs": [
+    "offline mode entrypoints",
+    "early workbench rejection",
+    "isolated pip invocation",
+    "Chinese guidance"
+  ],
+  "acceptance": [
+    "no Windows workbench launch",
+    "no implicit old environment reinstall",
+    "no runtime on blocked request",
+    "offline no frontend requirement"
+  ],
+  "budget": {
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "would enable Windows production",
+    "native proof unavailable"
+  ],
+  "dependencies": [
+    "PowerShell and native Windows unavailable"
+  ],
+  "status": "DONE",
+  "completed_scope": "Implementation Linux branch tests and static PowerShell review",
+  "blocked_scope": "Native Windows installation and execution",
+  "evidence": [
+    "RESULT.md",
+    "source-final.log"
+  ]
+}

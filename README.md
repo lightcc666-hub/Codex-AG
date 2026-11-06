@@ -20,15 +20,14 @@
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。
 
-当前 `release-manager.py` 受管升级、回滚与恢复控制器明确拒绝 Windows，仍需安全锁、文件/进程适配和真机验收。下列 PowerShell 脚本是原 checkout 研究入口，不代表新发布控制器已支持 Windows；详见 [Windows 首发差距](docs/continuation/cont30/WINDOWS-GAPS.md)。
+当前 `release-manager.py` 受管升级、回滚与恢复控制器明确拒绝 Windows，仍需安全锁、文件/进程适配和真机验收。下列 PowerShell 脚本仅准备独立离线候选，默认工作台启动明确拒绝，不代表发布控制器已支持 Windows；详见 [Windows 首发差距](docs/continuation/cont30/WINDOWS-GAPS.md)。
 
 Windows PowerShell：
 
 ```powershell
-# 已安装 Python 3.12 / Node 24 后，在解压目录中运行
-# 如果尚无 corepack，请先 npm install -g corepack
-.\scripts\install.ps1
-.\scripts\start.ps1
+# 仅需 Python 3.12；原生 Windows 尚未验收，不需要 Node
+.\scripts\install.ps1 -Mode OfflineResearch
+.\scripts\start.ps1 -Mode OfflineResearch -OutputPath offline-report.json -ConfirmSyntheticResearch
 ```
 
 Linux：
@@ -39,9 +38,9 @@ bash scripts/install.sh
 bash scripts/start.sh
 ```
 
-启动脚本会同时启动 API 与独立研究 worker，在本机控制台显示登录令牌。浏览器打开 `http://127.0.0.1:8000` 并粘贴令牌。令牌仅保存在当前浏览器会话；勿分享 `var/auth_tokens.json`。数据默认存于项目 `var/`，可用 `ASHARE_VAR_DIR` 指向独立本地目录。
+上述 Linux 启动脚本会同时启动 API 与独立研究 worker，在本机控制台显示登录令牌。浏览器打开 `http://127.0.0.1:8000` 并粘贴令牌。令牌仅保存在当前浏览器会话；勿分享 `var/auth_tokens.json`。数据默认存于项目 `var/`，可用 `ASHARE_VAR_DIR` 指向独立本地目录。
 
-停止进程：运行 `scripts/stop.ps1` 或 `bash scripts/stop.sh`。这与界面中“停止新增风险”不同；后者是持久业务状态，重启不会解除。
+离线命令不留后台进程，无需停止。Linux工作台停止进程：运行 `bash scripts/stop.sh`。这与界面中“停止新增风险”不同；后者是持久业务状态，重启不会解除。
 
 ## 导入前检查供应商样本
 

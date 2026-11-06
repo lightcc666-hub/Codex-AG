@@ -17,10 +17,11 @@ python3.12 -m venv .venv
 Windows PowerShell候选命令（尚未原生验收；不是工作台启动入口）：
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --index-url https://pypi.org/simple -r requirements.lock
-.\.venv\Scripts\python.exe scripts/offline-research.py --example --output offline-report.json --confirm-self-authored-research
+.\scripts\install.ps1 -Mode OfflineResearch
+.\scripts\start.ps1 -Mode OfflineResearch -OutputPath offline-report.json -ConfirmSyntheticResearch
 ```
+
+PowerShell安装器遇到已有`.venv`只做检查，不重新安装；不兼容时保留环境并要求新目录。默认`start.ps1`拒绝完整工作台；`manage.py start/backup/restore`在Windows创建运行目录前拒绝。`manage.py check --mode offline-research`只核验Python、锁依赖与附带文件，不探测队列或要求前端。PowerShell语法与原生行为仍需Windows实机验证；不要修改执行策略绕过系统限制。
 
 `--example` 使用仓库软件自编样本，保留原件摘要、许可声明和数据完整性检查；确认参数只允许本次合成研究，不声明供应商授权。成功返回JSON中文提示与退出码0，本轮实际结果为80个样本会话、54笔模拟成交、0个真实前向观察日。输出报告包含 `configuration`、`result.metrics`、`result.equity_curve`、`result.trades` 及两组对照；这不是账户、实盘收益或策略有效性证明。
 

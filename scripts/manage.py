@@ -315,11 +315,15 @@ def diagnose_services(root):
 def main():
     parser=argparse.ArgumentParser(description='衡川量化本地服务管理')
     parser.add_argument('action',choices=['check','start','stop','status','diagnose','backup','restore','token'])
+    parser.add_argument('--mode',choices=['workbench','offline-research'],default='workbench')
     parser.add_argument('--source');parser.add_argument('--target');args=parser.parse_args()
+    if args.mode!='workbench' and args.action!='check':parser.error('--mode 仅适用于 check')
+    if sys.platform=='win32' and args.action in ('start','backup','restore'):
+        raise SystemExit('WINDOWS_WORKBENCH_NOT_VALIDATED：完整工作台、备份迁移入口保持关闭；请用 check --mode offline-research 检查离线候选')
     root=Path(os.getenv('ASHARE_VAR_DIR',ROOT/'var')).resolve()
     if args.action=='check':
         from first_use_readiness import inspect_checkout,display
-        report=inspect_checkout(ROOT);display(report)
+        report=inspect_checkout(ROOT,mode=args.mode);display(report)
         raise SystemExit(2 if report['status']=='BLOCKED' else 0)
     if args.action not in ('status','diagnose'):root.mkdir(parents=True,exist_ok=True)
     pidfile=root/'processes.json'

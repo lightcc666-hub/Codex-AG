@@ -1,0 +1,61 @@
+.FFF....................                                                 [100%]
+=================================== FAILURES ===================================
+________ test_windows_workbench_guard_precedes_runtime_creation[start] _________
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-offline-entry-20261106/pytest-retry/test_windows_workbench_guard_p0')
+action = 'start'
+
+    @pytest.mark.parametrize('action',['start','backup','restore'])
+    def test_windows_workbench_guard_precedes_runtime_creation(tmp_path,action):
+        root=tmp_path/'untouched'
+        code="import runpy,sys;ns=runpy.run_path(%r);sys.platform='win32';sys.argv=['manage.py',%r];ns['main']()" % (str(ROOT/'scripts/manage.py'),action)
+        r=subprocess.run([sys.executable,'-c',code],env={**os.environ,'ASHARE_VAR_DIR':str(root)},capture_output=True,text=True,timeout=10)
+>       assert r.returncode!=0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in r.stderr
+E       assert (1 != 0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n')
+E        +  where 1 = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').returncode
+E        +  and   'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n' = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').stderr
+
+tests/test_windows_offline_entry.py:37: AssertionError
+________ test_windows_workbench_guard_precedes_runtime_creation[backup] ________
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-offline-entry-20261106/pytest-retry/test_windows_workbench_guard_p1')
+action = 'backup'
+
+    @pytest.mark.parametrize('action',['start','backup','restore'])
+    def test_windows_workbench_guard_precedes_runtime_creation(tmp_path,action):
+        root=tmp_path/'untouched'
+        code="import runpy,sys;ns=runpy.run_path(%r);sys.platform='win32';sys.argv=['manage.py',%r];ns['main']()" % (str(ROOT/'scripts/manage.py'),action)
+        r=subprocess.run([sys.executable,'-c',code],env={**os.environ,'ASHARE_VAR_DIR':str(root)},capture_output=True,text=True,timeout=10)
+>       assert r.returncode!=0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in r.stderr
+E       assert (1 != 0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n')
+E        +  where 1 = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').returncode
+E        +  and   'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n' = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').stderr
+
+tests/test_windows_offline_entry.py:37: AssertionError
+_______ test_windows_workbench_guard_precedes_runtime_creation[restore] ________
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-offline-entry-20261106/pytest-retry/test_windows_workbench_guard_p2')
+action = 'restore'
+
+    @pytest.mark.parametrize('action',['start','backup','restore'])
+    def test_windows_workbench_guard_precedes_runtime_creation(tmp_path,action):
+        root=tmp_path/'untouched'
+        code="import runpy,sys;ns=runpy.run_path(%r);sys.platform='win32';sys.argv=['manage.py',%r];ns['main']()" % (str(ROOT/'scripts/manage.py'),action)
+        r=subprocess.run([sys.executable,'-c',code],env={**os.environ,'ASHARE_VAR_DIR':str(root)},capture_output=True,text=True,timeout=10)
+>       assert r.returncode!=0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in r.stderr
+E       assert (1 != 0 and 'WINDOWS_WORKBENCH_NOT_VALIDATED' in 'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n')
+E        +  where 1 = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').returncode
+E        +  and   'Traceback (most recent call last):\n  File "<string>", line 1, in <module>\n  File "/workspace/Codex-AG-action-pit/sc...ib/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n' = CompletedProcess(args=['/workspace/Codex-AG-action-pit/.venv/bin/python', '-c', "import runpy,sys;ns=runpy.run_path('/...b/python3.12/shutil.py", line 44, in <module>\n    import _winapi\nModuleNotFoundError: No module named \'_winapi\'\n').stderr
+
+tests/test_windows_offline_entry.py:37: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_windows_offline_entry.py::test_windows_workbench_guard_precedes_runtime_creation[start]
+FAILED tests/test_windows_offline_entry.py::test_windows_workbench_guard_precedes_runtime_creation[backup]
+FAILED tests/test_windows_offline_entry.py::test_windows_workbench_guard_precedes_runtime_creation[restore]
+3 failed, 21 passed, 1 warning in 3.62s

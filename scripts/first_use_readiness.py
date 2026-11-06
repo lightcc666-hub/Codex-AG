@@ -9,7 +9,8 @@ import re
 import sys
 
 
-def inspect_checkout(root):
+def inspect_checkout(root, mode="workbench"):
+    if mode not in ("workbench", "offline-research"):raise ValueError("UNKNOWN_CHECK_MODE")
     root=Path(root)
     checks=[]
     def add(name,ok,detail,next_step):
@@ -43,6 +44,21 @@ def inspect_checkout(root):
     except (OSError,ValueError):
         missing=['lock_unreadable']
         add('python_dependencies',False,'依赖锁缺失或格式不支持','恢复完整源码与 requirements.lock，不跳过锁文件。')
+    if mode=='offline-research':
+        expected=['scripts/offline-research.py','apps/api/offline_research.py']+[
+            'examples/offline-research/'+name for name in ('sample.json','reference.json','license.txt','declaration.json','config.json')]
+        add('offline_inputs',all((root/name).is_file() for name in expected),
+            '离线入口及附带文件存在；原件摘要与许可仍在实际计算时核验', '恢复完整候选源码和附带样本，不跳过原件校验。')
+        blocked=any(c['status']=='BLOCKED' for c in checks)
+        return {'status':'BLOCKED' if blocked else 'OFFLINE_RESEARCH_PREREQUISITES_PRESENT',
+            'checks':checks,'platform':sys.platform,'mode':mode,
+            'next_steps':[] if blocked else ['使用 offline-research.py --example --output 新报告.json --confirm-self-authored-research；不启动工作台'],
+            'limits':['仅离线合成研究；不需要Node或队列','Windows原生执行未验收；检查通过不是平台验收',
+                '不创建账户、不迁移旧数据、不接真实行情或实盘'],
+            'windows_native_verified':False,'real_observation_days':0,'live_enabled':False}
+    if windows:
+        add('windows_workbench',False,'WINDOWS_WORKBENCH_NOT_VALIDATED',
+            '完整工作台保持关闭；可用 check --mode offline-research 检查独立离线候选。')
     index=root/'apps/web/dist/index.html'
     assets=root/'apps/web/dist/assets'
     built=index.is_file() and assets.is_dir() and any(p.is_file() for p in assets.glob('*.js'))
