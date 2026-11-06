@@ -1,0 +1,33 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________ test_pending_retry_never_switches_authenticated_identity ___________
+
+    def test_pending_retry_never_switches_authenticated_identity():
+        result=subprocess.run(['node','-e',SCRIPT],cwd=ROOT/'apps/web',capture_output=True,text=True,timeout=20)
+>       assert result.returncode==0,result.stdout+result.stderr
+E       AssertionError: AssertionError [ERR_ASSERTION]: identity changed: unknown original must not create another request
+E         
+E         2 !== 1
+E         
+E             at [eval]:18:327 {
+E           generatedMessage: false,
+E           code: 'ERR_ASSERTION',
+E           actual: 2,
+E           expected: 1,
+E           operator: 'strictEqual',
+E           diff: 'simple'
+E         }
+E         
+E       assert 1 == 0
+E        +  where 1 = CompletedProcess(args=['node', '-e', "\nconst fs=require('fs'),ts=require('./node_modules/typescript'),Module=require(...ge: false,\n  code: 'ERR_ASSERTION',\n  actual: 2,\n  expected: 1,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n").returncode
+
+tests/test_independent_library_candidate.py:28: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_library_candidate.py::test_pending_retry_never_switches_authenticated_identity
+1 failed, 1 warning in 0.30s
