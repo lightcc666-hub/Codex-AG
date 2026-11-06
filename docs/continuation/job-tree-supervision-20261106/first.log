@@ -1,0 +1,34 @@
+F...........................................................             [100%]
+=================================== FAILURES ===================================
+_______________ test_hold_both_jobs_until_last_descendant_exits ________________
+
+tmp_path = PosixPath('/workspace/cont54-runs/job-tree-supervision-20261106/pytest/test_hold_both_jobs_until_last0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd5db612150>
+
+    def test_hold_both_jobs_until_last_descendant_exits(tmp_path,monkeypatch):
+        from scripts import persistent_supervision as module
+        with RuntimeWriter(tmp_path/'control'):
+            services,apis=pair(tmp_path)
+            # API root exited, but a PDF parser descendant remains alive.
+            apis[0].exit=0;apis[0].total=2;apis[0].active=1
+            waits=[]
+            def tick(_):
+                waits.append(1)
+                assert not any(a.closed for a in apis)
+                assert 'terminate_job' in apis[1].calls
+                if len(waits)==1:
+                    apis[1].exit=0;apis[1].total=3;apis[1].active=0
+                else:apis[0].active=0
+>           monkeypatch.setattr(module.time,'sleep',tick)
+E           AttributeError: module 'scripts.persistent_supervision' has no attribute 'time'
+
+tests/test_job_tree_supervision.py:33: AttributeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_job_tree_supervision.py::test_hold_both_jobs_until_last_descendant_exits
+1 failed, 59 passed, 1 warning in 0.51s

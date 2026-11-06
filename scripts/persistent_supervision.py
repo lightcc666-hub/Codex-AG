@@ -1,6 +1,7 @@
 """Foreground root supervision. Unknown descendant exit permanently blocks reuse."""
 import signal
 import threading
+import time
 from apps.api.workbench_writer import RuntimeWriter,require_owner
 
 
@@ -41,3 +42,56 @@ def supervise(root,pidfile):
                 for sig,handler in previous.items():signal.signal(sig,handler)
     # Never remove the record: root exit is not descendant containment evidence.
     raise SystemExit('SUPERVISION_TREE_EXIT_UNPROVEN：监督已结束，记录保留，禁止自动恢复。')
+
+
+def supervise_job_candidates(services, stop_event, *, interval=0.1):
+    """Existing Windows Job candidates; never native admission or recovery proof.
+
+    Keep every Job handle until all scopes are observed empty on normal shutdown.
+    Fault cleanup may close/kill, but cannot turn an unknown scope into exit proof.
+    """
+    import os
+    from contextlib import ExitStack
+    from scripts.windows_job_supervisor import SupervisorBlocked
+    if not services or not isinstance(interval,(int,float)) or not .01<=interval<=5:
+        raise SupervisorBlocked('JOB_GROUP_INVALID')
+    roles=[s.role for s in services]
+    if len(set(roles))!=len(roles) or set(roles)-{'api','worker'}:
+        raise SupervisorBlocked('JOB_GROUP_ROLES_INVALID')
+    first=services[0]
+    for s in services:
+        if (s.pid!=os.getpid() or s.supervisor.api.backend_kind!='TEST_DOUBLE'
+                or s.control!=first.control or s.runtime!=first.runtime or s.owner!=first.owner):
+            raise SupervisorBlocked('JOB_GROUP_SCOPE_INVALID')
+    ordered=sorted(services,key=lambda s:s.role)
+    with ExitStack() as stack:
+        for s in ordered:stack.enter_context(s.lock)
+        for s in ordered:
+            if s.serving or s.failed or s.supervisor.state!='RUNNING':
+                raise SupervisorBlocked('WORKER_SERVICE_NOT_RUNNABLE')
+        for s in ordered:s.serving=True
+    observations={};cleanup={};cancelled=False;completed=False
+    try:
+        while True:
+            if stop_event.is_set():cancelled=True
+            for s in ordered:
+                s._check()
+                if observations.get(s.role,{}).get('state')=='JOB_EMPTY_OBSERVED':continue
+                if cancelled and s.supervisor.state=='RUNNING':result=s.cancel()
+                else:result=s.poll()
+                observations[s.role]=result
+                if result.get('root_exited') or result['state']=='JOB_EMPTY_OBSERVED':cancelled=True
+            if all(observations.get(s.role,{}).get('state')=='JOB_EMPTY_OBSERVED' for s in ordered):
+                completed=True;break
+            time.sleep(interval)
+    finally:
+        for s in ordered:
+            try:
+                if not completed:s.supervisor.abort()
+                cleanup[s.role]=s.close()
+            except BaseException:
+                cleanup[s.role]={'state':'CLEANUP_REQUIRED','recovery_allowed':False}
+            finally:
+                with s.lock:s.serving=False
+    return {'observations':observations,'cleanup':cleanup,'native_windows_verified':False,
+            'tree_exit_proven':False,'recovery_allowed':False,'backend':'TEST_DOUBLE'}

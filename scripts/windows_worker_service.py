@@ -10,16 +10,22 @@ from scripts.windows_job_supervisor import CandidateJournal, JobSupervisorCandid
 
 
 class WorkerServiceCandidate:
-    def __init__(self, runtime, *, _api=None):
+    def __init__(self, runtime, *, _api=None, role="worker", control_directory=None):
+        if role not in ('api','worker'):raise SupervisorBlocked('JOB_ROLE_INVALID')
+        if role=='api' and control_directory is None:raise SupervisorBlocked('JOB_CONTROL_DOMAIN_REQUIRED')
+        self.role=role
         # Reject native backends before creating files or acquiring any resources.
         self.supervisor = JobSupervisorCandidate(persist=self._persist, _api=_api)
         self.pid = os.getpid()
         self.lock = threading.RLock()
         self.runtime = safe_directory(runtime)
-        self.owner = owner_session(self.runtime)
+        self.control = safe_directory(control_directory) if control_directory is not None else self.runtime
+        if control_directory is not None and (self.control==self.runtime or self.control.is_relative_to(self.runtime) or self.runtime.is_relative_to(self.control)):
+            raise SupervisorBlocked('JOB_CONTROL_DOMAIN_INVALID')
+        self.owner = owner_session(self.control)
         if not self.owner:
             raise SupervisorBlocked('WORKER_SERVICE_OWNER_REQUIRED')
-        self.directory = safe_directory(self.runtime / 'windows-worker-candidate')
+        self.directory = safe_directory(self.control / ('windows-'+self.role+'-candidate'))
         self.journal = CandidateJournal(self.directory)
         self.request = None
         self.result = None
@@ -29,14 +35,14 @@ class WorkerServiceCandidate:
     def _check(self):
         safe_directory(self.runtime)
         safe_directory(self.directory)
-        if owner_session(self.runtime) != self.owner:
+        if owner_session(self.control) != self.owner:
             raise SupervisorBlocked('WORKER_SERVICE_OWNER_CHANGED')
         self.journal.pins.check()
 
     def _persist(self, receipt):
         self._check()
         self.journal.append({**receipt, 'owner_session': self.owner,
-                             'request_id': self.request[0], 'role': 'worker'})
+                             'request_id': self.request[0], 'role': self.role})
         self._check()
 
     @serialized
@@ -55,6 +61,11 @@ class WorkerServiceCandidate:
         if not isinstance(env, dict) or any(not isinstance(k, str) or k.upper() in
                 ('ASHARE_PREEXEC_NONCE', 'ASHARE_JOB_CANDIDATE') for k in env):
             raise SupervisorBlocked('WORKER_ENV_CONFLICT')
+        args=['-m','services.worker.main']
+        if self.role=='api':
+            port=env.get('ASHARE_PORT','8000')
+            if not isinstance(port,str) or not port.isdecimal() or not 1<=int(port)<=65535:raise SupervisorBlocked('JOB_API_PORT_INVALID')
+            args=['-m','uvicorn','apps.api.guarded_workbench:create_app','--factory','--workers','1','--host','127.0.0.1','--port',str(int(port))]
         request = (request_id, executable, str(code_root), dict(env))
         if self.request is not None:
             if request != self.request:
@@ -70,7 +81,7 @@ class WorkerServiceCandidate:
             fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
             encoded = canonical({'request_id': request_id, 'owner_session': self.owner,
                     'session': self.supervisor.session, 'recovery_allowed': False,
-                    'backend': 'TEST_DOUBLE', 'role': 'worker'})
+                    'backend': 'TEST_DOUBLE', 'role': self.role})
             with os.fdopen(fd, 'wb') as handle:
                 handle.write(encoded)
                 handle.flush()
@@ -83,7 +94,7 @@ class WorkerServiceCandidate:
             self.journal.pins.bind(target.name, encoded)
             self._check()
             worker_env = {**env, 'ASHARE_VAR_DIR': str(self.runtime), 'ASHARE_JOB_CANDIDATE': '1'}
-            self.result = self.supervisor.start(executable, ['-m', 'services.worker.main'], str(code_root), worker_env)
+            self.result = self.supervisor.start(executable, args, str(code_root), worker_env)
             self._check()
             return dict(self.result)
         except BaseException:
@@ -123,29 +134,8 @@ class WorkerServiceCandidate:
         return result
 
     def serve(self, stop_event, *, interval=0.1):
-        """Own handles through observation/cleanup; never restart or adopt a worker."""
-        if os.getpid() != self.pid:
-            raise SupervisorBlocked('JOB_SUPERVISOR_PROCESS_CHANGED')
-        if not isinstance(interval, (float, int)) or not 0.01 <= interval <= 5:
-            raise SupervisorBlocked('WORKER_POLL_INTERVAL_INVALID')
-        with self.lock:
-            if self.serving or self.failed or self.supervisor.state != 'RUNNING':
-                raise SupervisorBlocked('WORKER_SERVICE_NOT_RUNNABLE')
-            self.serving = True
-        observation = None
-        try:
-            cancelling = False
-            while True:
-                if stop_event.is_set() and not cancelling:
-                    observation = self.cancel()
-                    cancelling = True
-                else:
-                    observation = self.poll()
-                if observation['state'] == 'JOB_EMPTY_OBSERVED':
-                    break
-                time.sleep(interval)
-        finally:
-            cleanup = self.close()
-            with self.lock:
-                self.serving = False
-        return {'observation': observation, 'cleanup': cleanup, 'recovery_allowed': False}
+        # Reuse the persistent supervision path for one or both existing Job roles.
+        from scripts.persistent_supervision import supervise_job_candidates
+        result=supervise_job_candidates([self],stop_event,interval=interval)
+        return {'observation':result['observations'][self.role],
+                'cleanup':result['cleanup'][self.role],'recovery_allowed':False}
