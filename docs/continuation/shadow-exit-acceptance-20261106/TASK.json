@@ -1,0 +1,17 @@
+{
+  "id": "shadow-exit-acceptance-20261106",
+  "requirements": ["user:guide-exit-matching-acceptance", "AGENTS:8-independent-goldens"],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {"base_commit": "7ae8222ab33bf8b7191a00c5ccbc68c53bf73d8e", "branch": "continuation/shadow-exit-acceptance-20261106"},
+  "allowed_paths": ["tests/test_shadow_exit_acceptance.py", "tests/test_shadow_report_checkpoint.py", "apps/api/shadow_runtime.py", "apps/api/shadow_sessions.py", "apps/api/shadow_compute.py", "apps/api/shadow_reports.py", "docs/continuation/shadow-exit-acceptance-20261106"],
+  "outputs": ["independently hand-calculated exit matrix", "actual managed API and supervised synthetic worker reports", "evidence and precise limitations"],
+  "acceptance": ["NONE, holding and drawdown policies", "trigger and nontrigger boundaries", "T+1, suspension, limit up/down and late data", "exact cash, shares, fees and ledger prefixes", "no synthetic forward credit"],
+  "budget": {"initial_free_bytes": 1529073664, "minimum_free_bytes": 1073741824, "external_spend": 0, "no_backups": true, "no_old_evidence_deletion": true},
+  "stop_conditions": ["free disk below 1 GiB", "need real data/account or permission changes", "unresolved safety defect"],
+  "dependencies": ["existing guide ExitPolicy contract", "existing portfolio and daily shadow engines", "managed writer and session worker"],
+  "task_graph": ["read-only audit and independent arithmetic -> small synthetic matrix -> actual API/worker chain -> fix only proven defects -> scoped regression and review"],
+  "status": "DONE",
+  "evidence": ["/workspace/cont54-runs/shadow-exit-acceptance-20261106", "RESULT.md"],
+  "boundaries": ["no push", "H-share files untouched", "no browser or Windows native validation", "no real market or live trading"]
+}

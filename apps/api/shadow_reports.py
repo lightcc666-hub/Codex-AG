@@ -189,6 +189,19 @@ def _apply_cutoff(records, snapshots, stamp):
                             recovery_events=[], manual_interventions=[])
 
 
+def report_window(policy, period, as_of, period_date=None):
+    """Pure request-window validation, also usable before a live anchor lock."""
+    stamp = _asof(as_of)
+    anchor = _date(period_date) if period_date else stamp.date()
+    start, period_end = _period(period, anchor)
+    # A current session is not complete before the registered valuation cutoff.
+    available_end = stamp.date() if stamp.timetz().replace(tzinfo=None) >= time.fromisoformat(policy['valuation_cutoff']) else stamp.date() - timedelta(days=1)
+    end = min(period_end, available_end)
+    if end < start:
+        raise ValueError('report interval has no elapsed valuation cutoff')
+    return stamp, start, period_end, end
+
+
 def build_period_report(daily_records, policy, *, period, as_of, strategy_version,
                         version_start, expected_sessions, period_date=None):
     policy = ReportPolicy.model_validate(policy).model_dump(mode='json')
@@ -196,15 +209,8 @@ def build_period_report(daily_records, policy, *, period, as_of, strategy_versio
         raise ValueError('unknown period')
     if period not in policy['enabled_periods']:
         return {'status': 'DISABLED', 'period': period, 'new_report_generated': False}
-    stamp = _asof(as_of)
-    anchor = _date(period_date) if period_date else stamp.date()
-    start, period_end = _period(period, anchor)
+    stamp, start, period_end, end = report_window(policy, period, as_of, period_date)
     effective_start = max(start, _date(version_start))
-    # A current session is not complete before the registered valuation cutoff.
-    available_end = stamp.date() if stamp.timetz().replace(tzinfo=None) >= time.fromisoformat(policy['valuation_cutoff']) else stamp.date() - timedelta(days=1)
-    end = min(period_end, available_end)
-    if end < start:
-        raise ValueError('report interval has no elapsed valuation cutoff')
     calendar_days = _calendar(expected_sessions)
     expected = [d.isoformat() for d in calendar_days if effective_start <= d <= end]
     selected, snapshots = _eligible_records(daily_records, strategy_version, effective_start, end)

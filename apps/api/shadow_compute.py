@@ -312,13 +312,16 @@ def serve_session(binding,reservation,result,descriptors):
             else:state='RETRY_DISPATCHED'
         elif op=='VERIFY_RESERVATION':
             if state!='RESULT_READY' or request.get('anchor_sha256')!=digest(reservation):state='UNKNOWN'
-        elif op=='PREPARE':
+        elif op in ('PREPARE','REPORT_PREPARE'):
             proposed=request.get('anchor')
-            if (state!='RESULT_READY' or request.get('previous_anchor_sha256')!=digest(reservation) or
+            report_only=op=='REPORT_PREPARE'
+            if (state!=('CHECKPOINTED' if report_only else 'RESULT_READY') or
+                    request.get('previous_anchor_sha256')!=digest(anchor if report_only else reservation) or
                     not isinstance(proposed,dict) or proposed.get('run_id')!=binding['run_id'] or
                     proposed.get('fence')!=binding['fence'] or proposed.get('stage')!='COMMITTED' or
                     proposed.get('storage_identity')!=binding['storage_identity'] or
                     proposed.get('status') not in ('COMPLETED','RECONCILED_MISSING') or
+                    (report_only and proposed.get('status')!=anchor.get('status')) or
                     proposed.get('result_sha256')!=result.get('result_sha256')):state='UNKNOWN'
             else:anchor=proposed;state='PREPARED'
         elif op=='COMMIT':

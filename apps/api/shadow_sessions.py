@@ -18,15 +18,19 @@ MAX_SESSIONS=4
 def fail(code):raise HTTPException(409,{'code':code,'message':'监督会话证据不可用或状态已变化；保持阻断，不授予恢复'})
 
 
-def snapshot(c,run_id):
+def _snapshot_body(c,run_id):
     from .shadow_runtime import check_history
     row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run_id,)).fetchone()
     if row is None:fail('SHADOW_SESSION_RUN_MISSING')
     strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(row['strategy_id'],)).fetchone()
     account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(row['account_id'],)).fetchone()
     control=c.execute('SELECT * FROM runtime_controls WHERE id=1').fetchone()
-    body={'run':dict(row),'strategy':dict(strategy),'account':dict(account),
-          'history':check_history(c,row['account_id']),'runtime_control':dict(control)}
+    return {'run':dict(row),'strategy':dict(strategy),'account':dict(account),
+            'history':check_history(c,row['account_id']),'runtime_control':dict(control)}
+
+
+def snapshot(c,run_id):
+    body=_snapshot_body(c,run_id);row=body['run']
     return {'snapshot_sha256':digest(body),'run_id':run_id,'fence':row['fence'],'status':row['status']}
 
 
@@ -121,6 +125,33 @@ class Session:
                 reply=self.rpc('COMMIT',anchor_sha256=digest(anchor))
                 if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=anchor:fail('SHADOW_SESSION_ACK_UNKNOWN')
                 self.owner();self.anchor=anchor;self.state='CHECKPOINTED'
+
+    def prepare_report(self,c,before,identifier,event_kind):
+        """Only one derived-report audit append; no financial/control mutation."""
+        from .shadow_runtime import _read_report
+        after=_snapshot_body(c,self.run)
+        if after==before:return False # disabled report, no write
+        if ({k:v for k,v in after.items() if k!='history'}!=
+                {k:v for k,v in before.items() if k!='history'} or
+                after['history']['events']!=before['history']['events']+1):
+            fail('SHADOW_SESSION_REPORT_MUTATION')
+        audit=c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq DESC LIMIT 1',
+                        (before['run']['account_id'],)).fetchone()
+        payload=json.loads(audit['data'])
+        kind={'REPORT_CREATED':'REPORT','SHADOW_REVIEW_CREATED':'REVIEW'}.get(event_kind)
+        if (kind is None or audit['kind']!=event_kind or
+                audit['previous_sha']!=before['history']['event_head_sha256'] or
+                payload.get('strategy_version')!=identifier):fail('SHADOW_SESSION_REPORT_MUTATION')
+        report=_read_report(c,payload.get('id'),kind)
+        expected={'id':report['id'],'strategy_version':identifier}
+        if kind=='REPORT':expected['period']=report['content']['period']
+        if payload!=expected or report['content']['strategy_version']!=identifier:
+            fail('SHADOW_SESSION_REPORT_MUTATION')
+        anchor=self.committed_anchor(c)
+        reply=self.rpc('REPORT_PREPARE',previous_anchor_sha256=digest(self.anchor),anchor=anchor)
+        if reply.get('state')!='PREPARED' or reply.get('anchor')!=anchor:fail('SHADOW_SESSION_ACK_UNKNOWN')
+        self.owner();self.prepared=anchor;self.state='PREPARED'
+        return True
 
     def verify(self):
         with self.lock:
@@ -284,3 +315,45 @@ def publication_database(var,strategy,run_id):
             session.checkpoint()
         except BaseException:
             session.state='UNKNOWN';raise
+
+
+def _report_predecessor(c,identifier):
+    from .shadow_runtime import strategy
+    account_id=strategy(c,identifier)['account_id']
+    # A report for an older version still appends to this account's audit chain.
+    # Check the current account owner, not only the requested report's strategy.
+    active=c.execute('SELECT id,content FROM shadow_strategies WHERE account_id=? AND active=1',
+                     (account_id,)).fetchall()
+    if len(active)>1:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+    if not active or json.loads(active[0]['content'])['config'].get('compute_mode')!='SESSION_SYNTHETIC':return None
+    if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(account_id,)).fetchone():
+        fail('SHADOW_SESSION_REPORT_BUSY')
+    return previous(c,active[0]['id'])
+
+
+@contextmanager
+def report_database(var,identifier,event_kind):
+    """Publish a derived report without silently invalidating a live daily anchor.
+
+    PREPARE/COMMIT acknowledges the exact audit append. Uncertain transitions
+    remain blocked. This cannot authorize policy edits, recovery or old sessions.
+    """
+    from .shadow_retry import require_outermost
+    require_outermost(var)
+    with database(var) as c:run=_report_predecessor(c,identifier)
+    session=get(var,run) if run is not None else None
+    with session.lock if session is not None else nullcontext():
+        try:
+            with database(var) as c:
+                if _report_predecessor(c,identifier)!=run:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+                if session is not None:
+                    session.verify_transaction(c);before=_snapshot_body(c,run)
+                yield c
+                changed=session.prepare_report(c,before,identifier,event_kind) if session is not None else False
+            if changed:session.checkpoint()
+        except BaseException as exc:
+            if session is not None:
+                session.state='UNKNOWN'
+                if isinstance(exc,Exception) and not isinstance(exc,HTTPException):
+                    fail('SHADOW_SESSION_REPORT_OUTCOME_UNRESOLVED')
+            raise

@@ -743,9 +743,20 @@ def _store_report(c,kind,content):
 @router.post('/reports',status_code=201)
 @router.post('/shadow-reports',status_code=201)
 def create_shadow_report(body:ReportInput,request:Request):
+    from .shadow_sessions import report_database
+    from .shadow_reports import report_window
+    report_at=stamp()
+    # A normal future-date request must not invalidate a healthy live session.
+    # Only this pure input-window check is translated; integrity errors below
+    # and every uncertain publication remain fail-closed.
     with database(request.app.state.var_dir) as c:
+        s=strategy(c,body.strategy_version);report_policy=policy(c,s['report_policy_id'])
+        if body.period in report_policy['enabled_periods']:
+            try:report_window(report_policy,body.period,report_at,str(body.period_date))
+            except ValueError:fail('SHADOW_REPORT_PERIOD_NOT_ELAPSED','请求区间尚未到报告估值截止时间，请选择已结束的日期或稍后再试',422)
+    with report_database(request.app.state.var_dir,body.strategy_version,'REPORT_CREATED') as c:
         s=strategy(c,body.strategy_version);check_history(c,s['account_id']);report_policy=policy(c,s['report_policy_id'])
-        report=build_period_report(_records(c,s['id']),report_policy,period=body.period,as_of=stamp(),strategy_version=s['id'],
+        report=build_period_report(_records(c,s['id']),report_policy,period=body.period,as_of=report_at,strategy_version=s['id'],
             version_start=s['content']['config']['daily_schedule']['start_date'],expected_sessions=s['content']['scheduled_sessions'],period_date=str(body.period_date))
         if report['status']=='DISABLED':return report
         content={**report['content'],'report_policy_id':s['report_policy_id']}
@@ -753,7 +764,8 @@ def create_shadow_report(body:ReportInput,request:Request):
 class ReviewInput(Strict):strategy_version:str
 @router.post('/shadow-reviews',status_code=201)
 def create_review(body:ReviewInput,request:Request):
-    with database(request.app.state.var_dir) as c:
+    from .shadow_sessions import report_database
+    with report_database(request.app.state.var_dir,body.strategy_version,'SHADOW_REVIEW_CREATED') as c:
         s=strategy(c,body.strategy_version);check_history(c,s['account_id'])
         report=build_shadow_review(_records(c,s['id']),strategy_version=s['id'],version_start=s['content']['config']['daily_schedule']['start_date'],expected_sessions=s['content']['scheduled_sessions'],as_of=stamp())
         result=_store_report(c,'REVIEW',report['content']);event(c,s['account_id'],'SHADOW_REVIEW_CREATED',{'id':result['id'],'strategy_version':s['id']});return result
