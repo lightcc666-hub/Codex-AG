@@ -22,6 +22,8 @@ class HistoryWindow:
         ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。',wraplength=850).pack(anchor='w',pady=10)
         for key,label,limit in FILES:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
+        wizard=ttk.Button(frame,text='还没有声明文件？填写中文声明向导',command=self.declarations)
+        wizard.pack(anchor='w',pady=5);self.controls.append((wizard,'normal'))
         for key,label in [('name','报告名称'),('initial_cash','研究初始资金（元，不是实际入金）'),('holding_days','持有周期（1—252 个交易日）')]:self.row(frame,key,label)
         line=ttk.Frame(frame);line.pack(fill='x',pady=3);ttk.Label(line,text='策略',width=38).pack(side='left')
         combo=ttk.Combobox(line,textvariable=self.variables['strategy'],values=['等权持有','动量','现金对照'],state='readonly');combo.pack(side='left',fill='x',expand=True);self.controls.append((combo,'readonly'))
@@ -37,6 +39,9 @@ class HistoryWindow:
         for variable in self.variables.values():variable.trace_add('write',self.changed)
         root.protocol('WM_DELETE_WINDOW',self.close)
         root.after(100,self.poll)
+    def declarations(self):
+        if self.flow.active is not None:return
+        DeclarationWindow(self)
     def row(self,frame,key,label,chooser=None):
         from tkinter import ttk
         line=ttk.Frame(frame);line.pack(fill='x',pady=3)
@@ -91,6 +96,65 @@ class HistoryWindow:
         if not self.closed:self.root.after(100,self.poll)
     def close(self):
         self.closed=True;self.flow.cancel();self.root.destroy()
+
+
+
+class DeclarationWindow:
+    def __init__(self,parent):
+        import tkinter as tk
+        from tkinter import ttk
+        self.parent=parent;self.window=tk.Toplevel(parent.root);self.window.title('填写本地研究声明')
+        self.window.transient(parent.root);self.window.grab_set()
+        frame=ttk.Frame(self.window,padding=16);frame.pack(fill='both',expand=True)
+        ttk.Label(frame,text='仅生成你填写的声明，不验证或取得数据许可。\n请先在主窗口选择行情、日历和许可原件。不会修改它们的内容或历史时点。',wraplength=700).pack(anchor='w',pady=6)
+        self.variables={key:tk.StringVar() for key in ('source_id','format','volume','amount','valid_from','valid_until','output_directory')}
+        labels={'source_id':'来源标识（由你填写，不能为空）','format':'行情文件格式','volume':'成交量单位','amount':'成交额单位','valid_from':'许可允许使用的起始时点（含时区）','valid_until':'许可允许使用的截止时点（含时区）','output_directory':'保存两份声明的新文件夹（不得存在）'}
+        options={'format':['CSV','JSON'],'volume':['股','手（每手100股）'],'amount':['元','千元']}
+        for key,label in labels.items():
+            line=ttk.Frame(frame);line.pack(fill='x',pady=4);ttk.Label(line,text=label,width=42).pack(side='left')
+            if key in options:widget=ttk.Combobox(line,textvariable=self.variables[key],values=options[key],state='readonly')
+            else:widget=ttk.Entry(line,textvariable=self.variables[key],width=38)
+            widget.pack(side='left',fill='x',expand=True)
+        ttk.Button(frame,text='选择存放父文件夹…',command=self.choose_directory).pack(anchor='w')
+        ttk.Label(frame,text='时间格式：YYYY-MM-DDTHH:MM:SS+08:00。请按实际许可填写，不要编造有效期。\n价格单位固定为元/股；未知单位或许可时请取消。用途仅限样本检查和本地历史回测。',wraplength=700).pack(anchor='w',pady=8)
+        self.check_permission=tk.BooleanVar(value=False);self.research_permission=tk.BooleanVar(value=False)
+        ttk.Checkbutton(frame,text='我声明拥有这些文件的离线样本检查使用权限。',variable=self.check_permission).pack(anchor='w')
+        ttk.Checkbutton(frame,text='我另行声明拥有该来源数据的本地历史回测权限。',variable=self.research_permission).pack(anchor='w')
+        self.status=tk.StringVar(value='请填写全部字段并明确确认；未确认不会写入声明。')
+        ttk.Label(frame,textvariable=self.status,wraplength=700).pack(anchor='w',pady=8)
+        line=ttk.Frame(frame);line.pack(fill='x');ttk.Button(line,text='生成两份声明并带回主窗口',command=self.submit).pack(side='left');ttk.Button(line,text='取消，不生成',command=self.window.destroy).pack(side='left',padx=8)
+        for variable in self.variables.values():variable.trace_add('write',self.changed)
+    def changed(self,*_):
+        self.check_permission.set(False);self.research_permission.set(False)
+    def choose_directory(self):
+        from tkinter import filedialog
+        path=filedialog.askdirectory(parent=self.window,title='选择存放父文件夹；将在其中新建声明文件夹')
+        if path:self.variables['output_directory'].set(str(Path(path)/'历史研究声明'))
+    def submit(self):
+        from apps.api.history_declarations import generate
+        try:
+            values={key:value.get() for key,value in self.variables.items()}
+            values.update({key:self.parent.variables[key].get() for key in ('sample','reference','license')})
+            values.update(sample_check_confirmed=self.check_permission.get(),local_research_confirmed=self.research_permission.get())
+            values['format']={'CSV':'csv','JSON':'json'}.get(values['format'],'')
+            values['volume']={'股':'shares','手（每手100股）':'lots'}.get(values['volume'],'')
+            values['amount']={'元':'CNY','千元':'THOUSAND_CNY'}.get(values['amount'],'')
+            result=generate(values)
+        except Exception as exc:
+            self.check_permission.set(False);self.research_permission.set(False)
+            self.status.set(declaration_error(exc));return
+        self.parent.variables['declaration'].set(result['declaration']);self.parent.variables['permission'].set(result['permission'])
+        self.parent.confirmed.set(False);self.parent.status.set('两份用户声明已生成并选入。系统未核实许可；请继续核对参数并确认本次研究。')
+        self.window.destroy()
+
+
+def declaration_error(error):
+    messages={'DECLARATION_PERMISSION_REQUIRED':'必须分别确认样本检查和本地研究权限；不确定请取消。',
+      'DECLARATION_DIRECTORY_EXISTS':'文件夹已存在，请选择新的文件夹名；已有文件不会覆盖。',
+      'DECLARATION_TIME_RANGE':'许可起始时点必须早于截止时点，且必须包含时区。',
+      'DECLARATION_SOURCE_REQUIRED':'请填写实际来源标识，不能只填空格。',
+      'DECLARATION_SAMPLE_REJECTED':'文件、单位、日历、时点或许可有效期检查未通过，请核对输入。'}
+    return messages.get(str(error),'声明未完成，请核对字段、权限与文件。若已产生新文件夹，请保留它并换新名字重试；不删除或覆盖旧文件。')
 
 
 def main():
