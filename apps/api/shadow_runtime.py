@@ -499,6 +499,12 @@ def check_history(c,identifier):
         value=json.loads(row['content']);result=value.get('result')
         if not isinstance(result,dict):fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日结果缺失')
         require_synthetic_result(result)
+        if (value.get('synthetic') is not True or value.get('real_forward_verified') is not False
+                or value.get('valid_forward_observation') is not False
+                or value.get('mode') != result.get('mode')
+                or not isinstance(value.get('exclusion_reasons'),list)
+                or 'SYNTHETIC_SOFTWARE_ONLY' not in value['exclusion_reasons']):
+            fail('SHADOW_DAILY_PROVENANCE_INTEGRITY','日记录来源标签与合成运行边界不一致，禁止生成评审')
         kind='DAILY_RUN_COMMITTED' if row['status']=='COMPLETED' else 'GAP_RECOVERY_COMMITTED'
         stored=committed.get(row['id'])
         if not stored or stored[0]!=kind or stored[1]['fence']!=row['fence'] or stored[1]['result_sha256']!=digest(result):

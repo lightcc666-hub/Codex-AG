@@ -263,6 +263,9 @@ def build_shadow_review(daily_records, *, strategy_version, version_start, expec
         reasons = list(snapshot['exclusion_reasons']) + list(snapshot['source_exclusion_reasons'])
         if snapshot['business_date'] not in expected:
             reasons.append('OUTSIDE_DECLARED_SESSION_CALENDAR')
+        result=record.get('result') or {}
+        if result.get('synthetic') is True or result.get('mode') in ('BACKFILL','SYNTHETIC_SHADOW','HISTORICAL_RESEARCH'):
+            reasons.append('COMMITTED_RESULT_NOT_REAL_FORWARD')
         if snapshot['synthetic'] is not False:
             reasons.append('SYNTHETIC_NOT_REAL_OBSERVATION')
         if snapshot['mode'] != 'SHADOW':
