@@ -106,6 +106,7 @@ def sample_error_message(error):
     labels={
       'MISSING_FIELDS':'行情缺少必需列；CSV须用逗号分隔，包含symbol/date/open/high/low/close/volume/amount/available_at。',
       'INVALID_CSV_HEADER':'CSV表头缺失或重名，请保留唯一列名。',
+      'INVALID_DAILY_BAR':'行情行字段格式或范围不符合要求。请核对证券代码、日期与带时区时间、正数价格及最多6位小数、按声明单位换算后为非负整数股数的成交量和交易状态；不要通过猜测或静默四舍五入修补原件。',
       'INVALID_JSON':'JSON须为有效数组，不能有重复字段或非有限数值。',
       'INVALID_ENCODING':'文件必须使用UTF-8编码。',
       'SAMPLE_DIGEST_MISMATCH':'行情文件已变化，与声明摘要不符；核对后用新目录重新生成声明。',
