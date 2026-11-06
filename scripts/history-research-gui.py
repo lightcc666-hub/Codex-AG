@@ -14,16 +14,65 @@ except (ImportError,OSError):
     ENGINE_IMPORT_READY=False
 
 
+def visible_fraction(start, size, view_start, view_size, total):
+    """Scroll only enough to reveal a focused control; never jump past content."""
+    if total <= view_size or view_size <= 0 or total <= 0:
+        return None
+    if start >= view_start and start + size <= view_start + view_size:
+        return None
+    target = start if start < view_start or size >= view_size else start + size - view_size
+    return max(0, min(target, total - view_size)) / total
+
+
+class ScrollableForm:
+    """Local Tk form viewport; no global bindings or browser operations."""
+    def __init__(self, window, *, width=900, height=760):
+        import tkinter as tk
+        from tkinter import ttk
+        window.geometry(f'{max(1, min(width, window.winfo_screenwidth()-60))}x{max(1, min(height, window.winfo_screenheight()-100))}')
+        shell=ttk.Frame(window);shell.pack(fill='both',expand=True)
+        shell.rowconfigure(0,weight=1);shell.columnconfigure(0,weight=1)
+        self.canvas=tk.Canvas(shell,highlightthickness=0)
+        vertical=ttk.Scrollbar(shell,orient='vertical',command=self.canvas.yview)
+        horizontal=ttk.Scrollbar(shell,orient='horizontal',command=self.canvas.xview)
+        self.canvas.configure(yscrollcommand=vertical.set,xscrollcommand=horizontal.set)
+        self.canvas.grid(row=0,column=0,sticky='nsew')
+        vertical.grid(row=0,column=1,sticky='ns');horizontal.grid(row=1,column=0,sticky='ew')
+        self.frame=ttk.Frame(self.canvas,padding=18)
+        self.canvas.create_window(0,0,window=self.frame,anchor='nw')
+        self.frame.bind('<Configure>',self.update_region)
+        window.bind('<FocusIn>',self.reveal_focus,add='+')
+
+    def update_region(self, event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+
+    def reveal_focus(self, event):
+        widget=event.widget;parent=widget
+        while parent is not None and parent is not self.frame:
+            parent=getattr(parent,'master',None)
+        if parent is not self.frame:return
+        # FocusIn occurs after the control has been mapped. Canvas fractions are
+        # relative to the full content, not just the off-screen remainder.
+        for axis in ('x','y'):
+            start=getattr(widget,'winfo_root'+axis)()-getattr(self.frame,'winfo_root'+axis)()
+            size=getattr(widget,'winfo_'+('width' if axis=='x' else 'height'))()
+            viewport=getattr(self.canvas,'winfo_'+('width' if axis=='x' else 'height'))()
+            total=getattr(self.frame,'winfo_'+('width' if axis=='x' else 'height'))()
+            current=getattr(self.canvas,'canvas'+axis)(0)
+            fraction=visible_fraction(start,size,current,viewport,total)
+            if fraction is not None:getattr(self.canvas,axis+'view_moveto')(fraction)
+
+
 class HistoryWindow:
     def __init__(self,root):
         import tkinter as tk
         from tkinter import ttk
         self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None
-        root.title('本地历史研究 · 不开启实盘');root.geometry('900x760')
+        root.title('本地历史研究 · 不开启实盘')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
         for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收')]:self.variables[k]=tk.StringVar(value=v)
         self.confirmed=tk.BooleanVar(value=False);self.status=tk.StringVar(value='请选择文件。选择文件不会计算、上传或生成报告。')
-        frame=ttk.Frame(root,padding=18);frame.pack(fill='both',expand=True)
+        self.form=ScrollableForm(root);frame=self.form.frame
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
         ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。\n撮合限制：'+EXECUTION_ESTIMATE_NOTICE,wraplength=850).pack(anchor='w',pady=10)
         for key,label,limit in FILES:
@@ -188,7 +237,7 @@ class DeclarationWindow:
         from tkinter import ttk
         self.parent=parent;self.window=tk.Toplevel(parent.root);self.window.title('填写本地研究声明')
         self.window.transient(parent.root);self.window.grab_set()
-        frame=ttk.Frame(self.window,padding=16);frame.pack(fill='both',expand=True)
+        self.form=ScrollableForm(self.window,width=840,height=660);frame=self.form.frame
         ttk.Label(frame,text='仅生成你填写的声明，不验证或取得数据许可。\n请先在主窗口选择行情、日历和许可原件。不会修改它们的内容或历史时点。',wraplength=700).pack(anchor='w',pady=6)
         self.variables={key:tk.StringVar() for key in ('source_id','format','volume','amount','valid_from','valid_until','output_directory')}
         labels={'source_id':'来源标识（由你填写，不能为空）','format':'行情文件格式','volume':'成交量单位','amount':'成交额单位','valid_from':'许可允许使用的起始时点（含时区）','valid_until':'许可允许使用的截止时点（含时区）','output_directory':'保存两份声明的新文件夹（不得存在）'}

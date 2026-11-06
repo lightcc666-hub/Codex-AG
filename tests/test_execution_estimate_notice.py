@@ -55,6 +55,7 @@ def test_desktop_intro_discloses_before_file_controls(monkeypatch):
             raise ReachedIntro
         return Widget()
 
+    monkeypatch.setattr(gui, 'ScrollableForm', lambda _: type('Form', (), {'frame': Widget()})())
     monkeypatch.setattr(tk, 'StringVar', Widget)
     monkeypatch.setattr(tk, 'BooleanVar', Widget)
     monkeypatch.setattr(ttk, 'Frame', Widget)
