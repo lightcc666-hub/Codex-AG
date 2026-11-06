@@ -121,3 +121,9 @@ GET/POST `/api/v1/research-reports/{id}/monthly-reviews` 仅固定月报。POST�
 复用既有鉴权/幂等/worker/WF/报告模型，无schema迁移。`GET /api/v1/first-trial/status`查询本地版本、worker、STOP与已有试用；`POST /first-trial/preview`接受name/cash_cny/max_holding_sessions并返回固定合成协议及摘要；owner显式`POST /first-trial/register`需expected_preview_sha256，登记不运行；`GET /first-trial/{id}`查原计划/任务/报告及来源资格。来源撤回禁止新运行，未知请求保留幂等语义；真实运行沿用既有DEVELOPMENT接口。
 
 `GET /api/v1/reconstruction/capabilities`给六类白名单及限制；`GET /reconstruction/{family}/{id}/bundle`默认DEVELOPMENT，只有WF支持显式已有FULL。`POST /reconstruction/verify`输入envelope和独立expected_sha256，纯重建不访问原数据库、不创建任务或批准。包canonical文本经外部SHA校验恢复精确载荷；数值与捕获治理事实状态分列，全实验恢复及实盘授权始终false。详细模式、大小约束和旧包兼容见CONT44/SCHEMA.md。
+
+## 持续监督合成策略的界面条件诊断（2026-11-06）
+
+`GET /api/v1/shadow-compute-options` 沿用 Bearer 鉴权与现有只读权限，无请求正文、无持久写入。返回 `schema_version=shadow-compute-options-v1`、`platform_supported`（仅 Linux）、`managed_writer`（当前持有的有效 RuntimeWriter 所有权）、`owner_authorized`（本次实际身份）、`session_synthetic_selectable` 及 `blocked_reasons`。阻断码为 `PLATFORM_NOT_VALIDATED`、`OWNERSHIP_UNVERIFIED`、`MANAGED_WRITER_REQUIRED`、`OWNER_REQUIRED`，不返回目录、凭据或会话秘密。
+
+固定限制为 `required_account_mode=BACKFILL`、`synthetic_only=true`、`retry_eligibility_granted=false`、`real_forward_days_increment=0`、`live_enabled=false`。这是创建表单的提示条件，不能作为恢复授权或长期能力承诺。账户条件来自已有账户资源；创建、执行及失败后预览仍分别执行原后端检查。既有 `POST /shadow-strategies` 契约与权限不变：默认 `compute_mode=IN_PROCESS`，中文持续监督入口显式发送 `SESSION_SYNTHETIC`。未改变其他既有 API 研究用法，也不开放 Windows 或真实数据。

@@ -19,6 +19,26 @@ def init_platform(var_dir):
 @router.get('/health')
 def health():return {'status':'ok','version':'0.1.0','scope':'process_only'}
 
+@router.get('/shadow-compute-options')
+def shadow_compute_options(request:Request):
+    """Read-only UI prerequisites, never a strategy/retry authorization."""
+    import sys
+    from .workbench_writer import owner_session,WriterUnavailable
+    supported=sys.platform=='linux'
+    try:managed=bool(owner_session(request.app.state.var_dir));ownership_known=True
+    except (WriterUnavailable,OSError):managed=False;ownership_known=False
+    owner=request.state.actor=='owner'
+    reasons=[]
+    if not supported:reasons.append('PLATFORM_NOT_VALIDATED')
+    if not ownership_known:reasons.append('OWNERSHIP_UNVERIFIED')
+    elif not managed:reasons.append('MANAGED_WRITER_REQUIRED')
+    if not owner:reasons.append('OWNER_REQUIRED')
+    return {'schema_version':'shadow-compute-options-v1','platform_supported':supported,
+            'managed_writer':managed,'owner_authorized':owner,
+            'session_synthetic_selectable':not reasons,'blocked_reasons':reasons,
+            'required_account_mode':'BACKFILL','synthetic_only':True,
+            'retry_eligibility_granted':False,'real_forward_days_increment':0,'live_enabled':False}
+
 @router.get('/readiness')
 def readiness(request:Request):
     with db(request) as c:

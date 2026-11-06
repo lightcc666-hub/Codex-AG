@@ -68,7 +68,7 @@ test('actual daily page mounts scoped retry and keeps it mounted during polling'
  const f=fixture(),saved=[React.useState,apiModule.useResource,ui.useMutation];let active=false,loading=false;
  apiModule.useResource=path=>({data:{items:path==='/shadow-accounts'?[{id:f.run.account_id,content:{mode:'BACKFILL'}}]:path==='/shadow-strategies'?[f.strategy]:path?.startsWith('/shadow-runs?')?[f.run]:[]},loading:loading&&path?.startsWith('/shadow-runs?'),error:null,refresh(){}});
  ui.useMutation=()=>({busy:false,run:async()=>{throw Error('Render cannot mutate');}});
- function page(){let index=0;React.useState=initial=>{const i=index++;return [i===0?f.run.account_id:i===1?f.strategy.id:i===21?active:initial,()=>{}];};return dailyView.ShadowDaily({});}
+ function page(){let index=0;React.useState=initial=>{const i=index++;return [i===0?f.run.account_id:i===1?f.strategy.id:i===16?active:initial,()=>{}];};return dailyView.ShadowDaily({});}
  try{
   let tree=page();let panel=nodes(tree).find(n=>n.type===view.ShadowRetry);assert.ok(panel);assert.equal(panel.props.accountId,f.run.account_id);assert.equal(panel.props.strategy.id,f.strategy.id);assert.equal(panel.props.recordsReady,true);
   React.useState=saved[0];assert.ok(renderToStaticMarkup(panel).includes('查看重试预览（不执行）'));

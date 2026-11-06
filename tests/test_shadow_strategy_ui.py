@@ -1,0 +1,104 @@
+"""Actual managed API -> existing daily page -> creation -> worker -> retry UI.
+
+Only fresh synthetic data, local pipes, no network or browser. Tokens are never
+stored in the retained bridge request evidence.
+"""
+import json
+import select
+import subprocess
+import time
+from pathlib import Path
+import pytest
+from apps.api.core import database
+from apps.api.workbench_writer import RuntimeWriter,WriterUnavailable
+from tests.test_shadow_explicit_retry import managed,failing_worker
+
+
+def test_compute_options_are_read_only_and_do_not_grant_retry(client,app):
+    before=(app.state.var_dir/'business.sqlite').read_bytes()
+    value=client.get('/api/v1/shadow-compute-options').json()
+    assert value['blocked_reasons']==['MANAGED_WRITER_REQUIRED']
+    assert not value['session_synthetic_selectable'] and not value['retry_eligibility_granted']
+    assert value['real_forward_days_increment']==0 and not value['live_enabled']
+    assert (app.state.var_dir/'business.sqlite').read_bytes()==before
+    assert 'token' not in json.dumps(value) and str(app.state.var_dir) not in json.dumps(value)
+    assert client.get('/api/v1/shadow-compute-options',headers={'Authorization':'Bearer invalid-synthetic'}).status_code==401
+
+
+def test_compute_options_respect_managed_owner_and_unknown_evidence(tmp_path,monkeypatch):
+    from apps.api import workbench_writer,platform
+    from apps.api.main import create_app
+    from fastapi.testclient import TestClient
+    from types import SimpleNamespace
+    import sys
+    with RuntimeWriter(tmp_path/'fresh-managed'):
+      app=create_app(tmp_path/'fresh-managed')
+      with TestClient(app) as client:
+        client.headers['Authorization']='Bearer '+app.state.tokens['owner']
+        value=client.get('/api/v1/shadow-compute-options').json();assert value['session_synthetic_selectable']
+        for role in ('viewer','researcher'):
+            r=client.get('/api/v1/shadow-compute-options',headers={'Authorization':'Bearer '+app.state.tokens[role]})
+            assert r.status_code==200 and r.json()['blocked_reasons']==['OWNER_REQUIRED']
+        with monkeypatch.context() as m:
+            m.setattr(sys,'platform','win32')
+            native_substitute=platform.shadow_compute_options(SimpleNamespace(app=app,state=SimpleNamespace(actor='owner')))
+            assert native_substitute['blocked_reasons']==['PLATFORM_NOT_VALIDATED']
+        # Unknown ownership is reported without disclosing the underlying path.
+        monkeypatch.setattr(workbench_writer,'owner_session',lambda _:(_ for _ in ()).throw(WriterUnavailable('private-path-must-not-leak')))
+        value=client.get('/api/v1/shadow-compute-options').json()
+        assert value['blocked_reasons']==['OWNERSHIP_UNVERIFIED'] and 'private-path' not in json.dumps(value)
+
+
+@pytest.mark.parametrize('scenario',['success','default','invalid','denied'])
+def test_actual_creation_component_api_and_worker(managed,monkeypatch,tmp_path,scenario):
+    client,app,f=managed;root=Path(__file__).resolve().parents[1]
+    paths=['/shadow-accounts','/model-experiments','/portfolio-policies','/portfolio-rules','/portfolio-actions','/portfolio-flows','/data/reference-versions','/report-policies']
+    resources={p:client.get('/api/v1'+p).json() for p in paths}
+    account=next(a for a in resources['/shadow-accounts']['items'] if a['id']==f['account']['id'])
+    original_tokens=app.state.tokens.copy();requests=[];done=None
+    with (tmp_path/'bridge-stderr.log').open('w') as err:
+        child=subprocess.Popen(['node','tests/shadowStrategyBridge.mjs'],cwd=root/'apps/web',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True,bufsize=1)
+        try:
+            child.stdin.write(json.dumps({'token':app.state.tokens['owner'],'account':account,'resources':resources,'config':f['config'],'scenario':scenario,'snapshot':f['data']['id'],'trade_date':f['dates'][62],'html':str(tmp_path/'ui-result.html')})+'\n');child.stdin.flush()
+            deadline=time.monotonic()+60
+            while child.poll() is None and time.monotonic()<deadline:
+                if not select.select([child.stdout],[],[],1)[0]:continue
+                line=child.stdout.readline()
+                if not line:break
+                message=json.loads(line)
+                if message['op']=='done':done=message;break
+                assert message['op']=='request'
+                path=message['url'];method=message['method']
+                assert path.startswith('/api/v1/shadow-')
+                assert message['headers']['Authorization']=='Bearer '+original_tokens['owner']
+                body=json.loads(message['body']) if message.get('body') else None
+                if path=='/api/v1/shadow-strategies' and method=='POST':
+                    assert not any(r['path']==path and r['method']=='POST' for r in requests)
+                    assert body.get('compute_mode','IN_PROCESS')==('IN_PROCESS' if scenario=='default' else 'SESSION_SYNTHETIC')
+                    if scenario=='denied': # revoke owner between preflight and actual creation
+                        app.state.tokens['owner']='revoked-synthetic-owner';app.state.tokens['viewer']=original_tokens['owner']
+                if path=='/api/v1/shadow-runs' and method=='POST' and scenario=='success':
+                    with failing_worker(monkeypatch,tmp_path):response=client.request(method,path,content=message.get('body'),headers=message['headers'])
+                else:response=client.request(method,path,content=message.get('body'),headers=message['headers'])
+                requests.append({'path':path,'method':method,'status':response.status_code,'body':body})
+                child.stdin.write(json.dumps({'seq':message['seq'],'status':response.status_code,'body':response.json()})+'\n');child.stdin.flush()
+            child.wait(timeout=5)
+        finally:
+            app.state.tokens=original_tokens
+            if child.poll() is None:child.kill();child.wait(timeout=5)
+            child.stdin.close();child.stdout.close()
+    assert child.returncode==0,(tmp_path/'bridge-stderr.log').read_text()
+    assert done is not None
+    with database(app.state.var_dir) as c:
+        # prepare_session created two immutable baseline strategies; UI adds at most one.
+        count=c.execute('SELECT COUNT(*) FROM shadow_strategies').fetchone()[0]
+        commits=c.execute("SELECT COUNT(*) FROM shadow_events WHERE kind='DAILY_RUN_COMMITTED'").fetchone()[0]
+        assert count==(3 if scenario in ('success','default') else 2)
+        assert commits==(1 if scenario in ('success','default') else 0)
+        if commits:
+            row=c.execute('SELECT * FROM shadow_daily_runs').fetchone();value=json.loads(row['content'])
+            assert row['status']=='COMPLETED' and row['fence']==(2 if scenario=='success' else 1)
+            assert not value['valid_forward_observation'] and not value['real_forward_verified']
+    html=(tmp_path/'ui-result.html').read_text()
+    assert all(token not in html for token in original_tokens.values())
+    (tmp_path/'journey.json').write_text(json.dumps({'scenario':scenario,'requests':requests,'outcome':done,'strategies':count,'commits':commits,'real_days':0,'browser_used':False,'windows_native':False},ensure_ascii=False,indent=2))

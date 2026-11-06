@@ -6,21 +6,22 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/shadow-retry-ui';mkdirSync(cache,{recursive:true});
 writeFileSync(cache+'/package.json','{"type":"commonjs"}');
-for(const [name,ext] of [['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+for(const [name,ext] of [['ShadowStrategyForm','tsx'],['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
 const require=createRequire(import.meta.url);
 export const apiModule=require('../'+cache+'/api.js'),view=require('../'+cache+'/ShadowRetry.js');
 export const dailyView=require('../'+cache+'/ShadowDaily.js'),ui=require('../'+cache+'/ui.js');
 export function storage(){const values=new Map();return {getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};}
 export function nodes(value){if(Array.isArray(value))return value.flatMap(nodes);if(!React.isValidElement(value))return [];return [value,...nodes(value.props.children),...nodes(value.props.rows)];}
 export function text(node){if(typeof node==='string')return node;if(Array.isArray(node))return node.map(text).join('');return React.isValidElement(node)?text(node.props.children):'';}
-export function harness(props,{timeoutMs=1000}={}){
+export const strategyView=require('../'+cache+'/ShadowStrategyForm.js');
+export function harness(props,{timeoutMs=1000,component=view.ShadowRetry}={}){
  const slots=[],effects=[];let tree,liveProps=props;
  function draw(next){if(next)liveProps=next;let i=0,pending=[];
   const saved=[React.useState,React.useRef,React.useEffect];
   React.useState=initial=>{const n=i++;if(!(n in slots))slots[n]=typeof initial==='function'?initial():initial;return [slots[n],v=>{slots[n]=typeof v==='function'?v(slots[n]):v;}];};
   React.useRef=initial=>{const n=i++;if(!(n in slots))slots[n]={current:initial};return slots[n];};
   React.useEffect=(create,deps)=>{const n=i++,old=effects[n];if(!old||!deps||deps.some((v,j)=>!Object.is(v,old.deps[j])))pending.push(()=>{old?.cleanup?.();effects[n]={deps,cleanup:create()};});};
-  try{tree=view.ShadowRetry(liveProps);}finally{[React.useState,React.useRef,React.useEffect]=saved;}
+  try{tree=component(liveProps);}finally{[React.useState,React.useRef,React.useEffect]=saved;}
   pending.forEach(f=>f());return tree;
  }
  function find(predicate){const item=nodes(draw()).find(predicate);if(!item)throw Error('UI node missing: '+predicate.toString());return item;}
