@@ -1,0 +1,21 @@
+.....F..                                                                 [100%]
+=================================== FAILURES ===================================
+_________________ test_risk_warning_boolean_blocks_pending_buy _________________
+
+    def test_risk_warning_boolean_blocks_pending_buy():
+        bars=rows(3);bars[1]['risk_warning']=True
+        result=simulate(bars,cfg(),False,DAYS[:3])
+>       assert not any(t['date']==DAYS[1] and t['side']=='BUY' for t in result['trades'])
+E       assert not True
+E        +  where True = any(<generator object test_risk_warning_boolean_blocks_pending_buy.<locals>.<genexpr> at 0x7f77f812e190>)
+
+tests/test_independent_history_trust.py:68: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_history_trust.py::test_risk_warning_boolean_blocks_pending_buy
+1 failed, 7 passed, 1 warning in 0.17s

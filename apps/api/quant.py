@@ -311,6 +311,8 @@ def simulate(rows, config, synthetic=True, session_dates=None):
                 reason = 'MISSING_BAR'
             elif bar.get('trade_status', 'NORMAL') not in (('NORMAL', 'TRADING', 'ACTIVE', 'RISK_WARNING') if side == 'SELL' else ('NORMAL', 'TRADING', 'ACTIVE')) or int(bar['volume']) == 0:
                 reason = 'SUSPENDED_OR_NO_VOLUME'
+            elif side == 'BUY' and bar.get('risk_warning', False):
+                reason = 'RISK_WARNING'
             elif not synthetic and (not bar.get('limit_up_price') or not bar.get('limit_down_price')):
                 reason = 'UNVERIFIED_PRICE_LIMIT_RULES'
             if bar is not None and reason is None:

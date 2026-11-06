@@ -1,5 +1,6 @@
 """Stateless declared local research; no queue, database or account."""
 from pathlib import Path
+from decimal import Decimal
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 import re
@@ -63,6 +64,8 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         raise ValueError('OFFLINE_NORMALIZATION_MISMATCH')
     if historical and any(not r.get('limit_up_price') or not r.get('limit_down_price') for r in rows):
         raise ValueError('HISTORICAL_LIMIT_PRICES_REQUIRED')
+    if historical and any(Decimal(r['high']) > Decimal(r['limit_up_price']) or Decimal(r['low']) < Decimal(r['limit_down_price']) for r in rows):
+        raise ValueError('HISTORICAL_PRICES_OUTSIDE_LIMITS')
     # Completeness and calendar validity have been enforced by bind_rows.
     exchanges = {r['symbol'].split('.')[0] for r in rows}
     sessions = sorted({day['date'] for day in reference['calendar'] if day['is_open']
@@ -97,5 +100,13 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
             '历史回测不是前向观察，不创建模拟账户，不授权真实行情接入或实盘',
             '仅支持原始价与无公司行为的日线样本；缺涨跌停价格、公司行为或复权数据拒绝研究',
             *result['warnings'][1:3]]
+    result['warnings'].extend([
+        '费用仅计配置佣金（按成交笔数应用最低佣金）和卖出印花税；未单列过户费，费率固定且不按历史生效日切换，不等于券商交割单费用',
+        '信号在声明可用时点不晚于当日18:00时形成，次交易日按开盘价加减滑点估算；滑点是等效成本，可超出日线高低价，不是可验证的逐笔成交价格',
+        '成交量上限使用事后全日成交量，不能证明开盘时可成交数量；触及买入涨停或卖出跌停价一律阻断，未模拟排队与盘中开板',
+        '主数据仅支持沪深主板；100股整手、无初始持仓，不支持科创板、创业板、北交所及零股处理；无涨跌幅限制日缺少适用模型',
+        '正收益日占比不是逐笔胜率；夏普以零无风险利率计算，短于20个观测日不展示年化收益；期末持仓按可用收盘价估值，不强制清仓，缺新价格时可能沿用旧价',
+        '股票池由输入决定，未消除幸存者偏差；未证明策略盈利或通过样本外验证'
+    ])
     result['result_sha256'] = digest(result)
     return result

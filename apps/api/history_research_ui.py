@@ -82,7 +82,7 @@ def error_message(error):
     from pydantic import ValidationError
     if isinstance(error,ValidationError):return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
-    messages={'OUTPUT_EXISTS':'输出文件已存在，请选择新文件名。旧文件未覆盖。',
+    messages={'HISTORICAL_PRICES_OUTSIDE_LIMITS':'行情最高或最低价超出声明涨跌停价，请核对价格、单位与当日规则；未生成报告。','OUTPUT_EXISTS':'输出文件已存在，请选择新文件名。旧文件未覆盖。',
       'HISTORICAL_PERMISSION_REQUIRED':'请勾选本次研究许可确认；样本检查许可不能代替回测许可。',
       'INPUT_FILE_REQUIRED':'请选择全部五个有效文件。', 'INPUT_SIZE':'输入文件为空或超过标注的大小上限。',
       'HTML_OUTPUT_REQUIRED':'报告文件名必须以 .html 结尾。','OUTPUT_DIRECTORY_REQUIRED':'请选择已存在的输出文件夹。',
