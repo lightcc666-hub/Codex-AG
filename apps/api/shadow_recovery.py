@@ -62,6 +62,7 @@ def preview(var,run_id):
                 ledger_head_sha256=integrity['event_head_sha256'],snapshot_sha256=snapshot,
                 current_storage_identity=pin,
                 recorded_owner_present=isinstance(content.get('execution_owner'),dict),
+                startup_binding_present=isinstance((recorded_owner or {}).get('startup_binding'),dict),
                 owner_session_relation='SAME_WRITER_SESSION' if session and (recorded_owner or {}).get('writer_sessions')==session else 'NOT_PROVEN_SAME_SESSION')
             if run['status']!='RUNNING':result['blockers'].append('SHADOW_RECOVERY_NOT_UNRESOLVED_RUNNING')
             if not content.get('execution_owner'):result['blockers'].append('SHADOW_EXECUTION_OWNER_EVIDENCE_MISSING')

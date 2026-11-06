@@ -97,9 +97,11 @@ def start_services(root, pidfile):
 
     def spawn(name, command):
         with (logs / (name + '.log')).open('a') as output:
-            child = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=output)
+            from scripts.process_lifecycle import spawn_bound
+            child, record = spawn_bound(command,cwd=ROOT,env=env,output=output,
+                evidence_dir=root.parent/('.'+root.name+'-lifecycle'),role=name)
         children.append((name, child))
-        state[name] = {'pid': child.pid, 'created': psutil.Process(child.pid).create_time()}
+        state[name] = record
         write_process_record(pidfile, state)
         return child
 

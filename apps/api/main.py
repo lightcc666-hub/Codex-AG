@@ -138,4 +138,6 @@ def create_app(var_dir=None):
             return FileResponse(web/'index.html')
     return app
 
+from .process_start_gate import await_start
+await_start('api')
 app=create_app()

@@ -1,0 +1,33 @@
+F............                                                            [100%]
+=================================== FAILURES ===================================
+______________ test_fragmented_message_waits_for_complete_newline ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-20/test_fragmented_message_waits_0')
+
+    def test_fragmented_message_waits_for_complete_newline(tmp_path):
+        p,packet=child_and_packet(tmp_path)
+        try:
+            raw=canonical(packet)+b'\n'
+            p.stdin.write(raw[:17]);p.stdin.flush()
+            assert p.poll() is None
+            p.stdin.write(raw[17:]);p.stdin.close();p.stdin=None
+            out,err=p.communicate(timeout=5)
+>           assert p.returncode==0 and out==b'SYNTHETIC_BUSINESS\n',err
+E           AssertionError: b'Traceback (most recent call last):
+E               File "<string>", line 1, in <module>
+E               File "/workspace/Codex-AG-action-pit/a...                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             RuntimeError: PREEXEC_GATE_INVALID
+E             '
+E           assert (1 == 0)
+E            +  where 1 = <Popen: returncode: 1 args: ['/workspace/Codex-AG-action-pit/.venv/bin/pytho...>.returncode
+
+tests/test_independent_process_start_gate.py:44: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_process_start_gate.py::test_fragmented_message_waits_for_complete_newline
+1 failed, 12 passed, 1 warning in 0.61s

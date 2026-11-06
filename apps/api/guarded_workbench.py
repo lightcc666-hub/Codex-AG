@@ -7,6 +7,8 @@ from .workbench_writer import RuntimeWriter, WriterUnavailable
 
 
 def create_app():
+    from .process_start_gate import await_start
+    await_start('api')
     if sys.platform != 'linux':
         raise WriterUnavailable('WINDOWS_WORKBENCH_NOT_VALIDATED')
     # main initializes its module app; acquiring after that import is too late.

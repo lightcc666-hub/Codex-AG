@@ -20,7 +20,8 @@ _PROCESS_SESSION=uuid.uuid4().hex
 
 def execution_owner(var):
     from .workbench_writer import owner_session
-    return {'writer_sessions':owner_session(var),'process_session':_PROCESS_SESSION,'pid':os.getpid()}
+    from .process_start_gate import current_binding
+    return {'writer_sessions':owner_session(var),'process_session':_PROCESS_SESSION,'pid':os.getpid(),'startup_binding':current_binding()}
 
 def validate_execution_owner(var,live,data):
     expected=data.get('execution_owner')
@@ -37,7 +38,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_recovery.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):

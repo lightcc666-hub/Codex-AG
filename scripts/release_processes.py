@@ -37,6 +37,11 @@ def _spawn(slot, env, log, module):
         else:command += ['apps.api.main:app']
         command += ['--host', '127.0.0.1', '--port', env['ASHARE_PORT']]
     with log.open('ab') as output:
+        if (slot/'apps/api/process_start_gate.py').is_file():
+            from scripts.process_lifecycle import spawn_bound
+            return spawn_bound(command,cwd=slot,env=env,output=output,
+                evidence_dir=Path(env['ASHARE_INSTALLATION_ROOT'])/'lifecycle-evidence',
+                role='api' if module=='uvicorn' else 'worker')
         child = subprocess.Popen(command, cwd=slot, env=env, stdout=output, stderr=output)
     try:
         return child, {'pid': child.pid, 'created': psutil.Process(child.pid).create_time()}
