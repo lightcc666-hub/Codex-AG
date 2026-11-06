@@ -46,3 +46,15 @@
 首次使用仍需：取得包含此修正的完整源码到新目录（本地后续提交尚未推送），安装带 py 启动器及 Tcl/Tk 的 Python 3.12；在项目根执行 `.\scripts\install.ps1 -Mode OfflineResearch`，成功后双击 `scripts/start-history-research.cmd`。脚本被执行策略或权限阻止时保留错误，不更改安全设置绕过。首次建议先按上面第 3 步生成合成报告，确认新文件成功且重复文件拒绝，再使用自有历史文件。
 
 本轮实际 Linux 验证：项目依赖预检、桌面 --check、全新中文空格输出目录、合成 HTML 生成、重复输出拒绝且摘要不变；未创建运行数据目录。安装脚本仅静态核查，未安装 Windows 依赖，不能据此保证 Windows wheel、PowerShell、文件系统或 GUI 可用。
+
+## 首次安装、重复运行及卸载安全（后续审计补充）
+
+- Windows 安装依赖为根 requirements.lock 加 scripts/requirements-windows.lock，后者固定 colorama==0.4.6（锁定 pytest 的 Windows 条件依赖）。两份文件都必须非空、语法合法、无规范化同名项；预检同样核验。发行目录必须包含新增补锁；旧版逐文件清单未包含它，不能用于新版本。
+- 安装仅使用锁定版本、官方 PyPI、wheel，禁止自动解析运行依赖或回退源码构建。随后执行 pip check；网络失败、wheel 不存在或依赖缺失均失败并保留环境，不自动改锁或安装编译工具。未在本轮安装任何软件。
+- 安装脚本使用 LiteralPath 切换根目录，避免“中文 空格 [研究]”中的方括号被当作通配符；UTF-8 BOM 用于 Windows PowerShell 5.1 识别中文源码。官方说明：[字面路径](https://learn.microsoft.com/powershell/module/microsoft.powershell.management/set-location)、[脚本编码](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_Character_Encoding)。
+- 子进程安装/检查失败由 Python 安装器保留非零退出码；PowerShell 遇到该失败会抛出终止错误，成功路径显式 exit 0。PowerShell 原生退出码、版本与宿主行为尚未实测，不能把 Python 的替身断言当作该证据。
+- 已有 .venv 不重新安装、不覆盖：版本正确只检查后返回；不兼容或失败半成品停止，提示使用新目录。不会自动删除失败环境、重试下载或修改用户报告。不要在同一目录并发执行安装；并发创建/目录替换不在本轮已证明范围。
+
+仓库目前没有自动卸载器，本轮也未新增删除行为。离线安装脚本不注册服务、定时任务、注册表或系统 PATH，不卸载系统 Python；它会创建项目 .venv，pip 可能使用用户缓存。关闭研究窗口后，可先核对哪些报告、原始文件、声明和测试证据保存在项目内外；这些是用户数据，不能随虚拟环境一并视为可丢弃文件。需要清理时应另行确认具体目录与内容，不使用整项目递归删除命令，不自动清理共享 pip 缓存。本轮没有执行卸载或删除任何文件。
+
+仍需 Windows 普通用户实测：全新目录安装（含中文/空格/方括号）、PyPI/wheel 可达、失败退出码、已有完整/不兼容环境重复执行、GUI 启动与文件权限。策略拒绝仍按原限制停止，不改系统安全设置。

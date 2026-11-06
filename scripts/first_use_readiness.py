@@ -28,12 +28,21 @@ def inspect_checkout(root, mode="workbench"):
     missing=[]
     try:
         requirements=[]
-        for line in (root/'requirements.lock').read_text().splitlines():
-            line=line.strip()
-            if not line or line.startswith('#'):continue
-            match=re.fullmatch(r'([A-Za-z0-9_.-]+)==([A-Za-z0-9_.+-]+)',line)
-            if not match:raise ValueError('LOCK_FORMAT')
-            requirements.append(match.groups())
+        locks=[root/'requirements.lock']
+        if windows:locks.append(root/'scripts/requirements-windows.lock')
+        seen=set()
+        for lock in locks:
+            lock_count=0
+            for line in lock.read_text(encoding='utf-8').splitlines():
+                line=line.strip()
+                if not line or line.startswith('#'):continue
+                match=re.fullmatch(r'([A-Za-z0-9_.-]+)==([A-Za-z0-9_.+-]+)',line)
+                if not match:raise ValueError('LOCK_FORMAT')
+                name=re.sub(r'[-_.]+','-',match.group(1)).lower()
+                if name in seen:raise ValueError('LOCK_DUPLICATE')
+                seen.add(name);lock_count+=1
+                requirements.append(match.groups())
+            if not lock_count:raise ValueError('LOCK_EMPTY')
         if not requirements:raise ValueError('LOCK_EMPTY')
         for name,wanted in requirements:
             try:actual=metadata.version(name)

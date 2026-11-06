@@ -16,6 +16,8 @@ def test_offline_windows_probe_does_not_require_frontend_or_clock(tmp_path,monke
     monkeypatch.setattr(sys,'prefix',str(tmp_path/'.venv'))
     monkeypatch.setattr(readiness.metadata,'version',lambda _: '1.0')
     (tmp_path/'requirements.lock').write_text('fixture==1.0\n')
+    (tmp_path/'scripts').mkdir()
+    (tmp_path/'scripts/requirements-windows.lock').write_text('colorama==1.0\n')
     for name in ['.venv/Scripts/python.exe','scripts/offline-research.py','apps/api/offline_research.py']+[
             'examples/offline-research/'+n for n in ('sample.json','reference.json','license.txt','declaration.json','config.json')]:
         p=tmp_path/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture')
@@ -56,7 +58,7 @@ def test_powershell_source_retains_pre_mutation_guards():
     # Static contract only; this is explicitly NOT PowerShell execution evidence.
     install=(ROOT/'scripts/install.ps1').read_text();start=(ROOT/'scripts/start.ps1').read_text()
     assert install.index("if ($Mode -eq 'Workbench')")<install.index('Set-Location')
-    assert install.index("if (Test-Path '.venv')")<install.index('py -3.12 -m venv')
+    assert install.index("if (Test-Path -LiteralPath '.venv')")<install.index('py -3.12 -m venv')
     assert 'pnpm' not in install and 'scripts/install_locked_dependencies.py' in install
     assert start.index("if ($Mode -eq 'Workbench')")<start.index('Set-Location')
     assert start.index('GetUnresolvedProviderPathFromPSPath')<start.index('Set-Location')
