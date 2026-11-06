@@ -6,6 +6,9 @@ from pathlib import Path
 import tempfile
 from .core import digest
 
+EXECUTION_ESTIMATE_NOTICE = '本报告使用次交易日开盘价加减滑点及事后全日成交量上限估算模拟成交；不能证明开盘流动性、实际成交或前向执行表现。信号时点校验不等于撮合输入在开盘时全部可得。'
+
+
 
 def render(report):
     historical=report.get('schema_version')=='offline-user-history-research-v1'
@@ -43,7 +46,7 @@ def render(report):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
-<h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。</p>
+<h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。<br><strong>撮合限制：</strong>'''+escape(EXECUTION_ESTIMATE_NOTICE)+'''</p>
 <h2>研究参数</h2>'''+table([report['configuration']])+fee_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 

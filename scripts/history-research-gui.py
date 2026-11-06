@@ -8,6 +8,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 ENGINE_IMPORT_READY=True
 try:
     from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report
+    from apps.api.offline_report import EXECUTION_ESTIMATE_NOTICE
 except (ImportError,OSError):
     # Missing wheels/native libraries must not leak a traceback before startup guidance.
     ENGINE_IMPORT_READY=False
@@ -24,7 +25,7 @@ class HistoryWindow:
         self.confirmed=tk.BooleanVar(value=False);self.status=tk.StringVar(value='请选择文件。选择文件不会计算、上传或生成报告。')
         frame=ttk.Frame(root,padding=18);frame.pack(fill='both',expand=True)
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
-        ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。',wraplength=850).pack(anchor='w',pady=10)
+        ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。\n撮合限制：'+EXECUTION_ESTIMATE_NOTICE,wraplength=850).pack(anchor='w',pady=10)
         for key,label,limit in FILES:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
         reference_button=ttk.Button(frame,text='还没有主数据文件？生成待填写模板',command=self.reference_template)
