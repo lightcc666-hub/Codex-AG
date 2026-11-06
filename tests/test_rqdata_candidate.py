@@ -95,3 +95,35 @@ def test_loader_cannot_rewrite_recorded_request_plan():
     result=run(loader)
     assert result['candidate_checks_passed']
     assert result['request_plan'][0]['kwargs']['market']=='cn'
+
+
+def test_documented_pre_default_and_volume_adjustment_are_never_inherited():
+    adjustments=[]
+    def fake_get_price(*, adjust_type='pre', **kwargs):
+        adjustments.append(adjust_type)
+        row=fixture_loader({'method':'get_price','kwargs':kwargs})[0]
+        # Artificial split factor: defaults would halve raw volume.
+        if adjust_type in ('pre','post'): row['volume']='500'
+        return [row]
+    def loader(plan):
+        if plan['method']=='get_price': return fake_get_price(**plan['kwargs'])
+        return fixture_loader(plan)
+    result=run(loader)
+    assert adjustments == ['none','none']
+    assert result['candidate_checks_passed']
+    assert all(row['fields']['volume']=='1000' for row in result['synthetic_projection'])
+
+
+@pytest.mark.parametrize('field',['update_time','available_at'])
+def test_update_status_cannot_supply_historical_first_availability(field):
+    def loader(plan):
+        value=fixture_loader(plan)
+        if plan['method']=='get_price': value[0][field]='2025-01-06T15:01:00+08:00'
+        return value
+    result=run(loader)
+    assert result['errors']==['BAR_FIELDS_INVALID']
+    assert result['synthetic_projection']==[]
+    assert 'LATEST_UPDATE_TIME_NOT_FIRST_AVAILABILITY' in result['blocking_gates']
+    passed=run()
+    assert all(plan['method']!='is_data_ready' for plan in passed['request_plan'])
+    assert all(row['available_at'] is None for row in passed['synthetic_projection'])

@@ -15,6 +15,7 @@ FIELD_MAPPING = {'open':'open', 'high':'high', 'low':'low', 'close':'close',
                  'limit_up':'limit_up_price', 'limit_down':'limit_down_price'}
 BLOCKERS = ['LICENSE_UNVERIFIED', 'STOCK_UNITS_NOT_VERIFIED', 'AVAILABLE_AT_EVIDENCE_MISSING',
             'HISTORICAL_UNIVERSE_PUBLICATION_TIME_UNKNOWN', 'EXCHANGE_CALENDAR_EVIDENCE_MISSING',
+            'LATEST_UPDATE_TIME_NOT_FIRST_AVAILABILITY',
             'SDK_RESPONSE_PROJECTION_NOT_VALIDATED', 'REAL_RUNTIME_NOT_CONNECTED']
 
 
@@ -69,6 +70,8 @@ def inspect_candidate(*, load_fixture=None, synthetic=False, start_date=None, en
             for method in ('is_suspended','is_st_stock','get_price'):
                 kwargs = dict(options)
                 if method == 'get_price':
+                    # Provider default is pre; pre/post also adjust volume by split
+                    # factors. Always request none, never inherit that default.
                     kwargs.update(frequency='1d',adjust_type='none',skip_suspended=False,expect_df=True,fields=list(FIELDS))
                 plan = {'method':method,'kwargs':kwargs}; plans.append(plan)
                 responses[method] = receive(plan)
@@ -102,6 +105,8 @@ def inspect_candidate(*, load_fixture=None, synthetic=False, start_date=None, en
                     exclusions.append({'symbol':symbol(identifier),'date':session,'reason':'SUSPENDED_VENDOR_FILL_NOT_EXECUTABLE'})
                 mapped.append({'symbol':symbol(identifier),'date':session,'suspended':suspended,'is_st':st,
                     'fields':{FIELD_MAPPING[f]:str(numbers[f]) for f in FIELDS},
+                    # is_data_ready.update_time is latest successful update,
+                    # not historical first availability; never substitute it.
                     'units':'UNVERIFIED_RAW_VALUES', 'available_at':None})
     except HTTPException:
         errors.append('NUMBER_INVALID')

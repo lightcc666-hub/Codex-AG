@@ -8,6 +8,8 @@
 
 依据 [RQData A 股 API](https://www.ricequant.com/doc/rqdata/python/stock-mod)：is_suspended 查询全天停牌；is_st_stock 的标记从公告后下一交易日开始。
 
+补充同页约束：get_price 默认 adjust_type='pre'，pre/post 会按拆分因子调整 volume；候选明确传 none，禁止依赖默认值。字段表只将 volume/total_turnover 标为成交量/成交额，本轮单位仍未确认。is_data_ready.update_time 表示最近一次更新成功时间，不是历史首次可得时间；ready 或 expected_date 也不能补足这一证明。候选不调用该状态接口，不接受把 update_time/available_at 添加到日线投影来绕过时点缺口。
+
 上述接口描述不等于许可，也不证明结果在历史决策时已知。本次所读字段表未明确股票量额单位，未取得历史首次发布时间/更正版本保证。因此停止实际单位换算、历史 available_at 推导、交易所级参考日历生成和正式导入；不从其他产品 RQAlpha 的文档、示例数值或市场惯例猜测。
 
 ## 本次可验证代码
