@@ -127,6 +127,24 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
 
+class LicenseEvidence(Strict):
+    title: str = Field(min_length=1, max_length=200)
+    source_reference: str = Field(min_length=1, max_length=1000)
+    declared_holder: str = Field(min_length=1, max_length=300)
+    declared_uses: str = Field(min_length=1, max_length=2000)
+    text: str = Field(min_length=1, max_length=65536)
+    retention_assertion: Literal['USER_DECLARES_RIGHT_TO_STORE_FOR_REVIEW']
+
+    @model_validator(mode='after')
+    def valid(self):
+        if any(not getattr(self, name).strip() for name in
+               ('title', 'source_reference', 'declared_holder', 'declared_uses', 'text')):
+            raise ValueError('许可材料字段不得为空白')
+        if len(self.text.encode('utf-8')) > 65536:
+            raise ValueError('许可文本最多 64 KiB UTF-8')
+        return self
+
+
 class SourceVersion(Strict):
     source_id: str = Field(min_length=1, max_length=120)
     version: str = Field(min_length=1, max_length=80)
@@ -139,6 +157,7 @@ class SourceVersion(Strict):
     purpose: Literal['LOCAL_RESEARCH'] = 'LOCAL_RESEARCH'
     expires_at: datetime
     historical_retention: Literal['RETAIN_FOR_AUDIT'] = 'RETAIN_FOR_AUDIT'
+    license_evidence: LicenseEvidence | None = None
 
     @model_validator(mode='after')
     def valid(self):
@@ -202,6 +221,13 @@ def create_source(body: SourceVersion, request: Request):
         if data.aware(body.expires_at) <= data.aware(now()):
             fail('SOURCE_EXPIRED', '来源声明已到期', 422)
         value = {'id': identifier, 'spec': spec, 'created_at': now(), 'qualification': 'UNKNOWN', 'provider_verified': False}
+        if body.license_evidence is not None:
+            value['license_evidence_receipt'] = {
+                'text_sha256': digest(body.license_evidence.text.encode('utf-8')),
+                'packet_sha256': digest(spec['license_evidence']),
+                'recorded_at': value['created_at'],
+                'review_status': 'NOT_REVIEWED', 'authorization_status': 'UNVERIFIED',
+                'real_shadow_start': 'BLOCKED', 'effective_day_increment': 0}
         put(c, 'page_sources', value)
     return {**value, 'duplicate': False}
 

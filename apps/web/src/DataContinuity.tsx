@@ -1,11 +1,16 @@
+import {emptyLicenseDraft, licenseEvidencePacket, SourceLicenseEvidenceForm, SourceLicenseEvidenceView} from './SourceLicenseEvidence';
 import {ReceiptAudit, canAuditReceipts} from './ReceiptAudit';
 import { useState } from 'react';
-import { api, ApiError, download, errorDescription, items, parseCsv, useResource } from './api';
+import { api, ApiError, TOKEN_KEY, download, errorDescription, items, parseCsv, useResource } from './api';
 import type { Row } from './api';
 import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Table, useMutation } from './ui';
 
 type LocalPage = {name: string; format: string; bytes: Uint8Array; sha256: string; rows: number};
-type Pending = {path: string; body: Row};
+type Pending = {path: string; body: Row; identity: string};
+export async function sendContinuityRequest(path: string, body: Row, identity: string) {
+  if ((sessionStorage.getItem(TOKEN_KEY) || '') !== identity) throw new Error('当前身份与原请求不一致；请恢复原发起身份后核对结果，不要换身份重建请求。');
+  return api(path, 'POST', body);
+}
 const MAX_FILE = 5 * 1024 * 1024, MAX_RUN = 32 * 1024 * 1024;
 const encode = (value: string) => encodeURIComponent(value);
 async function checksum(bytes: Uint8Array) {
@@ -33,6 +38,7 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
   const references = useResource('/data/reference-versions'), sources = useResource('/data/source-versions'), runs = useResource('/data/paged-runs');
   const [sourceId, setSourceId] = useState(''), [runId, setRunId] = useState('');
   const detail = useResource(runId ? `/data/paged-runs/${encode(runId)}` : null), selectedSource = items(sources.data).find(s => s.id === sourceId);
+  const [licenseDraft, setLicenseDraft] = useState({...emptyLicenseDraft}), [licenseConfirmed, setLicenseConfirmed] = useState(false);
   const [sourceName, setSourceName] = useState(''), [version, setVersion] = useState('v1'), [origin, setOrigin] = useState(''), [license, setLicense] = useState('unknown');
   const [reference, setReference] = useState(''), [nature, setNature] = useState(''), [expiry, setExpiry] = useState('');
   const [volume, setVolume] = useState(''), [amount, setAmount] = useState(''), [price, setPrice] = useState('');
@@ -45,9 +51,9 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
   async function act(task: () => Promise<unknown>, message: string) {
     setError(''); await run(async () => {try {return await task();} catch (e) {setError(errorDescription(e)); throw e;}}, message);
   }
-  async function write(path: string, body: Row) {
-    try {const result = await api(path, 'POST', body); setPending(null); return result;}
-    catch (e) {if (e instanceof ApiError && e.idempotencyKey) setPending({path, body}); throw e;}
+  async function write(path: string, body: Row, identity = sessionStorage.getItem(TOKEN_KEY) || '') {
+    try {const result = await sendContinuityRequest(path, body, identity); setPending(null); return result;}
+    catch (e) {if (e instanceof ApiError && e.idempotencyKey) setPending({path, body, identity}); throw e;}
   }
   function useResult(path: string, result: Row) {
     if (path === '/data/reference-versions') {setReference(result.id); references.refresh();}
@@ -74,13 +80,14 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
     const ref = await write('/data/reference-versions', body); references.refresh(); setReference(ref.id);
     const bars = days.map((date, i) => ({symbol: 'SH.600000', date, open: (10 + i / 100).toFixed(2), high: (10.3 + i / 100).toFixed(2), low: (9.9 + i / 100).toFixed(2), close: (10.2 + i / 100).toFixed(2), volume: 10000, amount: (102000 + i * 100).toFixed(2), available_at: date + 'T15:01:00+08:00', revision: 1}));
     await chooseFiles([0, 1, 2].map(i => new File([JSON.stringify(bars.slice(i * 10, i * 10 + 10))], `synthetic-page-${i + 1}.json`, {type: 'application/json'})));
+    setLicenseDraft({...emptyLicenseDraft}); setLicenseConfirmed(false);
     setSourceName('synthetic-' + crypto.randomUUID()); setVersion('v1'); setOrigin('自编合成分页示例，非市场行情'); setLicense('SELF-AUTHORED'); setNature('synthetic'); setExpiry(new Date(Date.now() + 7 * 86400000).toISOString());
     setVolume('shares'); setAmount('CNY'); setPrice('CNY_PER_SHARE'); setName('合成日线分页研究'); setScope('synthetic-daily'); setStart(days[0]); setEnd(days.at(-1)!); setKind('INITIAL'); setParent(''); setSourceId('');
   }
   async function registerSource() {
     if (![sourceName, version, origin, license, reference, nature, expiry, volume, amount, price].every(Boolean)) throw new Error('请填写来源、参考版本、性质、到期时点和全部单位。');
     const path = '/data/source-versions';
-    const result = await write(path, {source_id: sourceName, version, mode: nature === 'synthetic' ? 'SYNTHETIC_PAGED' : 'MANUAL_FILE', source: origin, license, synthetic: nature === 'synthetic', reference_version_id: reference, units: {volume, amount, price, ...(volume === 'lots' ? {shares_per_lot: 100} : {})}, expires_at: expiry, purpose: 'LOCAL_RESEARCH', historical_retention: 'RETAIN_FOR_AUDIT'});
+    const result = await write(path, {source_id: sourceName, version, mode: nature === 'synthetic' ? 'SYNTHETIC_PAGED' : 'MANUAL_FILE', source: origin, license, synthetic: nature === 'synthetic', reference_version_id: reference, units: {volume, amount, price, ...(volume === 'lots' ? {shares_per_lot: 100} : {})}, expires_at: expiry, purpose: 'LOCAL_RESEARCH', historical_retention: 'RETAIN_FOR_AUDIT', license_evidence: licenseEvidencePacket(licenseDraft, licenseConfirmed)});
     useResult(path, result);
   }
   async function freezeRun() {
@@ -120,7 +127,7 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
         <Field label="分页成交量单位"><select aria-label="分页成交量单位" value={volume} onChange={e => setVolume(e.target.value)}><option value="">请确认原文件单位</option><option value="shares">股</option><option value="lots">手：明确确认每手 100 股</option></select></Field>
         <Field label="分页成交额单位"><select aria-label="分页成交额单位" value={amount} onChange={e => setAmount(e.target.value)}><option value="">请确认原文件单位</option><option value="CNY">人民币元</option><option value="THOUSAND_CNY">千元</option></select></Field>
         <Field label="分页价格单位"><select aria-label="分页价格单位" value={price} onChange={e => setPrice(e.target.value)}><option value="">请确认原文件单位</option><option value="CNY_PER_SHARE">人民币元 / 股</option></select></Field>
-      </div><button className="button secondary" onClick={() => void act(registerSource, '来源声明已登记，资格仍为 UNKNOWN。')}>登记不可变分页来源</button></fieldset>
+      </div><SourceLicenseEvidenceForm draft={licenseDraft} confirmed={licenseConfirmed} onChange={setLicenseDraft} onConfirm={setLicenseConfirmed}/><button className="button secondary" onClick={() => void act(registerSource, '来源声明已登记，资格仍为 UNKNOWN。')}>登记不可变分页来源</button></fieldset>
       <ResourceState resource={references}/>
       <fieldset disabled={locked}><legend>完整文件计划</legend><div className="form-grid">
         <Field label="运行使用的分页来源"><select aria-label="运行使用的分页来源" value={sourceId} onChange={e => setSourceId(e.target.value)}><option value="">请选择已登记来源</option>{items(sources.data).map(s => <option key={s.id} value={s.id}>{s.spec.source_id} · {s.spec.version} · {s.governance?.state}</option>)}</select></Field>
@@ -136,9 +143,11 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
       <button className="button primary" onClick={() => void act(freezeRun, '完整计划已冻结；尚未接收文件或发布快照。')}>冻结计划并创建运行</button></fieldset>
     </details>
     <ResourceState resource={sources}/><ResourceState resource={runs}/>
+    {selectedSource && <SourceLicenseEvidenceView source={selectedSource}/>}
     <Field label="读取既有分页运行"><select aria-label="读取既有分页运行" disabled={busy} value={runId} onChange={e => {setRunId(e.target.value); setReceipt(null);}}><option value="">选择运行以恢复已确认进度</option>{items(runs.data).map(r => <option key={r.id} value={r.id}>{r.spec.name} · {r.status} · {r.id}</option>)}</select></Field>
     <button className="button secondary compact" disabled={busy} onClick={refresh}>重新读取运行与收据</button><ResourceState resource={detail}/>
     {d && <><div className="detail-meta"><Badge value={d.status}/><Badge value={d.current_eligibility}/><span>已确认 {d.next_sequence} / {plans.length} 页 · {d.accepted_rows} 行</span><span>处理尝试 {d.processing_attempts} / {d.spec.max_attempts}</span></div>
+      {d.id === runId && !sources.loading && !sources.error && items(sources.data).filter(s => s.id === d.spec.source_version_id).map(s => <SourceLicenseEvidenceView key={s.id} source={s}/>)}
       <Info>确认游标：{d.confirmed_cursor ?? '全部页已确认'}。接收完成不等于发布成功。失败或超时先查询原页收据；重新选择原文件只按冻结 SHA256 匹配，不改变计划。</Info>
       {d.id === runId && !detail.loading && !detail.error && !sources.loading && !sources.error
         && canAuditReceipts(d, items(sources.data).find(s => s.id === d.spec.source_version_id))
@@ -156,7 +165,7 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
       </details><JsonDetails title="固定计划、预算、发布与覆盖证据" value={d}/>{d.publication_receipt && published && <ContinuityReplay key={d.id} runId={d.id} datasetId={published}/>}</>}
     {receipt && <JsonDetails title="已读取的原页收据" value={receipt}/>}
     {error && <div role="alert"><Info warning>{error}</Info></div>}
-    {pending && <Info warning>上次写入结果未知，输入已锁定；先读取原运行或原页收据，勿另建请求。请求路径：{pending.path}<button className="button secondary" disabled={busy} onClick={() => void act(async () => {const old = pending; const result = await write(old.path, old.body); useResult(old.path, result);}, '原请求结果已确认。')}>沿用原请求核对结果</button></Info>}
+    {pending && <Info warning>上次写入结果未知，输入已锁定；先读取原运行或原页收据，勿另建请求。请求路径：{pending.path}<button className="button secondary" disabled={busy} onClick={() => void act(async () => {const old = pending; const result = await write(old.path, old.body, old.identity); useResult(old.path, result);}, '原请求结果已确认。')}>沿用原请求核对结果</button></Info>}
     <Info>更正生成新快照；旧实验继续绑定旧版本。历史可见时点与接收后重放时点不同，需在既有研究入口明确选择。覆盖水位不代表已证明真实市场或交易日无缺口。</Info>
   </Panel>;
 }
