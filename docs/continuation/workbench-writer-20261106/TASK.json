@@ -1,0 +1,52 @@
+{
+  "id": "workbench-writer-20261106",
+  "requirements": [
+    "完整Windows队列最小架构与可验证阶段"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "915407f3"
+  ],
+  "allowed_paths": [
+    "apps/api/workbench_writer.py",
+    "apps/api/guarded_workbench.py",
+    "scripts/manage.py",
+    "tests/test_workbench_writer.py",
+    "docs/continuation/workbench-writer-20261106",
+    "docs/FIRST_USE_STATUS.md"
+  ],
+  "outputs": [
+    "架构差距",
+    "受管生命周期写锁",
+    "失败关闭测试"
+  ],
+  "acceptance": [
+    "导入前竞争拒绝",
+    "异常崩溃释放",
+    "幂等恢复守卫不降级",
+    "Windows保持关闭"
+  ],
+  "budget": {
+    "network": "loopback synthetic only",
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "打开Windows未证明运行",
+    "真实数据或交易",
+    "推送覆盖原线程"
+  ],
+  "dependencies": [
+    "现有独立锁定环境"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "ARCHITECTURE.md",
+    "RESULT.md",
+    "REVIEW.md",
+    "quiet-tests.log",
+    "independent.log",
+    "final-lifecycle.log",
+    "source-sha256.json"
+  ]
+}

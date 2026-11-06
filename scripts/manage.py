@@ -104,7 +104,7 @@ def start_services(root, pidfile):
         return child
 
     try:
-        api = spawn('api', [sys.executable, '-m', 'uvicorn', 'apps.api.main:app',
+        api = spawn('api', [sys.executable, '-m', 'uvicorn', 'apps.api.guarded_workbench:create_app', '--factory', '--workers', '1',
                             '--host', '127.0.0.1', '--port', str(port)])
         ready = False
         with httpx.Client(trust_env=False) as client:

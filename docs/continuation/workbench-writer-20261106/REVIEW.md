@@ -1,0 +1,1 @@
+独立复核/root/review_action_pit确认先锁后main导入、异常释放、生命周期重用修复及关闭Windows范围。3项独立测试日志随附；纯锁子进程竞争/SIGKILL/fd验证由该代理执行，未启动API/worker。最终代码SHA见source-sha256.json。旧入口绕过仍是完整架构未解决条件，不属于已证明单写范围。

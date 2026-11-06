@@ -55,3 +55,5 @@
 2026-11-06恢复验证：当前Linux安装目录已实际完成管理脚本启动、独立worker研究、停止重启、同报告摘要与任务列表一致。38项关键后端及73项前端通过；本次创建的服务已停止。详见[恢复验收](continuation/resume-20261106/RESULT.md)，不代表Windows或浏览器验收。
 
 Windows完整工作台受阻期间新增[独立离线合成研究入口](OFFLINE_RESEARCH.md)：四原件与参数直接生成新报告，不依赖队列/运行库，不代表模拟账户；Linux实测、Windows待验证。原线程恢复后仍须三方比较，不能据此认定原成果已迁入。
+
+受管入口最新变化：manage现使用先取得生命周期写锁的新factory，Linux受管研究与幂等/停止重启已实测；Windows此入口在初始化前明确关闭，不再沿用旧API可启动而worker受限行为。旧直接应用入口尚未全部收口，不能宣称全入口单写或Windows可用。见[架构与证据](continuation/workbench-writer-20261106/ARCHITECTURE.md)。

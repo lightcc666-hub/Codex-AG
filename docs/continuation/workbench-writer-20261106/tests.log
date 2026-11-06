@@ -1,0 +1,142 @@
+.....................................................................F.. [ 92%]
+......                                                                   [100%]
+=================================== FAILURES ===================================
+_ test_qa_clock_recovery_distinguishes_saved_paid_response_from_unknown_intent[True] _
+
+self = <psutil._pslinux.Process object at 0x7fd9a9dc8590>, args = ()
+kwargs = {}, pid = 2518, name = 'python'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+>           return fun(self, *args, **kwargs)
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1646: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1812: in environ
+    with open_text(f"{self._procfs_path}/{self.pid}/environ") as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fname = '/proc/2518/environ'
+
+    def open_text(fname):
+        """Open a file in text mode by using the proper FS encoding and
+        en/decoding error handlers.
+        """
+        # See:
+        # https://github.com/giampaolo/psutil/issues/675
+        # https://github.com/giampaolo/psutil/pull/733
+>       fobj = open(  # noqa: SIM115
+            fname,
+            buffering=FILE_READ_BUFFER_SIZE,
+            encoding=ENCODING,
+            errors=ENCODING_ERRS,
+        )
+E       PermissionError: [Errno 13] Permission denied: '/proc/2518/environ'
+
+.venv/lib/python3.12/site-packages/psutil/_common.py:776: PermissionError
+
+The above exception was the direct cause of the following exception:
+
+runtime = PosixPath('/workspace/cont54-runs/workbench-writer-20261106/cases/test_qa_clock_recovery_disting1')
+
+    def _verify_process_paths(runtime):
+        """Resolve legacy default/relative runtime paths using the real process cwd.
+    
+        The ordinary release offline gate stays unchanged. Recovery adds this stricter
+        check because a direct worker can use ASHARE_VAR_DIR=relative or default var.
+        """
+        import psutil
+        for process in psutil.process_iter(['pid', 'name', 'cmdline']):
+            if process.pid == os.getpid():
+                continue
+            try:
+                command = process.info.get('cmdline')
+                if command is None and any(marker in (process.info.get('name') or '').lower() for marker in ('python', 'uvicorn', 'manage')):
+                    command = process.cmdline()  # AccessDenied must not hide a possible worker.
+                if not any(marker in ' '.join(command or []) for marker in ('uvicorn', 'services.worker.main', 'scripts/manage.py')):
+                    continue
+>               environment = process.environ()
+
+scripts/queue_clock_recovery.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/__init__.py:909: in environ
+    return self._proc.environ()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <psutil._pslinux.Process object at 0x7fd9a9dc8590>, args = ()
+kwargs = {}, pid = 2518, name = 'python'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+            return fun(self, *args, **kwargs)
+        except PermissionError as err:
+>           raise AccessDenied(pid, name) from err
+E           psutil.AccessDenied: (pid=2518, name='python')
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1648: AccessDenied
+
+During handling of the above exception, another exception occurred:
+
+clocked = (<starlette.testclient.TestClient object at 0x7fd9ac752060>, {'clock_kind': 'CLOCK_BOOTTIME', 'domain_sha256': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'mono_ns': 100000000000, 'sampling_span_ns': 0, ...})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd9aa180500>
+provider = TranslatorConfig(enabled=True, endpoint='https://api.openai.com/v1/chat/completions', model='fixture-model-v1', creden...SHARE_TRANSLATION_KEY_TEST', input_cost_per_million=Decimal('1'), output_cost_per_million=Decimal('2'), currency='CNY')
+saved_response = True
+
+    @pytest.mark.parametrize('saved_response',[False,True])
+    def test_qa_clock_recovery_distinguishes_saved_paid_response_from_unknown_intent(clocked,monkeypatch,provider,saved_response):
+        import httpx
+        from apps.api import document_jobs as docs
+        from scripts import queue_clock_recovery as recovery
+        from services.worker.document_checkpoints import DocumentCheckpoints
+        from tests.test_cont32_independent import queued_translation,resume_body
+        client,sample=clocked;version,job=queued_translation(client);root=client.app.state.var_dir
+        def post(path,body):
+            result=write(client,path,body,role='research_worker')
+            assert result.status_code==200,result.text
+            return result.json()
+        cp=DocumentCheckpoints(post,job,'document-test-worker',lambda:False)
+        calls=[]
+        def response(request):
+            calls.append(1)
+            return httpx.Response(200,json=provider_payload())
+        if saved_response:
+            first=docs.execute_translation(job['payload'],root,checkpoint=cp,transport=httpx.MockTransport(response))
+            assert len(calls)==1
+        else:
+            cp.load();cp.save('translation:started',{'started_at':'2026-10-14T00:00:00+00:00'})
+        sample['wall_ns']+=60*NS
+        assert beat(client,job).status_code==409
+        monkeypatch.setattr(recovery.releases,'_offline',lambda path:None)
+>       recovery.approve_recovery(root,**approval(recovery.preview_recovery(root)))
+
+tests/test_cont33_clock_independent.py:262: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/queue_clock_recovery.py:196: in preview_recovery
+    proof = _offline_evidence(runtime)
+scripts/queue_clock_recovery.py:124: in _offline_evidence
+    _verify_process_paths(runtime)
+scripts/queue_clock_recovery.py:110: in _verify_process_paths
+    _fail('PROCESS_OWNERSHIP_UNKNOWN', 'Cannot verify application process runtime ownership')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'PROCESS_OWNERSHIP_UNKNOWN'
+message = 'Cannot verify application process runtime ownership'
+
+    def _fail(code, message):
+>       raise releases.ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Cannot verify application process runtime ownership
+
+scripts/queue_clock_recovery.py:31: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont33_clock_independent.py::test_qa_clock_recovery_distinguishes_saved_paid_response_from_unknown_intent[True]
+1 failed, 77 passed, 1 warning in 19.69s

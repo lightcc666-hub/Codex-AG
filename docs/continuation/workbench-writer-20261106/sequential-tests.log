@@ -1,0 +1,123 @@
+...........................................................F............ [ 91%]
+.......                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_qa_clock_approval_invalidates_old_fence_once_preserving_stop_attempt_unknown_money _
+
+self = <psutil._pslinux.Process object at 0x7fd19b161350>, args = ()
+kwargs = {}, pid = 2738, name = 'codex-linux-sandbox'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+>           return fun(self, *args, **kwargs)
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1646: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1812: in environ
+    with open_text(f"{self._procfs_path}/{self.pid}/environ") as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fname = '/proc/2738/environ'
+
+    def open_text(fname):
+        """Open a file in text mode by using the proper FS encoding and
+        en/decoding error handlers.
+        """
+        # See:
+        # https://github.com/giampaolo/psutil/issues/675
+        # https://github.com/giampaolo/psutil/pull/733
+>       fobj = open(  # noqa: SIM115
+            fname,
+            buffering=FILE_READ_BUFFER_SIZE,
+            encoding=ENCODING,
+            errors=ENCODING_ERRS,
+        )
+E       PermissionError: [Errno 13] Permission denied: '/proc/2738/environ'
+
+.venv/lib/python3.12/site-packages/psutil/_common.py:776: PermissionError
+
+The above exception was the direct cause of the following exception:
+
+runtime = PosixPath('/workspace/cont54-runs/workbench-writer-20261106/sequential-cases/test_qa_clock_approval_invalid0')
+
+    def _verify_process_paths(runtime):
+        """Resolve legacy default/relative runtime paths using the real process cwd.
+    
+        The ordinary release offline gate stays unchanged. Recovery adds this stricter
+        check because a direct worker can use ASHARE_VAR_DIR=relative or default var.
+        """
+        import psutil
+        for process in psutil.process_iter(['pid', 'name', 'cmdline']):
+            if process.pid == os.getpid():
+                continue
+            try:
+                command = process.info.get('cmdline')
+                if command is None and any(marker in (process.info.get('name') or '').lower() for marker in ('python', 'uvicorn', 'manage')):
+                    command = process.cmdline()  # AccessDenied must not hide a possible worker.
+                if not any(marker in ' '.join(command or []) for marker in ('uvicorn', 'services.worker.main', 'scripts/manage.py')):
+                    continue
+>               environment = process.environ()
+
+scripts/queue_clock_recovery.py:93: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/__init__.py:909: in environ
+    return self._proc.environ()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <psutil._pslinux.Process object at 0x7fd19b161350>, args = ()
+kwargs = {}, pid = 2738, name = 'codex-linux-sandbox'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+            return fun(self, *args, **kwargs)
+        except PermissionError as err:
+>           raise AccessDenied(pid, name) from err
+E           psutil.AccessDenied: (pid=2738, name='codex-linux-sandbox')
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1648: AccessDenied
+
+During handling of the above exception, another exception occurred:
+
+clocked = (<starlette.testclient.TestClient object at 0x7fd198a73a10>, {'clock_kind': 'CLOCK_BOOTTIME', 'domain_sha256': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'mono_ns': 100000000000, 'sampling_span_ns': 0, ...})
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd198ac8b30>
+
+    def test_qa_clock_approval_invalidates_old_fence_once_preserving_stop_attempt_unknown_money(clocked,monkeypatch):
+        client,sample,job,recovery=blocked_recovery(clocked,monkeypatch)
+        root=client.app.state.var_dir
+        with database(root) as db:
+            before=tuple(db.execute("SELECT * FROM budgets WHERE category='qa-cost'").fetchone())
+            stop=tuple(db.execute('SELECT * FROM runtime_controls').fetchone())
+            proofs=[tuple(r) for r in db.execute('SELECT * FROM queue_lease_proofs')]
+        preview=recovery.preview_recovery(root)
+>       result=recovery.approve_recovery(root,**approval(preview))
+
+tests/test_cont33_clock_independent.py:157: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/queue_clock_recovery.py:248: in approve_recovery
+    proof = _offline_evidence(runtime)
+scripts/queue_clock_recovery.py:124: in _offline_evidence
+    _verify_process_paths(runtime)
+scripts/queue_clock_recovery.py:110: in _verify_process_paths
+    _fail('PROCESS_OWNERSHIP_UNKNOWN', 'Cannot verify application process runtime ownership')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'PROCESS_OWNERSHIP_UNKNOWN'
+message = 'Cannot verify application process runtime ownership'
+
+    def _fail(code, message):
+>       raise releases.ReleaseError(code, message)
+E       scripts.application_releases.ReleaseError: Cannot verify application process runtime ownership
+
+scripts/queue_clock_recovery.py:31: ReleaseError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont33_clock_independent.py::test_qa_clock_approval_invalidates_old_fence_once_preserving_stop_attempt_unknown_money
+1 failed, 78 passed, 1 warning in 22.16s
