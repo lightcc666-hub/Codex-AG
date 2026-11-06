@@ -1,0 +1,38 @@
+FF..........                                                             [100%]
+=================================== FAILURES ===================================
+_ test_missing_explicit_history_economic_declaration_rejected[company_action] __
+
+field = 'company_action'
+
+    @pytest.mark.parametrize('field',['company_action','price_type'])
+    def test_missing_explicit_history_economic_declaration_rejected(field):
+        values,rights=history_inputs();rows=json.loads(values[0])
+        for row in rows:row.pop(field,None)
+        values[0]=json.dumps(rows).encode();values[3]['sample_sha256']=digest(values[0])
+>       with pytest.raises(Exception):run(values,rights)
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_independent_user_history.py:14: Failed
+___ test_missing_explicit_history_economic_declaration_rejected[price_type] ____
+
+field = 'price_type'
+
+    @pytest.mark.parametrize('field',['company_action','price_type'])
+    def test_missing_explicit_history_economic_declaration_rejected(field):
+        values,rights=history_inputs();rows=json.loads(values[0])
+        for row in rows:row.pop(field,None)
+        values[0]=json.dumps(rows).encode();values[3]['sample_sha256']=digest(values[0])
+>       with pytest.raises(Exception):run(values,rights)
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_independent_user_history.py:14: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_user_history.py::test_missing_explicit_history_economic_declaration_rejected[company_action]
+FAILED tests/test_independent_user_history.py::test_missing_explicit_history_economic_declaration_rejected[price_type]
+2 failed, 10 passed, 1 warning in 0.49s

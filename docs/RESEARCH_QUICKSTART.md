@@ -59,3 +59,5 @@ PowerShell安装器遇到已有`.venv`只做检查，不重新安装；不兼容
 Windows 入口可显式使用 `-Mode OfflineResearch -ReportFormat html -OutputPath C:\ResearchRuns\new-report.html -ConfirmSyntheticResearch`。Windows/PowerShell执行仍待实机验证。报告无脚本与远程资源，可手动查看；不会自动打开浏览器。输出不得存在，未创建持久模拟账户，真实行情和实盘保持关闭。
 
 首发范围及必要安全边界见[架构收敛评审](continuation/research-first-release-20261106/ARCHITECTURE.md)。
+
+用户自己的历史CSV/JSON文件可走独立的[历史文件研究流程](USER_HISTORY_RESEARCH.md)：必须额外提供本地回测许可声明并确认，报告明确标为用户声明、许可未独立验证；不能借合成示例开关绕过。

@@ -1,0 +1,60 @@
+.........F............                                                   [100%]
+=================================== FAILURES ===================================
+_____________ test_later_revision_cannot_change_earlier_decisions ______________
+
+    def test_later_revision_cannot_change_earlier_decisions():
+        values,rights=history_inputs();baseline=run(values,rights)
+        rows=json.loads(values[0]);revision=copy.deepcopy(rows[0]);revision.update(revision=2,available_at='2030-01-01T18:00:00+08:00',close='10.10',high='11')
+        rows.append(revision);values[0]=json.dumps(rows).encode();values[3]['sample_sha256']=digest(values[0])
+>       assert run(values,rights)['result']==baseline['result']
+
+tests/test_user_history.py:66: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_user_history.py:23: in run
+    def run(values,rights):return research(*values,{'name':'人工历史格式样例','strategy':'equal_weight'},'USER_DECLARED_HISTORICAL_RESEARCH',historical_permission=rights)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+sample = b'[{"symbol": "SH.600000", "date": "2025-01-02", "open": "10.00", "high": "10.12", "low": "9.88", "close": "10.00", "v...: "shares", "company_action": "NONE", "amount": "10000000.00", "limit_up_price": "10000", "limit_down_price": "0.01"}]'
+reference_bytes = b'{"name": "\\u5408\\u6210\\u4e3b\\u6570\\u636e\\u65e5\\u5386", "source": "generated-reference-fixture", "source_versi... "\\u5408\\u6210\\u5de5\\u4f5c\\u65e5\\u65e5\\u5386\\uff0c\\u975e\\u771f\\u5b9e\\u4ea4\\u6613\\u6240\\u6570\\u636e"}]}'
+license_bytes = b'Hand-authored artificial fixture for local history research tests only; not vendor data.'
+declaration = {'format': 'json', 'license_evidence_sha256': '39182d85f11de76e275d777df8b0e676d40033c810c8cce6e470b25f9d9d58f8', 'permission_assertion': 'USER_DECLARED_SAMPLE_CHECK_PERMISSION', 'permission_scope': 'OFFLINE_SAMPLE_CHECK', ...}
+config = {'name': '人工历史格式样例', 'strategy': 'equal_weight'}
+permission = 'USER_DECLARED_HISTORICAL_RESEARCH'
+
+    def research(sample, reference_bytes, license_bytes, declaration, config, permission, *, historical_permission=None):
+        historical=historical_permission is not None
+        if not historical and permission != 'SELF_AUTHORED_SYNTHETIC_RESEARCH':
+            raise ValueError('RESEARCH_PERMISSION_REQUIRED')
+        spec = Declaration.model_validate(declaration)
+        if historical:
+            if permission!='USER_DECLARED_HISTORICAL_RESEARCH':raise ValueError('HISTORICAL_PERMISSION_REQUIRED')
+            rights=HistoricalPermission.model_validate(historical_permission)
+            if spec.synthetic is not False or spec.permission_assertion!='USER_DECLARED_SAMPLE_CHECK_PERMISSION':
+                raise ValueError('HISTORICAL_DECLARATION_MISMATCH')
+            if rights.source_id!=spec.source_id or rights.license_evidence_sha256!=digest(license_bytes):
+                raise ValueError('HISTORICAL_PERMISSION_BINDING')
+        elif spec.synthetic is not True or spec.permission_assertion != 'SELF_AUTHORED_SYNTHETIC':
+            raise ValueError('OFFLINE_SYNTHETIC_ONLY')
+        if not spec.source_id.strip():
+            raise ValueError('SOURCE_REQUIRED')
+        if not isinstance(config, dict) or {'dataset_id', 'configuration_version_id'} & config.keys():
+            raise ValueError('OFFLINE_CONFIG_ID_FORBIDDEN')
+        for key in ('initial_cash','stop_loss','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation'):
+            if key in config and (not isinstance(config[key],str) or not re.fullmatch(r'[0-9]{1,16}(?:\.[0-9]{1,12})?',config[key])):
+                raise ValueError('OFFLINE_DECIMAL_FORMAT')
+        settings = ExperimentInput.model_validate({**config, 'dataset_id':'offline-self-authored'}).model_dump()
+        checked = inspect_sample(sample, reference_bytes, license_bytes, declaration)
+        if not checked['offline_checks_passed']:
+>           raise ValueError('OFFLINE_SAMPLE_REJECTED')
+E           ValueError: OFFLINE_SAMPLE_REJECTED
+
+apps/api/offline_research.py:47: ValueError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_user_history.py::test_later_revision_cannot_change_earlier_decisions
+1 failed, 21 passed, 1 warning in 5.11s

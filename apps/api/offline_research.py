@@ -1,5 +1,7 @@
-"""Stateless self-authored synthetic research; no queue, database or account."""
+"""Stateless declared local research; no queue, database or account."""
 from pathlib import Path
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
 import re
 from . import data, raw_normalization
 from .core import digest
@@ -8,11 +10,30 @@ from .reference_data import ReferenceImport, bind_rows
 from .quant import ExperimentInput, simulate, _source_identity
 
 
-def research(sample, reference_bytes, license_bytes, declaration, config, permission):
-    if permission != 'SELF_AUTHORED_SYNTHETIC_RESEARCH':
+class HistoricalPermission(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    assertion:Literal['USER_DECLARED_HISTORICAL_RESEARCH_PERMISSION']
+    scope:Literal['LOCAL_BACKTEST_ONLY']
+    source_id:str=Field(min_length=1,max_length=200)
+    license_evidence_sha256:str=Field(pattern='^[a-f0-9]{64}$')
+    valid_from:str
+    valid_until:str
+
+
+def research(sample, reference_bytes, license_bytes, declaration, config, permission, *, historical_permission=None):
+    historical=historical_permission is not None
+    if not historical and permission != 'SELF_AUTHORED_SYNTHETIC_RESEARCH':
         raise ValueError('RESEARCH_PERMISSION_REQUIRED')
     spec = Declaration.model_validate(declaration)
-    if spec.synthetic is not True or spec.permission_assertion != 'SELF_AUTHORED_SYNTHETIC':
+    if historical:
+        if permission!='USER_DECLARED_HISTORICAL_RESEARCH':raise ValueError('HISTORICAL_PERMISSION_REQUIRED')
+        rights=HistoricalPermission.model_validate(historical_permission)
+        if not license_bytes.strip():raise ValueError('HISTORICAL_LICENSE_EVIDENCE_EMPTY')
+        if spec.synthetic is not False or spec.permission_assertion!='USER_DECLARED_SAMPLE_CHECK_PERMISSION':
+            raise ValueError('HISTORICAL_DECLARATION_MISMATCH')
+        if rights.source_id!=spec.source_id or rights.license_evidence_sha256!=digest(license_bytes):
+            raise ValueError('HISTORICAL_PERMISSION_BINDING')
+    elif spec.synthetic is not True or spec.permission_assertion != 'SELF_AUTHORED_SYNTHETIC':
         raise ValueError('OFFLINE_SYNTHETIC_ONLY')
     if not spec.source_id.strip():
         raise ValueError('SOURCE_REQUIRED')
@@ -21,26 +42,34 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
     for key in ('initial_cash','stop_loss','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation'):
         if key in config and (not isinstance(config[key],str) or not re.fullmatch(r'[0-9]{1,16}(?:\.[0-9]{1,12})?',config[key])):
             raise ValueError('OFFLINE_DECIMAL_FORMAT')
-    settings = ExperimentInput.model_validate({**config, 'dataset_id':'offline-self-authored'}).model_dump()
+    settings = ExperimentInput.model_validate({**config, 'dataset_id':'offline-user-declared-history' if historical else 'offline-self-authored'}).model_dump()
     checked = inspect_sample(sample, reference_bytes, license_bytes, declaration)
     if not checked['offline_checks_passed']:
         raise ValueError('OFFLINE_SAMPLE_REJECTED')
+    if historical:
+        for source in raw_normalization.read_rows(sample,spec.format):
+            if source.get('company_action')!='NONE' or source.get('price_type')!='raw' or 'trade_status' not in source:
+                raise ValueError('HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED')
     received = checked['inspection_received_at']
+    if historical and not data.aware(rights.valid_from)<=data.aware(received)<=data.aware(rights.valid_until):
+        raise ValueError('HISTORICAL_PERMISSION_EXPIRED_OR_NOT_YET_VALID')
     reference = ReferenceImport.model_validate(strict_json(reference_bytes)).model_dump(mode='json')
     ref_hash = digest(reference)
     reference.update(id='local_reference_'+ref_hash[:24], content_sha256=ref_hash, created_at=received)
     normalized = raw_normalization.normalize_bytes(sample, spec.format, spec.units, received)
     rows, quality = data.canonical_rows([data.DailyBar.model_validate(r) for r in normalized], received)
-    rows, quality = bind_rows(rows, quality, reference, True)
+    rows, quality = bind_rows(rows, quality, reference, spec.synthetic)
     if quality['status'] != 'PASS' or digest(rows) != checked['summary']['normalized_rows_sha256']:
         raise ValueError('OFFLINE_NORMALIZATION_MISMATCH')
+    if historical and any(not r.get('limit_up_price') or not r.get('limit_down_price') for r in rows):
+        raise ValueError('HISTORICAL_LIMIT_PRICES_REQUIRED')
     # Completeness and calendar validity have been enforced by bind_rows.
     exchanges = {r['symbol'].split('.')[0] for r in rows}
     sessions = sorted({day['date'] for day in reference['calendar'] if day['is_open']
         and day['exchange'] in exchanges and rows[0]['date'] <= day['date'] <= rows[-1]['date']})
     if len(sessions) < 2:
         raise ValueError('RESEARCH_HISTORY_TOO_SHORT')
-    results = {strategy:simulate(rows, {**settings, 'strategy':strategy}, True, sessions)
+    results = {strategy:simulate(rows, {**settings, 'strategy':strategy}, spec.synthetic, sessions)
                for strategy in set((settings['strategy'], 'cash', 'equal_weight'))}
     identity = _source_identity()
     identity['offline_modules'] = {name:digest(Path(__file__).with_name(name).read_bytes())
@@ -57,5 +86,16 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
                     '日线撮合、滑点和成交量上限为估计，费用采用简化假设',
                     '仅现金与同股票池等权对照；未接入市场基准、监督训练或隔离保留集',
                     '本地接收时点和主数据是声明证据，不是供应商授权或历史前向回执']}
+    if historical:
+        result.update(schema_version='offline-user-history-research-v1',mode='OFFLINE_USER_DECLARED_HISTORY',
+            synthetic=False,permission_status='USER_DECLARATION_NOT_INDEPENDENTLY_VERIFIED',
+            historical_permission=rights.model_dump(mode='json'),
+            historical_permission_sha256=digest(rights.model_dump(mode='json')))
+        result['warnings']=[
+            '用户提供历史文件；本地研究许可由用户声明，系统未独立验证许可有效性',
+            'available_at与主数据时点按文件声明校验，不证明实际历史接收时间或供应商前向回执',
+            '历史回测不是前向观察，不创建模拟账户，不授权真实行情接入或实盘',
+            '仅支持原始价与无公司行为的日线样本；缺涨跌停价格、公司行为或复权数据拒绝研究',
+            *result['warnings'][1:3]]
     result['result_sha256'] = digest(result)
     return result

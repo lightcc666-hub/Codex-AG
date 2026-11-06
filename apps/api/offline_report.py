@@ -8,12 +8,18 @@ from .core import digest
 
 
 def render(report):
+    historical=report.get('schema_version')=='offline-user-history-research-v1'
     value={k:v for k,v in report.items() if k!='result_sha256'}
     if (report.get('result_sha256')!=digest(value)
-            or report.get('schema_version')!='offline-synthetic-research-v1'
-            or report.get('synthetic') is not True or report.get('live_enabled') is not False
+            or report.get('schema_version') not in ('offline-synthetic-research-v1','offline-user-history-research-v1')
+            or report.get('synthetic') is not (not historical) or report.get('live_enabled') is not False
             or report.get('account_created') is not False or report.get('effective_forward_days')!=0):
         raise ValueError('OFFLINE_REPORT_INVALID')
+    if historical and (report.get('license_authorized') is not False or report.get('real_shadow_start')!='BLOCKED'
+            or report.get('permission_status')!='USER_DECLARATION_NOT_INDEPENDENTLY_VERIFIED'
+            or report.get('historical_permission_sha256')!=digest(report.get('historical_permission'))):
+        raise ValueError('OFFLINE_REPORT_INVALID')
+    notice=('用户提供历史行情文件。研究许可及历史可用时点由用户声明，未独立验证。' if historical else '自编合成数据研究。')
     labels={'initial_cash':'初始现金（元）','final_equity':'期末权益（元）','total_return':'累计收益率','max_drawdown':'最大回撤','annualized_return':'年化收益率','annualized_volatility':'年化波动率','sharpe':'夏普比率','turnover':'换手率','total_fees':'费用合计（元）','trade_count':'模拟成交笔数','win_rate':'正收益日占比','annualization_days':'年化交易日假设','date':'日期','equity':'权益（元）','cash':'现金（元）','nav':'净值','drawdown':'回撤','symbol':'证券代码','side':'方向','quantity':'数量（股）','price':'价格（元）','fee':'费用（元）','name':'名称','strategy':'策略'}
     def escape(value):return html.escape(str(value),quote=True)
     def table(rows):
@@ -29,8 +35,8 @@ def render(report):
     return '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>合成研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
-<h1>'''+title+'''</h1><p class="notice">自编合成数据研究。前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。</p>
+<title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
+<h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。</p>
 <h2>研究参数</h2>'''+table([report['configuration']])+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
