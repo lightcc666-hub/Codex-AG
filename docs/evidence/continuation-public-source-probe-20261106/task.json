@@ -1,0 +1,43 @@
+{
+  "id": "continuation-public-source-probe-20261106",
+  "requirements": [
+    "RQ-P023",
+    "RQ-R04"
+  ],
+  "owner": "/root",
+  "reviewer": "read-only evidence inspection; no production changes",
+  "inputs": {
+    "base": "b685f70774c5664f60757d02433317a3c561bb89",
+    "query": "portfolio"
+  },
+  "allowed_paths": [
+    "docs"
+  ],
+  "outputs": [
+    "official rule links",
+    "DNS failure evidence",
+    "offline regression"
+  ],
+  "acceptance": [
+    "bounded no-credential public request attempts",
+    "no bypass",
+    "distinguish documentation retrieval from project networking"
+  ],
+  "budget": "one attempt, one requested item per source; no paid services",
+  "stop_conditions": [
+    "DNS/HTTP/auth failure",
+    "terms unavailable"
+  ],
+  "dependencies": [
+    "official public APIs",
+    "managed DNS/proxy"
+  ],
+  "status": "BLOCKED",
+  "evidence": [
+    "RESULT.md",
+    "results.json",
+    "openreview.json",
+    "offline.log"
+  ],
+  "completion_semantics": "inspection completed; actual response validation blocked by DNS; no automatic retries"
+}
