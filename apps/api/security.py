@@ -67,6 +67,7 @@ def permitted(role,method,path):
     if path.startswith('/data/paged-runs'):
         if path.endswith(('/cancel','/resume','/pause')) and not read:return role=='owner'
         return role in ('owner','researcher') or (read and role=='viewer')
+    if path=='/internal/release-worker/register':return role=='research_worker' and method=='POST'
     if path.startswith('/internal/'):
         return role=='research_worker' and method=='POST' and bool(re.fullmatch(r'/internal/jobs/(claim|[^/]+/(heartbeat|complete|comparison-progress|document-checkpoints/(read|write)))',path))
     if method=='POST' and re.fullmatch(r'/walk-forward-plans/[^/]+/final-evaluations',path):return role in ('owner','evaluator')
@@ -150,6 +151,11 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             else:
                 body=await request.body()
             if len(body)>limit_mib*1024*1024:return fail('PAYLOAD_TOO_LARGE',f'请求超过{limit_mib} MiB限制',413)
+            if subpath=='/internal/release-worker/register':
+                from .release_worker_handoff import expected_identity
+                try:expected_identity(request.app,json.loads(body))
+                except (ValueError,UnicodeError):return fail('RELEASE_WORKER_REQUEST_INVALID','无效身份请求',422)
+                except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)
             scope=digest({'actor':role,'key':key})
             fingerprint=digest(request.method.encode()+str(request.url.path).encode()+str(request.url.query).encode()+body)
             # One coordinated write command at a time, including idempotency commit.
@@ -160,7 +166,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                 # bounds and audit; only these exact routes use domain receipts.
                 paging_command = bool(re.fullmatch(
                     r'/data/(?:source-versions(?:/[^/]+/(?:withdraw|restore))?'
-                    r'|paged-runs(?:/[^/]+/(?:pages/[0-9]+|publish|cancel|resume|pause))?)', subpath))
+                    r'|paged-runs(?:/[^/]+/(?:pages/[0-9]+|publish|cancel|resume|pause))?)', subpath)) or subpath=='/internal/release-worker/register'
+                domain_owner='release-worker-v1' if subpath=='/internal/release-worker/register' else 'data-continuity-v1'
                 if request.method == 'POST' and paging_command:
                     with database(request.app.state.var_dir) as c:
                         previous = c.execute('SELECT request_hash FROM api_idempotency WHERE scope=?', (scope,)).fetchone()
@@ -169,7 +176,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                         if not previous:
                             c.execute('INSERT INTO api_idempotency VALUES(?,?,?,?,?)',
                                       (scope, fingerprint, 0, json.dumps({'state': 'PENDING', 'path': subpath,
-                                       'idempotency_owner': 'data-continuity-v1'}), now()))
+                                       'idempotency_owner': domain_owner}), now()))
                     # PENDING and completed transport records both re-enter the
                     # domain: immutable receipts resolve the actual outcome.
                     response = await call_next(request)
@@ -182,7 +189,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                                       (response.status_code, json.dumps(result, ensure_ascii=False), scope))
                     audit(request.app.state.var_dir, role, request.method, subpath,
                           {'status': response.status_code, 'request_id': request_id,
-                           'idempotency_owner': 'data-continuity-v1'})
+                           'idempotency_owner': domain_owner})
                     headers = dict(response.headers)
                     headers.update({'X-Request-ID': request_id, 'X-Content-Type-Options': 'nosniff'})
                     from starlette.responses import Response

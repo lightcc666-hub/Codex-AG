@@ -29,7 +29,13 @@ def _spawn(slot, env, log, module):
     log.parent.mkdir(parents=True, exist_ok=True)
     command = [sys.executable, '-B', '-m', module]
     if module == 'uvicorn':
-        command += ['apps.api.main:app', '--host', '127.0.0.1', '--port', env['ASHARE_PORT']]
+        runtime=Path(env['ASHARE_VAR_DIR'])
+        marked=(runtime/'.workbench-writer.lock').exists() or (runtime/'.workbench-writer.lock').is_symlink()
+        if marked:
+            if not (slot/'apps/api/guarded_workbench.py').is_file():raise ReleaseRuntimeError('RELEASE_GUARDED_ENTRY_REQUIRED')
+            command += ['apps.api.guarded_workbench:create_app','--factory','--workers','1']
+        else:command += ['apps.api.main:app']
+        command += ['--host', '127.0.0.1', '--port', env['ASHARE_PORT']]
     with log.open('ab') as output:
         child = subprocess.Popen(command, cwd=slot, env=env, stdout=output, stderr=output)
     try:
@@ -179,11 +185,12 @@ def start_active(install_root):
         port=_port();env=_env(root,binding,active['mode'],port)
         state={'port':port,'status':'STARTING','runtime_generation':active['runtime_generation'],'worker_id':None,'launch_id':uuid.uuid4().hex}
         records=[];children=[]
-        atomic_json(pidfile,state)
+        from apps.api.release_runtime import write_control_record
+        write_control_record(root,var,'processes.json',state)
         env['ASHARE_RELEASE_LAUNCH_ID']=state['launch_id']
         try:
             api,record=_spawn(Path(package['slot_path']),env,var/'logs/release-api.log','uvicorn')
-            records.append(record);children.append(api);state['api']=record;atomic_json(pidfile,state)
+            records.append(record);children.append(api);state['api']=record;write_control_record(root,var,'processes.json',state)
             tokens=read_json(root/'controller/auth_tokens.json')
             health=_health(api,port,tokens['owner'],binding,package)
             clock = (_queue_clock(port, tokens['owner'], package)
@@ -195,7 +202,7 @@ def start_active(install_root):
                 worker_id='release-'+uuid.uuid4().hex
                 env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'],ASHARE_WORKER_ID=worker_id)
                 started=time.time();worker,record=_spawn(Path(package['slot_path']),env,var/'logs/release-worker.log','services.worker.main')
-                records.append(record);children.append(worker);state.update(worker=record,worker_id=worker_id);atomic_json(pidfile,state)
+                records.append(record);children.append(worker);state.update(worker=record,worker_id=worker_id);write_control_record(root,var,'processes.json',state)
                 ready=False
                 for _ in range(150):
                     if worker.poll() is not None:break
@@ -211,7 +218,7 @@ def start_active(install_root):
                 health['worker']=worker_identity
             state['status']=('QUEUE_CLOCK_RECOVERY_REQUIRED' if clock_blocked else
                              ('READY' if active['mode']=='ACTIVE_RESEARCH' else 'RECOVERY_REQUIRED'))
-            atomic_json(pidfile,state)
+            write_control_record(root,var,'processes.json',state)
             return {'status':state['status'],'port':port,'health':health,'live_enabled':False}
         except BaseException:
             for record,child in reversed(list(zip(records,children))):
@@ -220,12 +227,13 @@ def start_active(install_root):
                 # Do not return from failed startup while our child can still run.
                 child.wait(timeout=5)
             atomic_json(root/'activation.json',{**active,'mode':'RECOVERY_REQUIRED','startup_failure':True})
-            atomic_json(var/'release-stop.json',{'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'startup_failed':True})
+            write_control_record(root,var,'release-stop.json',{'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'startup_failed':True})
             pidfile.unlink(missing_ok=True)
             raise
 
 
 def stop_active(install_root):
+    from apps.api.release_runtime import write_control_record
     root=safe_directory(install_root)
     with operation_lock(root):
         active=read_json(root/'activation.json');var=root/'generations'/active['runtime_generation'];pidfile=var/'processes.json'
@@ -246,7 +254,7 @@ def stop_active(install_root):
                 if exc.code!='RELEASE_RUNNING_OR_BUSY' or time.monotonic()>=deadline:raise
                 time.sleep(.05)
         receipt={'status':'STOPPED','runtime_generation':active['runtime_generation'],'stopped_at':time.time(),'processes':{k:state[k] for k in ('api','worker') if k in state}}
-        atomic_json(var/'release-stop.json',receipt);pidfile.unlink()
+        write_control_record(root,var,'release-stop.json',receipt);pidfile.unlink()
         return receipt
 
 

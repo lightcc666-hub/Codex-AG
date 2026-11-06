@@ -1,0 +1,24 @@
+..F.                                                                     [100%]
+=================================== FAILURES ===================================
+_____________________ test_unreadable_subdirectory_blocks ______________________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-5/test_unreadable_subdirectory_b0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f4fc9955c70>
+
+    def test_unreadable_subdirectory_blocks(tmp_path,monkeypatch):
+        seed(tmp_path); denied=tmp_path/'private';denied.mkdir();(denied/'unseen').write_text('synthetic')
+        original=m.os.scandir
+        def scan(path):
+            if Path(path)==denied:raise PermissionError('synthetic denied')
+            return original(path)
+        monkeypatch.setattr(m.os,'scandir',scan);monkeypatch.setattr(m,'process_blockers',lambda root,**kw:[])
+>       assert m.preview(tmp_path)['status']=='BLOCKED'
+E       AssertionError: assert 'PREVIEW_COMPLETE' == 'BLOCKED'
+E         
+E         - BLOCKED
+E         + PREVIEW_COMPLETE
+
+/tmp/test_review_migration_preview.py:36: AssertionError
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_migration_preview.py::test_unreadable_subdirectory_blocks
+1 failed, 3 passed in 0.27s

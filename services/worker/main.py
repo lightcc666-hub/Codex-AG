@@ -8,11 +8,6 @@ def main():
     root=Path(os.getenv('ASHARE_VAR_DIR','var')).resolve()
     from apps.api.release_runtime import open_runtime,atomic_json
     release_context=open_runtime(root,role='worker',code_root=Path(__file__).resolve().parents[2])
-    if release_context is not None:
-        identity=release_context.identity()
-        import hashlib
-        identity['worker_module_sha256']=hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        atomic_json(root/'release-worker.json',identity)
     token=os.getenv('ASHARE_WORKER_TOKEN')
     if not token:
         raise SystemExit('缺少 ASHARE_WORKER_TOKEN；请用 scripts/manage.py start 启动，worker 不读取所有者令牌文件')
@@ -22,6 +17,30 @@ def main():
     def post(path,payload,*,timeout=20):
         if release_context is not None:release_context.check(writing=True)
         resp=client.post(path,json=payload,timeout=timeout,headers={'Idempotency-Key':str(uuid.uuid4())});resp.raise_for_status();return resp.json()
+    if release_context is not None:
+        # The controller must persist this worker's record before registration.
+        # Waiting is read-only; do not publish identity or claim work first.
+        import psutil
+        from apps.api.release_runtime import read_json
+        deadline=time.monotonic()+10
+        while True:
+            release_context.check(writing=True)
+            record=read_json(root/'processes.json')
+            current=record.get('worker',{})
+            if record.get('worker_id')==worker and current.get('pid')==os.getpid() and current.get('created')==psutil.Process().create_time():break
+            if time.monotonic()>=deadline:raise RuntimeError('RELEASE_WORKER_RECORD_NOT_READY')
+            time.sleep(.05)
+        identity_body={'launch_id':release_context.launch_id}
+        identity_key='release-worker-'+release_context.launch_id
+        for attempt in range(3):
+            try:
+                response=client.post('/internal/release-worker/register',json=identity_body,
+                    headers={'Idempotency-Key':identity_key},timeout=10)
+                response.raise_for_status()
+                break
+            except httpx.TransportError:
+                if attempt==2:raise
+                time.sleep(.1)
     from apps.api.quant import execute_backtest
     from apps.api.models import execute_model
     from apps.api.research_batches import execute_batch

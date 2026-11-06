@@ -1,0 +1,138 @@
+..................F                                                      [100%]
+=================================== FAILURES ===================================
+__________ test_real_research_task_report_and_assets_survive_upgrade ___________
+
+self = <psutil._pslinux.Process object at 0x7f42ec49f6a0>, args = ()
+kwargs = {}, pid = 6854, name = 'python'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+>           return fun(self, *args, **kwargs)
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1646: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1812: in environ
+    with open_text(f"{self._procfs_path}/{self.pid}/environ") as f:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+fname = '/proc/6854/environ'
+
+    def open_text(fname):
+        """Open a file in text mode by using the proper FS encoding and
+        en/decoding error handlers.
+        """
+        # See:
+        # https://github.com/giampaolo/psutil/issues/675
+        # https://github.com/giampaolo/psutil/pull/733
+>       fobj = open(  # noqa: SIM115
+            fname,
+            buffering=FILE_READ_BUFFER_SIZE,
+            encoding=ENCODING,
+            errors=ENCODING_ERRS,
+        )
+E       PermissionError: [Errno 13] Permission denied: '/proc/6854/environ'
+
+.venv/lib/python3.12/site-packages/psutil/_common.py:776: PermissionError
+
+The above exception was the direct cause of the following exception:
+
+root = PosixPath('/workspace/cont54-runs/migration-preview-handoff-20261106/pytest-final/test_real_research_task_report0/installation')
+binding = {'config_sha256': 'ea6e13a05aafe1e25d2479140fa72d745c0ebe85c69fbf2d2af2a48acd016cf0', 'fencing_epoch': 1, 'format_version': 1, 'installation_id': 'install_45aac43e43174d16a60ece2a26d71b36', ...}
+launch_id = '7e5bb0e5fed64dee878ab99c285b2c97', candidate_only = False
+
+    def _owned_processes(root,binding,launch_id,candidate_only=True):
+        records=[]
+        for process in psutil.process_iter(['pid','create_time','name']):
+            try:
+                if process.pid==os.getpid() or process.status()==psutil.STATUS_ZOMBIE:continue
+                if 'python' not in (process.name() or '').lower():continue
+>               env=process.environ()
+
+scripts/release_processes.py:267: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+.venv/lib/python3.12/site-packages/psutil/__init__.py:909: in environ
+    return self._proc.environ()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <psutil._pslinux.Process object at 0x7f42ec49f6a0>, args = ()
+kwargs = {}, pid = 6854, name = 'python'
+
+    @functools.wraps(fun)
+    def wrapper(self, *args, **kwargs):
+        pid, name = self.pid, self._name
+        try:
+            return fun(self, *args, **kwargs)
+        except PermissionError as err:
+>           raise AccessDenied(pid, name) from err
+E           psutil.AccessDenied: (pid=6854, name='python')
+
+.venv/lib/python3.12/site-packages/psutil/_pslinux.py:1648: AccessDenied
+
+During handling of the above exception, another exception occurred:
+
+tmp_path = PosixPath('/workspace/cont54-runs/migration-preview-handoff-20261106/pytest-final/test_real_research_task_report0')
+
+    def test_real_research_task_report_and_assets_survive_upgrade(tmp_path):
+        import time
+        install,source,initial=make_install(tmp_path)
+        token=json.loads((install/'controller/auth_tokens.json').read_text())['owner']
+        def client(state):return httpx.Client(base_url=f"http://127.0.0.1:{state['port']}",headers={'Authorization':'Bearer '+token},trust_env=False,timeout=30)
+        first=start_active(install)
+        try:
+            with client(first) as c:
+                response=c.post('/api/v1/datasets/demo',json={},headers={'Idempotency-Key':'retention-data'});assert response.status_code==201,response.text
+                dataset=response.json()['id']
+                response=c.post('/api/v1/experiments',json={'name':'CONT28 synthetic artifact retention','dataset_id':dataset,'strategy':'equal_weight','initial_cash':'10000.00','holding_days':1},headers={'Idempotency-Key':'retention-experiment'});assert response.status_code==201,response.text
+                experiment=response.json()['id']
+                response=c.post(f'/api/v1/experiments/{experiment}/runs',headers={'Idempotency-Key':'retention-run'});assert response.status_code==202,response.text
+                job=response.json()['job_id'];deadline=time.monotonic()+60
+                while time.monotonic()<deadline:
+                    state=c.get('/api/v1/jobs/'+job).json()
+                    if state['status'] in ('SUCCEEDED','FAILED','CANCELLED'):break
+                    time.sleep(.1)
+                assert state['status']=='SUCCEEDED',state
+                response=c.get(f'/api/v1/experiments/{experiment}/report');assert response.status_code==200,response.text
+                report=response.json()
+>       finally:stop_active(install)
+
+tests/test_cont28_runtime.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/release_processes.py:244: in stop_active
+    for record in _owned_processes(root,binding,state['launch_id'],candidate_only=False):_stop(record)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/workspace/cont54-runs/migration-preview-handoff-20261106/pytest-final/test_real_research_task_report0/installation')
+binding = {'config_sha256': 'ea6e13a05aafe1e25d2479140fa72d745c0ebe85c69fbf2d2af2a48acd016cf0', 'fencing_epoch': 1, 'format_version': 1, 'installation_id': 'install_45aac43e43174d16a60ece2a26d71b36', ...}
+launch_id = '7e5bb0e5fed64dee878ab99c285b2c97', candidate_only = False
+
+    def _owned_processes(root,binding,launch_id,candidate_only=True):
+        records=[]
+        for process in psutil.process_iter(['pid','create_time','name']):
+            try:
+                if process.pid==os.getpid() or process.status()==psutil.STATUS_ZOMBIE:continue
+                if 'python' not in (process.name() or '').lower():continue
+                env=process.environ()
+                if env.get('ASHARE_RELEASE_LAUNCH_ID')!=launch_id:continue
+                if env.get('ASHARE_INSTALLATION_ROOT')!=str(root) or env.get('ASHARE_RELEASE_GENERATION')!=binding['runtime_generation']:continue
+                expected_modes=('CANDIDATE_READ_ONLY',) if candidate_only else ('ACTIVE_RESEARCH','RECOVERY_REQUIRED')
+                if env.get('ASHARE_RELEASE_MODE') not in expected_modes or env.get('ASHARE_RELEASE_ID')!=binding['release_id'] or env.get('ASHARE_RELEASE_EPOCH')!=str(binding['fencing_epoch']) or Path(process.cwd()).resolve()!=root/'releases'/binding['release_id']:
+                    raise ReleaseRuntimeError('RELEASE_PROCESS_IDENTITY_CHANGED')
+                records.append({'pid':process.pid,'created':process.create_time()})
+            except (psutil.NoSuchProcess,psutil.ZombieProcess):pass
+            except psutil.AccessDenied:
+                # Do not kill unproved processes; preserve the intent for a later retry.
+>               raise ReleaseRuntimeError('RELEASE_PROCESS_SCAN_DENIED')
+E               apps.api.release_runtime.ReleaseRuntimeError: RELEASE_PROCESS_SCAN_DENIED
+
+scripts/release_processes.py:277: ReleaseRuntimeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont28_runtime.py::test_real_research_task_report_and_assets_survive_upgrade
+1 failed, 18 passed, 1 warning in 35.29s

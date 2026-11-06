@@ -4,12 +4,13 @@ The trusted controller supports offline Linux rehearsals. This is not an OS
 sandbox against the same account deliberately bypassing the application.
 """
 from __future__ import annotations
-import atexit, hashlib, json, os, sqlite3
+import atexit, hashlib, json, os, sqlite3, threading
 from contextlib import contextmanager
 from pathlib import Path
 
 BINDING = '.application-binding.json'
 _contexts = {}
+_operation_owners = {}
 
 
 class ReleaseRuntimeError(RuntimeError):
@@ -47,12 +48,17 @@ def atomic_json(path, value):
     from .workbench_writer import require_owner
     path = Path(path)
     require_owner(path.parent)
+    _atomic_json(path, value)
+
+
+def _atomic_json(path, value):
+    path = Path(path)
     safe_directory(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.is_symlink():
+    if path.is_symlink() or (path.exists() and path.stat().st_nlink != 1):
         raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
     temporary = path.with_name(path.name + '.pending')
-    if temporary.is_symlink():
+    if temporary.is_symlink() or (temporary.exists() and temporary.stat().st_nlink != 1):
         raise ReleaseRuntimeError('RELEASE_SYMLINK_REJECTED')
     fd=os.open(temporary,os.O_WRONLY|os.O_CREAT|os.O_TRUNC|os.O_NOFOLLOW,0o600)
     os.fchmod(fd,0o600)
@@ -90,9 +96,12 @@ def _file_lock(path, shared=False):
 def operation_lock(installation_root):
     root = safe_directory(installation_root)
     operation = _file_lock(root / 'operation.lock')
+    key = (os.getpid(), threading.get_ident(), str(root))
+    _operation_owners[key] = operation
     try:
         yield
     finally:
+        _operation_owners.pop(key, None)
         operation.close()
 
 
@@ -250,6 +259,7 @@ def open_runtime(var_dir, *, role, code_root):
     lease = None if mode == 'CANDIDATE_READ_ONLY' else _file_lock(root / 'writers.lock', shared=True)
     try:
         context = RuntimeContext(root, var, binding, mode, role, slot, lease, _credentials(root, var))
+        context.worker_module_sha256 = next(row['sha256'] for row in release['manifest']['file_manifest'] if row['path']=='services/worker/main.py')
         context.check()
         if mode == 'CANDIDATE_READ_ONLY' and runtime_config_sha256(var) != binding['config_sha256']:
             raise ReleaseRuntimeError('RELEASE_CONFIGURATION_MISMATCH')
@@ -279,3 +289,42 @@ def request_allowed(context, path):
         return True
     context.check()
     return context.mode == 'ACTIVE_RESEARCH' or path in ('/api/v1/health', '/api/v1/release-identity') or not path.startswith('/api/')
+
+
+def write_control_record(installation_root, runtime, name, value):
+    """Narrow controller capability, never a generic runtime write exemption."""
+    root, var = safe_directory(installation_root), safe_directory(runtime)
+    handle = _operation_owners.get((os.getpid(), threading.get_ident(), str(root)))
+    if handle is None or handle.closed:
+        raise ReleaseRuntimeError('RELEASE_OPERATION_OWNER_REQUIRED')
+    opened, named = os.fstat(handle.fileno()), (root/'operation.lock').stat(follow_symlinks=False)
+    if (opened.st_dev,opened.st_ino)!=(named.st_dev,named.st_ino) or opened.st_nlink!=1:
+        raise ReleaseRuntimeError('RELEASE_OPERATION_OWNER_CHANGED')
+    allowed = {'processes.json':{'port','status','runtime_generation','worker_id','launch_id','api','worker','queue_clock'},
+               'release-stop.json':{'status','runtime_generation','stopped_at','startup_failed','processes'}}
+    if name not in allowed or not isinstance(value,dict) or set(value)-allowed[name]:
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    scalar_types={'port':int,'status':str,'runtime_generation':str,'worker_id':str,'launch_id':str,'startup_failed':bool}
+    if any(value.get(k) is not None and type(value[k]) is not t for k,t in scalar_types.items()):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    if 'stopped_at' in value and type(value['stopped_at']) not in (int,float):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    binding, active = read_json(var/BINDING), read_json(root/'activation.json')
+    if (var != root/'generations'/str(binding.get('runtime_generation'))
+            or binding.get('installation_root') != str(root)
+            or value.get('runtime_generation') != binding.get('runtime_generation')
+            or any(binding.get(k)!=active.get(k) for k in ('installation_id','runtime_generation','release_id','manifest_sha256','fencing_epoch'))):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_BINDING_CHANGED')
+    # Reject secret-bearing/arbitrary nested payloads at this fixed control boundary.
+    process_records = [value.get(k) for k in ('api','worker') if value.get(k) is not None]
+    if 'processes' in value:
+        if not isinstance(value['processes'],dict) or set(value['processes'])-{'api','worker'}:
+            raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+        process_records += list(value['processes'].values())
+    if any(not isinstance(r,dict) or set(r)!={'pid','created'} or type(r['pid']) is not int or r['pid']<=0 or type(r['created']) not in (int,float) for r in process_records):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    if 'queue_clock' in value and (not isinstance(value['queue_clock'],dict) or set(value['queue_clock'])-{'status','reason_code','clock_epoch'}):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    if any(v is not None and type(v) not in (str,int,float,bool) for v in value.get('queue_clock',{}).values()):
+        raise ReleaseRuntimeError('RELEASE_CONTROL_RECORD_INVALID')
+    _atomic_json(var/name, value)
