@@ -1,0 +1,26 @@
+....F..                                                                  [100%]
+=================================== FAILURES ===================================
+_________________ test_owner_lost_during_render_cannot_publish _________________
+
+tmp_path = PosixPath('/workspace/cont54-runs/research-first-release-review-20261106/pytest/test_owner_lost_during_render_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f951e19d070>
+
+    def test_owner_lost_during_render_cannot_publish(tmp_path,monkeypatch):
+        root=tmp_path/'managed';owner=RuntimeWriter(root);original=report.render
+        def revoke(data):
+            content=original(data);owner.close();return content
+        monkeypatch.setattr(report,'render',revoke)
+        try:
+>           with pytest.raises(WriterUnavailable):report.write_new(root/'out.html',fixture())
+E           Failed: DID NOT RAISE <class 'apps.api.workbench_writer.WriterUnavailable'>
+
+tests/test_independent_offline_report.py:53: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_offline_report.py::test_owner_lost_during_render_cannot_publish
+1 failed, 6 passed, 1 warning in 1.47s

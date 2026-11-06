@@ -46,3 +46,16 @@ PowerShell安装器遇到已有`.venv`只做检查，不重新安装；不兼容
 | 真实行情/影子/实盘 | 合成研究与模拟流程 | 来源许可、供应商接收适配与真实验收缺失；真实运行关闭，实盘不因研究完成而获准 |
 
 下一项能在当前环境完成的交付工作是：选定精确研究候选提交，生成不含运行数据、令牌、依赖缓存的发行清单，并在全新隔离目录验证源码/依赖/前端对应关系。发布和推送仍需要既有确认；不要为了打包清理旧现场。Windows原生环境、浏览器权限与来源授权不能靠继续增加替身测试消除。
+
+
+## 中文可读报告
+
+已有离线命令支持 `--format html`（默认仍为 JSON）。例如在新输出目录中：
+
+```bash
+.venv/bin/python scripts/offline-research.py --example --format html --output /path/to/new-report.html --confirm-self-authored-research
+```
+
+Windows 入口可显式使用 `-Mode OfflineResearch -ReportFormat html -OutputPath C:\ResearchRuns\new-report.html -ConfirmSyntheticResearch`。Windows/PowerShell执行仍待实机验证。报告无脚本与远程资源，可手动查看；不会自动打开浏览器。输出不得存在，未创建持久模拟账户，真实行情和实盘保持关闭。
+
+首发范围及必要安全边界见[架构收敛评审](continuation/research-first-release-20261106/ARCHITECTURE.md)。

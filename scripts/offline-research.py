@@ -25,6 +25,7 @@ def main():
     for field in ('sample','reference','license-evidence','declaration','config'):
         parser.add_argument('--'+field)
     parser.add_argument('--output', required=True, help='新报告文件；不得已存在')
+    parser.add_argument('--format', choices=('json','html'), default='json', help='html为无需服务或脚本的中文可读报告')
     parser.add_argument('--example', action='store_true', help='使用附带自编合成样本与固定研究参数，无需指定五个输入文件')
     parser.add_argument('--confirm-self-authored-research', action='store_true')
     args = parser.parse_args()
@@ -46,7 +47,10 @@ def main():
             'SELF_AUTHORED_SYNTHETIC_RESEARCH' if args.confirm_self_authored_research else None)
         if len((json.dumps(result,ensure_ascii=False,indent=2,allow_nan=False)+'\n').encode()) > 16*1024*1024:
             raise ValueError('REPORT_SIZE_LIMIT')
-        io.write_new(args.output,result)
+        if args.format=='html':
+            from apps.api.offline_report import write_new
+            write_new(args.output,result)
+        else:io.write_new(args.output,result)
         print(json.dumps({'status':'COMPLETED','result_sha256':result['result_sha256'],
                           'effective_forward_days':0,'live_enabled':False,
                           'message':'合成研究已完成；报告包含参数、净值、模拟成交与对照，不代表市场收益或前向观察',
