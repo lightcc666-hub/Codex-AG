@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import select
+import socket
 import sys
 import time
 
@@ -24,6 +25,10 @@ def await_start(role):
     if os.getenv('ASHARE_JOB_CANDIDATE') is not None:
         raise RuntimeError('WINDOWS_JOB_WORKER_NOT_VALIDATED')
     nonce=os.environ.pop('ASHARE_PREEXEC_NONCE',None)
+    ack_fd=os.environ.pop('ASHARE_START_ACK_FD',None)
+    control_hash=os.environ.pop('ASHARE_CONTROL_SESSION_SHA256',None)
+    if nonce is None and (ack_fd is not None or control_hash is not None):raise RuntimeError('PREEXEC_GATE_INVALID')
+    if nonce is None and current_binding() is not None and current_binding().get('role')!=role:raise RuntimeError('PREEXEC_GATE_ROLE_CHANGED')
     if nonce is None:return current_binding()  # Existing unbound callers gain no evidence.
     if sys.platform!='linux' or not re.fullmatch('[a-f0-9]{64}',nonce):raise RuntimeError('PREEXEC_GATE_UNSUPPORTED')
     import psutil
@@ -52,6 +57,36 @@ def await_start(role):
                 or receipt['tree_containment']!='UNPROVEN'):
             raise ValueError()
     except (ValueError,KeyError,TypeError):raise RuntimeError('PREEXEC_GATE_INVALID') from None
-    _binding={'pid':os.getpid(),'receipt_id':receipt['id'],'receipt_sha256':packet['sha256'],
+    if ack_fd is not None or control_hash is not None or 'control' in receipt:
+        channel=None
+        try:
+            control=receipt['control']
+            if (not isinstance(ack_fd,str) or not ack_fd.isdecimal() or int(ack_fd)<3
+                    or not isinstance(control_hash,str) or not re.fullmatch('[a-f0-9]{64}',control_hash)
+                    or control['session_sha256']!=control_hash or type(control['pid']) is not int
+                    or control['pid']!=os.getppid()
+                    or psutil.Process(control['pid']).create_time()!=control['created']):raise ValueError()
+            channel=socket.socket(fileno=int(ack_fd));channel.set_inheritable(False)
+            if channel.family!=socket.AF_UNIX or channel.type!=socket.SOCK_STREAM:raise ValueError()
+            channel.settimeout(max(0.001,deadline-time.monotonic()))
+            channel.sendall(canonical({'state':'READY','nonce':nonce,'receipt_sha256':packet['sha256'],'pid':os.getpid()})+b'\n')
+            raw=b''
+            while not raw.endswith(b'\n'):
+                remaining=deadline-time.monotonic()
+                if remaining<=0:raise ValueError()
+                channel.settimeout(remaining)
+                block=channel.recv(min(4096,16385-len(raw)))
+                if not block:raise ValueError()
+                raw+=block
+                if len(raw)>16384:raise ValueError()
+            if json.loads(raw)!={'state':'GO','nonce':nonce,'receipt_sha256':packet['sha256']}:
+                raise ValueError()
+            if control['pid']!=os.getppid() or psutil.Process(control['pid']).create_time()!=control['created']:raise ValueError()
+        except (ValueError,KeyError,TypeError,OSError,psutil.Error):
+            raise RuntimeError('PREEXEC_HANDSHAKE_REJECTED') from None
+        finally:
+            if channel is not None:channel.close()
+    _binding={'pid':os.getpid(),'role':role,'receipt_id':receipt['id'],'receipt_sha256':packet['sha256'],
               'tree_containment':'UNPROVEN','recovery_allowed':False}
+    if 'control' in receipt:_binding['control_session_sha256']=receipt['control']['session_sha256']
     return current_binding()

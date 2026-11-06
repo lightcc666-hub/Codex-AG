@@ -1,0 +1,51 @@
+{
+  "id": "control-worker-handshake-20261106",
+  "requirements": [
+    "控制与API单写锁分离",
+    "受限worker握手",
+    "崩溃超时越权拒绝"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "b45a444e"
+  ],
+  "allowed_paths": [
+    "scripts/manage.py",
+    "scripts/process_lifecycle.py",
+    "apps/api/process_start_gate.py",
+    "tests",
+    "docs/continuation/control-worker-handshake-20261106"
+  ],
+  "outputs": [
+    "production Linux startup coordination",
+    "READY GO handshake",
+    "independent negative cases",
+    "real synthetic lifecycle"
+  ],
+  "acceptance": [
+    "distinct control/data domains",
+    "owner recheck before GO",
+    "no business on invalid handshake",
+    "Windows remains blocked"
+  ],
+  "budget": {
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "would enable unverified native",
+    "real data or trading"
+  ],
+  "dependencies": [
+    "native Job supervision ACL persistence absent"
+  ],
+  "status": "DONE",
+  "completed_scope": "Production startup-stage handoff and Linux integration",
+  "blocked_scope": "Continuous native Windows supervision and recovery",
+  "evidence": [
+    "RESULT.md",
+    "final.log",
+    "lifecycle-result.json",
+    "independent-review.md"
+  ]
+}

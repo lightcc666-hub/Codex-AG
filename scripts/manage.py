@@ -77,6 +77,14 @@ def worker_has_registered(root, worker_id, started_at):
 
 
 def start_services(root, pidfile):
+    # Startup coordinator owns control metadata; API alone owns data storage.
+    from apps.api.workbench_writer import RuntimeWriter
+    control=root.parent/('.'+root.name+'-lifecycle')
+    with RuntimeWriter(control):
+        return _start_services(root,pidfile)
+
+
+def _start_services(root, pidfile):
     import httpx
     import psutil
     if pidfile.exists():
@@ -99,7 +107,7 @@ def start_services(root, pidfile):
         with (logs / (name + '.log')).open('a') as output:
             from scripts.process_lifecycle import spawn_bound
             child, record = spawn_bound(command,cwd=ROOT,env=env,output=output,
-                evidence_dir=root.parent/('.'+root.name+'-lifecycle'),role=name)
+                evidence_dir=root.parent/('.'+root.name+'-lifecycle'),role=name,require_control=True)
         children.append((name, child))
         state[name] = record
         write_process_record(pidfile, state)
