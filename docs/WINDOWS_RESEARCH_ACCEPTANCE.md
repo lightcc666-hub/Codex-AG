@@ -1,0 +1,39 @@
+# Windows离线研究最小本机验收
+
+这是待执行清单，不是已完成的Windows验收。当前环境为Linux，没有PowerShell或Windows桌面；仅做实际Python错误重现、单元/替身测试。离线研究不启动API、worker、模拟账户或实盘。
+
+## 当前入口与未解决条件
+
+| 项目 | 代码和现状 | 仍需本机验证 |
+| --- | --- | --- |
+| 安装 | scripts/install.ps1默认OfflineResearch，要求Python3.12及py启动器；新.venv从官方源按锁安装，旧环境只检查不覆盖 | Windows wheel/原生库、网络可达、中文目录、PowerShell5/7字符显示 |
+| 预检 | manage.py check --mode offline-research只读核对依赖和样例；桌面脚本新增--check检查Tk导入 | 预检通过不证明Tk能建窗口 |
+| 桌面 | start-history-research.cmd调用项目Python；脚本先检查，再创建Tk | 文件选择、中文/空格路径、DPI缩放/小屏是否遮挡按钮、取消及关闭 |
+| 报告 | 标准库路径读取，UTF8原件/输出；排他创建，不覆盖 | 本地文件系统硬链接支持、Windows文件锁和权限；不支持时应失败，不能改成覆盖 |
+| 完整工作台 | start.ps1默认Workbench直接拒绝；manage的start/supervise/backup/restore在Windows初始化前阻断 | 当前生产队列时钟仍是Linux；候选会话路径要求TEST_DOUBLE，不能当原生方案启用 |
+| 原生监督 | 已有Windows锁、ACL和Job候选代码；windows_job_native注明未由产品启动器使用 | 普通用户ACL、挂起创建/Job绑定、句柄继承、后代退出、崩溃/重启和持久化证据 |
+| 恢复/真实运行 | 存储防回滚尚无可信证明，未许可接真实来源或交易账户 | 不得用估算启动ID、超时接管、删除状态或测试替身绕过 |
+
+当前阻碍分两类：离线研究主要缺Windows安装/桌面/文件系统实测；完整工作台还有未启用、未证明的原生运行接线，不能仅凭离线通过解除门禁。真实行情来源、许可与前向证据是另外的条件；历史研究不累计真实观察日。
+
+## 一次最小验收（全新目录，普通用户）
+
+1. 使用明确包含本轮桌面启动修正的源码，不覆盖旧项目。选择自己控制的全新本地目录，例如“研究验收 空格”；准备空的reports子目录。确认Python3.12、py启动器、Tcl/Tk可用。不要修改执行策略、安全设置或安装权限绕过拒绝；若被策略阻止，记录原错误并停止该步骤。
+2. 在项目根PowerShell执行：
+
+       .\scripts\install.ps1 -Mode OfflineResearch
+       .\.venv\Scripts\python.exe scripts\history-research-gui.py --check
+
+   预期：安装/检查退出0，出现DESKTOP_PREREQUISITES_PRESENT，未出现窗口或后台服务。已有不兼容.venv应停止且不覆盖。缺Tk或原生库应给出中文阻断，而不是要求关闭安全守卫。
+3. 只用自编合成样例运行：
+
+       .\scripts\start.ps1 -Mode OfflineResearch -OutputPath .\reports\第一次.html -ReportFormat html -ConfirmSyntheticResearch
+
+   预期：退出0，产生新的非空HTML；不自动打开浏览器，不生成真实观察或交易。重复完全相同命令须拒绝，已有报告内容不变。不要通过删除原报告来“通过”重复测试。
+4. 双击scripts/start-history-research.cmd。预期：打开中文窗口，全部操作按钮可见或可到达。选择文件后点取消，不应改变已选路径；选择带中文和空格的路径不应报编码错误。关闭窗口后进程退出。无需点击“打开报告”，浏览器不在本清单验收范围。
+5. 再打开桌面，使用examples/reference-csv-synthetic四份明确人工CSV，点击“将填写好的CSV表格转换为主数据”，选择新的reports/reference.json。预期转换成功、研究确认撤销；重复目标拒绝、原文件不变。此人工例不是实际历史证据，不可拿它与不匹配行情混用。
+6. 不勾选研究许可确认点击生成报告，须拒绝；缺必需文件、取消输出选择应有中文提示且不生成报告。完整用户历史GUI成功链仍需一组一致且有许可的原件；不能把这一步拒绝检查当作该成功链验收。
+
+记录：精确提交、Windows版本/CPU架构、Python版本、PowerShell版本、每步命令退出码、窗口行为及新文件摘要。失败保留原错误及新目录，不贴令牌/账户数据，不自动修复或清理。窗口布局、Shell脚本和文件系统检查任何失败都应返回开发处理，不能宣称Windows已可用。
+
+本轮修正尚未包含在已推送18a46bb9分支及该版本安装目录里；获取本轮精确提交后再执行本清单。当前没有获准自动推送后续改动。

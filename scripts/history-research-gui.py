@@ -5,7 +5,12 @@ import queue
 import sys
 import threading
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report
+ENGINE_IMPORT_READY=True
+try:
+    from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report
+except (ImportError,OSError):
+    # Missing wheels/native libraries must not leak a traceback before startup guidance.
+    ENGINE_IMPORT_READY=False
 
 
 class HistoryWindow:
@@ -236,13 +241,51 @@ def declaration_error(error):
     return messages.get(str(error),'声明未完成，请核对字段、权限与文件。若已产生新文件夹，请保留它并换新名字重试；不删除或覆盖旧文件。')
 
 
-def main():
+
+def desktop_check():
+    # Reuse the existing offline probe; never initialize runtime storage or Tk windows.
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('desktop_readiness',Path(__file__).with_name('first_use_readiness.py'))
+    readiness=importlib.util.module_from_spec(spec);spec.loader.exec_module(readiness)
+    report=readiness.inspect_checkout(Path(__file__).resolve().parents[1],mode='offline-research')
+    readiness.display(report)
+    if report['status']=='BLOCKED' or not ENGINE_IMPORT_READY:
+        print('桌面启动被阻断：请核对项目 .venv、锁定依赖及Python原生库。Windows用 scripts/install.ps1 -Mode OfflineResearch；已有环境失败时保留现场并使用新目录，不自动修复。')
+        return False
+    try:
+        import tkinter
+    except (ImportError,OSError):
+        print('TK_UNAVAILABLE：当前Python缺少可用Tk。请使用带Tcl/Tk的Python3.12安装；命令行研究仍可单独检查。未打开窗口。')
+        return False
+    print('DESKTOP_PREREQUISITES_PRESENT：依赖与Tk导入通过；未验证窗口、文件对话框、Windows原生执行或浏览器。')
+    return True
+
+
+def main(argv=None):
+    import argparse
+    parser=argparse.ArgumentParser(description='本地历史研究桌面入口；不启动工作台或实盘。')
+    parser.add_argument('--check',action='store_true',help='只读检查依赖与Tk导入，不打开窗口')
+    args=parser.parse_args(argv)
+    try:
+        ready=desktop_check()
+    except Exception:
+        print('DESKTOP_CHECK_FAILED：无法完成只读启动检查。请核对完整源码、依赖及读取权限；未打开窗口，不自动修改环境。')
+        return 2
+    if not ready:return 2
+    if args.check:return 0
     try:
         import tkinter as tk
         root=tk.Tk()
     except Exception:
         print('无法创建桌面窗口。请在本地桌面环境核对 Python/Tk 支持；未启动服务、未读取输入。')
         return 2
-    HistoryWindow(root);root.mainloop();return 0
+    try:
+        HistoryWindow(root);root.mainloop()
+    except Exception:
+        print('DESKTOP_INITIALIZATION_FAILED：窗口初始化或事件循环失败，请保留现场并检查桌面环境；不要通过关闭安全检查重试。')
+        try:root.destroy()
+        except Exception:pass
+        return 2
+    return 0
 
 if __name__=='__main__':raise SystemExit(main())
