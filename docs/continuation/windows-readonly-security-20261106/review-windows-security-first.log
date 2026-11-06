@@ -1,0 +1,22 @@
+.....F.                                                                  [100%]
+=================================== FAILURES ===================================
+__________ test_empty_dacl_distinct_from_null_and_refuses_child_open ___________
+
+    def test_empty_dacl_distinct_from_null_and_refuses_child_open():
+        r=path_reader(0);out=inspect_path(r'C:\runtime',_reader=r)
+>       assert out['status']=='BLOCKED' and out['reason_code']=='WINDOWS_EMPTY_DACL_REJECTED'
+E       AssertionError: assert ('INCOMPLETE' == 'BLOCKED'
+E         
+E         - BLOCKED
+E         + INCOMPLETE)
+
+tests/test_independent_windows_security.py:63: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_windows_security.py::test_empty_dacl_distinct_from_null_and_refuses_child_open
+1 failed, 6 passed, 1 warning in 0.06s

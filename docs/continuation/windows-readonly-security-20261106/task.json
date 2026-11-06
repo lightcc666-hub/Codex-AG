@@ -1,0 +1,48 @@
+{
+  "id": "windows-readonly-security-20261106",
+  "requirements": [
+    "Windows首次使用安全诊断",
+    "保持生产准入关闭"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "655d13f6",
+    "Microsoft Win32 documentation"
+  ],
+  "allowed_paths": [
+    "apps/api/windows_security.py",
+    "scripts/preview-workbench-migration.py",
+    "tests",
+    "docs/continuation/windows-readonly-security-20261106"
+  ],
+  "outputs": [
+    "readonly diagnostics",
+    "synthetic tests",
+    "review evidence"
+  ],
+  "acceptance": [
+    "no mutation or admission",
+    "failure closed",
+    "independent review"
+  ],
+  "budget": {
+    "scope": "one diagnostic slice",
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "uncertain native contract",
+    "need security setting changes"
+  ],
+  "dependencies": [
+    "Windows native validation unavailable"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "RESULT.md"
+  ],
+  "limitations": [
+    "readonly diagnostic slice only; native validation blocked",
+    "effective ACL and boot domain unverified"
+  ]
+}
