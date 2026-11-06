@@ -41,3 +41,31 @@ Linux使用项目.venv/bin/python；Windows使用.venv\Scripts\python.exe。运�
 本轮只读核查了上述公开网页，没有取得数据再分发许可或供应商授权。股票上市、名称变更、风险警示、停复牌等仍须用户提供有权使用且能追溯的历史材料；不能用当前证券名单消除退市证券。程序不自动抓取、上传材料、购买数据或创建凭据。
 
 尚未提供供应商文件自动转换、图形表格逐格编辑或来源真实性核验。此改进减少日期与结构录入，不替代数据准备责任。
+
+## 不写JSON：填写四份CSV后本地转换
+
+推荐从 examples/reference-csv-blank 的四个空表开始，在表格软件中填写并另存为“CSV UTF-8”。不要改变列名、删除必需列或合并单元格。每个文件第一行是英文列名；列顺序可变，不能重复或增加列。代码列设置为文本，保留000001的前导零。日期使用YYYY-MM-DD，时点使用含时区格式，例如2025-01-01T09:00:00+08:00（仅格式例子，不能复制为未知事实）。
+
+| 文件 | 一行代表什么 | 列 |
+| --- | --- | --- |
+| source.csv | 本批来源，仅一行 | name, source, source_version, license, source_document, synthetic, coverage_start, coverage_end |
+| instruments.csv | 一个证券 | instrument_id, exchange, local_code, listed_at, delisted_at |
+| history.csv | 一个名称或状态有效区间 | instrument_id, kind, value, effective_from, effective_to, available_at |
+| calendar.csv | 一个交易所的一个自然日 | exchange, date, is_open, available_at, reason |
+
+- 来源：如实填写版本、材料位置与实际许可范围。synthetic只接受true或false；用户历史入口需要false，但这不证明数据真实。纯合成资料可以标true，现有用户历史研究会拒绝它；人工演示例外使用false仅为测试该入口，文件内明确声明人工来源。
+- 证券：exchange只接受SH或SZ；local_code为六位主板代码。instrument_id为本地稳定ID（例如ins_SH_600000），各表一致；不自动生成或修正代码。listed_at必填；delisted_at仅在确知未退市时留空。
+- 历史：kind只接受NAME或STATUS。NAME的value是名称；STATUS的value是TRADING、SUSPENDED、RISK_WARNING或DELISTED。每证券必须有名称和状态历史；不同区间分别填写，不能重叠。effective_to为不含结束日，仅确知无结束时留空。available_at必填，不能将取得材料的当前时间倒填到历史。
+- 日历：覆盖区间的每个自然日必须分别有SH、SZ行，包含休市日。is_open只接受true或false，不从星期或行情有无自动推断。reason可留空，其余必填。
+- 除delisted_at、effective_to、reason外不接受空值。不能用空行表示未知；编码只接受UTF-8（允许BOM），GBK须自己明确另存，不自动猜测。每文件及输出最多4MiB。
+- 来源说明需留出约500字符以记录四份原件摘要；超过现有2000字符限制会拒绝，不截断。
+
+将四份文件放在同一目录。在历史研究窗口点击“将填写好的CSV表格转换为主数据”，选择该目录及一个新的输出文件。程序在本地转换、复用原主数据校验；成功后自动选择新文件，同时重置研究确认。取消不转换，错误可修改CSV后重试；既有输出永不覆盖。继续使用原声明向导和报告流程，无需编辑JSON。
+
+命令行等效入口：
+
+    .venv/bin/python scripts/prepare-reference.py csv --directory /四份CSV目录 --output /新目录/reference.json
+
+输出的source_document附四份输入原始字节的SHA256，便于核对转录来源；摘要不是许可、真实性或防回滚证明。保留CSV原件及其实际依据。任何原件改动需另存新的转换文件并重新生成声明；不得复用旧声明摘要。
+
+examples/reference-csv-synthetic 提供四日、单证券的完整人工演示，所有价格/状态/时间是构造值，不是供应商或真实历史证据，不可用于真实观察。空模板没有预填许可或市场事实。此功能只转换标准表格，不自动识别供应商私有格式或补齐公告，仍受现有研究范围限制。

@@ -53,13 +53,17 @@ def template(start, end, symbols):
 
 def save_template(output, start, end, symbols):
     value = template(start, end, symbols)
+    write_new_json(output, value)
+    return {'status': 'DRAFT_REQUIRES_EVIDENCE', 'calendar_rows': len(value['calendar']),
+            'license_authorized': False, 'effective_forward_days': 0}
+
+
+def write_new_json(output, value):
     script = Path(__file__).resolve().parents[2]/'scripts/paper-recovery-bundle.py'
     spec = importlib.util.spec_from_file_location('reference_template_output', script)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.write_new(output, value)
-    return {'status': 'DRAFT_REQUIRES_EVIDENCE', 'calendar_rows': len(value['calendar']),
-            'license_authorized': False, 'effective_forward_days': 0}
 
 
 def check(raw):

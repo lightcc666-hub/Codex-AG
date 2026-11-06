@@ -24,6 +24,8 @@ class HistoryWindow:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
         reference_button=ttk.Button(frame,text='还没有主数据文件？生成待填写模板',command=self.reference_template)
         reference_button.pack(anchor='w',pady=5);self.controls.append((reference_button,'normal'))
+        reference_csv=ttk.Button(frame,text='将填写好的CSV表格转换为主数据',command=self.convert_reference_csv)
+        reference_csv.pack(anchor='w',pady=5);self.controls.append((reference_csv,'normal'))
         reference_check=ttk.Button(frame,text='检查已选择的主数据字段',command=self.check_reference)
         reference_check.pack(anchor='w',pady=5);self.controls.append((reference_check,'normal'))
         wizard=ttk.Button(frame,text='还没有声明文件？填写中文声明向导',command=self.declarations)
@@ -51,6 +53,23 @@ class HistoryWindow:
         for variable in self.variables.values():variable.trace_add('write',self.changed)
         root.protocol('WM_DELETE_WINDOW',self.close)
         root.after(100,self.poll)
+    def convert_reference_csv(self):
+        if self.flow.active is not None:return
+        from tkinter import filedialog
+        from apps.api.reference_csv import convert_directory,ReferenceCSVError
+        directory=filedialog.askdirectory(parent=self.root,title='选择包含四份标准CSV的目录（见主数据准备说明）')
+        if not directory:return
+        output=filedialog.asksaveasfilename(parent=self.root,title='保存新的主数据JSON（不覆盖）',defaultextension='.json',confirmoverwrite=False)
+        if not output:return
+        try:
+            convert_directory(directory,output)
+            self.variables['reference'].set(output)
+            self.status.set('CSV已转换并选为主数据。原件摘要已记录；许可和历史可得性未核验，请继续声明与研究检查。')
+        except ReferenceCSVError as exc:
+            self.status.set(exc.message())
+        except Exception:
+            self.status.set('CSV未导出：请检查读取权限及新输出位置，既有文件不会覆盖。')
+
     def check_reference(self):
         if self.flow.active is not None:return
         from apps.api.reference_preparation import check
