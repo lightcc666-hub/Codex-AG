@@ -36,6 +36,16 @@ def receipt_for(root):
         {'source_facts_sha256': facts.facts(root)['digest']}, '2026-10-13T00:00:00+00:00', 1000)
 
 
+
+def assert_same_logical_facts(left, right):
+    # WAL/SHM presence may change when the last connection closes. Their committed
+    # contents are already represented by the exact databases snapshot/digest.
+    assert {k:v for k,v in left.items() if k!='excluded'} == {k:v for k,v in right.items() if k!='excluded'}
+    sidecars={name+suffix+' (logical SQLite snapshot includes committed WAL)'
+              for name in left['databases'] for suffix in ('-wal','-shm')}
+    assert set(left['excluded']) ^ set(right['excluded']) <= sidecars
+    assert [v for v in left['excluded'] if v not in sidecars] == [v for v in right['excluded'] if v not in sidecars]
+
 @pytest.mark.parametrize('stopped', [False, True])
 def test_nonzero_settlement_closes_only_cost_gap_preserving_unknown_history(tmp_path, stopped):
     root = training_runtime(tmp_path, stopped)
@@ -44,12 +54,12 @@ def test_nonzero_settlement_closes_only_cost_gap_preserving_unknown_history(tmp_
     receipt = receipt_for(root)
     assert receipt['payload']['declaration']['total_cost_cny'] == '0.37'
     assert facts.blockers(root, cost_settlements=[receipt]) == []
-    assert facts.facts(root) == before
+    assert_same_logical_facts(facts.facts(root), before)
     controller.apply_settlements(root, [receipt])
     assert facts.blockers(root) == []
     after = facts.facts(root)
     controller.apply_settlements(root, [receipt])
-    assert facts.facts(root) == after
+    assert_same_logical_facts(facts.facts(root), after)
     with sqlite3.connect(root / 'business.sqlite') as c:
         assert json.loads(c.execute('SELECT snapshot FROM training_reservations').fetchone()[0])['cost_basis']['total_cost_status'] == 'UNKNOWN'
         assert c.execute('SELECT actual_wall_seconds FROM training_reservations').fetchone()[0] is None
@@ -112,3 +122,14 @@ def test_duplicate_and_orphan_receipts_rejected(tmp_path):
     assert 'RECOVERY_TRAINING_COST_SETTLEMENT_INVALID' in {x['code'] for x in facts.blockers(root, cost_settlements=[receipt, receipt])}
     orphan = copy.deepcopy(receipt); orphan['payload']['context']['job_id'] = 'missing'; orphan['sha256'] = cost.sha(orphan['payload'])
     assert 'RECOVERY_TRAINING_COST_SETTLEMENT_ORPHAN' in {x['code'] for x in facts.blockers(root, cost_settlements=[orphan])}
+
+
+@pytest.mark.parametrize('field', ['databases', 'assets', 'digest', 'excluded'])
+def test_logical_facts_comparison_does_not_hide_business_or_other_exclusion_changes(tmp_path, field):
+    before=facts.facts(training_runtime(tmp_path))
+    changed=copy.deepcopy(before)
+    if field=='databases':changed[field]['business.sqlite']['independent_change']='must not be ignored'
+    elif field=='assets':changed[field]['new-evidence']='different bytes'
+    elif field=='digest':changed[field]='0'*64
+    else:changed[field].append('unexpected excluded business evidence')
+    with pytest.raises(AssertionError):assert_same_logical_facts(changed,before)

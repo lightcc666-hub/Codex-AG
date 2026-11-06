@@ -44,13 +44,21 @@ def test_storage_replacement_during_real_compute_keeps_unresolved(managed,monkey
     app,f,_=managed;root=app.state.var_dir;original=shadow_engine.advance_shadow
     def replaced(*a,**kw):
         result=original(*a,**kw)
-        path=root/'business.sqlite';shutil.copy2(path,root/'new.sqlite')
+        path=root/'business.sqlite'
+        # Consolidate this synthetic fixture before replacing the inode. Copying
+        # only a live WAL database's main file produces an invalid SQLite image.
+        connection=sqlite3.connect(path)
+        try:assert connection.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()[0]==0
+        finally:connection.close()
+        shutil.copy2(path,root/'new.sqlite')
         path.rename(root/'retained-original.sqlite');(root/'new.sqlite').rename(path)
         return result
     monkeypatch.setattr(shadow_engine,'advance_shadow',replaced)
     with pytest.raises(WriterUnavailable,match='STORAGE_IDENTITY_CHANGED'):runtime.advance(root,f['strategy']['id'],f['dates'][62])
     for name in ('business.sqlite','retained-original.sqlite'):
-        with sqlite3.connect(root/name) as c:
+        wal=root/(name+'-wal')
+        assert not wal.exists() or wal.stat().st_size==0, 'No post-replacement write may hide in WAL'
+        with sqlite3.connect((root/name).as_uri()+'?immutable=1',uri=True) as c:
             assert c.execute('SELECT status,fence FROM shadow_daily_runs').fetchone()==('RUNNING',1)
             assert c.execute("SELECT COUNT(*) FROM shadow_events WHERE kind='DAILY_RUN_COMMITTED'").fetchone()[0]==0
 

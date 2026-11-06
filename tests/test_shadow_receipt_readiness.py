@@ -35,9 +35,19 @@ def assess(app, run, cutoff):
 
 
 def store_hashes(var):
-    # SQLite read transactions update SHM reader slots, not durable evidence.
-    return {str(p.relative_to(var)):digest(p.read_bytes()) for p in Path(var).rglob('*')
-            if p.is_file() and not p.name.endswith('-shm')}
+    # Compare committed SQLite contents including WAL, not reader slots or the
+    # existence of empty/checkpointed sidecars. Raw evidence remains byte-bound.
+    import sqlite3
+    result={}
+    for p in Path(var).rglob('*'):
+        if not p.is_file():continue
+        if p.name.endswith(('-shm','-wal')) and p.with_name(p.name[:-4]).suffix=='.sqlite':continue
+        if p.suffix=='.sqlite':
+            connection=sqlite3.connect(p.as_uri()+'?mode=ro',uri=True)
+            try:result[str(p.relative_to(var))]=digest('\n'.join(connection.iterdump()))
+            finally:connection.close()
+        else:result[str(p.relative_to(var))]=digest(p.read_bytes())
+    return result
 
 
 def test_persisted_receipt_raw_and_declared_availability_bind_read_only(client, app):
@@ -162,3 +172,21 @@ def test_missing_schema_or_invalid_clock_fails_closed(client, app):
     with database(app.state.var_dir) as conn:
         conn.execute('DROP TRIGGER page_receipts_no_update')
     assert not assess(app, run, cutoff)['binding_checks_passed']
+
+
+def test_store_snapshot_detects_committed_wal_and_raw_evidence_changes(tmp_path):
+    import sqlite3
+    path=tmp_path/'probe.sqlite'
+    connection=sqlite3.connect(path)
+    try:
+        connection.execute('PRAGMA journal_mode=WAL')
+        connection.execute('CREATE TABLE probe(value TEXT)');connection.commit()
+        raw=tmp_path/'raw.bin';raw.write_bytes(b'original')
+        before=store_hashes(tmp_path)
+        connection.execute("INSERT INTO probe VALUES('new committed evidence')");connection.commit()
+        assert (tmp_path/'probe.sqlite-wal').stat().st_size>0
+        changed=store_hashes(tmp_path)
+        assert changed['probe.sqlite']!=before['probe.sqlite']
+        raw.write_bytes(b'changed')
+        assert store_hashes(tmp_path)['raw.bin']!=changed['raw.bin']
+    finally:connection.close()

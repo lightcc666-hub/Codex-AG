@@ -52,7 +52,12 @@ def test_old_posthoc_and_repeated_exposure_are_not_converted_to_blind(client,app
     assert second['holdout']['previous_overlapping_accesses']>=1
     assert second['prediction_protocol']['blind_status']=='NOT_ESTABLISHED'
     assert second['prediction_evaluation']['research_decision']=='INCONCLUSIVE'
-    assert client.get('/api/v1/model-experiments/'+first['id']).json()==first
+    current=client.get('/api/v1/model-experiments/'+first['id']).json()
+    # Frozen experiment/report facts stay exact; current access disclosure advances.
+    assert {k:v for k,v in current.items() if k!='current_holdout_exposure'}=={k:v for k,v in first.items() if k!='current_holdout_exposure'}
+    assert first['current_holdout_exposure']['current_reuse_detected'] is False
+    assert current['current_holdout_exposure']['current_reuse_detected'] is True
+    assert current['current_holdout_exposure']['blind_test'] is False
 
 
 def test_withdrawn_source_blocks_new_preview_and_queued_subject_use(client,app):

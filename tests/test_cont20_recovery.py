@@ -11,7 +11,7 @@ from apps.api.core import database
 from tests.test_shadow_runtime import prepare_shadow,daily
 
 
-def test_killed_process_reclaims_expired_lease_without_duplicate_decision(client,app,monkeypatch,tmp_path):
+def test_killed_process_keeps_expired_reservation_without_automatic_takeover(client,app,monkeypatch,tmp_path):
     f=prepare_shadow(client,app,monkeypatch)
     marker=tmp_path/'child-reserved'
     script='''
@@ -44,9 +44,16 @@ runtime.advance(Path(sys.argv[1]),sys.argv[2],sys.argv[3])
     assert response.status_code==200,response.text
     after=response.json()
     assert after['id']==before['id'] and after['decision_id']==before['decision_id']
-    assert after['fence']==2 and after['status']=='COMPLETED'
-    assert len(after['result']['canonical_ledger'])==1
+    assert after==before and after['fence']==1 and after['status']=='RUNNING'
+    blocked=daily(client,f,63)
+    assert blocked.status_code==409 and blocked.json()['error']['code']=='SHADOW_RUN_UNRESOLVED'
+    from apps.api.shadow_recovery import preview
+    evidence=preview(app.state.var_dir,before['id'])
+    assert evidence['status']=='BLOCKED' and evidence['recovery_allowed'] is False
+    assert evidence['automatic_retry'] is False and evidence['changes_applied'] is False
+    assert 'SHADOW_PROCESS_TREE_EXIT_UNPROVEN' in evidence['blockers']
+    assert 'SHADOW_STORAGE_ROLLBACK_UNPROVEN' in evidence['blockers']
     with database(app.state.var_dir) as connection:
         events=connection.execute("SELECT data FROM shadow_events WHERE kind='DAILY_RUN_COMMITTED' AND account_id=?",(f['account']['id'],)).fetchall()
-        assert len(events)==1
-        assert json.loads(events[0][0])['run_id']==after['id']
+        assert events==[]
+        assert connection.execute('SELECT status,fence FROM shadow_daily_runs WHERE id=?',(before['id'],)).fetchone()[:]==('RUNNING',1)

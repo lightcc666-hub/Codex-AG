@@ -47,6 +47,15 @@ def start_harness(tmp_path, monkeypatch):
             raise psutil.NoSuchProcess(pid)
         return processes[pid]
     monkeypatch.setattr(psutil, 'Process', lookup)
+    # Test manage's post-handshake ownership/cleanup contract. Real receipt and
+    # IPC validation are exercised in test_process_start_binding/control_handshake.
+    # Raw fake Popen handles cannot perform the newer restricted handshake.
+    from scripts import process_lifecycle
+    def bound_child(command, **kwargs):
+        assert kwargs['require_control'] is True
+        child=manage.subprocess.Popen(command)
+        return child, {'pid':child.pid,'created':lookup(child.pid).create_time()}
+    monkeypatch.setattr(process_lifecycle,'spawn_bound',bound_child)
     return SimpleNamespace(root=runtime, api=api, worker=worker, processes=processes)
 
 
