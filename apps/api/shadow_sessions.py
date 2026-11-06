@@ -44,6 +44,8 @@ class Session:
         self.child=None;self.working=None;self.reservation=None;self.anchor=None;self.seq=0
         self.result_sha=None
         self.prepared=None
+        self.failure_receipt=None;self.control_anchor=None;self.input_payload=None
+        self.retry_parent=None
         self.storage=ResearchStoragePin(self.var)
         self.binding['storage_identity']=self.storage.identity
 
@@ -55,6 +57,9 @@ class Session:
             self.state='UNKNOWN';fail('SHADOW_SESSION_STORAGE_CHANGED')
         if digest(execution_owner(self.var))!=self.binding['execution_owner_sha256']:
             self.state='UNKNOWN';fail('SHADOW_SESSION_OWNER_CHANGED')
+        if self.retry_parent is not None:
+            from .shadow_retry import check_sealed
+            check_sealed(self.retry_parent)
 
     def attach(self,child,working,evidence,response):
         self.child=child;self.working=working;self.result_sha=response.get('result_sha256')
@@ -119,9 +124,11 @@ class Session:
 
     def verify(self):
         with self.lock:
+            if self.state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED')
             try:
                 with database(self.var) as c:return self.verify_transaction(c)
-            except BaseException:
+            except BaseException as exc:
+                if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) and exc.detail.get('code')=='SHADOW_RETRY_HANDOFF_BUSY':raise
                 self.state='UNKNOWN';raise
 
     def verify_transaction(self,c):
@@ -170,13 +177,20 @@ class Session:
             return {'state':self.state,'session_id':self.id,'errors':errors,'recovery_allowed':False}
 
 
-def allocate(var,run,binding):
+def allocate(var,run,binding,*,predecessor=None):
     identity=key(var,run)
     with _registry_lock:
         if identity[:2] in _closing:fail('SHADOW_SESSION_SCOPE_CLOSING')
-        if identity in _sessions:fail('SHADOW_SESSION_ALREADY_REGISTERED')
+        if identity in _sessions and (predecessor is None or _sessions[identity] is not predecessor):fail('SHADOW_SESSION_ALREADY_REGISTERED')
         if sum(k[:2]==identity[:2] for k in _sessions)>=MAX_SESSIONS:fail('SHADOW_SESSION_LIMIT')
-        session=Session(var,run,binding);_sessions[identity]=session;return session
+        if predecessor is not None:
+            if predecessor.state!='RETRY_DISPATCHED' or binding['fence']!=predecessor.binding['fence']+1:fail('SHADOW_RETRY_HANDOFF_INVALID')
+        session=Session(var,run,binding)
+        if predecessor is not None:
+            _sessions.pop(identity)
+            _sessions[key(var,run+'#previous:'+predecessor.id)]=predecessor
+            session.retry_parent=predecessor
+        _sessions[identity]=session;return session
 
 
 def get(var,run):
@@ -196,6 +210,12 @@ def _close_registered(identity,session):
         with _registry_lock:
             if _sessions.get(identity) is session:_sessions.pop(identity)
     return result
+
+
+def retire(session):
+    with _registry_lock:identity=next((k for k,v in _sessions.items() if v is session),None)
+    if identity is None:fail('SHADOW_SESSION_UNAVAILABLE')
+    return _close_registered(identity,session)
 
 
 def close_all(var):

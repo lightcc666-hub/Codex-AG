@@ -29,7 +29,7 @@ def validate_execution_owner(var,live,data):
         fail('SHADOW_EXECUTION_OWNER_CHANGED','执行所有权无法确认；保留原任务，禁止旧任务发表或自动重派')
 
 def unresolved_run(c,identifier):
-    return c.execute("SELECT * FROM shadow_daily_runs WHERE account_id=(SELECT account_id FROM shadow_strategies WHERE id=?) AND status='RUNNING' ORDER BY trade_date LIMIT 1",(identifier,)).fetchone()
+    return c.execute("SELECT * FROM shadow_daily_runs WHERE account_id=(SELECT account_id FROM shadow_strategies WHERE id=?) AND status IN ('RUNNING','RETRY_AUTHORIZED') ORDER BY trade_date LIMIT 1",(identifier,)).fetchone()
 
 def require_no_unresolved_run(c,identifier):
     if unresolved_run(c,identifier):fail('SHADOW_RUN_UNRESOLVED','任务退出与存储状态尚未核验；超时不授权接管或恢复')
@@ -38,7 +38,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -184,7 +184,7 @@ def create_strategy(body:StrategyInput,request:Request):
         require_workbench_platform()
     with database(var) as c:
         a=account(c,body.account_id);policy(c,body.report_policy_id)
-        if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(body.account_id,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','未解决执行不能通过更换策略版本绕过')
+        if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(body.account_id,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','未解决执行不能通过更换策略版本绕过')
         report=_detail(var,body.model_experiment_id)
         if report['status']!='COMPLETED':fail('SHADOW_MODEL_NOT_READY','模型尚未完成训练')
         model=verify_model_report_identity(var,report);config=ModelExperiment.model_validate(report['config'])
@@ -292,7 +292,7 @@ def _active_sources(c,var,s):
         admit_snapshot(var,row['snapshot_id'])
 
 
-def compute_for_run(var,s,row,fence,data,operation,payload):
+def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
     from . import shadow_engine,shadow_compute
     if s['content']['config'].get('compute_mode','IN_PROCESS')=='IN_PROCESS':
         function=shadow_engine.advance_shadow if operation=='advance' else shadow_engine.recover_missing_session
@@ -303,7 +303,14 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
     session=None
     if persistent:
         from . import shadow_sessions
-        session=shadow_sessions.allocate(var,row['id'],binding)
+        from .shadow_retry import CONTRACT,seal
+        if predecessor is not None:
+            if digest(payload)!=predecessor.binding['payload_sha256']:fail('SHADOW_RETRY_INPUT_CHANGED','原合成输入已变化；禁止重试')
+            seal(predecessor)
+        elif operation=='advance' and data['mode']=='BACKFILL' and not data.get('retry_authorization') and data['execution_owner']['writer_sessions']:
+            binding['retry_contract']=CONTRACT
+        session=shadow_sessions.allocate(var,row['id'],binding,predecessor=predecessor)
+        session.input_payload=copy.deepcopy(payload)
     def started(evidence):
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
@@ -332,8 +339,13 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
 
 def checkpoint_session(var,s,run_id):
     if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC':
-        from .shadow_sessions import get,close
-        if get(var,run_id).state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED','提交确认不可用')
+        from .shadow_sessions import get,close,retire
+        session=get(var,run_id)
+        if session.state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED','提交确认不可用')
+        with session.lock:
+            if session.retry_parent is not None:
+                if retire(session.retry_parent)['state']!='CLOSED':fail('SHADOW_SESSION_RETIRE_UNCONFIRMED','原尝试监督关闭未确认')
+                session.retry_parent=None
         # Only retire the predecessor after its replacement checkpoint was acknowledged.
         if s['state']:
             with database(var) as c:
@@ -454,35 +466,38 @@ def recover_strategy(identifier:str,body:RecoveryInput,request:Request):
     through=str(body.through_date) if body.through_date else (clock().astimezone(TZ).date()-timedelta(days=1)).isoformat()
     return recover_through(request.app.state.var_dir,identifier,through,request.state.actor,body.reason)
 
-def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
+def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None):
     """Persist reservation, compute without write lock, then atomically publish once."""
     from .data import load_rows,get_dataset_manifest
     from .data_withdrawals import assert_dataset_active
     from .models import FACTOR_REGISTRY
     from .shadow_engine import advance_shadow
     now=clock();today=now.astimezone(TZ).date().isoformat();require_running(var)
+    from . import shadow_retry
     with database(var) as c:
         entry=strategy(c,identifier);entry_account=account(c,entry['account_id']);requested=trade_day or today
         existing=unresolved_run(c,identifier)
-        if existing:
+        if _retry is not None:shadow_retry.verify_authorized(_retry,c,identifier,requested)
+        elif existing:
             if existing['strategy_id']==identifier and existing['trade_date']==requested:return _public_run(existing)
             fail('SHADOW_RUN_UNRESOLVED','先前任务尚未确认结束；超时不允许新日接管')
         if entry_account['content']['mode']=='SYNTHETIC_SHADOW' and requested!=today:fail('SHADOW_NO_BACKDATING','当天影子只处理服务器当前业务日')
         if not entry['content']['config']['daily_schedule']['start_date']<=requested<=entry['content']['config']['daily_schedule']['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
-    recover_through(var,identifier,(date.fromisoformat(requested)-timedelta(days=1)).isoformat(),actor,'自动核对缺失会话，未追补历史信号或成交',automatic=True)
+    if _retry is None:recover_through(var,identifier,(date.fromisoformat(requested)-timedelta(days=1)).isoformat(),actor,'自动核对缺失会话，未追补历史信号或成交',automatic=True)
     now=clock();today=now.astimezone(TZ).date().isoformat()
     from .shadow_sessions import reservation_database,publication_database
-    with reservation_database(var,identifier) as c:
+    with (shadow_retry.reservation_database(_retry,identifier,requested) if _retry is not None else reservation_database(var,identifier)) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);mode=a['content']['mode'];schedule=s['content']['config']['daily_schedule']
         day=trade_day or today
         if mode=='SYNTHETIC_SHADOW' and day!=today:fail('SHADOW_NO_BACKDATING','实时影子只处理服务器当前业务日；中断历史须独立补算账户')
         if not schedule['start_date']<=day<=schedule['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
         existing=unresolved_run(c,identifier)
-        if existing:
+        if existing and _retry is None:
             if existing['strategy_id']==identifier and existing['trade_date']==day:return _public_run(existing)
             fail('SHADOW_RUN_UNRESOLVED','先前任务尚未确认结束')
         row=make_run(c,a,s,day);data=json.loads(row['content'])
         if row['status'] in TERMINAL:return _public_run(row)
+        if data.get('retry_authorization') and _retry is None:fail('SHADOW_RETRY_AUTHORIZATION_UNAVAILABLE','已消费重试授权不能由普通请求重新使用')
         if a['paused']:return save_run(c,row,{**data,'blocked_reason':a['reason']},'PAUSED')
         if a['last_clock'] and now<aware(a['last_clock']):
             c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('CLOCK_REGRESSION',a['id']));event(c,a['id'],'CLOCK_REGRESSION',{'previous':a['last_clock'],'observed':now.isoformat()});return save_run(c,row,{**data,'blocked_reason':'CLOCK_REGRESSION'},'PAUSED')
@@ -490,7 +505,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         if day not in s['content']['scheduled_sessions']:return save_run(c,row,{**data,'exclusion_reasons':data['exclusion_reasons']+['EXCHANGE_CALENDAR_CLOSED']},'SKIPPED_CLOSED')
         if s['state'] and day<=s['state']['session_date']:fail('SHADOW_HISTORY_IMMUTABLE','已完成日期不能插入或改写历史')
         active=unresolved_run(c,identifier)
-        if active:fail('SHADOW_PRIOR_RUN_ACTIVE','先前日任务尚未确认退出')
+        if active and _retry is None:fail('SHADOW_PRIOR_RUN_ACTIVE','先前日任务尚未确认退出')
         if mode=='SYNTHETIC_SHADOW' and now<day_time_at(day,schedule['scheduled_time']):return save_run(c,row,data,'WAITING_SCHEDULE')
         if mode=='SYNTHETIC_SHADOW' and now>day_time_at(day,schedule['latest_decision_time']):
             data['late_reason']='SERVER_TIME_AFTER_REGISTERED_DECISION_WINDOW';data['deferred_to']=next((d for d in s['content']['scheduled_sessions'] if d>day),None)
@@ -498,6 +513,10 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
             return save_run(c,row,data,'DEFERRED' if schedule['late_policy']=='DEFER' else 'SKIPPED_LATE')
         candidates=c.execute('SELECT * FROM shadow_observations WHERE strategy_id=? ORDER BY received_at DESC,id DESC',(identifier,)).fetchall()
         observation=next((json.loads(o['content']) for o in candidates if json.loads(o['content'])['start_date']<=day<=json.loads(o['content'])['end_date']),None)
+        if _retry is not None:
+            observation=next((json.loads(o['content']) for o in candidates if o['snapshot_id']==data['snapshot_id']),None)
+            if observation is None or any(observation[k]!=data[k] for k in ('snapshot_id','snapshot_sha256','received_at')):
+                fail('SHADOW_RETRY_INPUT_CHANGED','原快照或到达记录已变化')
         if observation is None:return save_run(c,row,{**data,'blocked_reason':'DATA_NOT_ARRIVED'},'WAITING_DATA')
         if aware(observation['received_at'])>now:fail('SHADOW_ARRIVAL_IN_FUTURE','服务器时钟早于已记录的数据到达时间')
         fields={'open','high','low','close','volume'}|{f for factor in s['content']['model_config']['factors'] for f in FACTOR_REGISTRY[factor]['fields']}
@@ -519,13 +538,17 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         if any((r['symbol'],r['date']) in index and _market_row_identity(r)!=_market_row_identity(index[(r['symbol'],r['date'])]) for r in rows):fail('SHADOW_HISTORY_REVISION','新快照改写已接受历史；保留原运行，需新版本独立重算')
         new_rows=[r for r in rows if (r['symbol'],r['date']) not in index]
         decision=now.isoformat();economic_time=decision if mode=='SYNTHETIC_SHADOW' else day_time_at(day,s['content']['policy']['data_cutoff_time']).isoformat()
+        if _retry is not None:
+            decision=_retry.input_payload['server_decision_at']
+            data['retry_execution_started_at']=now.isoformat()
+            for key in ('error','failure_sha256','compute_process'):data.pop(key,None)
         frozen,initial=_frozen_state(s,a,economic_time)
-        fence=row['fence']+1;lease=(now+timedelta(seconds=LEASE_SECONDS)).isoformat()
+        fence=row['fence'] if _retry is not None else row['fence']+1;lease=(now+timedelta(seconds=LEASE_SECONDS)).isoformat()
         data.update(execution_owner=execution_owner(var),started_at=decision,actual_decision_at=None,data_cutoff=max(r['available_at'] for r in current),snapshot_id=observation['snapshot_id'],received_at=observation['received_at'],snapshot_sha256=meta['content_sha256'],decision_id='decision_'+digest({'run':row['id']})[:24],blocked_reason=None,attempt=fence)
         data['input_sha256']=digest({'frozen':frozen,'rows':old_rows,'batches':old_batches,'new_rows':new_rows,'day':day,'decision':decision})
         c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']));event(c,a['id'],'RUN_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'input_sha256':data['input_sha256']})
     try:
-        result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None})
+        result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None},predecessor=_retry)
         finished=clock()
         with (publication_database(var,s,row['id']) if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' else database(var)) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,latest);require_running(var)
@@ -546,7 +569,12 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         checkpoint_session(var,s,row['id'])
         return committed
     except Exception as exc:
-        from .shadow_compute import ComputeUnresolved
+        from .shadow_compute import ComputeUnresolved,CleanComputeFailure
+        if isinstance(exc,CleanComputeFailure):
+            shadow_retry.persist_failure(var,row['id'],data,exc.evidence)
+            fail('SHADOW_COMPUTE_FAILED_VERIFIED','合成计算失败且未提交；可先检查恢复预览，再由所有者批准一次原输入重试')
+        if _retry is not None and not isinstance(exc,ComputeUnresolved):
+            exc=ComputeUnresolved({**data.get('compute_process',{}),'failure_kind':type(exc).__name__,'publication_confirmed':False})
         if not isinstance(exc,ComputeUnresolved) and data.get('compute_process'):
             exc=ComputeUnresolved({**data['compute_process'],'failure_kind':type(exc).__name__,'publication_confirmed':False})
         with database(var) as c:
@@ -630,7 +658,7 @@ def resume_account(var,identifier,reason,actor):
     require_running(var)
     with database(var) as c:
         a=account(c,identifier);integrity=check_history(c,identifier);now=clock()
-        if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(identifier,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','账户仍有未解决执行，禁止恢复或自动重派')
+        if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','账户仍有未解决执行，禁止恢复或自动重派')
         if a['last_clock'] and now<aware(a['last_clock']):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','当前时钟仍早于最后可信时点')
         if shutil.disk_usage(var).free<16*1024*1024:fail('SHADOW_DISK_LOW','可用磁盘空间不足，不能恢复')
         active=[strategy(c,r[0]) for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]
@@ -657,7 +685,7 @@ def set_schedule(identifier:str,body:Enable,request:Request):
     with database(var) as c:
         a=account(c,identifier);check_history(c,identifier)
         if body.enabled:
-            if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(identifier,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','账户仍有未解决执行，禁止启用调度')
+            if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','账户仍有未解决执行，禁止启用调度')
             require_running(var)
             if a['paused']:fail('SHADOW_PAUSED','暂停账户不能启用调度')
             if a['content']['mode']!='SYNTHETIC_SHADOW':fail('SHADOW_BACKFILL_MANUAL_ONLY','补算账户必须显式逐日请求，不能伪装实时调度')
@@ -680,7 +708,7 @@ def health(identifier:str,request:Request):
     with database(var) as c:
         a=account(c,identifier);verified=check_history(c,identifier)
         scheduler=c.execute('SELECT * FROM shadow_scheduler_health WHERE id=1').fetchone()
-        running=c.execute("SELECT id,lease_until FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(identifier,)).fetchall()
+        running=c.execute("SELECT id,lease_until FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchall()
         return {'account_id':identifier,'paused':bool(a['paused']),'reason':a['reason'],'scheduler_enabled':bool(a['enabled']),
             'scheduler_process_active':bool(getattr(request.app.state,'shadow_scheduler_task',None) and not request.app.state.shadow_scheduler_task.done()),
             'scheduler':dict(scheduler) if scheduler else None,'integrity':verified,'runtime':runtime_state(var),
@@ -792,8 +820,24 @@ async def stop_scheduler(app):
 
 @router.get('/shadow-runs/{identifier}/recovery-preview')
 def recovery_preview(identifier:str,request:Request):
+    from .shadow_sessions import get
+    from . import shadow_retry
+    try:session=get(request.app.state.var_dir,identifier)
+    except HTTPException:session=None
+    if session is not None and session.state=='FAILURE_CHECKPOINTED':
+        return shadow_retry.preview(request.app.state.var_dir,identifier)
     from .shadow_recovery import preview
     return preview(request.app.state.var_dir,identifier)
+
+
+class RetryInput(Control):
+    expected_preview_sha256:str=Field(pattern=r'^[a-f0-9]{64}$')
+
+
+@router.post('/shadow-runs/{identifier}/retry')
+def retry_synthetic_run(identifier:str,body:RetryInput,request:Request):
+    from .shadow_retry import execute
+    return execute(request.app.state.var_dir,identifier,body.expected_preview_sha256,body.reason,request.state.actor)
 
 
 @router.get('/shadow-runs/{identifier}/supervisor')

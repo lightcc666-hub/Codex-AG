@@ -25,6 +25,18 @@ class ComputeUnresolved(Exception):
         super().__init__('SHADOW_COMPUTE_OUTCOME_UNRESOLVED')
 
 
+class CleanComputeFailure(ComputeUnresolved):
+    """Complete supervised failure receipt; never used for transport uncertainty."""
+
+
+def clean_failure_eligible(binding,scope):
+    worker=scope.get('worker_exit',{})
+    return (binding.get('retry_contract')=='managed-synthetic-once-v1' and
+            scope.get('local_descendants_empty') is True and scope.get('kernel_observation')=='ECHILD' and
+            worker.get('root_exited') is True and worker.get('exit_code')==0 and worker.get('failure_receipt_verified') is True and
+            not worker.get('cleanup_errors') and type(scope.get('worker_pid')) is int)
+
+
 def encoded(value):
     raw=json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
     if len(raw)>LIMIT:raise ValueError('COMPUTE_MESSAGE_LIMIT')
@@ -122,6 +134,11 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
         elif child.poll() is not None:raise ValueError('COMPUTE_SESSION_EXITED')
         if response.get('protocol')!=PROTOCOL or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
             raise ValueError('COMPUTE_RESPONSE_BINDING')
+        if _direct and response.get('state')=='COMPUTATION_FAILED':
+            if (set(response)!={'state','protocol','request_sha256','binding','failure_kind'} or
+                    not isinstance(response['failure_kind'],str)):raise ValueError('COMPUTE_FAILURE_BINDING')
+            evidence.update(failure_receipt_verified=True,failure_kind=response['failure_kind'])
+            raise CleanComputeFailure(evidence)
         if not _direct:
             scope=response.pop('process_scope',None)
             if (not isinstance(scope,dict) or scope.get('supervisor_pid')!=child.pid or
@@ -131,6 +148,15 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
             if _session is not None:_session.attach(child,working,evidence,response)
             if scope.get('local_descendants_empty') is not True or scope.get('kernel_observation')!='ECHILD':
                 raise ValueError('COMPUTE_SCOPE_UNCONFIRMED')
+        if response.get('state')=='FAILED_CLEAN':
+            if (_session is None or not clean_failure_eligible(binding,scope) or
+                    set(response)!={'state','protocol','request_sha256','binding','failure_kind'} or
+                    not isinstance(response['failure_kind'],str)):
+                raise ValueError('COMPUTE_FAILURE_BINDING')
+            receipt={**response,'process_scope':scope}
+            _session.failure_receipt=receipt;_session.state='FAILED_CLEAN'
+            evidence['clean_failure']=receipt
+            raise CleanComputeFailure(evidence)
         if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
                 response['state']!='RESULT' or response['protocol']!=PROTOCOL or
                 response['request_sha256']!=request_sha or response['binding']!=binding or
@@ -139,6 +165,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
         evidence['result_sha256']=response['result_sha256']
         return response['result'],evidence
     except Exception as exc:
+        if isinstance(exc,CleanComputeFailure):raise
         if child is None:raise
         if _session is not None:_session.state='UNKNOWN'
         evidence['failure_kind']=type(exc).__name__ # no exception text / paths / input disclosure
@@ -179,8 +206,11 @@ def worker():
     go=json.loads(sys.stdin.buffer.readline(1024))
     if go!={'state':'GO','request_sha256':request_sha}:raise ValueError('COMPUTE_NOT_RELEASED')
     functions={'advance':advance_shadow,'gap':recover_missing_session}
-    result=functions[request['operation']](**request['payload'])
-    response={'state':'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
+    try:
+        result=functions[request['operation']](**request['payload'])
+        response={'state':'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
+    except Exception as exc:
+        response={'state':'COMPUTATION_FAILED','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'failure_kind':type(exc).__name__}
     print(encoded(response).decode(),flush=True)
 
 
@@ -219,14 +249,16 @@ def supervised_worker(*,persistent=False):
                  'tree_exit_proven':False,'recovery_allowed':False}
         failure=failure or type(exc).__name__
     cleanup['worker_pid']=child_evidence.get('pid')
-    cleanup['worker_exit']={k:child_evidence[k] for k in ('root_exited','exit_code','failure_kind','cleanup_errors') if k in child_evidence}
+    cleanup['worker_exit']={k:child_evidence[k] for k in ('root_exited','exit_code','failure_kind','cleanup_errors','failure_receipt_verified') if k in child_evidence}
+    storage_valid=True
     if persistent:
         try:check_research_storage_fds(*descriptors,request['binding']['storage_identity'])
-        except Exception as exc:failure=failure or type(exc).__name__
+        except Exception as exc:storage_valid=False;failure=failure or type(exc).__name__
     response={'state':'ERROR' if failure else 'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,
               'binding':request['binding'],'process_scope':cleanup}
     if failure:response['failure_kind']=failure
     else:response.update(result=result,result_sha256=sha(result))
+    if persistent and storage_valid and failure and clean_failure_eligible(request['binding'],cleanup):response['state']='FAILED_CLEAN'
     print(encoded(response).decode(),flush=True)
     if persistent:serve_session(request['binding'],reservation,response,descriptors)
 
@@ -234,8 +266,10 @@ def supervised_worker(*,persistent=False):
 def serve_session(binding,reservation,result,descriptors):
     from apps.api.core import digest
     from apps.api.workbench_writer import check_research_storage_fds
-    state='RESULT_READY' if result['state']=='RESULT' else 'UNKNOWN'
+    from apps.api.shadow_process_scope import confirm_empty
+    state='RESULT_READY' if result['state']=='RESULT' else ('FAILED_CLEAN' if result['state']=='FAILED_CLEAN' else 'UNKNOWN')
     anchor=reservation;sequence=0
+    failure_sha=sha(result) if state=='FAILED_CLEAN' else None
     while True:
         try:
             # An idle session lives with its pipe owner; EOF ends it. Only a
@@ -249,10 +283,33 @@ def serve_session(binding,reservation,result,descriptors):
         op=request.get('op')
         storage_valid=True
         if op!='CLOSE':
-            try:check_research_storage_fds(*descriptors,binding['storage_identity'])
+            try:
+                check_research_storage_fds(*descriptors,binding['storage_identity'])
+                if op.startswith(('FAILURE_','RETRY_')):confirm_empty()
             except Exception:storage_valid=False
         if op=='CLOSE':state='CLOSED'
         elif not storage_valid:state='UNKNOWN'
+        elif op in ('FAILURE_CHECK','RETRY_CHECK','RETRY_SEALED_CHECK'):
+            wanted={'FAILURE_CHECK':('FAILED_CLEAN','FAILURE_CHECKPOINTED'),'RETRY_CHECK':('RETRY_AUTHORIZED',),'RETRY_SEALED_CHECK':('RETRY_DISPATCHED',)}[op]
+            if state not in wanted or request.get('anchor_sha256')!=digest(anchor):state='UNKNOWN'
+        elif op in ('FAILURE_PREPARE','RETRY_PREPARE'):
+            proposed=request.get('anchor');is_failure=op=='FAILURE_PREPARE'
+            if (state!=('FAILED_CLEAN' if is_failure else 'FAILURE_CHECKPOINTED') or
+                    request.get('previous_anchor_sha256')!=digest(anchor) or not isinstance(proposed,dict) or
+                    proposed.get('run_id')!=binding['run_id'] or
+                    proposed.get('fence')!=binding['fence']+(0 if is_failure else 1) or
+                    proposed.get('storage_identity')!=binding['storage_identity'] or
+                    proposed.get('failure_sha256')!=failure_sha or
+                    proposed.get('stage')!=('FAILED_VERIFIED' if is_failure else 'RETRY_AUTHORIZED') or
+                    proposed.get('status')!=('RUNNING' if is_failure else 'RETRY_AUTHORIZED')):state='UNKNOWN'
+            else:anchor=proposed;state='FAILURE_PREPARED' if is_failure else 'RETRY_PREPARED'
+        elif op in ('FAILURE_COMMIT','RETRY_COMMIT'):
+            wanted='FAILURE_PREPARED' if op=='FAILURE_COMMIT' else 'RETRY_PREPARED'
+            if state!=wanted or request.get('anchor_sha256')!=digest(anchor):state='UNKNOWN'
+            else:state='FAILURE_CHECKPOINTED' if op=='FAILURE_COMMIT' else 'RETRY_AUTHORIZED'
+        elif op=='RETRY_SEAL':
+            if state!='RETRY_AUTHORIZED' or request.get('anchor_sha256')!=digest(anchor):state='UNKNOWN'
+            else:state='RETRY_DISPATCHED'
         elif op=='VERIFY_RESERVATION':
             if state!='RESULT_READY' or request.get('anchor_sha256')!=digest(reservation):state='UNKNOWN'
         elif op=='PREPARE':

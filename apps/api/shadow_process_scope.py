@@ -37,6 +37,14 @@ def enable():
     _check()
 
 
+def confirm_empty():
+    """Fresh observation for an already quiescent trusted computation; never kill."""
+    _check()
+    try:os.waitpid(-1,os.WNOHANG|WAIT_ALL)
+    except ChildProcessError:return True
+    raise RuntimeError('SCOPE_NO_LONGER_EMPTY')
+
+
 def _ppid(pid):
     return int(Path('/proc',str(pid),'stat').read_text().rsplit(')',1)[1].split()[1])
 

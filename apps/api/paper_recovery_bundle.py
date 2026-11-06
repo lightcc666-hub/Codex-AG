@@ -46,7 +46,7 @@ def export_bundle(var_dir, strategy_id):
         account = runtime.account(c, strategy['account_id'])
         require(account['content']['mode'] in ('SYNTHETIC_SHADOW', 'BACKFILL'), 'SYNTHETIC_ACCOUNT_REQUIRED')
         require(account['paused'] == 1 and account['enabled'] == 0, 'PAUSED_UNSCHEDULED_ACCOUNT_REQUIRED')
-        require(not c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",
+        require(not c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",
                               (account['id'],)).fetchone(), 'INFLIGHT_RUN_BLOCKS_EXPORT')
         history = runtime.check_history(c, account['id'])
         require(strategy['content']['code_identity'] == runtime.identity(), 'CODE_IDENTITY_CHANGED')
