@@ -85,9 +85,23 @@ def error_message(error):
     from .sample_inspection import SampleCheckFailed,sample_error_message
     if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     from pydantic import ValidationError
-    if isinstance(error,ValidationError):return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
+    if isinstance(error,ValidationError):
+        guidance={'name':'报告名称须为1—120个字符。','strategy':'请选择等权持有、动量或现金对照。',
+            'holding_days':'持有周期须为1—252个交易日的整数。',
+            'initial_cash':'初始资金须大于0且不超过1000000000000元，最多两位小数。',
+            'commission_rate':'佣金率须为0—0.1之间的小数比例，例如0.0003；不要输入百分号。',
+            'minimum_commission':'最低佣金须为0—100000元，最多两位小数。'}
+        hints=[]
+        for item in error.errors():
+            location=item.get('loc',())
+            if len(location)==1 and location[0] in guidance and guidance[location[0]] not in hints:
+                hints.append(guidance[location[0]])
+        if hints:return ' '.join(hints)+' 未导出报告。'
+        return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
-    messages={'FEE_DATE_UNSUPPORTED':'税费规则仅覆盖2015-08-01至2026-11-06；所选时段缺少规则证据，未生成报告。',
+    messages={'HOLDING_DAYS_INTEGER_REQUIRED':'持有周期须为1—252个交易日的整数；未导出报告。',
+      'OFFLINE_DECIMAL_FORMAT':'资金与费用参数须使用普通十进制数字，不含百分号、千位逗号或科学计数法；佣金率例如0.0003，金额例如100000.00。未导出报告。',
+      'FEE_DATE_UNSUPPORTED':'税费规则仅覆盖2015-08-01至2026-11-06；所选时段缺少规则证据，未生成报告。',
       'FEE_MARKET_UNSUPPORTED':'历史税费仅支持沪深主板境内A股，未生成报告。',
       'FEE_BUNDLED_COMMISSION_TOO_SMALL':'声明佣金已含过户费，但佣金不足覆盖该费用；请核对佣金设置。',
       'FEE_CONFIG_CONFLICT':'历史规则与固定税率设置冲突，请勿同时指定。',

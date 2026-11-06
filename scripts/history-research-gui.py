@@ -193,7 +193,9 @@ class HistoryWindow:
             values['strategy']={'等权持有':'equal_weight','动量':'momentum','现金对照':'cash'}[values['strategy']]
             if 'transfer_fee_treatment' in values:
                 values['transfer_fee_treatment']={'过户费另收':'separate','佣金已含过户费':'included_in_commission'}[values['transfer_fee_treatment']]
-            values['holding_days']=int(values['holding_days']);values['confirmed']=self.confirmed.get()
+            try:values['holding_days']=int(values['holding_days'])
+            except (ValueError,TypeError):raise ValueError('HOLDING_DAYS_INTEGER_REQUIRED') from None
+            values['confirmed']=self.confirmed.get()
             prepared=self.flow.begin(values)
         except Exception as exc:self.status.set(error_message(exc));return
         self.set_busy(True);self.status.set('正在本地检查与计算，请勿修改输入。取消只会丢弃本次结果，不保存报告。')
