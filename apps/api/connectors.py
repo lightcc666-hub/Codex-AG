@@ -100,12 +100,20 @@ class ConnectorConfig:
     keys: dict[str, str] = field(default_factory=dict, repr=False)
     contact_email: str | None = field(default=None, repr=False)
     min_intervals: dict[str, float] = field(default_factory=lambda: {'arxiv': 3.0, 'semantic_scholar': 1.0})
+    metadata_only: bool = False
+
+    def require_download_enabled(self):
+        if not self.remote_enabled:
+            raise ConnectorError('REMOTE_DISABLED', '远程资料连接默认关闭', status='BLOCKED_CONFIG')
+        if self.metadata_only:
+            raise ConnectorError('METADATA_ONLY', '当前仅允许元数据检索；原件下载关闭', status='BLOCKED_CONFIG')
 
     @classmethod
     def from_env(cls):
         names = {'openalex': 'ASHARE_OPENALEX_API_KEY', 'semantic_scholar': 'ASHARE_SEMANTIC_SCHOLAR_API_KEY',
                  'github': 'ASHARE_GITHUB_TOKEN', 'openreview': 'ASHARE_OPENREVIEW_TOKEN'}
         return cls(remote_enabled=os.getenv('ASHARE_CONNECTORS_REMOTE_ENABLED', '').casefold() in {'1', 'true'},
+                   metadata_only=os.getenv('ASHARE_CONNECTORS_METADATA_ONLY', 'false').strip().casefold() not in {'false', '0'},
                    keys={source: os.environ[name] for source, name in names.items() if os.getenv(name)},
                    contact_email=os.getenv('ASHARE_CONNECTORS_CONTACT_EMAIL') or None)
 
@@ -427,6 +435,7 @@ class LiteratureProvider:
         return {'source': self.source, 'connector_version': VERSION, 'connector_implemented': True,
                 'offline_contract_passed': True, 'real_endpoint_verified': False,
                 'business_acceptance_passed': False, 'remote_enabled': self.config.remote_enabled,
+                'metadata_only': self.config.metadata_only,
                 'capabilities': ['public_metadata_search', 'pagination', 'staged_source_records'],
                 'authentication': 'optional_env_credential_public_scope_only', 'credential_configured': bool(self.config.keys.get(self.source)),
                 'endpoint': ENDPOINTS[self.source], 'allowed_download_hosts': sorted(ASSET_HOSTS[self.source]),
@@ -594,6 +603,7 @@ class LiteratureProvider:
                 size = body.max_results-len(items)
                 url, headers = self.request_spec(body.query, state, size)
                 content, response_headers, final_url = http.get(url,allowed_hosts={urlsplit(ENDPOINTS[self.source]).hostname},headers=headers,budget=budget,attempts=body.max_attempts,interval=self.config.min_intervals.get(self.source,0))
+                page_received_at = now()
                 try:
                     page, next_state, total, page_warnings = self.parse_page(content,response_headers,state,size)
                 except ConnectorError:
@@ -604,6 +614,7 @@ class LiteratureProvider:
                     identity = (record['external_id'], record['version'])
                     if identity not in seen:
                         record['source_record']['request_evidence_id'] = digest(http.evidence[-1])
+                        record['source_record']['retrieved_at'] = page_received_at
                         items.append(record)
                         seen.add(identity)
                 warnings.extend(page_warnings)
@@ -709,8 +720,7 @@ class DocumentFetcher:
         self.http_options = http_options
 
     def fetch(self, body: DownloadInput, var_dir):
-        if not self.config.remote_enabled:
-            raise ConnectorError('REMOTE_DISABLED','远程资料连接默认关闭',status='BLOCKED_CONFIG')
+        self.config.require_download_enabled()
         if body.license.casefold() in {'unknown','未知','none','n/a'} or body.rights.get('download') != 'ALLOW' or not body.rights_basis.strip():
             raise ConnectorError('BLOCKED_RIGHTS','原文许可或下载权利未确认；不发出网络请求',status='BLOCKED_RIGHTS')
         if {key.casefold() for key in parse_qs(urlsplit(body.url).query)} & {'token','key','api_key','access_token','auth','authorization','signature','sig'}:
@@ -808,7 +818,7 @@ def capabilities(request: Request):
         item['last_run']=state
         item['real_endpoint_verified']=bool(state and state['live_success'])
         output.append(item)
-    return {'items':output,'remote_enabled':config.remote_enabled,'catalog_adoption':'EXPLICIT_SEPARATE_IMPORT_REQUIRED'}
+    return {'items':output,'remote_enabled':config.remote_enabled,'metadata_only':config.metadata_only,'catalog_adoption':'EXPLICIT_SEPARATE_IMPORT_REQUIRED'}
 
 
 @router.post('/connectors/search',status_code=202)

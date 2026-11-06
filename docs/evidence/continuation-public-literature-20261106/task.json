@@ -1,0 +1,49 @@
+{
+  "id": "continuation-public-literature-20261106",
+  "requirements": [
+    "RQ-P013",
+    "RQ-P042",
+    "RQ-P043",
+    "RQ-R01",
+    "RQ-R04"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "base": "92847933a1db70ed8815a66aa379e5f15f017134",
+    "scope": "existing six source metadata adapters; fixed synthetic responses"
+  },
+  "allowed_paths": [
+    "apps/api/connectors.py",
+    "apps/api/library_acquisition.py",
+    "apps/web/src",
+    "apps/web/tests",
+    "apps/web/dist",
+    "tests",
+    "docs"
+  ],
+  "outputs": [
+    "optional metadata-only download guard",
+    "readable metadata review panel",
+    "synthetic search/import/review evidence"
+  ],
+  "acceptance": [
+    "no download in metadata-only mode",
+    "preserve source/license/abstract/time",
+    "no inferred permission or approval"
+  ],
+  "budget": "local targeted tests; no paid calls",
+  "stop_conditions": [
+    "external denial",
+    "unknown source authority",
+    "browser/native operation"
+  ],
+  "dependencies": [
+    "existing literature queue and catalog"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "RESULT.md"
+  ],
+  "completion_semantics": "bounded metadata-only configuration and synthetic search/import/manual-review; no live endpoint or full P5 acceptance"
+}

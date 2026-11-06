@@ -1,0 +1,24 @@
+......F..                                                                [100%]
+=================================== FAILURES ===================================
+________ test_metadata_search_keeps_unknown_rights_and_untrusted_dates _________
+
+    def test_metadata_search_keeps_unknown_rights_and_untrusted_dates():
+        payload={'message':{'total-results':1,'items':[{'DOI':'10.1234/INDEPENDENT','title':['<script>not trusted</script>'],'published':{'date-parts':[[1999,2]]},'abstract':'unverified words'}]}}
+        result=c.search_records(c.SearchInput(source='crossref',query='synthetic'),c.ConnectorConfig(remote_enabled=True,metadata_only=True,min_intervals={}),transport=httpx.MockTransport(lambda req:response_for('crossref',payload)),resolver=PUBLIC,sleep=lambda _:None)
+        assert result['status']=='COMPLETED' and result['evidence_mode']=='SYNTHETIC_FIXTURE'
+        item=result['items'][0]
+        assert item['published_at']==[[1999,2]] and item['license']=='UNKNOWN'
+>       assert all(v!='ALLOW' for v in item['rights'].values())
+E       assert False
+E        +  where False = all(<generator object test_metadata_search_keeps_unknown_rights_and_untrusted_dates.<locals>.<genexpr> at 0x7f664ef3f2a0>)
+
+tests/test_independent_literature_metadata.py:28: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_literature_metadata.py::test_metadata_search_keeps_unknown_rights_and_untrusted_dates
+1 failed, 8 passed, 1 warning in 2.16s

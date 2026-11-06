@@ -157,8 +157,10 @@ def _current(var_dir, version_id, expected=None):
 def enqueue_download(version_id: str, request: Request):
     _role(request)
     version = _current(request.app.state.var_dir,version_id)
-    if not connectors.ConnectorConfig.from_env().remote_enabled:
-        fail('REMOTE_DISABLED','远程资料获取未启用；未发出网络请求',409)
+    try:
+        connectors.ConnectorConfig.from_env().require_download_enabled()
+    except connectors.ConnectorError as exc:
+        fail(exc.code,exc.message,409)
     with db(request,CATALOG) as conn:
         rows = conn.execute("SELECT data FROM document_task WHERE kind='document_download'").fetchall()
     for row in rows:
@@ -173,6 +175,7 @@ def enqueue_download(version_id: str, request: Request):
 
 
 def execute_download(payload, var_dir):
+    connectors.ConnectorConfig.from_env().require_download_enabled()
     task = docs.read_catalog(var_dir,'document_task',payload['task_id'])
     if task['kind'] != 'document_download' or task['policy_version'] != POLICY_VERSION:
         raise ValueError('TASK_KIND_MISMATCH')
