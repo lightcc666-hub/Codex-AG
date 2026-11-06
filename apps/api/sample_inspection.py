@@ -105,6 +105,10 @@ class SampleCheckFailed(ValueError):
 def sample_error_message(error):
     labels={
       'MISSING_FIELDS':'行情缺少必需列；CSV须用逗号分隔，包含symbol/date/open/high/low/close/volume/amount/available_at。',
+      'VOLUME_AMOUNT_ZERO_CONFLICT':'成交量与成交额相矛盾：换算后须同时为零或同时为正。请核对字段映射和股/手、元/千元单位；缺失值、四舍五入为零或占位零不能当作真实成交额，也不能按收盘价补造。',
+      'UNIT_CONFLICT':'行内单位与声明不同；请按供应商字段说明核对股/手、元/千元，不自动猜测。',
+      'UNKNOWN_FIELDS':'行情含不支持的列。请按日线字段说明明确映射；不自动识别中文列名、vol、turnover或复权标记。',
+      'INVALID_TRADE_STATUS':'停牌或退市状态不能同时有成交量，请核对证券历史状态；不能把缺行情当成停牌。',
       'INVALID_CSV_HEADER':'CSV表头缺失或重名，请保留唯一列名。',
       'INVALID_DAILY_BAR':'行情行字段格式或范围不符合要求。请核对证券代码、日期与带时区时间、正数价格及最多6位小数、按声明单位换算后为非负整数股数的成交量和交易状态；不要通过猜测或静默四舍五入修补原件。',
       'INVALID_JSON':'JSON须为有效数组，不能有重复字段或非有限数值。',

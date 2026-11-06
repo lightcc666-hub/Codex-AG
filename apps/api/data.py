@@ -141,6 +141,8 @@ def canonical_rows(bars: list[DailyBar], ingestion_time: str) -> tuple[list[dict
             issue("INVALID_RECEPTION_TIME", "系统接收时间不能早于市场可用时间")
         if bar.trade_status in {"SUSPENDED", "DELISTED"} and bar.volume != 0:
             issue("INVALID_TRADE_STATUS", "停牌或已退市日不得具有成交量")
+        if bar.amount_cny is not None and ((bar.volume == 0) != (bar.amount_cny == 0)):
+            issue("VOLUME_AMOUNT_ZERO_CONFLICT", "成交量与成交额必须同时为零或同时为正；未知或舍入占位值不能当作真实零值")
         if bar.limit_up_price is not None and bar.limit_down_price is not None and bar.limit_down_price > bar.limit_up_price:
             issue("INVALID_PRICE_LIMITS", "跌停价不得高于涨停价")
         if bar.date.weekday() >= 5:
@@ -162,7 +164,7 @@ def canonical_rows(bars: list[DailyBar], ingestion_time: str) -> tuple[list[dict
         {"code": "UNIVERSE_NOT_VERIFIED", "message": "快照为用户提供的证券集合；上市退市、历史风险状态与成分股覆盖未经外部核验"},
         {"code": "CORPORATE_ACTIONS_NOT_VERIFIED", "message": "公司行为字段由导入者声明，真实行情需另行核对授权公司行为数据"},
     ]
-    return rows, {"status": "FAIL" if issues else "PASS", "checks": ["unique_revision_key", "ohlc", "nonnegative_volume", "timezones", "daily_close_availability", "revision_order", "raw_cny_price", "shares_unit", "trade_status"], "issues": issues, "warnings": warnings, "rejected_rows": len({i.get('row') for i in issues if 'row' in i}), "schema_version": SCHEMA_VERSION}
+    return rows, {"status": "FAIL" if issues else "PASS", "checks": ["unique_revision_key", "ohlc", "nonnegative_volume", "volume_amount_zero_consistency", "timezones", "daily_close_availability", "revision_order", "raw_cny_price", "shares_unit", "trade_status"], "issues": issues, "warnings": warnings, "rejected_rows": len({i.get('row') for i in issues if 'row' in i}), "schema_version": SCHEMA_VERSION}
 
 
 def _write_parquet(path: Path, rows: list[dict]):

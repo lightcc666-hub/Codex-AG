@@ -76,8 +76,10 @@ def main():
                     'EXAMPLE_INPUT_CONFLICT':'附带样本模式不能同时指定输入文件；自定义研究请去掉 --example',
                     'RESEARCH_INPUTS_REQUIRED':'请使用 --example，或完整指定五个输入文件',
                     'RESEARCH_PERMISSION_REQUIRED':'请明确添加 --confirm-self-authored-research 确认本次合成研究'}
+        from apps.api.sample_inspection import SampleCheckFailed, sample_error_message
+        message = sample_error_message(exc) if isinstance(exc,SampleCheckFailed) else messages.get(code,'研究未完成；请保留错误码并核对输入、依赖及输出目录')
         print(json.dumps({'status':'FAILED','error_code':code,'live_enabled':False,
-                          'message':messages.get(code,'研究未完成；请保留错误码并核对输入、依赖及输出目录')},ensure_ascii=False))
+                          'message':message},ensure_ascii=False))
         return 2
 
 

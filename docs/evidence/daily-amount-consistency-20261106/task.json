@@ -1,0 +1,44 @@
+{
+  "id": "daily-amount-consistency-20261106",
+  "requirements": [
+    "daily-input-quality",
+    "local-history-first-use"
+  ],
+  "owner": "root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "f4c64897",
+    "raw_normalization",
+    "canonical_rows",
+    "historical research CSV"
+  ],
+  "allowed_paths": [
+    "apps/api/data.py",
+    "apps/api/sample_inspection.py",
+    "scripts/offline-research.py",
+    "tests/test_daily_amount_consistency.py",
+    "docs/"
+  ],
+  "outputs": [
+    "zero consistency validation",
+    "Chinese input guide",
+    "CLI diagnostics"
+  ],
+  "acceptance": [
+    "same invalid fixture accepted before and rejected after",
+    "valid shares/lots and yuan/thousands equivalent",
+    "legacy missing amount unchanged",
+    "synthetic actual entry to report"
+  ],
+  "budget": "targeted regression and small synthetic fixtures",
+  "stop_conditions": [
+    "real trading",
+    "low disk",
+    "unsafe source changes"
+  ],
+  "dependencies": [
+    "existing normalizer, reference checks and report"
+  ],
+  "status": "DONE",
+  "evidence": "/workspace/cont54-runs/daily-amount-consistency-20261106"
+}
