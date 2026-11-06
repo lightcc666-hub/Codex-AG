@@ -9,6 +9,12 @@ from .errors import error_response
 
 ROLES=('owner','researcher','viewer','library_worker','research_worker','evaluator')
 
+def validate_tokens(values):
+    if not isinstance(values,dict) or set(values)!=set(ROLES) or any(not isinstance(v,str) or not v.strip() or not v.isascii() for v in values.values()):
+        raise RuntimeError('角色令牌配置无效；必须包含全部角色及非空 ASCII 令牌')
+    if len(set(values.values()))!=len(values):
+        raise RuntimeError('角色令牌必须各自独立')
+
 def tokens_for(var_dir):
     from .workbench_writer import require_owner
     require_owner(var_dir)
@@ -17,7 +23,7 @@ def tokens_for(var_dir):
     else:values={r:secrets.token_urlsafe(32) for r in ROLES}
     for role,key in (('owner','ASHARE_OWNER_TOKEN'),('research_worker','ASHARE_WORKER_TOKEN')):
         if os.getenv(key):values[role]=os.environ[key]
-    if len(set(values.values())) != len(values): raise RuntimeError('角色令牌必须各自独立')
+    validate_tokens(values)
     path.write_text(json.dumps(values),encoding='utf-8')
     try:path.chmod(0o600)
     except OSError:pass
@@ -121,7 +127,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         if path=='/api/v1/health':return await call_next(request)
         auth=request.headers.get('authorization','')
         presented=auth[7:] if auth.startswith('Bearer ') else ''
-        role=next((r for r,t in request.app.state.tokens.items() if hmac.compare_digest(t,presented)),None)
+        if not presented.strip() or not presented.isascii():return fail('UNAUTHENTICATED','请提供有效访问令牌',401)
+        role=next((r for r,t in request.app.state.tokens.items() if isinstance(t,str) and t.isascii() and t.strip() and hmac.compare_digest(t,presented)),None)
         if not role:return fail('UNAUTHENTICATED','请提供有效访问令牌',401)
         request.state.actor=role
         subpath=path[len('/api/v1'):]
