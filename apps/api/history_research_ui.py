@@ -1,0 +1,92 @@
+"""Local desktop controller. No HTTP, upload, queue, account or browser."""
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+import uuid
+from pydantic import BaseModel, ConfigDict, Field
+from .sample_inspection import strict_json
+from .offline_research import research
+from .offline_report import write_new
+
+FILES=(('sample','历史行情 CSV / JSON',5*1024*1024),('reference','证券与交易日历 JSON',4*1024*1024),
+       ('license','许可原件',1024*1024),('declaration','样本检查声明 JSON',65536),
+       ('permission','本地研究许可声明 JSON',65536))
+
+class HistoryForm(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    sample:str=Field(min_length=1)
+    reference:str=Field(min_length=1)
+    license:str=Field(min_length=1)
+    declaration:str=Field(min_length=1)
+    permission:str=Field(min_length=1)
+    output:str=Field(min_length=1)
+    name:str=Field(min_length=1,max_length=120)
+    strategy:Literal['equal_weight','momentum','cash']='equal_weight'
+    initial_cash:str=Field(pattern=r'^[0-9]{1,16}(?:\.[0-9]{1,12})?$')
+    holding_days:int=Field(ge=1,le=252)
+    confirmed:bool
+
+@dataclass(frozen=True)
+class Prepared:
+    token:str
+    output:Path
+    content:dict
+    config:dict
+
+
+def compute(prepared):
+    v=prepared.content
+    return research(v['sample'],v['reference'],v['license'],strict_json(v['declaration']),prepared.config,
+                    'USER_DECLARED_HISTORICAL_RESEARCH',historical_permission=strict_json(v['permission']))
+
+
+class HistoryFlow:
+    def __init__(self):self.active=None;self.cancelled=False
+    def begin(self, values):
+        if self.active is not None:raise ValueError('RESEARCH_ALREADY_RUNNING')
+        form=HistoryForm.model_validate(values)
+        if not form.confirmed:raise ValueError('HISTORICAL_PERMISSION_REQUIRED')
+        output=Path(form.output).absolute()
+        if output.suffix.lower()!='.html':raise ValueError('HTML_OUTPUT_REQUIRED')
+        if not output.parent.is_dir():raise ValueError('OUTPUT_DIRECTORY_REQUIRED')
+        if output.exists() or output.is_symlink():raise ValueError('OUTPUT_EXISTS')
+        content={}
+        for key,_,limit in FILES:
+            path=Path(getattr(form,key))
+            if not path.is_file():raise ValueError('INPUT_FILE_REQUIRED')
+            with path.open('rb') as handle:raw=handle.read(limit+1)
+            if not 0<len(raw)<=limit:raise ValueError('INPUT_SIZE')
+            content[key]=raw
+        prepared=Prepared(uuid.uuid4().hex,output,content,{'name':form.name,'strategy':form.strategy,
+            'initial_cash':form.initial_cash,'holding_days':form.holding_days})
+        self.active=prepared.token;self.cancelled=False
+        return prepared
+    def cancel(self):
+        if self.active is not None:self.cancelled=True
+    def finish(self, prepared, result):
+        if self.active!=prepared.token:raise ValueError('RESEARCH_RESULT_STALE')
+        try:
+            if self.cancelled:return {'status':'CANCELLED','message':'已取消导出；未写入报告。'}
+            write_new(prepared.output,result)
+            return {'status':'COMPLETED','message':'报告已保存：'+str(prepared.output),'path':str(prepared.output)}
+        finally:self.active=None
+    def failed(self, prepared):
+        if self.active==prepared.token:self.active=None
+
+
+def error_message(error):
+    from pydantic import ValidationError
+    if isinstance(error,ValidationError):return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
+    code=str(error) if isinstance(error,ValueError) else ''
+    messages={'OUTPUT_EXISTS':'输出文件已存在，请选择新文件名。旧文件未覆盖。',
+      'HISTORICAL_PERMISSION_REQUIRED':'请勾选本次研究许可确认；样本检查许可不能代替回测许可。',
+      'INPUT_FILE_REQUIRED':'请选择全部五个有效文件。', 'INPUT_SIZE':'输入文件为空或超过标注的大小上限。',
+      'HTML_OUTPUT_REQUIRED':'报告文件名必须以 .html 结尾。','OUTPUT_DIRECTORY_REQUIRED':'请选择已存在的输出文件夹。',
+      'RESEARCH_ALREADY_RUNNING':'研究正在进行，请等待或取消导出。',
+      'HISTORICAL_PERMISSION_BINDING':'许可声明的来源或许可原件摘要不匹配，请核对原文件。',
+      'HISTORICAL_PERMISSION_EXPIRED_OR_NOT_YET_VALID':'研究许可当前未生效或已过期。',
+      'HISTORICAL_LIMIT_PRICES_REQUIRED':'历史行情缺少明确涨跌停价格，当前模式拒绝估算。',
+      'HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED':'每行须明确交易状态、无公司行为及原始价格；公司行为或复权行情暂不支持。',
+      'OFFLINE_SAMPLE_REJECTED':'行情、摘要、单位、时点或交易日历检查未通过，请按历史文件说明核对。'}
+    if isinstance(error,FileExistsError):return messages['OUTPUT_EXISTS']
+    return messages.get(code,'研究未完成；未导出报告。请检查文件读取权限与声明内容，旧文件不会被覆盖。')

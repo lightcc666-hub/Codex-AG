@@ -1,0 +1,36 @@
+.....F.                                                                  [100%]
+=================================== FAILURES ===================================
+________________ test_thread_start_failure_restores_retry_state ________________
+
+values = {'confirmed': True, 'declaration': '/workspace/cont54-runs/history-gui-review-20261106/pytest/test_thread_start_failure_rest0/declaration', 'holding_days': 5, 'initial_cash': '100000.00', ...}
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f78012181a0>
+
+    def test_thread_start_failure_restores_retry_state(values,monkeypatch):
+        module,window=fake_window(values)
+        class FailedThread:
+            def __init__(self,**kwargs):pass
+            def start(self):raise RuntimeError('synthetic thread creation failure')
+        monkeypatch.setattr(module.threading,'Thread',FailedThread)
+>       window.start()
+
+tests/test_independent_history_gui.py:77: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/history-research-gui.py:73: in start
+    threading.Thread(target=work,daemon=True).start()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_independent_history_gui.test_thread_start_failure_restores_retry_state.<locals>.FailedThread object at 0x7f7801218f50>
+
+>   def start(self):raise RuntimeError('synthetic thread creation failure')
+E   RuntimeError: synthetic thread creation failure
+
+tests/test_independent_history_gui.py:75: RuntimeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_history_gui.py::test_thread_start_failure_restores_retry_state
+1 failed, 6 passed, 1 warning in 0.45s

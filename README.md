@@ -14,7 +14,7 @@
 
 先运行 `py -3.12 scripts/manage.py check`（Windows）或 `python3 scripts/manage.py check`（Linux）。检查不安装、不启动服务、不读令牌或修改运行数据；缺依赖时用安装后的 `.venv` Python 重跑。退出码2表示仍有阻塞，0仅表示本机前置条件通过，仍需启动后的 `diagnose` 与实际用户旅程验收。
 
-首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。
+首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。 用户历史文件已有[中文桌面操作入口](docs/USER_HISTORY_RESEARCH.md)：Windows 可显式启动 `scripts/start-history-research.cmd`，原生图形体验尚待实机验收，不启动完整工作台。
 
 需要前台持续监督的独立合成试验，可参阅[持续监督模式](docs/PERSISTENT_SUPERVISION.md)。该模式停止后保留未获进程树退出证明的记录，禁止自动重启；不是普通研究入口的默认替换。
 
