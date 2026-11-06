@@ -84,6 +84,9 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
     if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
     request={'protocol':PROTOCOL,'nonce':uuid.uuid4().hex,'operation':operation,'payload':payload,'binding':binding}
+    if _session is not None:
+        _session.owner()
+        request['storage_descriptors']=list(_session.storage.descriptors)
     raw=encoded(request)+b'\n';request_sha=sha(request)
     evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':PROTOCOL,'request_sha256':request_sha,
               'binding':binding,'root_exited':False,'tree_exit_proven':False,'recovery_allowed':False}
@@ -94,7 +97,8 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
     try:
         working=tempfile.TemporaryDirectory(prefix='synthetic-shadow-compute-')
         child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker' if _direct else ('--session-supervisor' if _session is not None else '--supervised-worker')],
-            cwd=working.name,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True)
+            cwd=working.name,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True,
+            **({'pass_fds':_session.storage.descriptors} if _session is not None else {}))
         if _session is not None:
             # Ownership precedes READY/GO and survives any unconfirmed startup failure.
             _session.child=child;_session.working=working
@@ -188,7 +192,13 @@ def supervised_worker(*,persistent=False):
     raw=sys.stdin.buffer.readline(LIMIT+2)
     if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
     request=json.loads(raw)
-    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    keys={'protocol','nonce','operation','payload','binding'}|({'storage_descriptors'} if persistent else set())
+    if set(request)!=keys or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    descriptors=request.get('storage_descriptors')
+    if persistent:
+        from apps.api.workbench_writer import check_research_storage_fds
+        if not isinstance(descriptors,list) or len(descriptors)!=2:raise ValueError('COMPUTE_STORAGE_DESCRIPTORS')
+        check_research_storage_fds(*descriptors,request['binding']['storage_identity'])
     request_sha=sha(request)
     print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
@@ -210,16 +220,20 @@ def supervised_worker(*,persistent=False):
         failure=failure or type(exc).__name__
     cleanup['worker_pid']=child_evidence.get('pid')
     cleanup['worker_exit']={k:child_evidence[k] for k in ('root_exited','exit_code','failure_kind','cleanup_errors') if k in child_evidence}
+    if persistent:
+        try:check_research_storage_fds(*descriptors,request['binding']['storage_identity'])
+        except Exception as exc:failure=failure or type(exc).__name__
     response={'state':'ERROR' if failure else 'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,
               'binding':request['binding'],'process_scope':cleanup}
     if failure:response['failure_kind']=failure
     else:response.update(result=result,result_sha256=sha(result))
     print(encoded(response).decode(),flush=True)
-    if persistent:serve_session(request['binding'],reservation,response)
+    if persistent:serve_session(request['binding'],reservation,response,descriptors)
 
 
-def serve_session(binding,reservation,result):
+def serve_session(binding,reservation,result,descriptors):
     from apps.api.core import digest
+    from apps.api.workbench_writer import check_research_storage_fds
     state='RESULT_READY' if result['state']=='RESULT' else 'UNKNOWN'
     anchor=reservation;sequence=0
     while True:
@@ -233,15 +247,26 @@ def serve_session(binding,reservation,result):
         if (request.get('seq')!=sequence or request.get('binding')!=binding or
                 not isinstance(request.get('nonce'),str)):return
         op=request.get('op')
+        storage_valid=True
+        if op!='CLOSE':
+            try:check_research_storage_fds(*descriptors,binding['storage_identity'])
+            except Exception:storage_valid=False
         if op=='CLOSE':state='CLOSED'
-        elif op=='CHECKPOINT':
+        elif not storage_valid:state='UNKNOWN'
+        elif op=='VERIFY_RESERVATION':
+            if state!='RESULT_READY' or request.get('anchor_sha256')!=digest(reservation):state='UNKNOWN'
+        elif op=='PREPARE':
             proposed=request.get('anchor')
             if (state!='RESULT_READY' or request.get('previous_anchor_sha256')!=digest(reservation) or
                     not isinstance(proposed,dict) or proposed.get('run_id')!=binding['run_id'] or
                     proposed.get('fence')!=binding['fence'] or proposed.get('stage')!='COMMITTED' or
+                    proposed.get('storage_identity')!=binding['storage_identity'] or
                     proposed.get('status') not in ('COMPLETED','RECONCILED_MISSING') or
                     proposed.get('result_sha256')!=result.get('result_sha256')):state='UNKNOWN'
-            else:anchor=proposed;state='CHECKPOINTED'
+            else:anchor=proposed;state='PREPARED'
+        elif op=='COMMIT':
+            if state!='PREPARED' or request.get('anchor_sha256')!=digest(anchor):state='UNKNOWN'
+            else:state='CHECKPOINTED'
         elif op!='CHECK' or state!='CHECKPOINTED':state='UNKNOWN'
         reply={'state':state,'seq':sequence,'nonce':request['nonce'],'binding':binding,'anchor':anchor}
         print(encoded(reply).decode(),flush=True)

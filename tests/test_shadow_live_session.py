@@ -237,7 +237,7 @@ def test_checkpoint_cannot_be_rewritten(client,app,monkeypatch):
     run=response.json()['id'];session=shadow_sessions.get(app.state.var_dir,run)
     # A second checkpoint sent over the actual pipe is rejected by its independent holder.
     with session.lock:
-        reply=session.rpc('CHECKPOINT',previous_anchor_sha256=shadow_compute.sha(session.reservation),anchor=session.anchor)
+        reply=session.rpc('PREPARE',previous_anchor_sha256=shadow_compute.sha(session.reservation),anchor=session.anchor)
     assert reply['state']=='UNKNOWN'
     assert client.get('/api/v1/shadow-runs/'+run+'/supervisor').status_code==409
     assert daily(client,f,63).status_code==409

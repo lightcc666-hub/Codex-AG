@@ -10,9 +10,16 @@ import uuid
 import threading
 
 _owners = {}
+_live_storage_pins = {}
+_pins_lock = threading.RLock()
 
 def require_owner(runtime):
-    directory = Path(runtime).resolve()
+    lexical=Path(runtime).absolute()
+    directory = lexical.resolve()
+    with _pins_lock:pins=list(_live_storage_pins.values())
+    for pin in pins:
+        if pin.pid==os.getpid() and any(p==pin.directory or pin.directory in p.parents for p in (lexical,directory)):
+            pin.verify(allow_closed=True)
     for candidate in (directory, *directory.parents):
         path = candidate / '.workbench-writer.lock'
         owner = _owners.get((os.getpid(), str(candidate)))
@@ -43,6 +50,11 @@ def owner_session(runtime):
 
 
 def _after_fork():
+    global _pins_lock
+    _pins_lock=threading.RLock()
+    for pin in list(_live_storage_pins.values()):
+        pin.lock=threading.RLock();pin.close()
+    _live_storage_pins.clear()
     for owner in list(_owners.values()):
         # A vanished parent thread may have held this Python mutex at fork.
         owner.storage_lock = threading.RLock()
@@ -56,6 +68,79 @@ if hasattr(os, 'register_at_fork'):
 
 class WriterUnavailable(RuntimeError):
     pass
+
+
+def _regular_identity(fd,named):
+    opened=os.fstat(fd)
+    if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or opened.st_nlink!=1 or named.st_nlink!=1
+            or (opened.st_dev,opened.st_ino)!=(named.st_dev,named.st_ino)):
+        raise WriterUnavailable('WORKBENCH_STORAGE_IDENTITY_CHANGED')
+    return {'device':opened.st_dev,'inode':opened.st_ino}
+
+
+def check_research_storage_fds(root_fd,db_fd,expected=None):
+    """Fixed Linux synthetic-session capability; no caller-selected database name."""
+    import fcntl
+    root=os.fstat(root_fd)
+    if not stat.S_ISDIR(root.st_mode) or root.st_nlink<1:raise WriterUnavailable('SHADOW_STORAGE_DIRECTORY_CHANGED')
+    for fd in (root_fd,db_fd):
+        if fcntl.fcntl(fd,fcntl.F_GETFL)&os.O_ACCMODE!=os.O_RDONLY:raise WriterUnavailable('SHADOW_STORAGE_NOT_READ_ONLY')
+    current={'schema':'live-research-storage-v1','directory':{'device':root.st_dev,'inode':root.st_ino},
+             'database':_regular_identity(db_fd,os.stat('business.sqlite',dir_fd=root_fd,follow_symlinks=False))}
+    if expected is not None and current!=expected:raise WriterUnavailable('SHADOW_STORAGE_IDENTITY_CHANGED')
+    return current
+
+
+class ResearchStoragePin:
+    """Live read-only file identity, not WAL pinning, durability or rollback proof."""
+    def __init__(self,directory):
+        import sys
+        if sys.platform!='linux':raise WriterUnavailable('SHADOW_STORAGE_PLATFORM_UNVERIFIED')
+        self.directory=Path(directory).absolute();self.pid=os.getpid();self.root_fd=None;self.db_fd=None
+        self.lock=threading.RLock()
+        self.uncertain=False
+        self.registration=uuid.uuid4().hex
+        try:
+            self._path_check()
+            self.root_fd=os.open(self.directory,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            self.db_fd=os.open('business.sqlite',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=self.root_fd)
+            self.identity=check_research_storage_fds(self.root_fd,self.db_fd)
+            self.verify()
+            with _pins_lock:_live_storage_pins[self.registration]=self
+        except BaseException:
+            self.close();raise
+
+    def _path_check(self):
+        if any(p.is_symlink() for p in (self.directory,*self.directory.parents)):
+            raise WriterUnavailable('SHADOW_STORAGE_PATH_UNSAFE')
+
+    def verify(self,*,allow_closed=False):
+        with self.lock:
+            if self.root_fd is None and self.db_fd is None:
+                if allow_closed:return
+                raise WriterUnavailable('SHADOW_STORAGE_PIN_CLOSED')
+            if self.root_fd is None or self.db_fd is None:raise WriterUnavailable('SHADOW_STORAGE_PIN_PARTIALLY_CLOSED')
+            if self.uncertain:raise WriterUnavailable('SHADOW_STORAGE_PIN_UNCERTAIN')
+            try:
+                self._path_check()
+                named=self.directory.stat(follow_symlinks=False);opened=os.fstat(self.root_fd)
+                if not stat.S_ISDIR(named.st_mode) or (named.st_dev,named.st_ino)!=(opened.st_dev,opened.st_ino):
+                    raise WriterUnavailable('SHADOW_STORAGE_DIRECTORY_CHANGED')
+                return check_research_storage_fds(self.root_fd,self.db_fd,self.identity)
+            except (OSError,WriterUnavailable):
+                self.uncertain=True;raise
+
+    @property
+    def descriptors(self):return (self.root_fd,self.db_fd)
+
+    def close(self):
+        # Release only our own descriptors; never remove or rewrite named storage.
+        with self.lock:
+            for attr in ('db_fd','root_fd'):
+                fd=getattr(self,attr)
+                if fd is not None:
+                    os.close(fd);setattr(self,attr,None)
+            with _pins_lock:_live_storage_pins.pop(self.registration,None)
 
 
 class RuntimeWriter:
@@ -107,10 +192,7 @@ class RuntimeWriter:
             if fd is None:
                 fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0))
                 self.storage_handles[key]=fd
-            opened=os.fstat(fd);named=path.stat(follow_symlinks=False)
-            if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or opened.st_nlink!=1 or named.st_nlink!=1
-                    or (opened.st_dev,opened.st_ino)!=(named.st_dev,named.st_ino)):
-                raise WriterUnavailable('WORKBENCH_STORAGE_IDENTITY_CHANGED')
+            _regular_identity(fd,path.stat(follow_symlinks=False))
 
     def close(self):
         if self.fd is not None:

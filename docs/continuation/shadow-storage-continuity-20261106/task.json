@@ -1,0 +1,16 @@
+{
+  "id": "shadow-storage-continuity-20261106",
+  "requirements": ["RQ-Q35", "RQ-E029", "RQ-E040", "delegated live storage identity and commit continuity"],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {"base_commit": "0e2e42f76e7bd987f04c9b04639dc64e240c2283", "data": "fresh isolated synthetic only"},
+  "allowed_paths": ["apps/api/workbench_writer.py", "apps/api/shadow_sessions.py", "apps/api/shadow_compute.py", "apps/api/shadow_runtime.py", "tests/test_shadow_storage_continuity.py", "tests/test_shadow_live_session.py", "docs/SHADOW_UNRESOLVED_RECOVERY.md", "docs/continuation/shadow-storage-continuity-20261106/"],
+  "outputs": ["read-only storage identity bound to supervisor", "PREPARE/commit/ACK application path", "replacement and rollback counterexamples", "Chinese evidence and limitations"],
+  "acceptance": ["actual API and subprocess evidence", "loss and mutation fail closed", "default modes compatible", "no recovery or real observation credit"],
+  "budget": {"initial_free_gib_approx": 2.5, "minimum_free_gib": 1, "synthetic_memory_snapshot_max_mib": 16, "regression": "affected paths only"},
+  "stop_conditions": ["disk below safety threshold", "requires security changes", "real data/account operation", "unproven recovery permission"],
+  "dependencies": ["existing live synthetic supervision", "existing writer ownership, SQLite coordinator and immutable history"],
+  "status": "DONE",
+  "scope_status": "live storage and commit-continuity slice complete; recovery BLOCKED",
+  "evidence": ["RESULT.md", "/workspace/cont54-runs/shadow-storage-continuity-20261106/"]
+}

@@ -30,18 +30,29 @@ def snapshot(c,run_id):
     return {'snapshot_sha256':digest(body),'run_id':run_id,'fence':row['fence'],'status':row['status']}
 
 
-def key(var,run):return (os.getpid(),str(Path(var).resolve()),run)
+def key(var,run):
+    # Runtime paths were canonicalized at app creation. Never follow a later
+    # replacement symlink when looking up cleanup responsibility.
+    return (os.getpid(),os.path.abspath(var),run)
 
 
 class Session:
     def __init__(self,var,run,binding):
+        from .workbench_writer import ResearchStoragePin
         self.var=Path(var).resolve();self.run=run;self.binding=binding
         self.id=uuid.uuid4().hex;self.lock=threading.RLock();self.state='STARTING'
         self.child=None;self.working=None;self.reservation=None;self.anchor=None;self.seq=0
         self.result_sha=None
+        self.prepared=None
+        self.storage=ResearchStoragePin(self.var)
+        self.binding['storage_identity']=self.storage.identity
 
     def owner(self):
         from .shadow_runtime import execution_owner
+        from .workbench_writer import WriterUnavailable
+        try:self.storage.verify()
+        except (OSError,WriterUnavailable):
+            self.state='UNKNOWN';fail('SHADOW_SESSION_STORAGE_CHANGED')
         if digest(execution_owner(self.var))!=self.binding['execution_owner_sha256']:
             self.state='UNKNOWN';fail('SHADOW_SESSION_OWNER_CHANGED')
 
@@ -66,41 +77,70 @@ class Session:
         except Exception:
             self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
 
+    def capture(self,c):
+        self.owner()
+        value={**snapshot(c,self.run),'storage_identity':self.storage.identity}
+        self.owner();return value
+
+    def committed_anchor(self,c):
+        from .shadow_compute import sha
+        anchor={**self.capture(c),'stage':'COMMITTED','result_sha256':self.result_sha}
+        if anchor['status'] not in ('COMPLETED','RECONCILED_MISSING'):fail('SHADOW_SESSION_NOT_COMMITTED')
+        row=c.execute('SELECT s.state FROM shadow_strategies s JOIN shadow_daily_runs r ON s.id=r.strategy_id WHERE r.id=?',(self.run,)).fetchone()
+        if sha(json.loads(row['state'])['engine_result'])!=self.result_sha:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_RESULT_CHANGED')
+        return anchor
+
+    def begin_publication(self,c):
+        self.owner()
+        if self.state!='RESULT_READY':fail('SHADOW_SESSION_PUBLICATION_ORDER')
+        if self.capture(c)!=self.reservation:fail('SHADOW_SESSION_RESERVATION_CHANGED')
+        reply=self.rpc('VERIFY_RESERVATION',anchor_sha256=digest(self.reservation))
+        if reply.get('state')!='RESULT_READY' or reply.get('anchor')!=self.reservation:
+            fail('SHADOW_SESSION_ACK_UNKNOWN')
+        self.owner()
+
+    def prepare(self,c):
+        anchor=self.committed_anchor(c)
+        reply=self.rpc('PREPARE',previous_anchor_sha256=digest(self.reservation),anchor=anchor)
+        if reply.get('state')!='PREPARED' or reply.get('anchor')!=anchor:fail('SHADOW_SESSION_ACK_UNKNOWN')
+        self.owner();self.prepared=anchor;self.state='PREPARED'
+
     def checkpoint(self):
         with self.lock:
             self.owner()
-            if self.state!='RESULT_READY':self.state='UNKNOWN';fail('SHADOW_SESSION_CHECKPOINT_ORDER')
+            if self.state!='PREPARED':self.state='UNKNOWN';fail('SHADOW_SESSION_CHECKPOINT_ORDER')
             with database(self.var) as c:
-                anchor={**snapshot(c,self.run),'stage':'COMMITTED','result_sha256':self.result_sha}
-                if anchor['status'] not in ('COMPLETED','RECONCILED_MISSING'):fail('SHADOW_SESSION_NOT_COMMITTED')
-                from .shadow_compute import sha
-                row=c.execute('SELECT s.state FROM shadow_strategies s JOIN shadow_daily_runs r ON s.id=r.strategy_id WHERE r.id=?',(self.run,)).fetchone()
-                if sha(json.loads(row['state'])['engine_result'])!=self.result_sha:
-                    self.state='UNKNOWN';fail('SHADOW_SESSION_RESULT_CHANGED')
-                self.owner()
-                reply=self.rpc('CHECKPOINT',previous_anchor_sha256=digest(self.reservation),anchor=anchor)
-                if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=anchor:
-                    self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
+                anchor=self.committed_anchor(c)
+                if anchor!=self.prepared:fail('SHADOW_SESSION_COMMIT_CHANGED')
+                reply=self.rpc('COMMIT',anchor_sha256=digest(anchor))
+                if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=anchor:fail('SHADOW_SESSION_ACK_UNKNOWN')
                 self.owner();self.anchor=anchor;self.state='CHECKPOINTED'
 
     def verify(self):
         with self.lock:
-            with database(self.var) as c:
-                return self.verify_transaction(c)
+            try:
+                with database(self.var) as c:return self.verify_transaction(c)
+            except BaseException:
+                self.state='UNKNOWN';raise
 
     def verify_transaction(self,c):
         """Caller holds session lock before the database transaction, including reservation."""
         self.owner()
         if self.state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED')
-        current={**snapshot(c,self.run),'stage':'COMMITTED','result_sha256':self.result_sha}
+        try:current={**self.capture(c),'stage':'COMMITTED','result_sha256':self.result_sha}
+        except BaseException:
+            self.state='UNKNOWN';raise
         reply=self.rpc('CHECK')
         self.owner()
         if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=self.anchor:
             self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
-        if current!=self.anchor:fail('SHADOW_SESSION_STATE_CHANGED')
+        if current!=self.anchor:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_STATE_CHANGED')
         return {'state':'MATCHED_AT_CHECK','session_id':self.id,'supervisor_pid':self.child.pid,
                 'anchor':self.anchor,'reservation':self.reservation,'seq':self.seq,
                 'scope':'RUN_ACCOUNT_STRATEGY_SHADOW_HISTORY_RUNTIME_CONTROL',
+                'storage_identity':self.storage.identity,'commit_protocol':'PREPARE_COMMIT_ACK',
                 'recovery_allowed':False,'real_forward_days':0,'cross_restart_verified':False}
 
     def close(self):
@@ -123,6 +163,9 @@ class Session:
                 if self.working is not None:
                     try:self.working.cleanup()
                     except Exception:errors.append('TEMP_CLEANUP_UNCONFIRMED')
+                if not errors:
+                    try:self.storage.close()
+                    except Exception:errors.append('STORAGE_PIN_CLOSE_UNCONFIRMED')
                 self.state='CLOSED' if not errors else 'UNKNOWN'
             return {'state':self.state,'session_id':self.id,'errors':errors,'recovery_allowed':False}
 
@@ -194,3 +237,30 @@ def reservation_database(var,identifier):
             if previous(c,identifier)!=run:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
             if session is not None:session.verify_transaction(c)
             yield c
+
+
+@contextmanager
+def publication_database(var,strategy,run_id):
+    """Freeze the full prospective snapshot before committing, then confirm it.
+
+    No mutation of covered state may follow PREPARE within the transaction.
+    Any exception, including an uncertain commit or lost acknowledgement, poisons
+    this live session. There is no retry or recovery command for this transition.
+    """
+    if strategy['content']['config'].get('compute_mode')!='SESSION_SYNTHETIC':
+        with database(var) as c:yield c
+        return
+    from .core import _local
+    if str((Path(var)/'business.sqlite').resolve()) in getattr(_local,'connections',{}):
+        fail('SHADOW_SESSION_OUTER_TRANSACTION')
+    session=get(var,run_id)
+    with session.lock:
+        try:
+            session.owner()
+            with database(var) as c:
+                session.begin_publication(c)
+                yield c
+                session.prepare(c)
+            session.checkpoint()
+        except BaseException:
+            session.state='UNKNOWN';raise

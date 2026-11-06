@@ -38,7 +38,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -314,7 +314,7 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
             data['compute_process']=evidence
             save_run(c,live,data,'RUNNING')
             event(c,s['account_id'],'COMPUTE_PROCESS_BOUND',{'run_id':row['id'],'fence':fence,'evidence':evidence})
-            if persistent:return shadow_sessions.snapshot(c,row['id'])
+            if persistent:return session.capture(c)
     try:
         if session is not None:
             with session.lock:
@@ -333,7 +333,7 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
 def checkpoint_session(var,s,run_id):
     if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC':
         from .shadow_sessions import get,close
-        get(var,run_id).checkpoint()
+        if get(var,run_id).state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED','提交确认不可用')
         # Only retire the predecessor after its replacement checkpoint was acknowledged.
         if s['state']:
             with database(var) as c:
@@ -357,7 +357,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
     recovery never rolls back an earlier successfully reconciled prefix.
     """
     from .shadow_engine import recover_missing_session
-    from .shadow_sessions import reservation_database
+    from .shadow_sessions import reservation_database,publication_database
     now=clock();require_running(var)
     with reservation_database(var,identifier) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);check_history(c,a['id']);_active_sources(c,var,s)
@@ -388,7 +388,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
     try:
         result=compute_for_run(var,s,row,fence,data,'gap',{'frozen':frozen,'accepted_rows':prior['accepted_rows'],'accepted_batches':prior['accepted_batches'],'session_date':day,'recovered_at':now.isoformat(),'previous':prior['engine_result']})
         finished=clock()
-        with database(var) as c:
+        with (publication_database(var,s,row['id']) if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' else database(var)) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier)
             current_guard(var,latest);require_running(var);check_history(c,a['id']);_active_sources(c,var,latest)
             validate_execution_owner(var,live,data)
@@ -471,7 +471,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         if not entry['content']['config']['daily_schedule']['start_date']<=requested<=entry['content']['config']['daily_schedule']['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
     recover_through(var,identifier,(date.fromisoformat(requested)-timedelta(days=1)).isoformat(),actor,'自动核对缺失会话，未追补历史信号或成交',automatic=True)
     now=clock();today=now.astimezone(TZ).date().isoformat()
-    from .shadow_sessions import reservation_database
+    from .shadow_sessions import reservation_database,publication_database
     with reservation_database(var,identifier) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);mode=a['content']['mode'];schedule=s['content']['config']['daily_schedule']
         day=trade_day or today
@@ -527,7 +527,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
     try:
         result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None})
         finished=clock()
-        with database(var) as c:
+        with (publication_database(var,s,row['id']) if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' else database(var)) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,latest);require_running(var)
             validate_execution_owner(var,live,data)
             if live['fence']!=fence or live['status']!='RUNNING' or finished>aware(live['lease_until']):fail('SHADOW_STALE_FENCE','旧租约不能发表日运行')
