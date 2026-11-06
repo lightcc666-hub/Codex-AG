@@ -31,6 +31,7 @@ class WorkerServiceCandidate:
         safe_directory(self.directory)
         if owner_session(self.runtime) != self.owner:
             raise SupervisorBlocked('WORKER_SERVICE_OWNER_CHANGED')
+        self.journal.pins.check()
 
     def _persist(self, receipt):
         self._check()
@@ -40,6 +41,8 @@ class WorkerServiceCandidate:
 
     @serialized
     def start(self, request_id, executable, code_root, env):
+        if self.failed and self.journal.pins.fd is None:
+            raise SupervisorBlocked('WORKER_START_OUTCOME_UNKNOWN')
         try:
             self._check()
         except BaseException:
@@ -65,10 +68,11 @@ class WorkerServiceCandidate:
             # Existing intents from another object/process require evidence not yet available.
             target = self.directory / 'service-intent.json'
             fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
-            with os.fdopen(fd, 'wb') as handle:
-                handle.write(canonical({'request_id': request_id, 'owner_session': self.owner,
+            encoded = canonical({'request_id': request_id, 'owner_session': self.owner,
                     'session': self.supervisor.session, 'recovery_allowed': False,
-                    'backend': 'TEST_DOUBLE', 'role': 'worker'}))
+                    'backend': 'TEST_DOUBLE', 'role': 'worker'})
+            with os.fdopen(fd, 'wb') as handle:
+                handle.write(encoded)
                 handle.flush()
                 os.fsync(handle.fileno())
             directory_fd = os.open(self.directory, os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
@@ -76,6 +80,7 @@ class WorkerServiceCandidate:
                 os.fsync(directory_fd)
             finally:
                 os.close(directory_fd)
+            self.journal.pins.bind(target.name, encoded)
             self._check()
             worker_env = {**env, 'ASHARE_VAR_DIR': str(self.runtime), 'ASHARE_JOB_CANDIDATE': '1'}
             self.result = self.supervisor.start(executable, ['-m', 'services.worker.main'], str(code_root), worker_env)
@@ -113,7 +118,9 @@ class WorkerServiceCandidate:
     @serialized
     def close(self):
         self.failed = True
-        return self.supervisor.close()
+        result = self.supervisor.close()
+        self.journal.pins.close()
+        return result
 
     def serve(self, stop_event, *, interval=0.1):
         """Own handles through observation/cleanup; never restart or adopt a worker."""

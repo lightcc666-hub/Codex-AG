@@ -110,6 +110,8 @@ class CandidateJournal:
         self.directory=safe_directory(directory);require_owner(self.directory)
         self.directory.mkdir(parents=True,exist_ok=True)
         self.owner_session=owner_session(self.directory)
+        from scripts.local_evidence_pins import LocalEvidencePins
+        self.pins=LocalEvidencePins(self.directory)
         self.session=None;self.sequence=0;self.previous='GENESIS'
     @serialized
     def append(self,receipt):
@@ -120,6 +122,7 @@ class CandidateJournal:
         from apps.api.release_runtime import safe_directory
         safe_directory(self.directory)
         if owner_session(self.directory)!=self.owner_session:raise SupervisorBlocked('JOB_JOURNAL_OWNER_CHANGED')
+        self.pins.check()
         if (receipt.get('backend')!='TEST_DOUBLE' or receipt.get('recovery_allowed') is not False
                 or receipt.get('native_windows_verified') is not False or receipt.get('storage_rollback_verified') is not False
                 or not isinstance(receipt.get('session'),str) or not re.fullmatch('[a-f0-9]{32}',receipt.get('session',''))
@@ -138,4 +141,5 @@ class CandidateJournal:
         try:os.fsync(directory_fd)
         finally:os.close(directory_fd)
         if owner_session(self.directory)!=self.owner_session:raise SupervisorBlocked('JOB_JOURNAL_OWNER_CHANGED')
+        self.pins.bind(target.name,encoded)
         self.session=receipt['session'];self.sequence+=1;self.previous=sha(value)
