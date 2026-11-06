@@ -51,3 +51,5 @@
 当前交付位置、环境与精确接回条件见[本次可用性差距审查](continuation/usability-gap-review-20261105/RESULT.md)。
 
 最新本机安装状态：续作目录已建立独立项目虚拟环境、官方源锁定依赖及对应前端构建，只读check五项通过，退出0。此前“缺.venv”阻塞已解除；未启动服务或验收Windows/浏览器。见[安装与源码产物证据](continuation/local-install-20261105/RESULT.md)。
+
+2026-11-06恢复验证：当前Linux安装目录已实际完成管理脚本启动、独立worker研究、停止重启、同报告摘要与任务列表一致。38项关键后端及73项前端通过；本次创建的服务已停止。详见[恢复验收](continuation/resume-20261106/RESULT.md)，不代表Windows或浏览器验收。
