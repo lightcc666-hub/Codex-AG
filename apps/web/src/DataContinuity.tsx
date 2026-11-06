@@ -1,3 +1,4 @@
+import {ReceiptAudit, canAuditReceipts} from './ReceiptAudit';
 import { useState } from 'react';
 import { api, ApiError, download, errorDescription, items, parseCsv, useResource } from './api';
 import type { Row } from './api';
@@ -139,6 +140,9 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
     <button className="button secondary compact" disabled={busy} onClick={refresh}>重新读取运行与收据</button><ResourceState resource={detail}/>
     {d && <><div className="detail-meta"><Badge value={d.status}/><Badge value={d.current_eligibility}/><span>已确认 {d.next_sequence} / {plans.length} 页 · {d.accepted_rows} 行</span><span>处理尝试 {d.processing_attempts} / {d.spec.max_attempts}</span></div>
       <Info>确认游标：{d.confirmed_cursor ?? '全部页已确认'}。接收完成不等于发布成功。失败或超时先查询原页收据；重新选择原文件只按冻结 SHA256 匹配，不改变计划。</Info>
+      {d.id === runId && !detail.loading && !detail.error && !sources.loading && !sources.error
+        && canAuditReceipts(d, items(sources.data).find(s => s.id === d.spec.source_version_id))
+        && <ReceiptAudit key={`${d.id}:${d.run_sha256}:${detail.updated?.getTime()}:${sources.updated?.getTime()}`} runId={d.id}/>}
       <Field label="恢复用原页文件"><input aria-label="恢复用原页文件" disabled={locked} type="file" multiple accept=".csv,.json,.parquet" onChange={e => {const chosen = Array.from(e.target.files || []); if (chosen.length) void act(() => chooseFiles(chosen), '恢复文件摘要已计算，尚未提交。');}}/></Field>
       <Table headers={['页次','固定原件摘要','行数','状态 / 查询']} rows={plans.map((p, i) => [i + 1, <code style={{overflowWrap:'anywhere'}}>{p.raw_sha256}</code>, p.declared_rows, <button className="button secondary compact" disabled={busy} onClick={() => void act(() => queryReceipt(i), '已读取原页收据；不会重新接收。')}>查询第 {i + 1} 页收据</button>])}/>
       <div className="button-row"><button className="button primary" disabled={locked || d.status !== 'RECEIVING' || detail.loading || Boolean(detail.error)} onClick={() => void act(submitNext, '下一页已提交，请以服务端确认游标为准。')}>提交下一页原文件</button>

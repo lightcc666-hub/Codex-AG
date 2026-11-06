@@ -29,7 +29,7 @@
 
 ## 受管应用内部只读 API
 
-运行中的本地工作台可调用 `GET /api/v1/data/paged-runs/{run_id}/receipt-audit`，使用已有 Bearer 身份令牌。可从既有 `GET /api/v1/data/paged-runs` 列表取得运行 ID。无需停止应用，不运行独立 CLI，不接管库；不新增凭据。此轮提供 API 和 OpenAPI 文档入口，尚未增加前端按钮。
+运行中的本地工作台可调用 `GET /api/v1/data/paged-runs/{run_id}/receipt-audit`，使用已有 Bearer 身份令牌。可从既有 `GET /api/v1/data/paged-runs` 列表取得运行 ID。无需停止应用，不运行独立 CLI，不接管库；不新增凭据。界面入口：在“可恢复日线导入”选择既有分页运行，适用记录会显示“接收证据审计 → 校验接收证据（只读）”。只有人工文件、完整未发布、首次且无父快照的记录显示按钮。结果明确区分绑定通过/未通过，列出服务端核验时间、绑定行数和中文错误；可显式重新校验。切换或重新读取记录会清除旧结果；该时点诊断不是长期授权凭据。界面不接受原始路径、截止时间或许可标志输入。也可使用 API/OpenAPI 入口。
 
 沿用分页运行读取权限：owner/researcher/viewer 可读；后台 research_worker、library_worker、evaluator 不可读。这是单用户本地工作台的共享角色模型，不是多租户逐用户数据隔离。不能以角色令牌推断拥有外部数据使用权。
 
