@@ -5,7 +5,7 @@ from decimal import Decimal,InvalidOperation,ROUND_HALF_UP,ROUND_FLOOR,ROUND_CEI
 from typing import Literal,Annotated
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
-from pydantic import BaseModel,ConfigDict,Field,StrictInt,field_validator,model_validator
+from pydantic import BaseModel,ConfigDict,Field,StrictInt,field_validator,model_validator,model_serializer
 from .core import digest
 from .reference_data import ReferenceImport
 TZ=ZoneInfo('Asia/Shanghai')
@@ -139,6 +139,12 @@ class ExecutionRule(Strict):
     account_agreement:str=Field(min_length=1,max_length=300)
     fee_rounding:Literal['HALF_UP_CENTS']='HALF_UP_CENTS'
     commission_granularity:Literal['CUMULATIVE_LOGICAL_ORDER']='CUMULATIVE_LOGICAL_ORDER'
+    transfer_fee_treatment:Literal['separate','included_in_commission']='separate'
+    @model_serializer(mode='wrap')
+    def legacy_fee_serialization(self,handler):
+        value=handler(self)
+        if self.transfer_fee_treatment=='separate':value.pop('transfer_fee_treatment',None)
+        return value
     @field_validator('available_at')
     @classmethod
     def zoned(cls,v):return aware(v)
@@ -214,8 +220,18 @@ def _fees(notional,rule,side,state):
     side=side.lower();accrual=state['commission_accrual']+Decimal(notional)*dec(getattr(rule,'commission_rate_'+side))
     minimum=max(state['minimum'],cents(getattr(rule,'min_commission_cny_'+side)))
     commission=max(minimum,rounded(accrual)) if notional else state['commission_paid']
-    fees={'commission':commission-state['commission_paid'],'stamp':rounded(Decimal(notional)*dec(getattr(rule,'stamp_rate_'+side))),'transfer':rounded(Decimal(notional)*dec(getattr(rule,'transfer_rate_'+side)))}
-    return fees,{'commission_accrual':accrual,'minimum':minimum,'commission_paid':commission}
+    treatment=rule.transfer_fee_treatment
+    if (state['commission_paid'] or 'transfer_fee_treatment' in state) and state.get('transfer_fee_treatment','separate')!=treatment:
+        fail('FEE_TREATMENT_CHANGE_REQUIRES_NEW_ORDER','同一逻辑订单不能中途变更佣金归并合同；须明确新订单')
+    transfer=rounded(Decimal(notional)*dec(getattr(rule,'transfer_rate_'+side)))
+    next_state={'commission_accrual':accrual,'minimum':minimum,'commission_paid':commission}
+    if notional or 'transfer_fee_treatment' in state:next_state['transfer_fee_treatment']=treatment
+    if treatment=='included_in_commission':
+        assessed=state.get('bundled_transfer_assessed',0)+transfer
+        if commission<assessed:fail('FEE_BUNDLED_COMMISSION_TOO_SMALL','累计佣金不足以覆盖合同声明已包含的累计过户费')
+        next_state.update(bundled_transfer_assessed=assessed)
+    fees={'commission':commission-state['commission_paid'],'stamp':rounded(Decimal(notional)*dec(getattr(rule,'stamp_rate_'+side))),'transfer':0 if treatment=='included_in_commission' else transfer}
+    return fees,next_state
 def _fee_total(notional,rule,side,state=None):return sum(_fees(notional,rule,side,state or _fee_state())[0].values())
 def _max_lots(limit,lot,predicate):
     lo,hi=0,limit//lot
@@ -606,6 +622,8 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
                 if remaining:fail('SELLABLE_INVARIANT','卖出数量超过可用批次')
             event=emit('SIMULATED_FILL',day,symbol,qty if side=='BUY' else -qty,delta,order['order_id'],fees)
             fill={'fill_id':'fill_'+event['event_id'],'order_id':order['order_id'],'date':day,'execution_time':close.isoformat(),'recorded_at_cutoff':cutoff.isoformat(),'symbol':symbol,'side':side,'quantity':qty,'price_cny':money(price),'notional_cny':money(notional),'fee_components':{k:money(v) for k,v in fees.items()},'fee_cny':money(fee),'rule_id':rule.rule_id,'assumption':'DAILY_CLOSE_VOLUME_PARTICIPATION_ESTIMATE','ledger_event_id':event['event_id']}
+            if rule.transfer_fee_treatment=='included_in_commission':
+                fill['fee_contract']={'version':'portfolio-bundled-transfer-v1','transfer_fee_treatment':'included_in_commission','transfer_assessed_cny':money(newstate['bundled_transfer_assessed']-state.get('bundled_transfer_assessed',0)),'transfer_charged_cny':'0.00','cumulative_transfer_assessed_cny':money(newstate['bundled_transfer_assessed']),'cumulative_commission_paid_cny':money(newstate['commission_paid']),'authority':'RULESET_DECLARATION_NOT_BROKER_VERIFICATION'}
             fills.append(fill);order['filled_quantity']+=qty;order['remaining_quantity']-=qty;order['fee_cny']=money(cents(order['fee_cny'])+fee);order['status']='FILLED' if not order['remaining_quantity'] else 'PARTIALLY_FILLED'
             assert_replay()
         if action_state:action_state.record(day)

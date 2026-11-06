@@ -11,7 +11,7 @@ const descriptions:Record<VersionKind,{title:string;explanation:string}>={
  'portfolio-actions':{title:'公司行为覆盖版本',explanation:'显式声明证券与日期覆盖和事件时点；未知覆盖不能当作没有公司行为。仅合成研究，不认证市场数据。'},
  'portfolio-flows':{title:'模拟资金流评价版本',explanation:'预登记模拟资金流与完整覆盖；空事件也需明确覆盖声明。不会操作真实账户或转移资金。'},
  'portfolio-policies':{title:'组合政策版本',explanation:'固定证券筛选、单股上限、现金保留与排序规则；session_close_time 和 data_cutoff_time 必须明确。政策不授权实盘。'},
- 'portfolio-rules':{title:'撮合与费用规则版本',explanation:'固定市场、日期覆盖、账户协议、申报数量与费用粒度。未知费用/覆盖不可视为零；合成假设不是真实交易所规则。'},
+ 'portfolio-rules':{title:'撮合与费用规则版本',explanation:'固定市场、日期覆盖、账户协议、申报数量与费用粒度。未知费用/覆盖不可视为零；合成假设不是真实交易所规则。rules各项可显式设置 transfer_fee_treatment: included_in_commission，表示佣金已含过户费；保留应计transfer_rate，不能用费率0冒充已含。省略时仍另计，佣金按逻辑订单累计。'},
  'research-account-snapshots':{title:'研究账户快照',explanation:'固定研究现金、已有持仓与可卖数量。仅供研究模拟，不连接真实账户或移动资金。'}
 };
 function VersionImport({kind,onSaved,example}:{kind:VersionKind;onSaved:()=>void;example:Row|null}){
