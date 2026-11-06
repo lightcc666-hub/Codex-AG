@@ -4,6 +4,8 @@ from pathlib import Path
 import httpx
 
 def main():
+    from apps.api.runtime_admission import require_workbench_platform
+    require_workbench_platform()
     from apps.api.process_start_gate import await_start
     await_start('worker')
     parser=argparse.ArgumentParser();parser.add_argument('--once',action='store_true');args=parser.parse_args()

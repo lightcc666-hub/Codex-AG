@@ -1,4 +1,6 @@
 from __future__ import annotations
+from .runtime_admission import require_workbench_platform
+require_workbench_platform()  # Before release context, app import or database initialization.
 import os
 from pathlib import Path
 from .release_runtime import open_runtime
@@ -22,6 +24,7 @@ from . import library_index_health
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
+    require_workbench_platform()
     from .workbench_writer import require_owner
     require_owner(var_dir or os.getenv("ASHARE_VAR_DIR", "var"))
     runtime_path=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).absolute()
