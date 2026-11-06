@@ -37,7 +37,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_recovery.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -699,3 +699,9 @@ async def stop_scheduler(app):
     if task is not None:
         app.state.shadow_scheduler_stop.set()
         await task
+
+
+@router.get('/shadow-runs/{identifier}/recovery-preview')
+def recovery_preview(identifier:str,request:Request):
+    from .shadow_recovery import preview
+    return preview(request.app.state.var_dir,identifier)

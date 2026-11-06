@@ -1,0 +1,169 @@
+.FFF..                                                                   [100%]
+=================================== FAILURES ===================================
+_____ test_malformed_pending_record_is_blocked_not_uncaught[bad_content0] ______
+
+evidence = (PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_0'), <apps.api.workbench_writer.RuntimeWriter object at 0x7f45650c1820>)
+bad_content = []
+
+    @pytest.mark.parametrize('bad_content',[[],{'execution_owner':[]},{'execution_owner':'invalid'}])
+    def test_malformed_pending_record_is_blocked_not_uncaught(evidence,bad_content):
+        root,_=evidence
+        with core.database(root) as c:c.execute('UPDATE shadow_daily_runs SET content=?',(json.dumps(bad_content),))
+>       out=recovery.preview(root,'r')
+
+tests/test_independent_shadow_recovery_preview.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var = PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_0')
+run_id = 'r'
+
+    def preview(var,run_id):
+        from .shadow_runtime import check_history
+        result={'schema_version':'shadow-crash-recovery-preview-v1','run_id':run_id,
+                'status':'BLOCKED','recovery_allowed':False,'automatic_retry':False,
+                'changes_applied':False,'live_enabled':False,'windows_native_verified':False,
+                'old_process_tree_exit':'UNPROVEN_NO_CAPTURED_TREE_CONTAINER',
+                'storage_rollback_protection':'UNPROVEN_NO_TRUSTED_ANCHOR',
+                'ledger_integrity':'NOT_CHECKED','current_storage_identity':'UNVERIFIABLE',
+                'blockers':['SHADOW_PROCESS_TREE_EXIT_UNPROVEN','SHADOW_STORAGE_ROLLBACK_UNPROVEN']}
+        try:
+            root=Path(var).absolute();path=root/'business.sqlite'
+            if any(p.is_symlink() for p in (path,root,*root.parents)) or not path.is_file():
+                raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            root=root.resolve();path=root/'business.sqlite'
+            session=owner_session(root);pin=_pin_status(root,path);before=path.stat()
+            if before.st_nlink!=1:raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
+                c.row_factory=sqlite3.Row;c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+                run=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run_id,)).fetchone()
+                if run is None:raise HTTPException(404,{'code':'SHADOW_RUN_NOT_FOUND','message':'日运行不存在'})
+                saved=dict(run);content=json.loads(saved['content'])
+                strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(run['strategy_id'],)).fetchone()
+                account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(run['account_id'],)).fetchone()
+                if strategy is None or account is None:raise ValueError('missing evidence')
+                integrity=check_history(c,run['account_id'])
+                snapshot=digest({'run':saved,'strategy':dict(strategy),'account':dict(account),'ledger':integrity})
+                result.update(account_id=run['account_id'],strategy_id=run['strategy_id'],fence=run['fence'],
+                    run_status=run['status'],ledger_integrity='SAVED_LEDGER_INTERNALLY_VERIFIED',
+                    ledger_head_sha256=integrity['event_head_sha256'],snapshot_sha256=snapshot,
+                    current_storage_identity=pin,
+>                   recorded_owner_present=isinstance(content.get('execution_owner'),dict),
+                    owner_session_relation='SAME_WRITER_SESSION' if session and content.get('execution_owner',{}).get('writer_sessions')==session else 'NOT_PROVEN_SAME_SESSION')
+E                   AttributeError: 'list' object has no attribute 'get'
+
+apps/api/shadow_recovery.py:60: AttributeError
+_____ test_malformed_pending_record_is_blocked_not_uncaught[bad_content1] ______
+
+evidence = (PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_1'), <apps.api.workbench_writer.RuntimeWriter object at 0x7f45650c12e0>)
+bad_content = {'execution_owner': []}
+
+    @pytest.mark.parametrize('bad_content',[[],{'execution_owner':[]},{'execution_owner':'invalid'}])
+    def test_malformed_pending_record_is_blocked_not_uncaught(evidence,bad_content):
+        root,_=evidence
+        with core.database(root) as c:c.execute('UPDATE shadow_daily_runs SET content=?',(json.dumps(bad_content),))
+>       out=recovery.preview(root,'r')
+
+tests/test_independent_shadow_recovery_preview.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var = PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_1')
+run_id = 'r'
+
+    def preview(var,run_id):
+        from .shadow_runtime import check_history
+        result={'schema_version':'shadow-crash-recovery-preview-v1','run_id':run_id,
+                'status':'BLOCKED','recovery_allowed':False,'automatic_retry':False,
+                'changes_applied':False,'live_enabled':False,'windows_native_verified':False,
+                'old_process_tree_exit':'UNPROVEN_NO_CAPTURED_TREE_CONTAINER',
+                'storage_rollback_protection':'UNPROVEN_NO_TRUSTED_ANCHOR',
+                'ledger_integrity':'NOT_CHECKED','current_storage_identity':'UNVERIFIABLE',
+                'blockers':['SHADOW_PROCESS_TREE_EXIT_UNPROVEN','SHADOW_STORAGE_ROLLBACK_UNPROVEN']}
+        try:
+            root=Path(var).absolute();path=root/'business.sqlite'
+            if any(p.is_symlink() for p in (path,root,*root.parents)) or not path.is_file():
+                raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            root=root.resolve();path=root/'business.sqlite'
+            session=owner_session(root);pin=_pin_status(root,path);before=path.stat()
+            if before.st_nlink!=1:raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
+                c.row_factory=sqlite3.Row;c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+                run=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run_id,)).fetchone()
+                if run is None:raise HTTPException(404,{'code':'SHADOW_RUN_NOT_FOUND','message':'日运行不存在'})
+                saved=dict(run);content=json.loads(saved['content'])
+                strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(run['strategy_id'],)).fetchone()
+                account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(run['account_id'],)).fetchone()
+                if strategy is None or account is None:raise ValueError('missing evidence')
+                integrity=check_history(c,run['account_id'])
+                snapshot=digest({'run':saved,'strategy':dict(strategy),'account':dict(account),'ledger':integrity})
+                result.update(account_id=run['account_id'],strategy_id=run['strategy_id'],fence=run['fence'],
+                    run_status=run['status'],ledger_integrity='SAVED_LEDGER_INTERNALLY_VERIFIED',
+                    ledger_head_sha256=integrity['event_head_sha256'],snapshot_sha256=snapshot,
+                    current_storage_identity=pin,
+                    recorded_owner_present=isinstance(content.get('execution_owner'),dict),
+>                   owner_session_relation='SAME_WRITER_SESSION' if session and content.get('execution_owner',{}).get('writer_sessions')==session else 'NOT_PROVEN_SAME_SESSION')
+E                   AttributeError: 'list' object has no attribute 'get'
+
+apps/api/shadow_recovery.py:61: AttributeError
+_____ test_malformed_pending_record_is_blocked_not_uncaught[bad_content2] ______
+
+evidence = (PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_2'), <apps.api.workbench_writer.RuntimeWriter object at 0x7f456509f740>)
+bad_content = {'execution_owner': 'invalid'}
+
+    @pytest.mark.parametrize('bad_content',[[],{'execution_owner':[]},{'execution_owner':'invalid'}])
+    def test_malformed_pending_record_is_blocked_not_uncaught(evidence,bad_content):
+        root,_=evidence
+        with core.database(root) as c:c.execute('UPDATE shadow_daily_runs SET content=?',(json.dumps(bad_content),))
+>       out=recovery.preview(root,'r')
+
+tests/test_independent_shadow_recovery_preview.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+var = PosixPath('/tmp/pytest-of-agent/pytest-17/test_malformed_pending_record_2')
+run_id = 'r'
+
+    def preview(var,run_id):
+        from .shadow_runtime import check_history
+        result={'schema_version':'shadow-crash-recovery-preview-v1','run_id':run_id,
+                'status':'BLOCKED','recovery_allowed':False,'automatic_retry':False,
+                'changes_applied':False,'live_enabled':False,'windows_native_verified':False,
+                'old_process_tree_exit':'UNPROVEN_NO_CAPTURED_TREE_CONTAINER',
+                'storage_rollback_protection':'UNPROVEN_NO_TRUSTED_ANCHOR',
+                'ledger_integrity':'NOT_CHECKED','current_storage_identity':'UNVERIFIABLE',
+                'blockers':['SHADOW_PROCESS_TREE_EXIT_UNPROVEN','SHADOW_STORAGE_ROLLBACK_UNPROVEN']}
+        try:
+            root=Path(var).absolute();path=root/'business.sqlite'
+            if any(p.is_symlink() for p in (path,root,*root.parents)) or not path.is_file():
+                raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            root=root.resolve();path=root/'business.sqlite'
+            session=owner_session(root);pin=_pin_status(root,path);before=path.stat()
+            if before.st_nlink!=1:raise WriterUnavailable('SHADOW_RECOVERY_STORAGE_UNSAFE')
+            with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
+                c.row_factory=sqlite3.Row;c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+                run=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run_id,)).fetchone()
+                if run is None:raise HTTPException(404,{'code':'SHADOW_RUN_NOT_FOUND','message':'日运行不存在'})
+                saved=dict(run);content=json.loads(saved['content'])
+                strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(run['strategy_id'],)).fetchone()
+                account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(run['account_id'],)).fetchone()
+                if strategy is None or account is None:raise ValueError('missing evidence')
+                integrity=check_history(c,run['account_id'])
+                snapshot=digest({'run':saved,'strategy':dict(strategy),'account':dict(account),'ledger':integrity})
+                result.update(account_id=run['account_id'],strategy_id=run['strategy_id'],fence=run['fence'],
+                    run_status=run['status'],ledger_integrity='SAVED_LEDGER_INTERNALLY_VERIFIED',
+                    ledger_head_sha256=integrity['event_head_sha256'],snapshot_sha256=snapshot,
+                    current_storage_identity=pin,
+                    recorded_owner_present=isinstance(content.get('execution_owner'),dict),
+>                   owner_session_relation='SAME_WRITER_SESSION' if session and content.get('execution_owner',{}).get('writer_sessions')==session else 'NOT_PROVEN_SAME_SESSION')
+E                   AttributeError: 'str' object has no attribute 'get'
+
+apps/api/shadow_recovery.py:61: AttributeError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_shadow_recovery_preview.py::test_malformed_pending_record_is_blocked_not_uncaught[bad_content0]
+FAILED tests/test_independent_shadow_recovery_preview.py::test_malformed_pending_record_is_blocked_not_uncaught[bad_content1]
+FAILED tests/test_independent_shadow_recovery_preview.py::test_malformed_pending_record_is_blocked_not_uncaught[bad_content2]
+3 failed, 3 passed, 1 warning in 0.14s
