@@ -25,6 +25,8 @@ def main():
         raise SystemExit('bundle exceeds 16 MiB')
     envelope = json.loads(raw, object_pairs_hook=unique_object)
     result = verify(envelope, args.expected_sha256)
+    from apps.api.workbench_writer import require_owner
+    require_owner(args.output.parent)
     with args.output.open('x', encoding='utf-8') as handle:
         json.dump(result, handle, ensure_ascii=False, indent=2)
         handle.write('\n')

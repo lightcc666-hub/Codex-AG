@@ -1,0 +1,1 @@
+独立复核/root/review_action_pit完成实际11项反例，并指出/复核关闭裸连接、快捷游标与报告symlink输出问题。原始及最终日志随附。复核明确不把当前SQL封装当成任意SQLite功能或恶意同进程代码隔离；Windows原生与release+受管模式组合仍未支持。

@@ -166,6 +166,8 @@ def _referenced(var_dir, relative, excluding=None):
 
 
 def _quarantine(var_dir, record, reason, move_final=True):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     root = Path(var_dir)
     destination = _path(root, 'artifact_quarantine/' + record['id'])
     destination.mkdir(parents=True, exist_ok=True)
@@ -193,6 +195,8 @@ def _quarantine(var_dir, record, reason, move_final=True):
 
 
 def _install(var_dir, source, relative, identifier):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     root = Path(var_dir)
     target = _path(root, relative)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -376,6 +380,8 @@ def pending_value(value):
 
 
 def _activate(var_dir, record, manifest):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     target = DOMAIN_TARGETS.get(record['owner_kind'])
     if not target: return
     name, table, column = target
@@ -394,6 +400,8 @@ def _activate(var_dir, record, manifest):
 
 
 def _publish_committed(var_dir, identifier):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     record = _record(var_dir, identifier)
     if _owner_state(var_dir, record) != 'COMMITTED':
         fail('ARTIFACT_OWNER_NOT_COMMITTED', '产物域对象或任务尚未提交，禁止发布')

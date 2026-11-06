@@ -80,6 +80,9 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('--root',type=Path,default=ROOT);p.add_argument('--backend-record',required=True);p.add_argument('--frontend-record',required=True);p.add_argument('--legacy-record',required=True);p.add_argument('--priority-map',default='docs/continuation/cont04/priority-map.json');p.add_argument('--regression-map',default='docs/continuation/cont04/decisions/regression-map.json');p.add_argument('--output',type=Path);a=p.parse_args()
     try:result=inspect(a.root.resolve(),a.backend_record,a.frontend_record,a.legacy_record,a.priority_map,a.regression_map)
     except (OSError,ValueError,KeyError,TypeError,AttributeError,ET.ParseError) as exc:result={'status':'FAIL','issues':['invalid or missing engineering evidence: '+str(exc)]}
-    if a.output:a.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+    if a.output:
+        from apps.api.workbench_writer import require_owner
+        require_owner(a.output.parent)
+        with a.output.open('x',encoding='utf-8') as output:output.write(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(result,ensure_ascii=False,indent=2));raise SystemExit(0 if result['status']=='PASS' else 1)
 if __name__=='__main__':main()

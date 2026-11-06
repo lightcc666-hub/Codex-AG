@@ -178,7 +178,9 @@ def approve_recovery(runtime, *, preview_id, preview_sha256, operation_id, actor
         verified = _verified_backup(runtime,plan['snapshot']['facts_sha256'],plan['backup']['backup_id'])
         if verified != plan['backup']:
             _fail('LIBRARY_INDEX_BACKUP_INTEGRITY', 'Backup verification changed')
-        with closing(sqlite3.connect(runtime/'research_catalog.sqlite',timeout=5)) as conn, conn:
+        from apps.api.workbench_writer import require_owner, owner_connection
+        require_owner(runtime)
+        with owner_connection(runtime/'research_catalog.sqlite',timeout=5) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute('BEGIN IMMEDIATE')
             prior = _receipt(conn,operation_id,request_sha)

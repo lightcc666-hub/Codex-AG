@@ -21,6 +21,8 @@ def main():
         if result.get('live_authorized') is not False:raise ValueError('INVALID_AUTHORITY_RESULT')
     except (ValueError,KeyError,TypeError) as exc:
         result={'status':'REJECTED','error_type':type(exc).__name__,'live_authorized':False}
+    from apps.api.workbench_writer import require_owner
+    require_owner(a.output.parent)
     with a.output.open('x',encoding='utf-8') as stream:json.dump(result,stream,ensure_ascii=False,indent=2);stream.write('\n')
     print(json.dumps(result,ensure_ascii=False))
     raise SystemExit(0 if result.get('status')=='VERIFIED' else 1)

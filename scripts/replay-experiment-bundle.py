@@ -15,6 +15,8 @@ def main():
     if args.output.exists():raise SystemExit('output exists; preserve previous attempt and choose a new file')
     with args.bundle.open(encoding='utf-8') as stream:envelope=json.load(stream)
     result=verify(envelope,args.expected_sha256)
+    from apps.api.workbench_writer import require_owner
+    require_owner(args.output.parent)
     with args.output.open('x',encoding='utf-8') as stream:json.dump(result,stream,ensure_ascii=False,indent=2);stream.write('\n')
     print(json.dumps(result,ensure_ascii=False))
     raise SystemExit(0 if result['status']=='EXACT' else 1)

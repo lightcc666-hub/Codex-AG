@@ -16,6 +16,9 @@ def main():
         envelope=json.loads(args.bundle.read_text())
     except (UnicodeError,json.JSONDecodeError):raise SystemExit('bundle is not valid UTF-8 JSON')
     result=replay_training_bundle(envelope,expected_sha256=args.expected_sha256,current_identity=code_identity(),current_environment=environment())
-    args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2));print(json.dumps(result,ensure_ascii=False))
+    from apps.api.workbench_writer import require_owner
+    require_owner(args.output.parent)
+    with args.output.open('x',encoding='utf-8') as output:output.write(json.dumps(result,ensure_ascii=False,indent=2))
+    print(json.dumps(result,ensure_ascii=False))
     raise SystemExit(0 if result['status']=='EXACT' else 1)
 if __name__=='__main__':main()

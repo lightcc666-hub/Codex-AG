@@ -51,6 +51,8 @@ def _read(path):
 
 
 def _write(path, value):
+    from apps.api.workbench_writer import require_owner
+    require_owner(path.parent)
     from apps.api.release_runtime import atomic_json
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
@@ -355,9 +357,12 @@ def _candidate(root, package, activation, runtime):
 def _migration_connection(path):
     # A sqlite connection context commits but does not close. Finish committed
     # WAL work here, before the candidate's strict read-only byte snapshot.
+    from apps.api.workbench_writer import require_owner
+    require_owner(Path(path).parent)
     with closing(sqlite3.connect(path)) as connection:
         with connection:
             yield connection
+            require_owner(Path(path).parent)
         checkpoint = connection.execute('PRAGMA wal_checkpoint(TRUNCATE)').fetchone()
         if checkpoint[0] != 0:
             _fail('MIGRATION_CHECKPOINT_BUSY',

@@ -273,7 +273,9 @@ def read_preview(install_root, *, preview_id):
 
 def _stop_copy(runtime, *, operation_id, actor, reason, preview_id):
     from apps.api.versioning import current_version, advance_version
-    with sqlite3.connect(runtime / 'business.sqlite') as conn:
+    from apps.api.workbench_writer import require_owner, owner_connection
+    require_owner(runtime)
+    with owner_connection(runtime / 'business.sqlite') as conn:
         conn.row_factory = sqlite3.Row
         conn.execute('BEGIN IMMEDIATE')
         before = dict(conn.execute('SELECT * FROM runtime_controls WHERE id=1').fetchone())

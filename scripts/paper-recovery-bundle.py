@@ -21,7 +21,9 @@ def unique(pairs):
 
 
 def write_new(path, value):
+    from apps.api.workbench_writer import require_owner
     path = Path(path)
+    require_owner(path.parent)
     encoded = (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+'\n').encode()
     fd, temporary = tempfile.mkstemp(prefix='.paper-recovery-', dir=path.parent)
     try:

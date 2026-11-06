@@ -67,6 +67,8 @@ def main():
         if result.get('status') not in {'VERIFIED_HISTORICAL_BINDING','VERIFIED_HISTORICAL_INTEGRATION'}:
             raise ValueError('HISTORICAL_VERIFICATION_NOT_SUCCESSFUL')
         # Exclusive creation also protects against a file appearing during verification.
+        from apps.api.workbench_writer import require_owner
+        require_owner(args.output.parent)
         with args.output.open('x',encoding='utf-8') as stream:
             json.dump(result,stream,ensure_ascii=False,indent=2,allow_nan=False)
             stream.write('\n')

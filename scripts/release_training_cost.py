@@ -137,7 +137,9 @@ def load_settlements(root, snapshot):
 
 def apply_settlements(runtime, receipts):
     """Atomic append-only audit application to a fresh generation; no cost rewrites."""
-    with sqlite3.connect(Path(runtime) / 'business.sqlite') as conn:
+    from apps.api.workbench_writer import require_owner, owner_connection
+    require_owner(runtime)
+    with owner_connection(Path(runtime) / 'business.sqlite') as conn:
         conn.row_factory = sqlite3.Row
         conn.execute('BEGIN IMMEDIATE')
         for receipt in receipts:

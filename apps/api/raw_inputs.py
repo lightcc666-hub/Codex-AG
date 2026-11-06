@@ -158,6 +158,8 @@ def raw_content(var_dir, identifier):
 
 
 def retain_bytes(var_dir, checksum, content):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     if not isinstance(checksum,str) or not re.fullmatch('[a-f0-9]{64}',checksum) or digest(content)!=checksum:
         reject('RAW_INTEGRITY', '原件摘要格式或内容异常')
     if anchored_io_available():

@@ -42,6 +42,8 @@ def account_coordinator(var_dir, *, timeout=5.0):
     Re-entry is scoped to the current thread and PID (including after fork).
     Linux is exercised in acceptance; Windows remains separately unverified.
     """
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     directory = Path(var_dir).resolve()
     directory.mkdir(parents=True, exist_ok=True)
     key = (os.getpid(), str(directory))
@@ -98,9 +100,11 @@ def account_coordinator(var_dir, *, timeout=5.0):
             os.close(fd)
 
 def connect(path):
+    from .workbench_writer import require_owner, OwnerConnection
     path = Path(path)
+    require_owner(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), timeout=5, check_same_thread=False)
+    conn = sqlite3.connect(str(path), timeout=5, check_same_thread=False, factory=OwnerConnection)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys=ON')
     conn.execute('PRAGMA busy_timeout=5000')

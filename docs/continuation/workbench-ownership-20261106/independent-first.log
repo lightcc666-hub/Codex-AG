@@ -1,0 +1,17 @@
+.......F                                                                 [100%]
+=================================== FAILURES ===================================
+_______________ test_direct_connection_retained_after_owner_loss _______________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-0/test_direct_connection_retaine0')
+
+    def test_direct_connection_retained_after_owner_loss(tmp_path):
+        w=RuntimeWriter(tmp_path);c=core.connect(tmp_path/'business.sqlite')
+        c.execute('create table a(x)');c.commit();w.close()
+        try:
+>           with pytest.raises(WriterUnavailable):
+E           Failed: DID NOT RAISE <class 'apps.api.workbench_writer.WriterUnavailable'>
+
+/tmp/test_review_managed_owner.py:67: Failed
+=========================== short test summary info ============================
+FAILED ../../tmp/test_review_managed_owner.py::test_direct_connection_retained_after_owner_loss
+1 failed, 7 passed in 0.21s

@@ -44,7 +44,9 @@ def read_json(path):
 
 
 def atomic_json(path, value):
+    from .workbench_writer import require_owner
     path = Path(path)
+    require_owner(path.parent)
     safe_directory(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_symlink():
@@ -214,6 +216,9 @@ class RuntimeContext:
 
 
 def open_runtime(var_dir, *, role, code_root):
+    if role == 'api':
+        from .workbench_writer import require_owner
+        require_owner(var_dir)
     var = safe_directory(var_dir)
     marked = (var / BINDING).exists() or (var / BINDING).is_symlink()
     supplied = any(os.getenv(k) for k in ('ASHARE_INSTALLATION_ROOT', 'ASHARE_RELEASE_GENERATION', 'ASHARE_RELEASE_ID', 'ASHARE_RELEASE_MODE', 'ASHARE_RELEASE_EPOCH'))
@@ -258,6 +263,8 @@ def open_runtime(var_dir, *, role, code_root):
 
 
 def require_transaction(var_dir):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     var = Path(var_dir).resolve()
     if not (var / BINDING).exists():
         return

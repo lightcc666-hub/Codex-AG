@@ -39,6 +39,8 @@ def main():
         result = verify_lifecycle_bundle(snapshot, args.expected_sha256)
     if result.get('current_authority_restored', False) or result.get('live_authorized', False):
         raise SystemExit('Historical verification cannot restore current execution authority')
+    from apps.api.workbench_writer import require_owner
+    require_owner(args.output.parent)
     with args.output.open('x', encoding='utf-8') as stream:
         json.dump(result, stream, ensure_ascii=False, indent=2)
         stream.write('\n')

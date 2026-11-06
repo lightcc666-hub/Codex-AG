@@ -57,3 +57,5 @@
 Windows完整工作台受阻期间新增[独立离线合成研究入口](OFFLINE_RESEARCH.md)：四原件与参数直接生成新报告，不依赖队列/运行库，不代表模拟账户；Linux实测、Windows待验证。原线程恢复后仍须三方比较，不能据此认定原成果已迁入。
 
 受管入口最新变化：manage现使用先取得生命周期写锁的新factory，Linux受管研究与幂等/停止重启已实测；Windows此入口在初始化前明确关闭，不再沿用旧API可启动而worker受限行为。旧直接应用入口尚未全部收口，不能宣称全入口单写或Windows可用。见[架构与证据](continuation/workbench-writer-20261106/ARCHITECTURE.md)。
+
+受管所有权收口更新：已标记目录的旧main入口和项目写入路径现在拒绝无owner操作；已有未标记数据库须等待离线迁移，不能直接接管。恢复副本保留标记。Windows原生接口已写但未启用，release绑定+新模式组合仍受限。[入口、测试及Windows条件](continuation/workbench-ownership-20261106/RESULT.md)。

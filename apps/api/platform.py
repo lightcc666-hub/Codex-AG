@@ -192,6 +192,8 @@ def backup(request:Request):
     return create_backup(request.app.state.var_dir)
 
 def create_backup(var_dir):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     # Hold the API writer coordinator across all snapshots and immutable assets.
     # SQLite guards also exclude a separately launched local writer; workers use
     # the API and never compete with this writer. An offline CLI holds lifecycle.
@@ -222,6 +224,7 @@ def create_backup(var_dir):
                     for path in sorted((dest/dirname).rglob('*')):
                         if path.is_file():files.append({'path':path.relative_to(dest).as_posix(),'sha256':digest(path.read_bytes())})
             manifest={'id':bid,'created_at':now(),'schema_version':1,'files':files,'elapsed_seconds':round(time.monotonic()-started,4),'credentials_included':False,'status':'VERIFIED','consistency':'coordinated-all-database-snapshot'}
+            if (var_dir/'.workbench-writer.lock').exists():manifest['workbench_managed']=True
             (dest/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
             return manifest
         except Exception:
@@ -252,19 +255,26 @@ def verify_migration_backup(var_dir, backup_id):
 
 
 def restore_backup(source,target):
+    from .workbench_writer import require_owner
+    require_owner(target)
     source=Path(source).resolve();target=Path(target).resolve()
     if target.exists() and any(target.iterdir()):raise ValueError('恢复目标必须为空目录；不得覆盖正在使用的数据')
     manifest=json.loads((source/'manifest.json').read_text())
     for row in manifest['files']:
         rel=Path(row['path']);path=(source/rel).resolve()
+        if '.workbench-writer.lock' in rel.parts:raise ValueError('备份不得替换运行时所有权标记')
         if rel.is_absolute() or not path.is_relative_to(source):raise ValueError('备份包含路径穿越')
         if not path.is_file() or digest(path.read_bytes())!=row['sha256']:raise ValueError('备份摘要不匹配：'+str(rel))
-    target.mkdir(parents=True,exist_ok=True)
-    for row in manifest['files']:
-        dest=target/row['path'];dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source/row['path'],dest)
-    for path in target.glob('*.sqlite'):
-        with sqlite3.connect(path) as c:
-            if c.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('恢复数据库校验失败')
+    from .workbench_writer import RuntimeWriter
+    with ExitStack() as stack:
+        if manifest.get('workbench_managed') is True:
+            stack.enter_context(RuntimeWriter(target))
+        target.mkdir(parents=True,exist_ok=True)
+        for row in manifest['files']:
+            dest=target/row['path'];dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source/row['path'],dest)
+        for path in target.glob('*.sqlite'):
+            with sqlite3.connect(path) as c:
+                if c.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise ValueError('恢复数据库校验失败')
     return manifest
 
 

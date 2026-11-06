@@ -20,6 +20,8 @@ def main():
     result=replay_report_bundle(envelope,expected_sha256=args.expected_sha256,
         current_identity={'report':identity(),'training':code_identity()},current_environment=environment())
     result.update(attempt_id='report_replay_'+uuid.uuid4().hex,generated_at=datetime.now(timezone.utc).isoformat())
+    from apps.api.workbench_writer import require_owner
+    require_owner(args.output.parent)
     with args.output.open('x',encoding='utf-8') as stream:stream.write(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(result,ensure_ascii=False))
     raise SystemExit(0 if result['status']=='EXACT' else 1)

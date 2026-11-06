@@ -69,6 +69,10 @@ def _locked(runtime):
         # Legacy start/stop also owns this kernel lock. Managed processes additionally
         # retain the installation writer lease, acquired above exclusively here.
         stack.enter_context(_file_lock(runtime / 'lifecycle.lock'))
+        from apps.api.workbench_writer import RuntimeWriter
+        marker = runtime / '.workbench-writer.lock'
+        if marker.exists() or marker.is_symlink():
+            stack.enter_context(RuntimeWriter(runtime))
         if _context(runtime)[1:] != (installation, binding, active):
             _fail('QUEUE_CLOCK_RUNTIME_BINDING', 'Installation changed while acquiring recovery exclusion')
         yield runtime, installation, binding, active
@@ -250,7 +254,9 @@ def approve_recovery(runtime, *, preview_id, preview_sha256, operation_id, actor
         if plan['preview_sha256'] != preview_sha256:
             _fail('QUEUE_CLOCK_PREVIEW_STALE', 'Approval does not match the stored preview')
         _progress(plan['sample'], proof['sample'])
-        with closing(sqlite3.connect(runtime / 'business.sqlite', timeout=5)) as conn, conn:
+        from apps.api.workbench_writer import require_owner, owner_connection
+        require_owner(runtime)
+        with owner_connection(runtime / 'business.sqlite', timeout=5) as conn:
             conn.row_factory = sqlite3.Row
             conn.execute('BEGIN IMMEDIATE')
             prior = _receipt(conn, operation_id, digest(request))

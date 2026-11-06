@@ -10,6 +10,8 @@ from .errors import error_response
 ROLES=('owner','researcher','viewer','library_worker','research_worker','evaluator')
 
 def tokens_for(var_dir):
+    from .workbench_writer import require_owner
+    require_owner(var_dir)
     path=Path(var_dir)/'auth_tokens.json'
     if path.exists(): values=json.loads(path.read_text())
     else:values={r:secrets.token_urlsafe(32) for r in ROLES}

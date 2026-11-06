@@ -22,6 +22,8 @@ from . import library_index_health
 from .security import SecurityMiddleware,tokens_for
 
 def create_app(var_dir=None):
+    from .workbench_writer import require_owner
+    require_owner(var_dir or os.getenv("ASHARE_VAR_DIR", "var"))
     runtime_path=Path(var_dir or os.getenv('ASHARE_VAR_DIR','var')).absolute()
     existing_catalog=(runtime_path/'research_catalog.sqlite').exists()
     # Capture faults before any historical module initializer can change schema.
