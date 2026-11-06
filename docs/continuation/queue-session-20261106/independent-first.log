@@ -1,0 +1,53 @@
+FFF..                                                                    [100%]
+=================================== FAILURES ===================================
+_________________ test_copied_context_revoked_after_scope_exit _________________
+
+tmp_path = PosixPath('/workspace/cont54-runs/queue-session-review-20261106/pytest/test_copied_context_revoked_af0')
+
+    def test_copied_context_revoked_after_scope_exit(tmp_path):
+        with bound(tmp_path) as (root,services):
+            with qc.candidate_session(services):
+                qc.init_db(root);copied=contextvars.copy_context()
+>           with pytest.raises(qc.ClockFault):copied.run(qc.sample)
+E           Failed: DID NOT RAISE <class 'apps.api.queue_clock.ClockFault'>
+
+tests/test_independent_queue_session.py:16: Failed
+____________ test_other_root_not_initialized_with_session_authority ____________
+
+tmp_path = PosixPath('/workspace/cont54-runs/queue-session-review-20261106/pytest/test_other_root_not_initialize0')
+
+    def test_other_root_not_initialized_with_session_authority(tmp_path):
+        with bound(tmp_path) as (root,services):
+            other=tmp_path/'different-data';core.init_core(other);jobs.init_jobs(other)
+            with qc.candidate_session(services):
+>               with pytest.raises(qc.ClockFault,match='STORAGE_MISMATCH'):qc.init_db(other)
+E               Failed: DID NOT RAISE <class 'apps.api.queue_clock.ClockFault'>
+
+tests/test_independent_queue_session.py:23: Failed
+___________ test_diagnose_cannot_certify_copied_state_in_other_root ____________
+
+tmp_path = PosixPath('/workspace/cont54-runs/queue-session-review-20261106/pytest/test_diagnose_cannot_certify_c0')
+
+    def test_diagnose_cannot_certify_copied_state_in_other_root(tmp_path):
+        with bound(tmp_path) as (root,services),qc.candidate_session(services):
+            qc.init_db(root)
+            other=tmp_path/'different-data';core.init_core(other);jobs.init_jobs(other)
+            with core.database(root) as c:state=qc.read_state(c)
+            with core.database(other) as c:qc.apply_schema(c);qc._save(c,state)
+            report=qc.diagnose(other)
+>           assert report['status']!='HEALTHY',report
+E           AssertionError: {'affected_jobs_count': 0, 'anchor': {'clock_kind': 'SESSION_HELD', 'domain_sha256': '1e2d0c2fb27869aec741c91c0d9a5f6f...7062efbaa', 'mono_ns': 11541504045805, 'sampling_span_ns': 0, ...}, 'automatic_recovery': False, 'clock_epoch': 1, ...}
+E           assert 'HEALTHY' != 'HEALTHY'
+
+tests/test_independent_queue_session.py:33: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_queue_session.py::test_copied_context_revoked_after_scope_exit
+FAILED tests/test_independent_queue_session.py::test_other_root_not_initialized_with_session_authority
+FAILED tests/test_independent_queue_session.py::test_diagnose_cannot_certify_copied_state_in_other_root
+3 failed, 2 passed, 1 warning in 0.64s

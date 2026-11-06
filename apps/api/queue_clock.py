@@ -17,6 +17,11 @@ import stat
 import sys
 import time
 import uuid
+import contextvars
+from contextlib import contextmanager, ExitStack
+import threading
+
+_candidate = contextvars.ContextVar("queue_candidate_session", default=None)
 from fastapi import HTTPException
 from . import core
 
@@ -112,7 +117,60 @@ def _time_domain_identity():
     return {'scope': 'NO_TIMENS_SURFACES_PID_DOMAIN', 'identity': identity}
 
 
+@contextmanager
+def candidate_session(services):
+    """Closed engineering seam; never an environment/API or Windows admission.
+
+    Both roles have completed the synthetic handshake. The API-side owner lock
+    must independently be held for the data directory; no owner is acquired here.
+    """
+    from .workbench_writer import owner_session
+    if _candidate.get() is not None or len(services)!=2 or {s.role for s in services}!={'api','worker'}:
+        raise ClockFault('QUEUE_SESSION_BINDING_INVALID')
+    if any(s.pid!=os.getpid() or s.supervisor.pid!=os.getpid() for s in services):
+        raise ClockFault('QUEUE_SESSION_PROCESS_CHANGED')
+    # Scope one synthetic API operation; close/cancel cannot race its transaction.
+    with ExitStack() as locks:
+        for service in sorted(services,key=lambda s:s.role):locks.enter_context(service.lock)
+        first=services[0];owner=owner_session(first.runtime)
+        if not owner:raise ClockFault('QUEUE_SESSION_OWNER_REQUIRED')
+        binding={'services':tuple(services),'runtime':first.runtime,'owner':owner,
+                 'pid':os.getpid(),'thread':threading.get_ident(),'active':True}
+        token=_candidate.set(binding)
+        try:
+            _session_sample()
+            yield
+        finally:
+            binding['active']=False
+            _candidate.reset(token)
+
+
+def _session_sample():
+    from .workbench_writer import owner_session
+    binding=_candidate.get()
+    if binding is None:raise ClockFault('QUEUE_SESSION_BINDING_REQUIRED')
+    try:
+        services=binding['services'];first=services[0]
+        if not binding['active'] or binding['pid']!=os.getpid() or binding['thread']!=threading.get_ident() or owner_session(binding['runtime'])!=binding['owner']:
+            raise ValueError()
+        for service in services:
+            if (service.pid!=os.getpid() or service.failed or not service.ready
+                    or service.supervisor.state!='RUNNING'
+                    or service.supervisor.api.backend_kind!='TEST_DOUBLE'
+                    or service.control!=first.control or service.runtime!=binding['runtime']
+                    or service.owner!=first.owner):raise ValueError()
+            service._check()
+        domain=_sha({'owner':binding['owner'],'control':first.owner,
+                     'sessions':sorted(s.supervisor.session for s in services),
+                     'runtime':str(binding['runtime'])})
+        return {'domain_sha256':domain,'clock_kind':'SESSION_HELD',
+                'wall_ns':time.time_ns(),'mono_ns':time.monotonic_ns(),'sampling_span_ns':0}
+    except Exception as exc:
+        raise ClockFault('QUEUE_SESSION_OWNERSHIP_UNVERIFIED') from exc
+
+
 def sample():
+    if _candidate.get() is not None:return _session_sample()
     if sys.platform != 'linux' or not hasattr(time, 'CLOCK_BOOTTIME'):
         raise ClockFault('QUEUE_CLOCK_UNSUPPORTED_PLATFORM')
     try:
@@ -134,7 +192,7 @@ def sample():
 def _validate_sample(value):
     if (not isinstance(value, dict) or set(value) != {'domain_sha256', 'clock_kind', 'wall_ns', 'mono_ns', 'sampling_span_ns'}
             or not isinstance(value.get('domain_sha256'), str) or not re.fullmatch(r'[a-f0-9]{64}', value['domain_sha256'])
-            or value.get('clock_kind') != 'CLOCK_BOOTTIME'
+            or value.get('clock_kind') not in ('CLOCK_BOOTTIME','SESSION_HELD')
             or any(type(value.get(k)) is not int or value[k] < 0 for k in ('wall_ns', 'mono_ns', 'sampling_span_ns'))):
         raise ClockFault('QUEUE_CLOCK_SAMPLE_INVALID', value)
     if value['sampling_span_ns'] > MAX_SAMPLE_SPAN_NS:
@@ -142,7 +200,18 @@ def _validate_sample(value):
     return value
 
 
-def _sample(value): return _validate_sample(sample() if value is None else value)
+def _sample(value):
+    if _candidate.get() is not None:
+        _session_sample()
+        if value is not None and (not isinstance(value,dict) or value.get('clock_kind')!='SESSION_HELD'):
+            raise ClockFault('QUEUE_SESSION_SAMPLE_MODE_INVALID')
+    if isinstance(value,dict) and value.get('clock_kind')=='SESSION_HELD':
+        current=_session_sample()
+        if value!=current:
+            # Internal call chains may pass a prior observation, never a new authority.
+            if value.get('domain_sha256')!=current['domain_sha256'] or value.get('mono_ns',-1)>current['mono_ns']:
+                raise ClockFault('QUEUE_SESSION_BINDING_INVALID')
+    return _validate_sample(sample() if value is None else value)
 
 
 def _decode(row, reason):
@@ -183,6 +252,7 @@ def _event(conn, action, detail):
 
 def initialize_state(conn, *, sampled=None):
     """Explicit schema initialization/migration only; legacy executions lock it."""
+    if _candidate.get() is not None:_session_storage(conn)
     old = read_state(conn)
     if old is not None: return old
     if any(conn.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone() for table in
@@ -193,6 +263,8 @@ def initialize_state(conn, *, sampled=None):
         fault = None
     except ClockFault as exc:
         observed = None; fault = exc
+    if observed and observed['clock_kind']=='SESSION_HELD' and conn.execute('SELECT 1 FROM jobs LIMIT 1').fetchone():
+        fault=ClockFault('QUEUE_SESSION_FRESH_QUEUE_REQUIRED',observed)
     if fault is None and conn.execute("SELECT 1 FROM jobs WHERE status IN ('RUNNING','CANCEL_REQUESTED') LIMIT 1").fetchone():
         fault = ClockFault('QUEUE_CLOCK_LEGACY_ACTIVE_LEASE', observed)
     state = {'format_version': 1, 'epoch': 1, 'status': 'RECOVERY_REQUIRED' if fault else 'HEALTHY',
@@ -204,6 +276,10 @@ def initialize_state(conn, *, sampled=None):
 
 
 def init_db(var_dir):
+    if _candidate.get() is not None:
+        _session_sample()
+        if Path(var_dir).resolve()!=_candidate.get()['runtime'].resolve():
+            raise ClockFault('QUEUE_SESSION_STORAGE_MISMATCH')
     with core.database(var_dir) as conn:
         apply_schema(conn); initialize_state(conn)
 
@@ -212,6 +288,7 @@ def compare(state, observed):
     """Fixed initial anchor AND latest sample prevent gradual drift bypass."""
     observed = _validate_sample(observed)
     if state['status'] != 'HEALTHY': raise ClockFault('QUEUE_CLOCK_RECOVERY_REQUIRED', observed)
+    session_mode=observed['clock_kind']=='SESSION_HELD'
     for reference in (state['anchor'], state['last']):
         if reference['domain_sha256'] != observed['domain_sha256'] or reference['clock_kind'] != observed['clock_kind']:
             raise ClockFault('QUEUE_CLOCK_DOMAIN_CHANGED', observed)
@@ -220,7 +297,7 @@ def compare(state, observed):
         if mono_delta < 0: raise ClockFault('QUEUE_CLOCK_MONOTONIC_REGRESSION', observed)
         # Small negative wall increments within sampling uncertainty are covered
         # by the same fixed drift tolerance; lease deadlines remain monotonic.
-        if abs(wall_delta - mono_delta) > TOLERANCE_NS:
+        if not session_mode and abs(wall_delta - mono_delta) > TOLERANCE_NS:
             raise ClockFault('QUEUE_CLOCK_WALL_DRIFT', observed)
     return observed
 
@@ -230,7 +307,16 @@ def check(conn, sampled=None):
     state = read_state(conn)
     if state is None: raise ClockFault('QUEUE_CLOCK_UNINITIALIZED')
     observed = compare(state, _sample(sampled))
+    if observed['clock_kind']=='SESSION_HELD':_session_storage(conn)
     return {'state': state, 'sample': observed}
+
+
+def _session_storage(conn):
+    _session_sample()
+    rows=conn.execute('PRAGMA database_list').fetchall()
+    main=next((r[2] for r in rows if r[1]=='main'),None)
+    if not main or Path(main).resolve().parent!=_candidate.get()['runtime'].resolve():
+        raise ClockFault('QUEUE_SESSION_STORAGE_MISMATCH')
 
 
 def _writer_session(conn):
@@ -336,7 +422,7 @@ def diagnose(var_dir):
             count = conn.execute("SELECT COUNT(*) FROM jobs WHERE status IN ('RUNNING','CANCEL_REQUESTED')").fetchone()[0]
             try:
                 observed = _sample(None)
-                compare(state, observed)
+                check(conn, sampled=observed)
                 _active_proofs(conn, state, observed)
                 reason = None
             except ClockFault as exc:
@@ -381,7 +467,7 @@ def validate_lease(conn, job, *, sampled=None):
         raise HTTPException(409, {'code': 'STALE_LEASE', 'message': '任务已不处于活动租约状态。'})
     checked = check(conn, sampled); observed = checked['sample']
     p = _proof(conn, job, checked['state'], observed)
-    if observed['mono_ns'] >= p['deadline_ns']:
+    if observed['clock_kind']!='SESSION_HELD' and observed['mono_ns'] >= p['deadline_ns']:
         raise HTTPException(409, {'code': 'STALE_LEASE', 'message': '单调租约已到期，禁止旧worker提交或续租。'})
     return p
 
@@ -397,12 +483,16 @@ def renew_lease(conn, job, *, seconds=45, sampled=None):
 
 def expired_jobs(conn, *, sampled=None):
     checked = check(conn, sampled)
-    return [job for job, proof in _active_proofs(conn, checked['state'], checked['sample']) if checked['sample']['mono_ns'] >= proof['deadline_ns']]
+    proofs=_active_proofs(conn, checked['state'], checked['sample'])
+    if checked['sample']['clock_kind']=='SESSION_HELD':return []
+    return [job for job, proof in proofs if checked['sample']['mono_ns'] >= proof['deadline_ns']]
 
 
 def recover_epoch(conn, *, expected_epoch, actor, reason, evidence, sampled=None):
     """Trusted offline approval only; caller invalidates executions in same txn."""
     state = read_state(conn)
+    if _candidate.get() is not None or state and (state.get('anchor') or {}).get('clock_kind')=='SESSION_HELD':
+        raise ClockFault('QUEUE_SESSION_RECOVERY_UNPROVEN')
     if state is None or state['status'] != 'RECOVERY_REQUIRED' or state['epoch'] != expected_epoch:
         raise ClockFault('QUEUE_CLOCK_RECOVERY_STALE')
     if conn.execute("SELECT 1 FROM jobs WHERE status IN ('RUNNING','CANCEL_REQUESTED') LIMIT 1").fetchone():

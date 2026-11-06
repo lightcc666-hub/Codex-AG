@@ -1,0 +1,24 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________ test_candidate_cannot_use_explicit_legacy_sample _______________
+
+tmp_path = PosixPath('/workspace/cont54-runs/queue-session-review-20261106/legacy-pytest/test_candidate_cannot_use_expl0')
+
+    def test_candidate_cannot_use_explicit_legacy_sample(tmp_path):
+        with bound(tmp_path) as (root,services):
+            qc.init_db(root)
+            legacy_sample=qc.sample()
+            with qc.candidate_session(services),core.database(root) as c:
+>               with pytest.raises(qc.ClockFault):qc.check(c,sampled=legacy_sample)
+E               Failed: DID NOT RAISE <class 'apps.api.queue_clock.ClockFault'>
+
+tests/test_independent_queue_session.py:65: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_queue_session.py::test_candidate_cannot_use_explicit_legacy_sample
+1 failed, 5 deselected, 1 warning in 0.16s
