@@ -114,3 +114,5 @@ CLI 参数JSON示例：`{"name":"历史研究","strategy":"equal_weight","fee_mo
 每份新报告保存规则版本、日期区间、来源、费率表、处理方式及SHA256。旧文件不改写，旧报告仍按嵌入的原参数、源码摘要和费用说明解释；选择旧模式可对照重算，但应另存新文件，不能冒称与旧源码所有行为完全相同。
 
 来源：[财政部2008年单边征收说明](https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/200809/t20080919_76432.htm)、[税务机关2023年减半公告](https://shanghai.chinatax.gov.cn/zcfw/zcfgk/yhs/202308/t468451.html)、[上交所2015年收费调整答问](https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20150912_3988866.shtml)、[武汉金融主管部门网站转载2022年调整报道](https://jrj.wuhan.gov.cn/ynzx_57/xwzx/202204/t20220429_1964160.shtml)、[证监会关于佣金含过户费的个案](https://www.csrc.gov.cn/csrc/c105938/c905d6f8c17234a5e8c17e41de0d05e8f/content.shtml)。2022来源是政府网站转载《金融时报》引述中国结算通知，未取得中国结算原网页，不将转载写成直接核验原件；个案也不能证明所有券商均采用包含方式。
+
+准备主数据有困难时，使用窗口中的待填写模板入口，按[主数据与日历准备说明](REFERENCE_PREPARATION.md)补齐事实后本地检查。模板不会自动填写历史事实或许可。

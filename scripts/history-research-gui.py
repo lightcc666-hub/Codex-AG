@@ -22,6 +22,10 @@ class HistoryWindow:
         ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。',wraplength=850).pack(anchor='w',pady=10)
         for key,label,limit in FILES:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
+        reference_button=ttk.Button(frame,text='还没有主数据文件？生成待填写模板',command=self.reference_template)
+        reference_button.pack(anchor='w',pady=5);self.controls.append((reference_button,'normal'))
+        reference_check=ttk.Button(frame,text='检查已选择的主数据字段',command=self.check_reference)
+        reference_check.pack(anchor='w',pady=5);self.controls.append((reference_check,'normal'))
         wizard=ttk.Button(frame,text='还没有声明文件？填写中文声明向导',command=self.declarations)
         wizard.pack(anchor='w',pady=5);self.controls.append((wizard,'normal'))
         for key,label in [('name','报告名称'),('initial_cash','研究初始资金（元，不是实际入金）'),('holding_days','持有周期（1—252 个交易日）')]:self.row(frame,key,label)
@@ -47,6 +51,39 @@ class HistoryWindow:
         for variable in self.variables.values():variable.trace_add('write',self.changed)
         root.protocol('WM_DELETE_WINDOW',self.close)
         root.after(100,self.poll)
+    def check_reference(self):
+        if self.flow.active is not None:return
+        from apps.api.reference_preparation import check
+        try:
+            with Path(self.variables['reference'].get()).open('rb') as handle:raw=handle.read(4*1024*1024+1)
+            if not 0<len(raw)<=4*1024*1024:raise ValueError('INPUT_SIZE')
+            result=check(raw)
+            if result['valid_structure']:
+                self.status.set('主数据结构通过；不代表许可或时点真实性通过。请继续声明及研究检查。')
+            else:
+                rows='；'.join(e['field']+'：'+e['message'] for e in result['errors'][:5])
+                self.status.set(f'主数据待修正，共{result["error_count"]}项（先显示5项）：'+rows)
+        except Exception:
+            self.status.set('无法检查主数据：请选择不超过4MiB的完整JSON文件，核对格式和读取权限。')
+
+    def reference_template(self):
+        if self.flow.active is not None:return
+        from tkinter import simpledialog,filedialog,messagebox
+        from apps.api.reference_preparation import save_template
+        values=[]
+        for label in ('覆盖起日 YYYY-MM-DD','覆盖止日 YYYY-MM-DD','证券代码，英文逗号分隔，例如 SH.600000,SZ.000001'):
+            value=simpledialog.askstring('生成待填写模板',label,parent=self.root)
+            if value is None:return
+            values.append(value.strip())
+        output=filedialog.asksaveasfilename(parent=self.root,title='保存新的待填写主数据模板',defaultextension='.json',confirmoverwrite=False)
+        if not output:return
+        try:
+            result=save_template(output,*values)
+            self.status.set(f'已生成待填写模板（{result["calendar_rows"]} 条日历）：{output}。不能直接研究；请按 docs/REFERENCE_PREPARATION.md 补齐证据。')
+            messagebox.showinfo('模板尚不可使用','开休市、历史名称/状态、可用时点及许可均未代填。请按说明编辑并检查；生成模板不会自动选中或授权它。',parent=self.root)
+        except Exception:
+            self.status.set('模板未生成：请核对日期、沪深主板代码及新输出位置。既有文件不会覆盖。')
+
     def declarations(self):
         if self.flow.active is not None:return
         DeclarationWindow(self)
