@@ -22,11 +22,22 @@ def read(path, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for field in ('sample','reference','license-evidence','declaration','config','output'):
-        parser.add_argument('--'+field, required=True)
+    for field in ('sample','reference','license-evidence','declaration','config'):
+        parser.add_argument('--'+field)
+    parser.add_argument('--output', required=True, help='新报告文件；不得已存在')
+    parser.add_argument('--example', action='store_true', help='使用附带自编合成样本与固定研究参数，无需指定五个输入文件')
     parser.add_argument('--confirm-self-authored-research', action='store_true')
     args = parser.parse_args()
     try:
+        fields = ('sample','reference','license_evidence','declaration','config')
+        if args.example:
+            if any(getattr(args, field) is not None for field in fields):
+                raise ValueError('EXAMPLE_INPUT_CONFLICT')
+            base = Path(__file__).resolve().parents[1] / 'examples/offline-research'
+            for field, name in zip(fields, ('sample.json','reference.json','license.txt','declaration.json','config.json')):
+                setattr(args, field, base / name)
+        elif any(getattr(args, field) is None for field in fields):
+            raise ValueError('RESEARCH_INPUTS_REQUIRED')
         if Path(args.output).exists() or Path(args.output).is_symlink():
             raise ValueError('OUTPUT_EXISTS')
         result = research(read(args.sample,5*1024*1024), read(args.reference,4*1024*1024),
@@ -37,12 +48,20 @@ def main():
             raise ValueError('REPORT_SIZE_LIMIT')
         io.write_new(args.output,result)
         print(json.dumps({'status':'COMPLETED','result_sha256':result['result_sha256'],
-                          'effective_forward_days':0,'live_enabled':False}))
+                          'effective_forward_days':0,'live_enabled':False,
+                          'message':'合成研究已完成；报告包含参数、净值、模拟成交与对照，不代表市场收益或前向观察',
+                          'sessions':len(result['result']['equity_curve']),
+                          'simulated_trades':len(result['result']['trades'])},ensure_ascii=False))
         return 0
     except Exception as exc:
         code = str(exc) if isinstance(exc,ValueError) else ''
         if not code.isupper() or len(code)>80:code = 'OFFLINE_RESEARCH_REJECTED'
-        print(json.dumps({'status':'FAILED','error_code':code,'live_enabled':False}))
+        messages = {'OUTPUT_EXISTS':'输出已存在，请选择新文件名；旧报告未覆盖',
+                    'EXAMPLE_INPUT_CONFLICT':'附带样本模式不能同时指定输入文件；自定义研究请去掉 --example',
+                    'RESEARCH_INPUTS_REQUIRED':'请使用 --example，或完整指定五个输入文件',
+                    'RESEARCH_PERMISSION_REQUIRED':'请明确添加 --confirm-self-authored-research 确认本次合成研究'}
+        print(json.dumps({'status':'FAILED','error_code':code,'live_enabled':False,
+                          'message':messages.get(code,'研究未完成；请保留错误码并核对输入、依赖及输出目录')},ensure_ascii=False))
         return 2
 
 

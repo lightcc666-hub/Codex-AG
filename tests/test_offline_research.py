@@ -61,3 +61,25 @@ def test_future_revisions_do_not_change_earlier_decisions():
     rows.append(revision);values[0]=json.dumps(rows).encode();values[3]['sample_sha256']=digest(values[0])
     second=research(*values,config,'SELF_AUTHORED_SYNTHETIC_RESEARCH')
     assert first['result']==second['result']
+
+
+def test_bundled_example_from_other_directory_and_safe_retry(tmp_path):
+    script=Path(__file__).resolve().parents[1]/'scripts/offline-research.py'
+    runtime=tmp_path/'must-not-exist';output=tmp_path/'中文报告.json'
+    command=[sys.executable,str(script),'--example','--output',str(output)]
+    env=dict(os.environ,ASHARE_VAR_DIR=str(runtime))
+    denied=subprocess.run(command,cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    assert denied.returncode==2 and json.loads(denied.stdout)['error_code']=='RESEARCH_PERMISSION_REQUIRED'
+    assert not output.exists()
+    approved=command+['--confirm-self-authored-research']
+    done=subprocess.run(approved,cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    assert done.returncode==0,done.stdout+done.stderr
+    summary=json.loads(done.stdout);report=json.loads(output.read_text())
+    assert summary['sessions']==80 and summary['simulated_trades']>0
+    assert '合成研究已完成' in summary['message'] and not report['account_created']
+    original=output.read_bytes()
+    duplicate=subprocess.run(approved,cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    assert duplicate.returncode==2 and json.loads(duplicate.stdout)['error_code']=='OUTPUT_EXISTS'
+    conflict=subprocess.run(approved+['--config','missing'],cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    assert conflict.returncode==2 and json.loads(conflict.stdout)['error_code']=='EXAMPLE_INPUT_CONFLICT'
+    assert output.read_bytes()==original and not runtime.exists()

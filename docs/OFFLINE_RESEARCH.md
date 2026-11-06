@@ -9,16 +9,18 @@
 在仓库根目录，Windows PowerShell（输出文件必须不存在）：
 
 ```powershell
-.\.venv\Scripts\python.exe scripts/offline-research.py --sample examples/offline-research/sample.json --reference examples/offline-research/reference.json --license-evidence examples/offline-research/license.txt --declaration examples/offline-research/declaration.json --config examples/offline-research/config.json --output offline-report.json --confirm-self-authored-research
+.\.venv\Scripts\python.exe scripts/offline-research.py --example --output offline-report.json --confirm-self-authored-research
 ```
 
 Linux将开头换成`.venv/bin/python`，其余参数相同。`--confirm-self-authored-research`表示明确允许本次自有合成研究，不能用来声明供应商已授权。原件摘要必须与声明一致；本例均为软件自编数据，不是真实交易日历/行情。
 
 返回0表示新报告已写入，2表示拒绝或失败。已有输出不会被覆盖，改用另一个输出名。输出目录应已存在、由你控制，并支持临时文件及硬链接发布；文件系统不支持时失败，不会降低写入保护。没有服务运行，无需执行stop。
 
+`--example` 固定使用仓库附带的五个输入文件，不能同时传入自定义文件。输出含中文说明、样本会话数和模拟成交数。完整首次运行与交付边界见[研究版快速开始](RESEARCH_QUICKSTART.md)。
+
 ## 调整实验与读报告
 
-可复制config.json并改变`strategy`（momentum、equal_weight、cash）、`initial_cash`、`lookback`、`top_n`、`holding_days`以及既有成本参数。货币与比率用普通十进制字符串，禁止科学计数法；未知配置字段、dataset_id和configuration_version_id被拒绝。每次使用新的报告文件名。
+自定义研究去掉 `--example`，完整指定 `--sample`、`--reference`、`--license-evidence`、`--declaration`、`--config`。可复制config.json并改变`strategy`（momentum、equal_weight、cash）、`initial_cash`、`lookback`、`top_n`、`holding_days`以及既有成本参数。货币与比率用普通十进制字符串，禁止科学计数法；未知配置字段、dataset_id和configuration_version_id被拒绝。每次使用新的报告文件名。
 
 报告`configuration`是实际参数，`result.metrics`为统计，`result.equity_curve`为每日净值，`result.trades`为模拟成交，`result.blocked_events`为受阻原因；`cash_baseline`和`equal_weight_baseline`是对照。`inspection.bindings`与`identity`记录原件摘要和计算版本，`result_sha256`是结果摘要。
 

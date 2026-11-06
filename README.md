@@ -14,6 +14,8 @@
 
 先运行 `py -3.12 scripts/manage.py check`（Windows）或 `python3 scripts/manage.py check`（Linux）。检查不安装、不启动服务、不读令牌或修改运行数据；缺依赖时用安装后的 `.venv` Python 重跑。退出码2表示仍有阻塞，0仅表示本机前置条件通过，仍需启动后的 `diagnose` 与实际用户旅程验收。
 
+首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。
+
 ## 安装与启动
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。
