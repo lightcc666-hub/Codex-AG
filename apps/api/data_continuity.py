@@ -353,6 +353,18 @@ def run_detail(run_id: str, request: Request):
     return {**public_run(var, run), 'receipts': [x for x in records(var, 'page_receipts') if x['run_id'] == run_id], 'attempts': [x for x in records(var, 'page_attempts') if x['run_id'] == run_id], 'publication_receipt': read(var, 'page_publication_receipts', run_id, optional=True)}
 
 
+@router.get('/data/paged-runs/{run_id}/receipt-audit')
+def audit_manual_receipts(run_id: str, request: Request):
+    """Read-only diagnostic in the existing API owner, never forward admission."""
+    if not re.fullmatch(r'pagerun_[a-f0-9]{32}', run_id) or request.query_params:
+        fail('RECEIPT_AUDIT_REQUEST_INVALID', '仅接受既有运行 ID；审计截止时间由服务端确定', 422)
+    from .shadow_receipt_readiness import inspect_manual_receipts
+    checked_at = now()
+    result = inspect_manual_receipts(request.app.state.var_dir, run_id, decision_at=checked_at)
+    return {**result, 'checked_at': checked_at,
+            'message': '仅核验本地接收绑定，不证明许可或真实前向；有效日增量为零'}
+
+
 class PageInput(Strict):
     input_cursor: str = Field(min_length=1, max_length=128)
     format: Literal['csv', 'json', 'parquet']

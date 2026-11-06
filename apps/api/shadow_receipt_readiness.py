@@ -2,7 +2,7 @@
 
 This checks persisted byte/receipt bindings, not provider authority. It neither
 creates a new receipt store nor exposes rows from published research datasets.
-No API route or shadow runtime calls this diagnostic.
+The managed API exposes manual diagnostics; shadow runtime never treats them as admission.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from fastapi import HTTPException
 
 from . import data, data_continuity as paging, raw_inputs, raw_normalization
 from .core import digest, account_coordinator
-from .workbench_writer import WriterUnavailable
+from .workbench_writer import WriterUnavailable, require_owner
 
 
 def inspect_synthetic_receipts(var_dir, run_id, *, decision_at):
@@ -118,6 +118,7 @@ def _inspect_receipts(var_dir, run_id, *, decision_at, manual):
         # Defense-in-depth against unexpected local changes. No subsequent
         # consumer may treat this completed diagnostic as a permission token.
         final_run, final_source = eligible_snapshot()
+        require_owner(root)
         require(digest(final_run) == run_hash and digest(final_source) == source_hash, 'INGESTION_CHANGED_DURING_INSPECTION')
     except WriterUnavailable:
         errors.add('INGESTION_OWNER_UNAVAILABLE')

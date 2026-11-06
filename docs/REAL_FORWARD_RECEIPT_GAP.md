@@ -23,9 +23,19 @@
   --decision-at '2026-11-06T18:00:00+08:00'
 ```
 
-截止时间必须是要诊断的实际时点，不要照抄示例作为历史证据。命令只打印审计 JSON，不初始化目录、不接收文件、不发布数据集、不创建账户、不连接网络。读取时占用既有协调锁，因此须在应用所有权允许的场景运行；锁冲突不能强制清除。受管库的 `.workbench-writer.lock` 标记是永久边界：独立 CLI 不取得 RuntimeWriter，因此即使停止应用也会以 `INGESTION_OWNER_UNAVAILABLE` 拒绝。当前 CLI 成功路径仅为未标记的既有接收库/隔离测试库；受管库只能由持有同进程所有权的代码调用核验函数，尚无面向用户的受管 API 审计入口，不能宣称完整生产接线。退出 0 仅表示绑定检查通过；输出固定 `real_data_authorization=UNVERIFIED`、`real_shadow_start=BLOCKED`、`effective_day_increment=0`、`live_permission=false`。没有启用开关或生产路由。
+截止时间必须是要诊断的实际时点，不要照抄示例作为历史证据。命令只打印审计 JSON，不初始化目录、不接收文件、不发布数据集、不创建账户、不连接网络。读取时占用既有协调锁，因此须在应用所有权允许的场景运行；锁冲突不能强制清除。受管库的 `.workbench-writer.lock` 标记是永久边界：独立 CLI 不取得 RuntimeWriter，因此即使停止应用也会以 `INGESTION_OWNER_UNAVAILABLE` 拒绝。当前 CLI 成功路径仅为未标记的既有接收库/隔离测试库；受管库只能由持有同进程所有权的代码调用核验函数，现已提供下述受管 API 审计入口，但仍不是完整真实观察接线。退出 0 仅表示绑定检查通过；输出固定 `real_data_authorization=UNVERIFIED`、`real_shadow_start=BLOCKED`、`effective_day_increment=0`、`live_permission=false`。没有真实运行启用开关；受管应用仅提供下述只读诊断路由。
 
 逐行绑定包含原件、来源版本和事件、页回执、规范化行、转换器摘要及声明/服务端/有效可用时间；不会回写上传的历史 ingested_at。来源撤回后恢复会改变事件，旧运行仍不可复用。原件损坏、摘要不符、截止早于接收、缺页、父快照关联、已发布或发布中运行均拒绝。拒绝已发布数据是为了保留现有受保护研究数据访问边界。
+
+## 受管应用内部只读 API
+
+运行中的本地工作台可调用 `GET /api/v1/data/paged-runs/{run_id}/receipt-audit`，使用已有 Bearer 身份令牌。可从既有 `GET /api/v1/data/paged-runs` 列表取得运行 ID。无需停止应用，不运行独立 CLI，不接管库；不新增凭据。此轮提供 API 和 OpenAPI 文档入口，尚未增加前端按钮。
+
+沿用分页运行读取权限：owner/researcher/viewer 可读；后台 research_worker、library_worker、evaluator 不可读。这是单用户本地工作台的共享角色模型，不是多租户逐用户数据隔离。不能以角色令牌推断拥有外部数据使用权。
+
+不接受查询参数；截止时间取服务端当前时间，库路径取当前应用实例。成功响应 `HTTP 200` 是诊断完成；必须检查 `binding_checks_passed`，不能仅凭状态码认定绑定有效。证据缺失、损坏、已发布或所有权不可核验时仍返回诊断 JSON，`binding_checks_passed=false`、空 `row_bindings`、稳定错误码。无效请求为 422、缺失或伪造身份为 401、无权角色为 403。无论绑定检查是否通过，真实启动都 BLOCKED、有效日增量 0。受管发布恢复门禁仍由既有安全中间件检查。
+
+函数进入及返回结果之前核查应用所有权，并在既有接收/来源治理协调锁内检查，避免读取中所有者失效仍返回通过。没有写审计数据库、发布快照或新增接收记录。独立 CLI 的所有权限制保持原样。
 
 合成专用入口没有扩大权限，仍拒绝 MANUAL_FILE。人工入口也接受明确合成的人工测试文件，但结果不构成真实来源证明。此入口是现有接收库审计工具，不是另一个数据存储或独立观察系统。
 
