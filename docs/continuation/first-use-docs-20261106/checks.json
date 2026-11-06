@@ -1,0 +1,57 @@
+{
+  "baseline": "c39a759e11e651f3c097bc58edb0b7675d227923",
+  "scope": "Linux read-only readiness and local documentation link checks; no service or browser",
+  "checks": [
+    {
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "scripts/manage.py",
+        "check",
+        "--mode",
+        "offline-research"
+      ],
+      "exit_code": 0,
+      "seconds": 0.093,
+      "stdout": "首次使用检查：OFFLINE_RESEARCH_PREREQUISITES_PRESENT\n[PASS] project_venv: 检查必须使用启动脚本实际调用的项目 .venv\n[PASS] python: 3.12.14\n[PASS] python_dependencies: 锁定依赖版本一致\n[PASS] offline_inputs: 离线入口及附带文件存在；原件摘要与许可仍在实际计算时核验\n下一步：使用 offline-research.py --example --output 新报告.json --confirm-self-authored-research；不启动工作台\n边界：此检查核对离线依赖与附带合成样例；自供历史研究还须独立许可声明和主数据，不需要Node或队列\n边界：Windows原生执行未验收；检查通过不是平台验收\n边界：不创建账户、不迁移旧数据、不接真实行情或实盘\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "scripts/manage.py",
+        "check",
+        "--mode",
+        "workbench"
+      ],
+      "exit_code": 0,
+      "seconds": 0.322,
+      "stdout": "首次使用检查：LOCAL_PREREQUISITES_PRESENT\n[PASS] project_venv: 检查必须使用启动脚本实际调用的项目 .venv\n[PASS] python: 3.12.14\n[PASS] python_dependencies: 锁定依赖版本一致\n[PASS] frontend_build: 发现构建入口和JS资源（未做浏览器验收）\n[PASS] queue_clock: 本机队列时钟探测通过；未启动任务或恢复时钟\n下一步：bash scripts/start.sh\n下一步：启动后运行 .venv/bin/python scripts/manage.py diagnose，确认 API 与 worker 均健康。\n下一步：在已授权的本机浏览器打开 http://127.0.0.1:8000，使用启动控制台令牌登录，进入“首次试用”。\n边界：未验证 Windows 真机或浏览器\n边界：未核验已有运行库恢复状态；启动后仍须 diagnose\n边界：未接入原线程未推送成果\n边界：真实行情、真实观察与实盘未获准\n",
+      "stderr": ""
+    }
+  ],
+  "local_link_count": 51,
+  "missing_links": [],
+  "runtime_top_level_metadata_unchanged": true,
+  "changed_tracked_paths": [
+    "README.md",
+    "docs/FIRST_USE_STATUS.md",
+    "docs/RESEARCH_QUICKSTART.md",
+    "docs/SHADOW_UNRESOLVED_RECOVERY.md"
+  ],
+  "document_sha256": {
+    "README.md": "28d8232f0b00fab55330ea077039f8fed4fb0d4afce5cb7914021ac0767775ba",
+    "docs/RESEARCH_QUICKSTART.md": "c16a33d78a3cd847479684268490f6ce0cf88ba2142ef4fe2d03f38a6d26ae2f",
+    "docs/FIRST_USE_STATUS.md": "f97a8750b5a19a5c53a8bee733775abb8663567d173fbe7d49d3dedecb6ee35a",
+    "docs/SHADOW_UNRESOLVED_RECOVERY.md": "03c1578138d3e95e58e78d4325dabe9e61bbab0224daf3c3fe1c7594a00ff84e"
+  },
+  "free_before_bytes": 1217576960,
+  "free_before_evidence_bytes": 1217576960,
+  "limits": [
+    "no install/build/full regression",
+    "no Windows native or browser validation",
+    "no provider/account/trading access",
+    "no remote query or push"
+  ]
+}

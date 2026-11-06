@@ -1,6 +1,6 @@
-# A股量化研究与交易系统 · v0.54.0-rc.1（候选；验收与发布状态见 [CONT54 检查点](docs/continuation/cont54/CHECKPOINT.md)）
+# A股量化研究与交易系统 · CONT54 独立续作（当前状态见[研究版快速开始](docs/RESEARCH_QUICKSTART.md)）
 
-本版新增有界研究变更控制：真实差异与依赖图、固定报告费用口径重算、已发表候选离线重验及指定对象的开发期研究评价批准/撤销。最终通过与发布以检查点和独立验收记录为准；上一已发布基线为 [v0.53.0-rc.1](docs/continuation/cont53/CHECKPOINT.md)。
+历史基础 v0.54.0-rc.1 新增有界研究变更控制，验收与当时发布状态见 [CONT54 检查点](docs/continuation/cont54/CHECKPOINT.md)；此前基线为 [v0.53.0-rc.1](docs/continuation/cont53/CHECKPOINT.md)。这些历史记录不等于当前续作已发行或全量验收。
 
 # 衡川 · A股量化研究工作台
 
@@ -10,13 +10,13 @@
 
 ## 首次使用：先检查当前代码能否运行
 
-本续作仍基于旧基线，未包含原线程尚未推送的安装与 Windows 时钟修复。**当前 Windows 队列时钟存在明确代码阻塞，不能把下方 PowerShell 脚本视为已经可用的 Windows 安装包。** [当前可用性与两条最短路径](docs/FIRST_USE_STATUS.md)。
+本续作未合入原线程未迁出的17个提交。**Windows 完整工作台仍关闭；离线历史研究有独立入口，但尚未原生验收。** 当前功能、精确核查基线与保存状态见[研究版快速开始](docs/RESEARCH_QUICKSTART.md)；下方 CONT 检查点均只证明各自版本。
 
-先运行 `py -3.12 scripts/manage.py check`（Windows）或 `python3 scripts/manage.py check`（Linux）。检查不安装、不启动服务、不读令牌或修改运行数据；缺依赖时用安装后的 `.venv` Python 重跑。退出码2表示仍有阻塞，0仅表示本机前置条件通过，仍需启动后的 `diagnose` 与实际用户旅程验收。
+完成下方安装后，用项目 Python 检查所选入口：Windows 离线研究为 `.venv\Scripts\python.exe scripts/manage.py check --mode offline-research`；Linux 工作台为 `.venv/bin/python scripts/manage.py check`。检查不安装、不启动服务、不读令牌或修改运行数据。退出码2表示仍有阻塞；0只表示前置条件通过，不证明 Windows、浏览器或真实数据可用。Linux 工作台启动后还需 `diagnose` 及实际用户旅程验收。
 
 首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。 用户历史文件已有[中文桌面操作入口](docs/USER_HISTORY_RESEARCH.md)：Windows 可显式启动 `scripts/start-history-research.cmd`，原生图形体验尚待实机验收，不启动完整工作台。
 
-需要前台持续监督的独立合成试验，可参阅[持续监督模式](docs/PERSISTENT_SUPERVISION.md)。该模式停止后保留未获进程树退出证明的记录，禁止自动重启；不是普通研究入口的默认替换。
+Linux 工作台的“日线影子运行”已有[三个协议的中文向导与持续监督合成策略入口](docs/SHADOW_UNRESOLVED_RECOVERY.md#从中文界面创建持续监督合成策略)。这是受限的合成逐日计算；创建、重试都需明确确认，真实观察日为0。另有开发用[API/worker 持续监督启动模式](docs/PERSISTENT_SUPERVISION.md)，它不是该功能的启动前提，不能替代普通 `start.sh`。
 
 ## 安装与启动
 
@@ -32,15 +32,14 @@ Windows PowerShell：
 .\scripts\start.ps1 -Mode OfflineResearch -OutputPath offline-report.json -ConfirmSyntheticResearch
 ```
 
-Linux：
+Linux（`python3 --version` 必须为3.12，且已有 Node 24 及 Corepack；安装器固定调用 `python3`，仅有 `python3.12` 命令不足以满足它。安装命令仅用于没有 `.venv` 的全新检出目录，已有环境只检查）：
 
 ```bash
-# 如果尚无 corepack，请先 npm install -g corepack
 bash scripts/install.sh
-bash scripts/start.sh
+# 然后按“研究版快速开始”选择新的本地运行目录、检查并启动
 ```
 
-上述 Linux 启动脚本会同时启动 API 与独立研究 worker，在本机控制台显示登录令牌。浏览器打开 `http://127.0.0.1:8000` 并粘贴令牌。令牌仅保存在当前浏览器会话；勿分享 `var/auth_tokens.json`。数据默认存于项目 `var/`，可用 `ASHARE_VAR_DIR` 指向独立本地目录。
+Linux 的 `scripts/start.sh` 会启动 API 与独立研究 worker，在本机控制台显示登录令牌。首次运行请按[快速开始](docs/RESEARCH_QUICKSTART.md#需要中文工作台实验与模拟账户)显式选择新目录；默认 `var/` 若含旧未受管数据库，会被安全拒绝，不删除旧文件或补造标记绕过。用户在自己的浏览器打开 `http://127.0.0.1:8000` 并粘贴令牌；勿分享令牌或运行目录内的 `auth_tokens.json`，不要开放外部监听。
 
 离线命令不留后台进程，无需停止。Linux工作台停止进程：运行 `bash scripts/stop.sh`。这与界面中“停止新增风险”不同；后者是持久业务状态，重启不会解除。
 
