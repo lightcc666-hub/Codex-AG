@@ -1,0 +1,160 @@
+"""Linux synthetic computation over bounded pipes; API remains the sole publisher.
+
+Trusted project code, not an OS sandbox. Root exit never proves descendant exit.
+No database/runtime import, vendor access or recovery authority in the worker.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+LIMIT=32*1024*1024
+TIMEOUT_SECONDS=30
+PROTOCOL='synthetic-shadow-compute-v1'
+
+
+class ComputeUnresolved(Exception):
+    def __init__(self,evidence):
+        self.evidence=evidence
+        super().__init__('SHADOW_COMPUTE_OUTCOME_UNRESOLVED')
+
+
+def encoded(value):
+    raw=json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()
+    if len(raw)>LIMIT:raise ValueError('COMPUTE_MESSAGE_LIMIT')
+    return raw
+
+
+def sha(value):return hashlib.sha256(encoded(value)).hexdigest()
+
+
+def _send(fd,raw,deadline):
+    os.set_blocking(fd,False)
+    offset=0
+    while offset<len(raw):
+        remaining=deadline-time.monotonic()
+        if remaining<=0 or not select.select([],[fd],[],remaining)[1]:raise TimeoutError()
+        try:offset+=os.write(fd,raw[offset:offset+65536])
+        except BlockingIOError:continue
+
+
+def _receive(fd,deadline):
+    raw=bytearray()
+    while True:
+        remaining=deadline-time.monotonic()
+        if remaining<=0 or not select.select([fd],[],[],remaining)[0]:raise TimeoutError()
+        block=os.read(fd,min(65536,LIMIT+2-len(raw)))
+        if not block:raise ValueError('COMPUTE_PIPE_CLOSED')
+        raw.extend(block)
+        if len(raw)>LIMIT+1:raise ValueError('COMPUTE_MESSAGE_LIMIT')
+        if b'\n' in raw:
+            if not raw.endswith(b'\n') or raw.count(b'\n')!=1:raise ValueError('COMPUTE_MESSAGE_FRAMING')
+            return json.loads(raw)
+
+
+def _validate_result(result,operation,payload):
+    from .core import digest
+    from .shadow_admission import require_synthetic_result
+    require_synthetic_result(result)
+    previous=payload.get('previous')
+    mode=payload['mode'] if operation=='advance' else previous['mode']
+    if (result.get('state_sha256')!=digest({k:v for k,v in result.items() if k!='state_sha256'}) or
+            result.get('business_date')!=payload['session_date'] or result.get('mode')!=mode or
+            result.get('strategy_version')!=payload['frozen']['strategy_version'] or
+            result.get('frozen_sha256')!=digest(payload['frozen']) or
+            result.get('reconciliation',{}).get('status')!='EXACT' or
+            result.get('observation_state')!=('OBSERVED' if operation=='advance' else 'MISSING_SESSION_RECONCILED_NO_DECISION')):
+        raise ValueError('COMPUTE_STATE_BINDING')
+    for key,identifier in (('canonical_ledger','event_id'),('canonical_fills','fill_id')):
+        values=result[key]
+        if not isinstance(values,list) or len(values)!=len({v[identifier] for v in values}):raise ValueError('COMPUTE_DUPLICATE_FACT')
+        if previous is not None and values[:len(previous[key])]!=previous[key]:raise ValueError('COMPUTE_PREFIX_CHANGED')
+    if previous is not None and result['risk_observations'][:len(previous['risk_observations'])]!=previous['risk_observations']:
+        raise ValueError('COMPUTE_RISK_PREFIX_CHANGED')
+
+
+def execute(operation,payload,binding,started):
+    """Fixed executable/code only; no caller-selected command, path, env or timeout."""
+    if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
+    if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
+    request={'protocol':PROTOCOL,'nonce':uuid.uuid4().hex,'operation':operation,'payload':payload,'binding':binding}
+    raw=encoded(request)+b'\n';request_sha=sha(request)
+    evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':PROTOCOL,'request_sha256':request_sha,
+              'binding':binding,'root_exited':False,'tree_exit_proven':False,'recovery_allowed':False}
+    child=None;deadline=time.monotonic()+TIMEOUT_SECONDS
+    # No inherited runtime location, bearer tokens, PYTHONPATH or external client configuration.
+    env={'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','PYTHONIOENCODING':'utf-8'}
+    try:
+        with tempfile.TemporaryDirectory(prefix='synthetic-shadow-compute-') as working:
+            child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker'],
+                cwd=working,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True)
+            evidence['pid']=child.pid
+            _send(child.stdin.fileno(),raw,deadline)
+            ready=_receive(child.stdout.fileno(),deadline)
+            expected={'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':child.pid}
+            if ready!=expected:raise ValueError('COMPUTE_READY_BINDING')
+            # Persist the actual root binding under the original API owner/fence before GO.
+            started(dict(evidence))
+            _send(child.stdin.fileno(),encoded({'state':'GO','request_sha256':request_sha})+b'\n',deadline)
+            child.stdin.close()
+            response=_receive(child.stdout.fileno(),deadline)
+            child.wait(timeout=max(.001,deadline-time.monotonic()))
+            evidence.update(root_exited=True,exit_code=child.returncode)
+            if child.returncode!=0:raise ValueError('COMPUTE_CHILD_FAILED')
+            if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
+                    response['state']!='RESULT' or response['protocol']!=PROTOCOL or
+                    response['request_sha256']!=request_sha or response['binding']!=binding or
+                    response['result_sha256']!=sha(response['result'])):raise ValueError('COMPUTE_RESULT_BINDING')
+            _validate_result(response['result'],operation,payload)
+            evidence['result_sha256']=response['result_sha256']
+            return response['result'],evidence
+    except Exception as exc:
+        if child is None:raise
+        evidence['failure_kind']=type(exc).__name__ # no exception text / paths / input disclosure
+        raise ComputeUnresolved(evidence) from None
+    finally:
+        if child is not None:
+            cleanup=[]
+            try:
+                if child.poll() is None:child.kill() # exact root only, not tree containment
+            except Exception as exc:cleanup.append(type(exc).__name__)
+            try:child.wait(timeout=3)
+            except Exception as exc:cleanup.append(type(exc).__name__)
+            try:evidence.update(root_exited=child.poll() is not None,exit_code=child.poll())
+            except Exception as exc:cleanup.append(type(exc).__name__)
+            for stream in (child.stdin,child.stdout):
+                try:
+                    if stream is not None and not stream.closed:stream.close()
+                except Exception as exc:cleanup.append(type(exc).__name__)
+            if cleanup:
+                evidence['cleanup_errors']=cleanup
+                raise ComputeUnresolved(evidence) from None
+
+
+def worker():
+    # -I excludes user path configuration; only the fixed project root is inserted.
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+    from apps.api.shadow_engine import advance_shadow,recover_missing_session
+    raw=sys.stdin.buffer.readline(LIMIT+2)
+    if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
+    request=json.loads(raw)
+    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    request_sha=sha(request)
+    print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
+    go=json.loads(sys.stdin.buffer.readline(1024))
+    if go!={'state':'GO','request_sha256':request_sha}:raise ValueError('COMPUTE_NOT_RELEASED')
+    functions={'advance':advance_shadow,'gap':recover_missing_session}
+    result=functions[request['operation']](**request['payload'])
+    response={'state':'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
+    print(encoded(response).decode(),flush=True)
+
+
+if __name__=='__main__':
+    if sys.argv[1:]!=['--worker']:raise SystemExit(2)
+    worker()

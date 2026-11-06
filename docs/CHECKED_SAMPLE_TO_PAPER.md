@@ -80,3 +80,5 @@ Path('checked-import-request.json').write_text(json.dumps(body), encoding='utf-8
 这些验证只证明所列 Linux 应用进程中断点的原子性和失败关闭。未证明任意指令位置、操作系统断电、磁盘损坏、外部交易、Windows、网络服务/受管启动器或幂等中间件提交过程的故障恢复；也没有证明未决 `RUNNING` 任务已经可以安全续跑。
 
 出现遗留 `RUNNING` 时，请按[中断后的人工核查](SHADOW_UNRESOLVED_RECOVERY.md)区分已提交结果、普通漏日和未决执行。当前没有安全强制续跑入口；恢复预览与暂停操作不能替代退出和存储证据。
+
+新建合成策略可通过 API 显式选择 `compute_mode="SUBPROCESS_SYNTHETIC"`，把逐日及漏日计算移至独立 Linux 子进程，API 仍唯一发表账本。默认不启用；当前前端没有选择器。单次30秒、输入/输出各32MiB，异常后仍阻断旧任务，不能把根进程退出当作可恢复证明。详见[独立合成计算切片与限制](SHADOW_UNRESOLVED_RECOVERY.md#已接入的独立合成计算切片)。

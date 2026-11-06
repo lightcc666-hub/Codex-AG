@@ -38,7 +38,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -119,6 +119,7 @@ class DailySchedule(Strict):
         if self.end_date<self.start_date or self.latest_decision_time<self.scheduled_time:raise ValueError('日程边界无效')
         return self
 class StrategyInput(Strict):
+    compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC']='IN_PROCESS'
     action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
@@ -178,6 +179,9 @@ def create_strategy(body:StrategyInput,request:Request):
     from .portfolio_research import read_object
     from .reference_data import get_reference
     var=request.app.state.var_dir;require_running(var)
+    if body.compute_mode=='SUBPROCESS_SYNTHETIC':
+        from .runtime_admission import require_workbench_platform
+        require_workbench_platform()
     with database(var) as c:
         a=account(c,body.account_id);policy(c,body.report_policy_id)
         if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status='RUNNING'",(body.account_id,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','未解决执行不能通过更换策略版本绕过')
@@ -288,6 +292,36 @@ def _active_sources(c,var,s):
         admit_snapshot(var,row['snapshot_id'])
 
 
+def compute_for_run(var,s,row,fence,data,operation,payload):
+    from . import shadow_engine,shadow_compute
+    if s['content']['config'].get('compute_mode','IN_PROCESS')=='IN_PROCESS':
+        function=shadow_engine.advance_shadow if operation=='advance' else shadow_engine.recover_missing_session
+        return function(**payload)
+    binding={'run_id':row['id'],'fence':fence,'execution_owner_sha256':digest(data['execution_owner']),
+             'payload_sha256':digest(payload),'code_identity':s['content']['code_identity']}
+    def started(evidence):
+        with database(var) as c:
+            live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
+            current_guard(var,strategy(c,s['id']));require_running(var)
+            validate_execution_owner(var,live,data)
+            if live['fence']!=fence or live['status']!='RUNNING' or account(c,s['account_id'])['paused']:
+                fail('SHADOW_COMPUTE_START_FENCE','计算放行前所有权或账户状态已变化')
+            data['compute_process']=evidence
+            save_run(c,live,data,'RUNNING')
+            event(c,s['account_id'],'COMPUTE_PROCESS_BOUND',{'run_id':row['id'],'fence':fence,'evidence':evidence})
+    result,evidence=shadow_compute.execute(operation,payload,binding,started)
+    data['compute_process']=evidence
+    return result
+
+
+def preserve_unknown_compute(c,live,data,exc):
+    from .shadow_compute import ComputeUnresolved
+    if not isinstance(exc,ComputeUnresolved):return
+    data.update(compute_process=exc.evidence,blocked_reason='SHADOW_COMPUTE_OUTCOME_UNRESOLVED')
+    save_run(c,live,data,'RUNNING')
+    event(c,live['account_id'],'COMPUTE_OUTCOME_UNRESOLVED',{'run_id':live['id'],'fence':live['fence'],'evidence':exc.evidence})
+
+
 def recover_gap_day(var,identifier,day,actor,reason):
     """Reconcile one missing business session without a historical trading decision.
 
@@ -323,7 +357,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
         c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(now.isoformat(),a['id']))
         event(c,a['id'],'GAP_RECOVERY_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'reason':reason,'previous_session':prior['session_date'],'previous_state_sha256':digest(prior)})
     try:
-        result=recover_missing_session(frozen,prior['accepted_rows'],prior['accepted_batches'],session_date=day,recovered_at=now.isoformat(),previous=prior['engine_result'])
+        result=compute_for_run(var,s,row,fence,data,'gap',{'frozen':frozen,'accepted_rows':prior['accepted_rows'],'accepted_batches':prior['accepted_batches'],'session_date':day,'recovered_at':now.isoformat(),'previous':prior['engine_result']})
         finished=clock()
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier)
@@ -344,14 +378,21 @@ def recover_gap_day(var,identifier,day,actor,reason):
             event(c,a['id'],'GAP_RECOVERY_COMMITTED',{'run_id':row['id'],'fence':fence,'business_date':day,'recovered_at':finished.isoformat(),'result_sha256':digest(public),'new_trading_decision':False})
             return save_run(c,dict(live),data,'RECONCILED_MISSING')
     except Exception as exc:
+        from .shadow_compute import ComputeUnresolved
+        if not isinstance(exc,ComputeUnresolved) and data.get('compute_process'):
+            exc=ComputeUnresolved({**data['compute_process'],'failure_kind':type(exc).__name__,'publication_confirmed':False})
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
             validate_execution_owner(var,live,data)
-            if live['fence']==fence and live['status']=='RUNNING':
+            from .shadow_compute import ComputeUnresolved
+            if isinstance(exc,ComputeUnresolved):
+                if live['fence']==fence and live['status']=='RUNNING':preserve_unknown_compute(c,live,data,exc)
+            elif live['fence']==fence and live['status']=='RUNNING':
                 code=exc.detail.get('code') if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) else type(exc).__name__
                 data.update(blocked_reason=code,error={'code':code,'message':'缺失日恢复尚未成功。请核对冻结权益、除权估值、数据来源和账本；禁止手工改账或补造旧日成交'})
                 save_run(c,live,data,'RECOVERY_BLOCKED');c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',('RECOVERY_BLOCKED:'+code,a['id']))
                 event(c,a['id'],'GAP_RECOVERY_FAILED',{'run_id':row['id'],'fence':fence,'reason':code})
+        if isinstance(exc,ComputeUnresolved):fail('SHADOW_COMPUTE_OUTCOME_UNRESOLVED','子进程结果或完整进程树退出未确认；原任务保留，禁止自动重派')
         raise
 
 
@@ -452,7 +493,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         data['input_sha256']=digest({'frozen':frozen,'rows':old_rows,'batches':old_batches,'new_rows':new_rows,'day':day,'decision':decision})
         c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']));event(c,a['id'],'RUN_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'input_sha256':data['input_sha256']})
     try:
-        result=advance_shadow(frozen,old_rows,old_batches,new_rows=new_rows,session_date=day,server_decision_at=decision,mode=mode,previous=prior['engine_result'] if prior else None)
+        result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None})
         finished=clock()
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,latest);require_running(var)
@@ -471,13 +512,20 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
             return save_run(c,dict(live),data,'COMPLETED')
     except Exception as exc:
+        from .shadow_compute import ComputeUnresolved
+        if not isinstance(exc,ComputeUnresolved) and data.get('compute_process'):
+            exc=ComputeUnresolved({**data['compute_process'],'failure_kind':type(exc).__name__,'publication_confirmed':False})
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
             validate_execution_owner(var,live,data)
-            if live['fence']==fence and live['status']=='RUNNING':
+            from .shadow_compute import ComputeUnresolved
+            if isinstance(exc,ComputeUnresolved):
+                if live['fence']==fence and live['status']=='RUNNING':preserve_unknown_compute(c,live,data,exc)
+            elif live['fence']==fence and live['status']=='RUNNING':
                 reason=exc.detail.get('code') if isinstance(exc,HTTPException) and isinstance(exc.detail,dict) else type(exc).__name__
                 data.update(blocked_reason=reason,error={'code':reason,'message':'日运行未成功持久发表；请检查数据/冻结版本/账务，原决策身份保留后重试'})
                 save_run(c,live,data,'FAILED');event(c,s['account_id'],'DAILY_RUN_FAILED',{'run_id':row['id'],'fence':fence,'reason':reason})
+        if isinstance(exc,ComputeUnresolved):fail('SHADOW_COMPUTE_OUTCOME_UNRESOLVED','子进程结果或完整进程树退出未确认；原任务保留，禁止自动重派')
         raise
 
 
