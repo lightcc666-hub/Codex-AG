@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import stat
 import uuid
+import threading
 
 _owners = {}
 
@@ -43,6 +44,8 @@ def owner_session(runtime):
 
 def _after_fork():
     for owner in list(_owners.values()):
+        # A vanished parent thread may have held this Python mutex at fork.
+        owner.storage_lock = threading.RLock()
         owner.close()
     _owners.clear()
 
@@ -66,6 +69,8 @@ class RuntimeWriter:
         self.key = (self.pid, str(directory.resolve()))
         self.path = directory / '.workbench-writer.lock'
         self.fd = None
+        self.storage_handles = {}
+        self.storage_lock = threading.RLock()
         if not self.path.exists() and not self.path.is_symlink() and (any(directory.glob('*.sqlite')) or (directory/'auth_tokens.json').exists()):
             raise WriterUnavailable('WORKBENCH_ADOPTION_REQUIRES_OFFLINE_MIGRATION')
         if self.path.is_symlink():
@@ -93,6 +98,20 @@ class RuntimeWriter:
             os.close(fd)
             raise
 
+    def pin_storage(self, path):
+        """Retain file identity for this owner lifetime; never a rollback proof."""
+        require_owner(path.parent)
+        with self.storage_lock:
+            key=str(path)
+            fd=self.storage_handles.get(key)
+            if fd is None:
+                fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0))
+                self.storage_handles[key]=fd
+            opened=os.fstat(fd);named=path.stat(follow_symlinks=False)
+            if (not stat.S_ISREG(opened.st_mode) or not stat.S_ISREG(named.st_mode) or opened.st_nlink!=1 or named.st_nlink!=1
+                    or (opened.st_dev,opened.st_ino)!=(named.st_dev,named.st_ino)):
+                raise WriterUnavailable('WORKBENCH_STORAGE_IDENTITY_CHANGED')
+
     def close(self):
         if self.fd is not None:
             fd, self.fd = self.fd, None
@@ -100,6 +119,9 @@ class RuntimeWriter:
                 _owners.pop(self.key, None)
             # Closing the handle releases kernel ownership on normal shutdown/crash.
             # Never unlink the name: another process may already be waiting on it.
+            with self.storage_lock:
+                for storage_fd in self.storage_handles.values():os.close(storage_fd)
+                self.storage_handles.clear()
             os.close(fd)
 
     def __enter__(self):
@@ -143,11 +165,32 @@ class OwnerCursor(sqlite3.Cursor):
 
 class OwnerConnection(sqlite3.Connection):
     def __init__(self, path, *args, **kwargs):
-        self.owner_directory = Path(path).resolve().parent
-        super().__init__(path, *args, **kwargs)
+        self.in_memory = str(path)==':memory:'
+        raw_path = Path(path).absolute()
+        if any(parent.is_symlink() for parent in raw_path.parents):
+            raise WriterUnavailable('WORKBENCH_STORAGE_PATH_UNSAFE')
+        self.storage_path = raw_path.parent.resolve() / raw_path.name
+        self.owner_directory = self.storage_path.parent
+        if self.storage_path.is_symlink():
+            raise WriterUnavailable('WORKBENCH_STORAGE_PATH_UNSAFE')
+        self.opening_session = owner_session(self.owner_directory)
+        self._pin_storage() if not self.in_memory and self.storage_path.exists() else None
+        super().__init__(':memory:' if self.in_memory else str(self.storage_path), *args, **kwargs)
+        try:self.check_owner()
+        except BaseException:
+            super().close()
+            raise
+
+    def _pin_storage(self):
+        if self.in_memory:return
+        for directory in (self.owner_directory,*self.owner_directory.parents):
+            owner=_owners.get((os.getpid(),str(directory)))
+            if owner is not None:owner.pin_storage(self.storage_path)
 
     def check_owner(self):
-        require_owner(self.owner_directory)
+        if owner_session(self.owner_directory)!=self.opening_session:
+            raise WriterUnavailable('WORKBENCH_CONNECTION_OWNER_CHANGED')
+        self._pin_storage()
 
     def execute(self, *args, **kwargs):
         self.check_owner()
