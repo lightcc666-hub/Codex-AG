@@ -5,14 +5,14 @@ import queue
 import sys
 import threading
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message
+from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report
 
 
 class HistoryWindow:
     def __init__(self,root):
         import tkinter as tk
         from tkinter import ttk
-        self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[]
+        self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None
         root.title('本地历史研究 · 不开启实盘');root.geometry('900x760')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
         for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5')]:self.variables[k]=tk.StringVar(value=v)
@@ -34,8 +34,9 @@ class HistoryWindow:
         buttons=ttk.Frame(frame);buttons.pack(fill='x',pady=12)
         self.run_button=ttk.Button(buttons,text='检查并生成中文报告',command=self.start);self.run_button.pack(side='left');self.controls.append((self.run_button,'normal'))
         self.cancel_button=ttk.Button(buttons,text='取消本次导出',command=self.cancel,state='disabled');self.cancel_button.pack(side='left',padx=8)
+        self.open_button=ttk.Button(buttons,text='打开本次报告',command=self.open_report,state='disabled');self.open_button.pack(side='left')
         ttk.Label(frame,textvariable=self.status,wraplength=850).pack(anchor='w',pady=8)
-        ttk.Label(frame,text='成功后请手动打开显示的报告位置；程序不会自动启动浏览器。\n输入说明：docs/USER_HISTORY_RESEARCH.md',wraplength=850).pack(anchor='w')
+        ttk.Label(frame,text='成功后请手动打开显示的报告位置；仅点击“打开本次报告”才会调用本机默认浏览器。\n输入说明：docs/USER_HISTORY_RESEARCH.md',wraplength=850).pack(anchor='w')
         for variable in self.variables.values():variable.trace_add('write',self.changed)
         root.protocol('WM_DELETE_WINDOW',self.close)
         root.after(100,self.poll)
@@ -50,6 +51,8 @@ class HistoryWindow:
         if chooser:
             button=ttk.Button(line,text='选择…',command=chooser);button.pack(side='left',padx=5);self.controls.append((button,'normal'))
     def changed(self,*_):
+        self.completed=None
+        if hasattr(self,'open_button'):self.open_button.configure(state='disabled')
         self.confirmed.set(False)
         if self.flow.active is None:self.status.set('内容已变化，请重新确认本次研究许可。')
     def select(self,key):
@@ -65,6 +68,8 @@ class HistoryWindow:
         self.cancel_button.configure(state='normal' if busy else 'disabled')
     def start(self):
         if self.flow.active is not None:return
+        self.completed=None
+        if hasattr(self,'open_button'):self.open_button.configure(state='disabled')
         try:
             values={k:v.get() for k,v in self.variables.items()}
             values['strategy']={'等权持有':'equal_weight','动量':'momentum','现金对照':'cash'}[values['strategy']]
@@ -90,12 +95,19 @@ class HistoryWindow:
             try:
                 if error is not None:
                     self.flow.failed(prepared);self.status.set(error_message(error))
-                else:self.status.set(self.flow.finish(prepared,result)['message'])
+                else:
+                    receipt=self.flow.finish(prepared,result);self.status.set(receipt['message'])
+                    if receipt['status']=='COMPLETED':
+                        self.completed=receipt
+                        if hasattr(self,'open_button'):self.open_button.configure(state='normal')
             except Exception as exc:self.status.set(error_message(exc))
             finally:self.set_busy(False);self.confirmed.set(False)
         if not self.closed:self.root.after(100,self.poll)
+    def open_report(self):
+        try:open_completed_report(self.completed)
+        except Exception:self.status.set('报告无法打开或内容已变化，请手动核对已显示的位置；不会自动重算或覆盖。')
     def close(self):
-        self.closed=True;self.flow.cancel();self.root.destroy()
+        self.closed=True;self.completed=None;self.flow.cancel();self.root.destroy()
 
 
 
@@ -149,6 +161,8 @@ class DeclarationWindow:
 
 
 def declaration_error(error):
+    from apps.api.sample_inspection import SampleCheckFailed,sample_error_message
+    if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     messages={'DECLARATION_PERMISSION_REQUIRED':'必须分别确认样本检查和本地研究权限；不确定请取消。',
       'DECLARATION_DIRECTORY_EXISTS':'文件夹已存在，请选择新的文件夹名；已有文件不会覆盖。',
       'DECLARATION_TIME_RANGE':'许可起始时点必须早于截止时点，且必须包含时区。',

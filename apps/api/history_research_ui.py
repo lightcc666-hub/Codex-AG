@@ -3,10 +3,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 import uuid
+import hashlib
 from pydantic import BaseModel, ConfigDict, Field
 from .sample_inspection import strict_json
 from .offline_research import research
-from .offline_report import write_new
+from .offline_report import write_new,render
 
 FILES=(('sample','历史行情 CSV / JSON',5*1024*1024),('reference','证券与交易日历 JSON',4*1024*1024),
        ('license','许可原件',1024*1024),('declaration','样本检查声明 JSON',65536),
@@ -67,14 +68,17 @@ class HistoryFlow:
         if self.active!=prepared.token:raise ValueError('RESEARCH_RESULT_STALE')
         try:
             if self.cancelled:return {'status':'CANCELLED','message':'已取消导出；未写入报告。'}
+            expected_hash=hashlib.sha256(render(result).encode('utf-8')).hexdigest()
             write_new(prepared.output,result)
-            return {'status':'COMPLETED','message':'报告已保存：'+str(prepared.output),'path':str(prepared.output)}
+            return {'status':'COMPLETED','message':'报告已保存：'+str(prepared.output),'path':str(prepared.output),'sha256':expected_hash}
         finally:self.active=None
     def failed(self, prepared):
         if self.active==prepared.token:self.active=None
 
 
 def error_message(error):
+    from .sample_inspection import SampleCheckFailed,sample_error_message
+    if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     from pydantic import ValidationError
     if isinstance(error,ValidationError):return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
@@ -90,3 +94,18 @@ def error_message(error):
       'OFFLINE_SAMPLE_REJECTED':'行情、摘要、单位、时点或交易日历检查未通过，请按历史文件说明核对。'}
     if isinstance(error,FileExistsError):return messages['OUTPUT_EXISTS']
     return messages.get(code,'研究未完成；未导出报告。请检查文件读取权限与声明内容，旧文件不会被覆盖。')
+
+
+def open_completed_report(receipt, *, opener=None):
+    """Explicit button action only. Tests inject opener; never called automatically."""
+    import stat
+    if not isinstance(receipt,dict) or receipt.get('status')!='COMPLETED':raise ValueError('REPORT_NOT_READY')
+    path=Path(receipt.get('path',''))
+    if not path.is_absolute() or path.suffix.lower()!='.html' or path.is_symlink():raise ValueError('REPORT_CHANGED')
+    if not stat.S_ISREG(path.stat().st_mode):raise ValueError('REPORT_CHANGED')
+    with path.open('rb') as handle:raw=handle.read(32*1024*1024+1)
+    if len(raw)>32*1024*1024 or hashlib.sha256(raw).hexdigest()!=receipt.get('sha256'):raise ValueError('REPORT_CHANGED')
+    if opener is None:
+        import webbrowser
+        opener=webbrowser.open
+    if not opener(path.as_uri()):raise ValueError('REPORT_OPEN_FAILED')

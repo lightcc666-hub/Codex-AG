@@ -53,7 +53,7 @@ def inspect_checkout(root, mode="workbench"):
         return {'status':'BLOCKED' if blocked else 'OFFLINE_RESEARCH_PREREQUISITES_PRESENT',
             'checks':checks,'platform':sys.platform,'mode':mode,
             'next_steps':[] if blocked else ['使用 offline-research.py --example --output 新报告.json --confirm-self-authored-research；不启动工作台'],
-            'limits':['仅离线合成研究；不需要Node或队列','Windows原生执行未验收；检查通过不是平台验收',
+            'limits':['此检查核对离线依赖与附带合成样例；自供历史研究还须独立许可声明和主数据，不需要Node或队列','Windows原生执行未验收；检查通过不是平台验收',
                 '不创建账户、不迁移旧数据、不接真实行情或实盘'],
             'windows_native_verified':False,'real_observation_days':0,'live_enabled':False}
     if windows:

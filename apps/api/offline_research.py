@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import re
 from . import data, raw_normalization
 from .core import digest
-from .sample_inspection import inspect_sample, strict_json, Declaration
+from .sample_inspection import inspect_sample, strict_json, Declaration, SampleCheckFailed
 from .reference_data import ReferenceImport, bind_rows
 from .quant import ExperimentInput, simulate, _source_identity
 
@@ -45,7 +45,7 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
     settings = ExperimentInput.model_validate({**config, 'dataset_id':'offline-user-declared-history' if historical else 'offline-self-authored'}).model_dump()
     checked = inspect_sample(sample, reference_bytes, license_bytes, declaration)
     if not checked['offline_checks_passed']:
-        raise ValueError('OFFLINE_SAMPLE_REJECTED')
+        raise SampleCheckFailed(checked['errors'])
     if historical:
         for source in raw_normalization.read_rows(sample,spec.format):
             if source.get('company_action')!='NONE' or source.get('price_type')!='raw' or 'trade_status' not in source:

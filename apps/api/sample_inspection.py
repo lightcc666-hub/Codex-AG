@@ -6,6 +6,7 @@ Local inspection time is not a provider receipt or a historical forward arrival.
 from datetime import datetime, timezone
 from typing import Literal
 import json
+import re
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from fastapi import HTTPException
 from . import data, raw_normalization as normalizer
@@ -92,3 +93,32 @@ def inspect_sample(content,reference_bytes,license_bytes,declaration):
         'inspection_received_at':received,'receipt_authority':'LOCAL_FILE_INSPECTION_NOT_PROVIDER_RECEIPT',
         'permission_status':'UNVERIFIED_DECLARATION_ONLY','license_authorized':False,
         'published':False,'real_shadow_start':'BLOCKED','effective_day_increment':0,'live_permission':False}
+
+
+class SampleCheckFailed(ValueError):
+    """Stable error code plus bounded, data-free validation diagnostics."""
+    def __init__(self, errors, code='OFFLINE_SAMPLE_REJECTED'):
+        super().__init__(code)
+        self.codes=tuple(sorted({v for v in errors if isinstance(v,str) and re.fullmatch('[A-Z][A-Z0-9_]{0,99}',v)}))[:20]
+
+
+def sample_error_message(error):
+    labels={
+      'MISSING_FIELDS':'行情缺少必需列；CSV须用逗号分隔，包含symbol/date/open/high/low/close/volume/amount/available_at。',
+      'INVALID_CSV_HEADER':'CSV表头缺失或重名，请保留唯一列名。',
+      'INVALID_JSON':'JSON须为有效数组，不能有重复字段或非有限数值。',
+      'INVALID_ENCODING':'文件必须使用UTF-8编码。',
+      'SAMPLE_DIGEST_MISMATCH':'行情文件已变化，与声明摘要不符；核对后用新目录重新生成声明。',
+      'REFERENCE_DIGEST_MISMATCH':'证券/日历文件与声明摘要不符。',
+      'LICENSE_EVIDENCE_DIGEST_MISMATCH':'许可原件与声明摘要不符。',
+      'SAMPLE_PERMISSION_EXPIRED_OR_NOT_YET_VALID':'样本检查许可当前未生效或已过期。',
+      'REFERENCE_COVERAGE':'证券与交易日历未覆盖行情区间。',
+      'CALENDAR_CLOSED_OR_MISSING':'存在休市或日历缺失日期，不能直接导入该行。',
+      'MISSING_OPEN_DAY_BAR':'存在应交易但缺行情的日期，不能当成休市或静默补值。',
+      'REFERENCE_NOT_AVAILABLE':'主数据的可用时点晚于行情可用时点，请核对历史证据。',
+      'UNKNOWN_INSTRUMENT':'行情含未在主数据登记的证券。',
+      'STATUS_MISMATCH':'行情交易状态与主数据历史不一致。',
+      'INVALID_TIME':'时间字段须为带时区的ISO时间。',
+      'SAMPLE_CONTRACT_INVALID':'声明或主数据格式不符合要求，请核对必填字段和类型。',
+      'SAMPLE_REFERENCE_SYNTHETIC_MISMATCH':'行情与主数据的来源类别不一致，不能用合成日历冒充用户历史来源。'}
+    return '检查未通过：'+'；'.join(labels.get(code,'请核对校验项 '+code) for code in error.codes)+' 未生成报告。'
