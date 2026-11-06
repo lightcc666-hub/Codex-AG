@@ -7,6 +7,14 @@ const pending = new Map<string, string>(readPending());
 function savePending() { sessionStorage.setItem(PENDING_KEY,JSON.stringify([...pending.entries()])); }
 // Signing out revokes browser access but must not discard unresolved writes.
 export function endSession() {sessionStorage.removeItem(TOKEN_KEY);}
+// Read the existing uncertainty registry without clearing or transferring keys.
+// A domain UI may offer queries only while an earlier command is unresolved.
+export async function hasPendingWrite(path:string,method='POST'):Promise<boolean> {
+  // Another identity's unresolved command for this same resource must not be
+  // replaced. This exposes no body/key and never replays that identity's request.
+  const prefix=`${method}:${path}:`;
+  return [...pending.keys()].some(key=>key.replace(/^v2:[a-f0-9]{64}:/,'').startsWith(prefix));
+}
 async function sha256(value: string) {return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');}
 export type VersionConflict = {resource_type: string; current_version: number; submitted_version: number | null; fields: Array<{field: string; latest_value: string | number | boolean | null}>};
 export type ErrorMetadata = {
@@ -55,7 +63,8 @@ export function errorDescription(error: unknown): string {
   for (const item of error.details || []) lines.push(`${item.field}：${item.message}${item.code ? `（${item.code}）` : ''}`);
   return lines.join('\n');
 }
-export async function api<T = Row>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export function uncertainCode(code:string):boolean {return /UNKNOWN|UNCERTAIN|IDEMPOTENCY_CONFLICT/.test(code)||code==='SHADOW_COMPUTE_OUTCOME_UNRESOLVED';}
+export async function api<T = Row>(path: string, method = 'GET', body?: unknown, options?:{validateResponse?:(value:T)=>boolean}): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) || '';
   const headers: Record<string,string> = {Authorization: `Bearer ${token}`};
   const serialized = body === undefined ? undefined : JSON.stringify(body);
@@ -85,7 +94,7 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown)
     const record: Row = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : {};
     const code = typeof record.code === 'string' ? record.code : '';
     // Losing authorization on a retry cannot settle an earlier unknown write.
-    const uncertain = response.status >= 500 || /UNKNOWN|UNCERTAIN|IDEMPOTENCY_CONFLICT/.test(code)
+    const uncertain = response.status >= 500 || uncertainCode(code)
       || (reusingPending && [401,403].includes(response.status));
     if (!uncertain) {pending.delete(signature);savePending();}
     let message = typeof detail === 'string' ? detail : typeof record.message === 'string' ? record.message : undefined;
@@ -95,6 +104,10 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown)
     const key = uncertain ? headers['Idempotency-Key'] : undefined;
     const fallback = response.status === 401 ? '访问令牌无效或已失效，请重新登录。' : response.status === 403 ? '当前身份无权执行此操作。' : `请求失败（${response.status}）`;
     throw new ApiError(`${message || fallback}${key ? ` 幂等请求标识：${key}；请查询关联业务记录，重试不会换键。` : ''}`, response.status, code, key,metadata);
+  }
+  if(options?.validateResponse){
+    let valid=false;try{valid=options.validateResponse(data as T);}catch{valid=false;}
+    if(!valid)throw new ApiError('服务响应未通过原业务对象核验，结果尚未确认。请只查询原记录，不要换键重新提交。',response.status,'RESPONSE_OUTCOME_UNKNOWN',headers['Idempotency-Key']);
   }
   pending.delete(signature);savePending();
   return data as T;

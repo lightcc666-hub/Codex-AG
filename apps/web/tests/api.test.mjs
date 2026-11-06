@@ -41,6 +41,20 @@ test('known validation rejection allows a new independent key',async () => {
   storage.clear();const keys=[];globalThis.fetch=async(_url,options)=>{keys.push(options.headers['Idempotency-Key']);return json(422,{error:{code:'VALIDATION_ERROR',message:'输入不合法'}});};
   const client=await load();await assert.rejects(client.api('/orders','POST',{quantity:1}));await assert.rejects(client.api('/orders','POST',{quantity:1}));assert.notEqual(keys[0],keys[1]);
 });
+test('domain-invalid successful responses retain uncertainty across reload and identity changes',async()=>{
+ storage.clear();storage.set('ashare.session','synthetic-owner');const route='/shadow-runs/day_'+'a'.repeat(24)+'/retry';let requests=0;
+ globalThis.fetch=async()=>{requests++;return json(200,{id:'wrong-run',status:'COMPLETED'});};
+ let client=await load();await assert.rejects(client.api(route,'POST',{expected_preview_sha256:'a'.repeat(64)},{validateResponse:()=>false}),e=>e.code==='RESPONSE_OUTCOME_UNKNOWN'&&Boolean(e.idempotencyKey));
+ client=await load();assert.equal(await client.hasPendingWrite(route),true);assert.equal(await client.hasPendingWrite(route+'/other'),false);
+ client.endSession();storage.set('ashare.session','another-identity');client=await load();assert.equal(await client.hasPendingWrite(route),true);assert.equal(requests,1);
+ assert.ok(!storage.get('ashare.pending-writes').includes('synthetic-owner'));
+});
+test('synthetic compute unresolved is an unknown command and keeps its original key',async()=>{
+ storage.clear();const route='/shadow-runs/day_'+'b'.repeat(24)+'/retry',keys=[];
+ globalThis.fetch=async(_url,options)=>{keys.push(options.headers['Idempotency-Key']);return json(409,{error:{code:'SHADOW_COMPUTE_OUTCOME_UNRESOLVED',message:'结果未确认'}});};
+ let client=await load();await assert.rejects(client.api(route,'POST',{}),e=>Boolean(e.idempotencyKey));client=await load();assert.equal(await client.hasPendingWrite(route),true);
+ await assert.rejects(client.api(route,'POST',{}));assert.equal(keys[0],keys[1]);
+});
 test('large uploads persist only a compact digest and identity-unknown legacy writes are retained',async () => {
   storage.clear();const body={content_base64:'X'.repeat(7_000_000)},keys=[];
   globalThis.fetch=async(_url,options)=>{keys.push(options.headers['Idempotency-Key']);return json(409,{error:{code:'REQUEST_OUTCOME_UNKNOWN',message:'待确认'}});};
