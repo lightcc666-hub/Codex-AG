@@ -1,0 +1,46 @@
+{
+  "id": "continuation-training-validity-20261106",
+  "requirements": [
+    "RQ-Q15",
+    "RQ-Q18",
+    "RQ-Q20",
+    "RQ-Q21"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "base": "8ca1b87ad0210fd917b063590a50b7e602c3f752"
+  },
+  "allowed_paths": [
+    "apps/api/models.py",
+    "apps/web/src",
+    "apps/web/tests",
+    "apps/web/dist",
+    "tests",
+    "docs"
+  ],
+  "outputs": [
+    "per-partition label coverage",
+    "UI disclosure",
+    "causal perturbation and hand counterexample"
+  ],
+  "acceptance": [
+    "keep observed-label metrics honest",
+    "no unknown return imputation",
+    "preserve split/selection algorithm",
+    "independent review"
+  ],
+  "budget": "targeted synthetic tests only",
+  "stop_conditions": [
+    "source coverage cannot be verified",
+    "real trade or browser requested"
+  ],
+  "dependencies": [
+    "existing deterministic ridge and walkforward"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "RESULT.md"
+  ],
+  "completion_semantics": "disclosure defect fixed; strategy validity/survivorship completeness unproven"
+}

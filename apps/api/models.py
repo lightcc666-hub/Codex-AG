@@ -1,6 +1,7 @@
 """Bounded, deterministic model research. No generated code or pickle is executed."""
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import json
 import math
@@ -318,6 +319,8 @@ def feature_set_rows(rows, config, snapshot, deadline=None, session_dates=None, 
 
 def labelled_splits(records, dates, observed, config, adjustment_context=None, *, audit=None):
     """Separate label builder: future open prices are never feature inputs."""
+    audit = [] if audit is None else audit
+    audit_start = len(audit)
     n = len(dates)
     train_end, validation_end = int(n * .6), int(n * .8)
     gap = config.horizon + 1
@@ -353,6 +356,27 @@ def labelled_splits(records, dates, observed, config, adjustment_context=None, *
             if adjustment:
                 splits[name][-1]['research_label']=adjustment
                 splits[name][-1]['label_available_at']=adjustment['availability_at']
+    coverage = {}
+    for name in bounds:
+        events = [event for event in audit[audit_start:] if event['partition'] == name]
+        reasons = Counter(event['reason'] for event in events if event['status'] == 'EXCLUDED')
+        purged = reasons.get('LABEL_CROSSES_PARTITION_BOUNDARY', 0)
+        denominator = len(events) - purged
+        coverage[name] = {
+            'feature_ready_candidates': len(events), 'boundary_purged': purged,
+            'within_boundary_candidates': denominator, 'labelled': len(splits[name]),
+            'unavailable_labels': denominator - len(splits[name]), 'reason_counts': dict(reasons),
+            'label_coverage_ratio': len(splits[name]) / denominator if denominator else None,
+            'status': 'PARTIAL_OBSERVED_LABELS' if denominator > len(splits[name]) else 'OBSERVED_LABELS_ONLY',
+        }
+    label_coverage = {
+        'version': 'feature-ready-label-coverage-v1', 'metric_scope': 'OBSERVED_LABELS_ONLY',
+        'denominator': 'FEATURE_READY_WITHIN_PARTITION_LABEL_BOUNDARY_NOT_FULL_UNIVERSE',
+        'universe_completeness': 'UNVERIFIED',
+        'outside_partition_candidates': len(records) - sum(v['feature_ready_candidates'] for v in coverage.values()),
+        'partitions': coverage,
+        'warning': 'Future label availability selects the evaluated sample. Missing terminal returns are not imputed; full coverage does not verify delisted/unreported securities.',
+    }
     summary = {name: {"count": len(samples), "start_date": dates[start] if start < n else None,
                       "end_date": dates[end - 1] if end > start else None,
                       "feature_start": samples[0]["date"] if samples else None,
@@ -362,7 +386,7 @@ def labelled_splits(records, dates, observed, config, adjustment_context=None, *
                                                         key=datetime.fromisoformat, default=None)}
                for name, samples in splits.items() for start, end in [bounds[name]]}
     return splits, {"policy": "chronological-60-20-20-v1", "gap_sessions": gap,
-                    "label_end_must_precede_partition_boundary": True, "partitions": summary}
+                    "label_end_must_precede_partition_boundary": True, "partitions": summary, "label_coverage": label_coverage}
 
 
 def fit_ridge(samples, alpha):

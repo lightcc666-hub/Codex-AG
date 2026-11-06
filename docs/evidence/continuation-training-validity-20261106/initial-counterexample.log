@@ -1,0 +1,38 @@
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_____________ test_hidden_future_loss_is_disclosed_not_fabricated ______________
+
+    def test_hidden_future_loss_is_disclosed_not_fabricated():
+        dates,samples,observed,config=fixture()
+        full,_=models.labelled_splits(samples,dates,observed,config)
+        zero={'mean':[0.],'scale':[1.],'coefficients':[0.],'intercept':0.}
+        assert math.isclose(models.metrics(full['train'],zero)['mse'],math.log(.01)**2/2)
+        observed.pop(('missing_loser',dates[4]))
+        partial,protocol=models.labelled_splits(samples,dates,observed,config)
+        assert models.metrics(partial['train'],zero)['mse']==0
+>       coverage=protocol['label_coverage']['partitions']['train']
+E       KeyError: 'label_coverage'
+
+tests/test_training_label_coverage.py:24: KeyError
+______ test_boundary_purge_and_embargo_not_counted_as_missing_market_data ______
+
+    def test_boundary_purge_and_embargo_not_counted_as_missing_market_data():
+        dates,samples,observed,config=fixture()
+        samples += [{'symbol':'boundary','date':dates[11],'date_index':11,'x':[0.]},
+                    {'symbol':'embargo','date':dates[12],'date_index':12,'x':[0.]}]
+        audit=[]
+        _,protocol=models.labelled_splits(samples,dates,observed,config,audit=audit)
+>       coverage=protocol['label_coverage']
+E       KeyError: 'label_coverage'
+
+tests/test_training_label_coverage.py:40: KeyError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_training_label_coverage.py::test_hidden_future_loss_is_disclosed_not_fabricated
+FAILED tests/test_training_label_coverage.py::test_boundary_purge_and_embargo_not_counted_as_missing_market_data
+2 failed, 1 warning in 0.07s
