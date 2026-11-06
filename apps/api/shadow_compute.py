@@ -79,7 +79,7 @@ def _validate_result(result,operation,payload):
         raise ValueError('COMPUTE_RISK_PREFIX_CHANGED')
 
 
-def execute(operation,payload,binding,started):
+def execute(operation,payload,binding,started,*,_direct=False):
     """Fixed executable/code only; no caller-selected command, path, env or timeout."""
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
     if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
@@ -87,12 +87,12 @@ def execute(operation,payload,binding,started):
     raw=encoded(request)+b'\n';request_sha=sha(request)
     evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':PROTOCOL,'request_sha256':request_sha,
               'binding':binding,'root_exited':False,'tree_exit_proven':False,'recovery_allowed':False}
-    child=None;deadline=time.monotonic()+TIMEOUT_SECONDS
+    child=None;deadline=time.monotonic()+(20 if _direct else TIMEOUT_SECONDS)
     # No inherited runtime location, bearer tokens, PYTHONPATH or external client configuration.
     env={'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','PYTHONIOENCODING':'utf-8'}
     try:
         with tempfile.TemporaryDirectory(prefix='synthetic-shadow-compute-') as working:
-            child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker'],
+            child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker' if _direct else '--supervised-worker'],
                 cwd=working,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True)
             evidence['pid']=child.pid
             _send(child.stdin.fileno(),raw,deadline)
@@ -107,6 +107,16 @@ def execute(operation,payload,binding,started):
             child.wait(timeout=max(.001,deadline-time.monotonic()))
             evidence.update(root_exited=True,exit_code=child.returncode)
             if child.returncode!=0:raise ValueError('COMPUTE_CHILD_FAILED')
+            if response.get('protocol')!=PROTOCOL or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
+                raise ValueError('COMPUTE_RESPONSE_BINDING')
+            if not _direct:
+                scope=response.pop('process_scope',None)
+                if (not isinstance(scope,dict) or scope.get('supervisor_pid')!=child.pid or
+                        scope.get('tree_exit_proven') is not False or scope.get('recovery_allowed') is not False):
+                    raise ValueError('COMPUTE_SCOPE_BINDING')
+                evidence['process_scope']=scope
+                if scope.get('local_descendants_empty') is not True or scope.get('kernel_observation')!='ECHILD':
+                    raise ValueError('COMPUTE_SCOPE_UNCONFIRMED')
             if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
                     response['state']!='RESULT' or response['protocol']!=PROTOCOL or
                     response['request_sha256']!=request_sha or response['binding']!=binding or
@@ -155,6 +165,42 @@ def worker():
     print(encoded(response).decode(),flush=True)
 
 
+def supervised_worker():
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+    from apps.api import shadow_process_scope as scope
+    from apps.api.shadow_compute import execute as compute
+    scope.enable() # before business release or creating any computation child
+    raw=sys.stdin.buffer.readline(LIMIT+2)
+    if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
+    request=json.loads(raw)
+    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    request_sha=sha(request)
+    print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
+    go=json.loads(sys.stdin.buffer.readline(1024))
+    if go!={'state':'GO','request_sha256':request_sha}:raise ValueError('COMPUTE_NOT_RELEASED')
+    child_evidence={};result=None;failure=None
+    def started(evidence):child_evidence.update(evidence)
+    try:
+        result,child_evidence=compute(request['operation'],request['payload'],request['binding'],started,_direct=True)
+    except Exception as exc:
+        failure=type(exc).__name__
+        if isinstance(getattr(exc,'evidence',None),dict):child_evidence=exc.evidence
+    try:cleanup=scope.reap_descendants()
+    except Exception as exc:
+        cleanup={'schema':'local-subreaper-cleanup-v1','supervisor_pid':os.getpid(),
+                 'local_descendants_empty':False,'kernel_observation':'UNKNOWN','failure_kind':type(exc).__name__,
+                 'tree_exit_proven':False,'recovery_allowed':False}
+        failure=failure or type(exc).__name__
+    cleanup['worker_pid']=child_evidence.get('pid')
+    cleanup['worker_exit']={k:child_evidence[k] for k in ('root_exited','exit_code','failure_kind','cleanup_errors') if k in child_evidence}
+    response={'state':'ERROR' if failure else 'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,
+              'binding':request['binding'],'process_scope':cleanup}
+    if failure:response['failure_kind']=failure
+    else:response.update(result=result,result_sha256=sha(result))
+    print(encoded(response).decode(),flush=True)
+
+
 if __name__=='__main__':
-    if sys.argv[1:]!=['--worker']:raise SystemExit(2)
-    worker()
+    if sys.argv[1:]==['--worker']:worker()
+    elif sys.argv[1:]==['--supervised-worker']:supervised_worker()
+    else:raise SystemExit(2)

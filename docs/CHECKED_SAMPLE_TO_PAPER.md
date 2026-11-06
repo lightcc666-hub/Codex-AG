@@ -81,4 +81,6 @@ Path('checked-import-request.json').write_text(json.dumps(body), encoding='utf-8
 
 出现遗留 `RUNNING` 时，请按[中断后的人工核查](SHADOW_UNRESOLVED_RECOVERY.md)区分已提交结果、普通漏日和未决执行。当前没有安全强制续跑入口；恢复预览与暂停操作不能替代退出和存储证据。
 
-新建合成策略可通过 API 显式选择 `compute_mode="SUBPROCESS_SYNTHETIC"`，把逐日及漏日计算移至独立 Linux 子进程，API 仍唯一发表账本。默认不启用；当前前端没有选择器。单次30秒、输入/输出各32MiB，异常后仍阻断旧任务，不能把根进程退出当作可恢复证明。详见[独立合成计算切片与限制](SHADOW_UNRESOLVED_RECOVERY.md#已接入的独立合成计算切片)。
+新建合成策略可通过 API 显式选择 `compute_mode="SUBPROCESS_SYNTHETIC"`，把逐日及漏日计算移至独立 Linux 子进程，API 仍唯一发表账本。默认不启用；当前前端没有选择器。外层监督通信30秒、内层计算20秒，局部后代清理3秒；输入/输出各32MiB，异常后仍阻断旧任务，不能把根进程退出当作可恢复证明。详见[独立合成计算切片与限制](SHADOW_UNRESOLVED_RECOVERY.md#已接入的独立合成计算切片)。
+
+Linux 独立合成计算现包含监督者存活时的普通后代回收，结果返回前要求局部子进程清空；失败仍保留未决任务。这不是完整隔离或可续跑许可，详见[局部后代清理](SHADOW_UNRESOLVED_RECOVERY.md#已接入监督者存活时的局部后代清理)。
