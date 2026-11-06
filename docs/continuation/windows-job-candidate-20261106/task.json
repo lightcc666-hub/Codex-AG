@@ -1,0 +1,49 @@
+{
+  "id": "windows-job-candidate-20261106",
+  "requirements": [
+    "挂起创建先绑定后放行",
+    "取消退出与监督者崩溃处理",
+    "保持原生门禁关闭"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "545d9adb",
+    "Microsoft Win32 Job and process docs"
+  ],
+  "allowed_paths": [
+    "apps/api/windows_job_native.py",
+    "scripts/windows_job_supervisor.py",
+    "tests",
+    "docs/continuation/windows-job-candidate-20261106"
+  ],
+  "outputs": [
+    "Win32 ctypes candidate",
+    "closed supervisor state machine",
+    "synthetic durable journal",
+    "independent tests"
+  ],
+  "acceptance": [
+    "persist before ResumeThread",
+    "root exit not tree exit",
+    "no proof on cleanup unknown",
+    "default and native backend blocked"
+  ],
+  "budget": {
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "would enable unverified native runtime",
+    "missing storage proof"
+  ],
+  "dependencies": [
+    "native Windows and ACL validation unavailable"
+  ],
+  "status": "DONE",
+  "completed_scope": "Candidate implementation and platform doubles only",
+  "blocked_scope": "Native product supervision and recovery authorization",
+  "evidence": [
+    "RESULT.md",
+    "final.log"
+  ]
+}

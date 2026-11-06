@@ -1,0 +1,54 @@
+.........FFF                                                             [100%]
+=================================== FAILURES ===================================
+_ test_candidate_journal_rejects_positive_native_or_storage_claim[native_windows_verified] _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-23/test_candidate_journal_rejects0')
+flag = 'native_windows_verified'
+
+    @pytest.mark.parametrize('flag',['native_windows_verified','storage_rollback_verified'])
+    def test_candidate_journal_rejects_positive_native_or_storage_claim(tmp_path,flag):
+        from scripts.windows_job_supervisor import CandidateJournal
+        receipt=JobSupervisorCandidate(persist=lambda _:None,_api=Fake()).receipt('INTENT')
+        receipt[flag]=True;journal=CandidateJournal(tmp_path)
+>       with pytest.raises(SupervisorBlocked):journal.append(receipt)
+E       Failed: DID NOT RAISE <class 'scripts.windows_job_supervisor.SupervisorBlocked'>
+
+tests/test_independent_windows_job_candidate.py:101: Failed
+_ test_candidate_journal_rejects_positive_native_or_storage_claim[storage_rollback_verified] _
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-23/test_candidate_journal_rejects1')
+flag = 'storage_rollback_verified'
+
+    @pytest.mark.parametrize('flag',['native_windows_verified','storage_rollback_verified'])
+    def test_candidate_journal_rejects_positive_native_or_storage_claim(tmp_path,flag):
+        from scripts.windows_job_supervisor import CandidateJournal
+        receipt=JobSupervisorCandidate(persist=lambda _:None,_api=Fake()).receipt('INTENT')
+        receipt[flag]=True;journal=CandidateJournal(tmp_path)
+>       with pytest.raises(SupervisorBlocked):journal.append(receipt)
+E       Failed: DID NOT RAISE <class 'scripts.windows_job_supervisor.SupervisorBlocked'>
+
+tests/test_independent_windows_job_candidate.py:101: Failed
+___________ test_candidate_journal_cannot_write_after_owner_revoked ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-23/test_candidate_journal_cannot_0')
+
+    def test_candidate_journal_cannot_write_after_owner_revoked(tmp_path):
+        from scripts.windows_job_supervisor import CandidateJournal
+        from apps.api.workbench_writer import RuntimeWriter,WriterUnavailable
+        owner=RuntimeWriter(tmp_path);journal=CandidateJournal(tmp_path/'evidence');owner.close()
+        receipt=JobSupervisorCandidate(persist=lambda _:None,_api=Fake()).receipt('INTENT')
+>       with pytest.raises(WriterUnavailable):journal.append(receipt)
+E       Failed: DID NOT RAISE <class 'apps.api.workbench_writer.WriterUnavailable'>
+
+tests/test_independent_windows_job_candidate.py:110: Failed
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_windows_job_candidate.py::test_candidate_journal_rejects_positive_native_or_storage_claim[native_windows_verified]
+FAILED tests/test_independent_windows_job_candidate.py::test_candidate_journal_rejects_positive_native_or_storage_claim[storage_rollback_verified]
+FAILED tests/test_independent_windows_job_candidate.py::test_candidate_journal_cannot_write_after_owner_revoked
+3 failed, 9 passed, 1 warning in 0.10s
