@@ -1,0 +1,76 @@
+FFF.......                                                               [100%]
+=================================== FAILURES ===================================
+_______ test_invalid_later_start_does_not_terminate_original[request_id] _______
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-worker-service-review-20261106/pytest-initial/test_invalid_later_start_does_0')
+bad = 'request_id'
+
+    @pytest.mark.parametrize('bad',['request_id','pipe_nonce','candidate_flag'])
+    def test_invalid_later_start_does_not_terminate_original(tmp_path,bad):
+        with RuntimeWriter(tmp_path):
+            api=JobDouble();s=WorkerServiceCandidate(tmp_path,_api=api);original=start(s)
+            try:
+                with pytest.raises(SupervisorBlocked):
+                    if bad=='request_id':start(s,key='invalid')
+                    elif bad=='pipe_nonce':start(s,env={'ASHARE_PREEXEC_NONCE':'x'})
+                    else:start(s,env={'ashare_job_candidate':'1'})
+>               assert s.supervisor.state=='RUNNING'
+E               AssertionError: assert 'CLOSED_EXIT_UNPROVEN' == 'RUNNING'
+E                 
+E                 - RUNNING
+E                 + CLOSED_EXIT_UNPROVEN
+
+tests/test_independent_windows_worker_service.py:24: AssertionError
+_______ test_invalid_later_start_does_not_terminate_original[pipe_nonce] _______
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-worker-service-review-20261106/pytest-initial/test_invalid_later_start_does_1')
+bad = 'pipe_nonce'
+
+    @pytest.mark.parametrize('bad',['request_id','pipe_nonce','candidate_flag'])
+    def test_invalid_later_start_does_not_terminate_original(tmp_path,bad):
+        with RuntimeWriter(tmp_path):
+            api=JobDouble();s=WorkerServiceCandidate(tmp_path,_api=api);original=start(s)
+            try:
+                with pytest.raises(SupervisorBlocked):
+                    if bad=='request_id':start(s,key='invalid')
+                    elif bad=='pipe_nonce':start(s,env={'ASHARE_PREEXEC_NONCE':'x'})
+                    else:start(s,env={'ashare_job_candidate':'1'})
+>               assert s.supervisor.state=='RUNNING'
+E               AssertionError: assert 'CLOSED_EXIT_UNPROVEN' == 'RUNNING'
+E                 
+E                 - RUNNING
+E                 + CLOSED_EXIT_UNPROVEN
+
+tests/test_independent_windows_worker_service.py:24: AssertionError
+_____ test_invalid_later_start_does_not_terminate_original[candidate_flag] _____
+
+tmp_path = PosixPath('/workspace/cont54-runs/windows-worker-service-review-20261106/pytest-initial/test_invalid_later_start_does_2')
+bad = 'candidate_flag'
+
+    @pytest.mark.parametrize('bad',['request_id','pipe_nonce','candidate_flag'])
+    def test_invalid_later_start_does_not_terminate_original(tmp_path,bad):
+        with RuntimeWriter(tmp_path):
+            api=JobDouble();s=WorkerServiceCandidate(tmp_path,_api=api);original=start(s)
+            try:
+                with pytest.raises(SupervisorBlocked):
+                    if bad=='request_id':start(s,key='invalid')
+                    elif bad=='pipe_nonce':start(s,env={'ASHARE_PREEXEC_NONCE':'x'})
+                    else:start(s,env={'ashare_job_candidate':'1'})
+>               assert s.supervisor.state=='RUNNING'
+E               AssertionError: assert 'CLOSED_EXIT_UNPROVEN' == 'RUNNING'
+E                 
+E                 - RUNNING
+E                 + CLOSED_EXIT_UNPROVEN
+
+tests/test_independent_windows_worker_service.py:24: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_windows_worker_service.py::test_invalid_later_start_does_not_terminate_original[request_id]
+FAILED tests/test_independent_windows_worker_service.py::test_invalid_later_start_does_not_terminate_original[pipe_nonce]
+FAILED tests/test_independent_windows_worker_service.py::test_invalid_later_start_does_not_terminate_original[candidate_flag]
+3 failed, 7 passed, 1 warning in 0.11s

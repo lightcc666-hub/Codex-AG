@@ -1,0 +1,48 @@
+{
+  "id": "windows-worker-service-20261106",
+  "requirements": [
+    "监督服务worker接线",
+    "幂等、恢复失败关闭",
+    "原生门禁保持"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "1b200250"
+  ],
+  "allowed_paths": [
+    "scripts/windows_worker_service.py",
+    "apps/api/process_start_gate.py",
+    "tests",
+    "docs/continuation/windows-worker-service-20261106"
+  ],
+  "outputs": [
+    "候选监督循环",
+    "worker拒绝入口",
+    "合成及独立证据"
+  ],
+  "acceptance": [
+    "启动意图先持久化",
+    "无证据不重启",
+    "无效后续请求不终止原worker",
+    "原生及恢复关闭"
+  ],
+  "budget": {
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "would enable native without evidence"
+  ],
+  "dependencies": [
+    "Windows native persistence ACL and rollback proof unavailable"
+  ],
+  "status": "DONE",
+  "completed_scope": "Closed candidate service wiring and synthetic tests",
+  "blocked_scope": "Native service and business worker handshake",
+  "evidence": [
+    "RESULT.md",
+    "final.log",
+    "independent-first.log",
+    "independent-final.log"
+  ]
+}

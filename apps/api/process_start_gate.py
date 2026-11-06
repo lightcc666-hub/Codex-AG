@@ -20,6 +20,9 @@ def current_binding():
 
 def await_start(role):
     global _binding
+    # Candidate supervision never authorizes worker business execution.
+    if os.getenv('ASHARE_JOB_CANDIDATE') is not None:
+        raise RuntimeError('WINDOWS_JOB_WORKER_NOT_VALIDATED')
     nonce=os.environ.pop('ASHARE_PREEXEC_NONCE',None)
     if nonce is None:return current_binding()  # Existing unbound callers gain no evidence.
     if sys.platform!='linux' or not re.fullmatch('[a-f0-9]{64}',nonce):raise RuntimeError('PREEXEC_GATE_UNSUPPORTED')
