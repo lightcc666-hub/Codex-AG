@@ -138,3 +138,34 @@ def _start_locked_job_candidates(services,requests):
             try:s.close()
             except BaseException:pass
         raise
+
+
+def candidate_queue_call(services, operation, **arguments):
+    """Internal synthetic integration only, not an authenticated HTTP endpoint.
+
+    Reuse existing API models/transactions under one short held-owner scope.
+    No caller-supplied runtime, request, clock sample, or recovery operation.
+    """
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    from apps.api import jobs, queue_clock
+    from scripts.windows_job_supervisor import SupervisorBlocked
+    fields={'submit':{'kind','payload'},'claim':{'body'},'heartbeat':{'job_id','body'},
+            'complete':{'job_id','body'},'cancel':{'job_id'},'get':{'job_id'}}
+    if operation not in fields or set(arguments)!=fields[operation]:
+        raise SupervisorBlocked('QUEUE_CANDIDATE_OPERATION_INVALID')
+    with queue_clock.candidate_session(services):
+        runtime=services[0].runtime
+        # check before even submit/cancel/get: these existing handlers are not
+        # individually clock-guarded; production normally has outer admission.
+        queue_clock.require_healthy(runtime)
+        request=Request({'type':'http','app':SimpleNamespace(state=SimpleNamespace(var_dir=runtime))})
+        if operation=='submit':
+            if not isinstance(arguments['kind'],str) or not isinstance(arguments['payload'],dict):
+                raise SupervisorBlocked('QUEUE_CANDIDATE_PAYLOAD_INVALID')
+            return jobs.enqueue(request,arguments['kind'],arguments['payload'])
+        if operation=='claim':return jobs.claim(jobs.Claim.model_validate(arguments['body']),request)
+        if operation=='heartbeat':return jobs.heartbeat(arguments['job_id'],jobs.Lease.model_validate(arguments['body']),request)
+        if operation=='complete':return jobs.complete(arguments['job_id'],jobs.Completion.model_validate(arguments['body']),request)
+        if operation=='cancel':return jobs.cancel(arguments['job_id'],request)
+        return jobs.get_job(arguments['job_id'],request)
