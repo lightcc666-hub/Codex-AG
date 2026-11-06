@@ -3,7 +3,7 @@ import {createInterface} from 'node:readline';
 import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import React from 'react';
-import {apiModule,storage,harness,strategyView,dailyView,ui,nodes,fill as fillRetry,submit} from './shadowRetryHarness.mjs';
+import {apiModule,storage,harness,strategyView,protocolGuide,dailyView,ui,nodes,text,fill as fillRetry,submit} from './shadowRetryHarness.mjs';
 const iterator=createInterface({input:process.stdin})[Symbol.asyncIterator]();
 const initial=JSON.parse((await iterator.next()).value),waiting=new Map();let sequence=0;
 globalThis.sessionStorage=storage();sessionStorage.setItem(apiModule.TOKEN_KEY,initial.token);
@@ -24,22 +24,51 @@ try{
  for(const [key,label] of [['daily_schedule','每日运行日程 JSON'],['schedule_policy','影子调仓协议 JSON'],['exit_policy','影子退出协议 JSON']])change(label,JSON.stringify(initial.config[key]));
  // Invalid JSON is rejected before the real transport sees a POST.
  change('每日运行日程 JSON','{"synthetic":');submit(h);assert.ok(h.html().includes('每日运行日程须为有效 JSON'));assert.equal(sequence,1);
- change('每日运行日程 JSON',JSON.stringify({...initial.config.daily_schedule,...(initial.scenario==='invalid'?{max_sessions:1}:{})}));
+ change('每日运行日程 JSON',JSON.stringify(initial.config.daily_schedule));
+ let guideCancelled=false;
+ function applyGuide(scheduled=initial.config.daily_schedule.scheduled_time){
+  const props=h.find(n=>n.type===protocolGuide.ShadowProtocolGuide).props;
+  const g=harness(props,{component:protocolGuide.ShadowProtocolGuide});
+  const values={开始日期:initial.config.daily_schedule.start_date,结束日期:initial.config.daily_schedule.end_date,计划决策时间:scheduled,最晚决策时间:initial.config.daily_schedule.latest_decision_time,迟到处理方式:initial.config.daily_schedule.late_policy,'数据时效上限（秒）':String(initial.config.daily_schedule.max_data_age_seconds),合成会话预算:String(initial.config.daily_schedule.max_sessions),调仓协议标识:initial.config.schedule_policy.id,调仓协议版本:String(initial.config.schedule_policy.version),'调仓间隔（预测会话）':String(initial.config.schedule_policy.rebalance_every_forecast_sessions),退出协议标识:initial.config.exit_policy.id,退出协议版本:String(initial.config.exit_policy.version),退出方式:initial.scenario==='guide_hold'?'MAX_HOLDING_SESSIONS':initial.scenario==='guide_drawdown'?'UNIT_NAV_DRAWDOWN':'NONE'};
+  const fillGuide=()=>{for(const [label,value] of Object.entries(values))g.find(n=>n.props['aria-label']===label).props.onChange({target:{value}});
+   if(initial.scenario==='guide_hold')g.find(n=>n.props['aria-label']==='最长持有会话').props.onChange({target:{value:'1'}});
+   if(initial.scenario==='guide_drawdown')g.find(n=>n.props['aria-label']==='回撤百分比（%）').props.onChange({target:{value:'10'}});
+  };
+  const seqBefore=sequence;
+  g.button('用中文向导').props.onClick();fillGuide();g.button('生成本地协议预览').props.onClick();
+  if(!guideCancelled){g.button('取消向导').props.onClick();g.draw();assert.deepEqual(h.find(n=>n.type===protocolGuide.ShadowProtocolGuide).props.value,props.value);guideCancelled=true;g.button('用中文向导').props.onClick();fillGuide();g.button('生成本地协议预览').props.onClick();}
+  assert.equal(g.find(n=>n.props.type==='checkbox').props.checked,false);
+  g.find(n=>n.props.type==='checkbox').props.onChange({target:{checked:true}});g.button('应用预览').props.onClick();g.draw();g.close();
+  assert.equal(sequence,seqBefore);assert.equal(JSON.parse(h.find(n=>n.props['aria-label']==='每日运行日程 JSON').props.value).scheduled_time,scheduled);
+ }
+ if(initial.scenario!=='default')applyGuide(initial.scenario==='guide_retry'?'15:59':undefined);
+ if(initial.scenario==='invalid')change('每日运行日程 JSON',JSON.stringify({...initial.config.daily_schedule,max_sessions:1}));
  if(initial.scenario!=='default'){
   change('合成计算方式','SESSION_SYNTHETIC');assert.equal(h.find(n=>n.props.type==='checkbox').props.checked,false);
   h.find(n=>n.props.type==='checkbox').props.onChange({target:{checked:true}});
  }
  const handler=h.find(n=>n.type==='form').props.onSubmit;handler({preventDefault(){}});handler({preventDefault(){}});
- const expected={success:'策略已冻结',default:'策略已冻结',invalid:'VALIDATION_ERROR',denied:'FORBIDDEN'}[initial.scenario];
- await h.wait(()=>h.html().includes(expected));let html=h.html();
+ const expected={success:'策略已冻结',default:'策略已冻结',invalid:'VALIDATION_ERROR',denied:'FORBIDDEN',guide_retry:'SHADOW_SCHEDULE_BEFORE_DATA_CUTOFF',guide_hold:'策略已冻结',guide_drawdown:'策略已冻结'}[initial.scenario];
+ await h.wait(()=>nodes(h.draw()).some(n=>['alert','status'].includes(n.props.role)&&text(n).includes(expected)));let html=h.html();
+ if(initial.scenario==='guide_retry'){
+  assert.equal(h.find(n=>n.props.type==='checkbox').props.checked,false);applyGuide();
+  h.find(n=>n.props.type==='checkbox').props.onChange({target:{checked:true}});submit(h);await h.wait(()=>nodes(h.draw()).some(n=>n.props.role==='status'&&text(n).includes('策略已冻结')));html+='\n'+h.html();
+ }
  const strategyId=states[1];
- if(['success','default'].includes(initial.scenario)){
+ if(!['invalid','denied'].includes(initial.scenario)){
   assert.ok(strategyId?.startsWith('shs_'));
   const strategy=await apiModule.api('/shadow-strategies/'+strategyId);
   assert.equal(strategy.content.config.compute_mode,initial.scenario==='default'?'IN_PROCESS':'SESSION_SYNTHETIC');
   await apiModule.api('/shadow-observations','POST',{strategy_version:strategyId,snapshot_id:initial.snapshot});
   const body={strategy_version:strategyId,trade_date:initial.trade_date};
-  if(initial.scenario==='default'){const completed=await apiModule.api('/shadow-runs','POST',body);assert.equal(completed.status,'COMPLETED');assert.equal(completed.valid_forward_observation,false);}
+  if(initial.scenario!=='success'){
+   let completed=await apiModule.api('/shadow-runs','POST',body);assert.equal(completed.status,'COMPLETED');assert.equal(completed.valid_forward_observation,false);
+   if(['guide_hold','guide_drawdown'].includes(initial.scenario)){
+    completed=await apiModule.api('/shadow-runs','POST',{...body,trade_date:initial.next_date});assert.equal(completed.status,'COMPLETED');assert.equal(completed.valid_forward_observation,false);
+    const exit=completed.result.report.exit_policy;assert.equal(exit.kind,initial.scenario==='guide_hold'?'MAX_HOLDING_SESSIONS':'UNIT_NAV_DRAWDOWN');
+    if(initial.scenario==='guide_hold')assert.equal(exit.max_holding_sessions,1);else assert.equal(exit.drawdown_threshold,'0.1');
+   }
+  }
   else{
    await assert.rejects(apiModule.api('/shadow-runs','POST',body),error=>error.code==='SHADOW_COMPUTE_FAILED_VERIFIED');
    const records=await apiModule.api('/shadow-runs?strategy_version='+strategyId);const run=apiModule.items(records)[0];

@@ -7,6 +7,7 @@ import json
 import select
 import subprocess
 import time
+from datetime import timedelta
 from pathlib import Path
 import pytest
 from apps.api.core import database
@@ -49,7 +50,7 @@ def test_compute_options_respect_managed_owner_and_unknown_evidence(tmp_path,mon
         assert value['blocked_reasons']==['OWNERSHIP_UNVERIFIED'] and 'private-path' not in json.dumps(value)
 
 
-@pytest.mark.parametrize('scenario',['success','default','invalid','denied'])
+@pytest.mark.parametrize('scenario',['success','default','invalid','denied','guide_retry','guide_hold','guide_drawdown'])
 def test_actual_creation_component_api_and_worker(managed,monkeypatch,tmp_path,scenario):
     client,app,f=managed;root=Path(__file__).resolve().parents[1]
     paths=['/shadow-accounts','/model-experiments','/portfolio-policies','/portfolio-rules','/portfolio-actions','/portfolio-flows','/data/reference-versions','/report-policies']
@@ -59,7 +60,7 @@ def test_actual_creation_component_api_and_worker(managed,monkeypatch,tmp_path,s
     with (tmp_path/'bridge-stderr.log').open('w') as err:
         child=subprocess.Popen(['node','tests/shadowStrategyBridge.mjs'],cwd=root/'apps/web',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=err,text=True,bufsize=1)
         try:
-            child.stdin.write(json.dumps({'token':app.state.tokens['owner'],'account':account,'resources':resources,'config':f['config'],'scenario':scenario,'snapshot':f['data']['id'],'trade_date':f['dates'][62],'html':str(tmp_path/'ui-result.html')})+'\n');child.stdin.flush()
+            child.stdin.write(json.dumps({'token':app.state.tokens['owner'],'account':account,'resources':resources,'config':f['config'],'scenario':scenario,'snapshot':f['data']['id'],'trade_date':f['dates'][62],'next_date':f['dates'][63],'html':str(tmp_path/'ui-result.html')})+'\n');child.stdin.flush()
             deadline=time.monotonic()+60
             while child.poll() is None and time.monotonic()<deadline:
                 if not select.select([child.stdout],[],[],1)[0]:continue
@@ -73,10 +74,15 @@ def test_actual_creation_component_api_and_worker(managed,monkeypatch,tmp_path,s
                 assert message['headers']['Authorization']=='Bearer '+original_tokens['owner']
                 body=json.loads(message['body']) if message.get('body') else None
                 if path=='/api/v1/shadow-strategies' and method=='POST':
-                    assert not any(r['path']==path and r['method']=='POST' for r in requests)
+                    assert sum(r['path']==path and r['method']=='POST' for r in requests)<(2 if scenario=='guide_retry' else 1)
                     assert body.get('compute_mode','IN_PROCESS')==('IN_PROCESS' if scenario=='default' else 'SESSION_SYNTHETIC')
                     if scenario=='denied': # revoke owner between preflight and actual creation
                         app.state.tokens['owner']='revoked-synthetic-owner';app.state.tokens['viewer']=original_tokens['owner']
+                if path=='/api/v1/shadow-runs' and method=='POST':
+                    # prepare_shadow freezes the synthetic clock. Like daily(),
+                    # each explicit new day must simulate time passing; otherwise
+                    # the real monotonic observation guard correctly rejects it.
+                    f['clock'][0]+=timedelta(seconds=1)
                 if path=='/api/v1/shadow-runs' and method=='POST' and scenario=='success':
                     with failing_worker(monkeypatch,tmp_path):response=client.request(method,path,content=message.get('body'),headers=message['headers'])
                 else:response=client.request(method,path,content=message.get('body'),headers=message['headers'])
@@ -89,12 +95,14 @@ def test_actual_creation_component_api_and_worker(managed,monkeypatch,tmp_path,s
             child.stdin.close();child.stdout.close()
     assert child.returncode==0,(tmp_path/'bridge-stderr.log').read_text()
     assert done is not None
+    creation_statuses=[r['status'] for r in requests if r['path']=='/api/v1/shadow-strategies' and r['method']=='POST']
+    assert creation_statuses==({'invalid':[422],'denied':[403],'guide_retry':[409,201]}.get(scenario,[201]))
     with database(app.state.var_dir) as c:
         # prepare_session created two immutable baseline strategies; UI adds at most one.
         count=c.execute('SELECT COUNT(*) FROM shadow_strategies').fetchone()[0]
         commits=c.execute("SELECT COUNT(*) FROM shadow_events WHERE kind='DAILY_RUN_COMMITTED'").fetchone()[0]
-        assert count==(3 if scenario in ('success','default') else 2)
-        assert commits==(1 if scenario in ('success','default') else 0)
+        assert count==(2 if scenario in ('invalid','denied') else 3)
+        assert commits==(0 if scenario in ('invalid','denied') else 2 if scenario in ('guide_hold','guide_drawdown') else 1)
         if commits:
             row=c.execute('SELECT * FROM shadow_daily_runs').fetchone();value=json.loads(row['content'])
             assert row['status']=='COMPLETED' and row['fence']==(2 if scenario=='success' else 1)

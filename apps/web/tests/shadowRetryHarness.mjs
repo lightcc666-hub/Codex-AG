@@ -6,13 +6,14 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/shadow-retry-ui';mkdirSync(cache,{recursive:true});
 writeFileSync(cache+'/package.json','{"type":"commonjs"}');
-for(const [name,ext] of [['ShadowStrategyForm','tsx'],['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+for(const [name,ext] of [['ShadowProtocolGuide','tsx'],['ShadowStrategyForm','tsx'],['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
 const require=createRequire(import.meta.url);
 export const apiModule=require('../'+cache+'/api.js'),view=require('../'+cache+'/ShadowRetry.js');
 export const dailyView=require('../'+cache+'/ShadowDaily.js'),ui=require('../'+cache+'/ui.js');
 export function storage(){const values=new Map();return {getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};}
 export function nodes(value){if(Array.isArray(value))return value.flatMap(nodes);if(!React.isValidElement(value))return [];return [value,...nodes(value.props.children),...nodes(value.props.rows)];}
 export function text(node){if(typeof node==='string')return node;if(Array.isArray(node))return node.map(text).join('');return React.isValidElement(node)?text(node.props.children):'';}
+export const protocolGuide=require('../'+cache+'/ShadowProtocolGuide.js');
 export const strategyView=require('../'+cache+'/ShadowStrategyForm.js');
 export function harness(props,{timeoutMs=1000,component=view.ShadowRetry}={}){
  const slots=[],effects=[];let tree,liveProps=props;
