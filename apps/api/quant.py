@@ -16,7 +16,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from .core import database, db, digest, now, uid
 
 router = APIRouter()
@@ -55,10 +55,18 @@ class ExperimentInput(BaseModel):
     commission_rate: str = '0.0003'
     minimum_commission: str = '5.00'
     stamp_tax: str = '0.0005'
+    fee_model: Literal['legacy_fixed_v1','cn_a_history_v1'] = 'legacy_fixed_v1'
+    transfer_fee_treatment: Literal['separate','included_in_commission'] = 'separate'
     slippage_bps: str = '5'
     train_ratio: float = Field(default=0.6, ge=0.1, le=0.9, allow_inf_nan=False)
     max_participation: str = '0.01'
     annualization_days: int = Field(default=252, ge=1, le=366, strict=True)
+
+    @model_validator(mode='after')
+    def fee_contract(self):
+        from .historical_fees import from_config
+        from_config(self.model_dump())
+        return self
 
     @field_validator('initial_cash', 'stop_loss', 'commission_rate', 'minimum_commission', 'stamp_tax', 'slippage_bps', 'max_participation')
     @classmethod
@@ -122,7 +130,7 @@ def _source_identity():
     if not lock_complete:
         lock = root / 'requirements.txt'
     modules = {name: hashlib.sha256((root / 'apps/api' / name).read_bytes()).hexdigest()
-               for name in ('quant.py', 'data.py', 'core.py', 'research_config.py', 'experiment_comparison.py') if (root / 'apps/api' / name).exists()}
+               for name in ('quant.py', 'data.py', 'core.py', 'research_config.py', 'experiment_comparison.py', 'historical_fees.py') if (root / 'apps/api' / name).exists()}
     environment = {'python': sys.version, 'packages': {name: version(name) for name in ('fastapi', 'pydantic', 'pyarrow')}}
     return {'code_commit': commit, 'code_sha256': digest(modules), 'code_modules': modules,
             'dependency_lock_sha256': hashlib.sha256(lock.read_bytes()).hexdigest() if lock.exists() else None,
@@ -148,7 +156,7 @@ def _create_experiment(body: ExperimentInput, request: Request, *, lineage=None)
     published=get_version(request.app.state.var_dir,body.configuration_version_id) if body.configuration_version_id else None
     if published:
         supplied=body.model_dump()
-        if any(supplied[key]!=published['parsed'][key] for key in PARAMETERS if key in body.model_fields_set):
+        if any(supplied[key]!=published['parsed'].get(key, ExperimentInput.model_fields[key].default) for key in PARAMETERS if key in body.model_fields_set):
             fail('CONFIG_INLINE_CONFLICT','选择发布版本后不能用不同的内联参数覆盖，请创建新配置版本',409)
         body=ExperimentInput.model_validate({'name':body.name,'dataset_id':body.dataset_id,**published['parsed'],'configuration_version_id':published['id']})
     config = body.model_dump(exclude={'configuration_version_id'})
@@ -176,6 +184,9 @@ def _create_experiment(body: ExperimentInput, request: Request, *, lineage=None)
         'budget': {'max_rows': 200000, 'max_dates': 5000, 'external_cost': '0.00'}, **identity,
         'fully_reproducible': bool(identity['code_commit'] and identity['dependency_lock_sha256'] and identity['dependency_lock_complete']),
     }
+    from .historical_fees import config_manifest
+    manifest['fee_policy'] = config_manifest(config)
+    if config['fee_model']=='cn_a_history_v1':manifest['costs']['stamp_tax']='DATE_VERSIONED_SEE_FEE_POLICY'
     if lineage is not None:
         manifest['reevaluation_lineage'] = lineage
     item_id = uid('exp')
@@ -274,6 +285,9 @@ def _timestamp(value):
 
 def simulate(rows, config, synthetic=True, session_dates=None, *, fee_policy=None):
     """Pure simulator: decisions only inspect available revisions; next-bar execution is explicit."""
+    if fee_policy is None:
+        from .historical_fees import from_config
+        fee_policy = from_config(config)
     if len(rows) > 200000:
         raise ValueError('数据行数超出单任务预算')
     if any(r.get('company_action', 'NONE') not in ('NONE', None) for r in rows):
@@ -468,6 +482,9 @@ def execute_backtest(payload, var_dir):
     rows = load_rows(var_dir, exp['dataset_id'], include_revisions=True)
     if metadata.get('sha256') != exp['manifest']['data_hash']:
         raise ValueError('DATA_HASH_CHANGED: 数据快照与登记清单不一致')
+    from .historical_fees import config_manifest
+    if exp['config'].get('fee_model')=='cn_a_history_v1' and exp['manifest'].get('fee_policy')!=config_manifest(exp['config']):
+        raise ValueError('FEE_POLICY_CHANGED')
     synthetic = exp['manifest']['synthetic']
     session_dates=metadata.get('session_dates')
     result = simulate(rows, exp['config'], synthetic,session_dates)
@@ -477,6 +494,8 @@ def execute_backtest(payload, var_dir):
     split = max(1, min(len(result['equity_curve'])-1, int(len(result['equity_curve']) * exp['config']['train_ratio'])))
     curve = result['equity_curve']
     warnings = ['历史回测为事后研究，不构成收益保证或实盘准入', '日线开盘加滑点与全天成交量上限均为估计，不能证明开盘实际可成交', '未实现过户/经手费细分、日期版本费率及已校准市场冲击；费用为登记简化假设', '基准总收益数据未接入；仅展示现金和同股票池等权对照', '训练/测试区间仅作描述性时间切分，不是隔离保留集', '当前模型为确定性规则；未实现 Qlib、LightGBM 或监督训练']
+    if exp['config'].get('fee_model')=='cn_a_history_v1':
+        warnings[2]='印花税/过户费按冻结版本和成交日计算；佣金为用户假设，过户费按声明另收或已含；逐笔取整与最低佣金未核验券商委托归并规则'
     if synthetic:
         warnings.insert(0, '合成数据演示，不能用于市场有效性判断')
     if not exp['manifest']['fully_reproducible']:

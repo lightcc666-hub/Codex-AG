@@ -71,3 +71,26 @@ class HistoricalFees:
             'source_notes': {'transfer_2022':'Wuhan government website republishes Financial News/China Financial News reporting that quotes ChinaClear notice; original issuer page not retrieved'},
         }
         return {**result, 'sha256': digest(result)}
+
+
+def from_config(config):
+    """Backward-compatible workbench selection; never silently pick a new model."""
+    mode = config.get('fee_model', 'legacy_fixed_v1')
+    treatment = config.get('transfer_fee_treatment', 'separate')
+    if mode == 'legacy_fixed_v1':
+        if treatment != 'separate':raise ValueError('FEE_CONFIG_CONFLICT')
+        return None
+    if mode != VERSION:raise ValueError('FEE_MODEL_INVALID')
+    # Old schema retains this field. Only its canonical placeholder is accepted;
+    # it never governs tax in the date-versioned model.
+    if Decimal(config.get('stamp_tax', '0.0005')) != Decimal('0.0005'):
+        raise ValueError('FEE_CONFIG_CONFLICT')
+    return HistoricalFees(treatment)
+
+
+def config_manifest(config):
+    policy = from_config(config)
+    if policy is not None:
+        return policy.manifest()
+    return {'version':'legacy_fixed_v1', 'commission':'USER_CONFIGURED_ASSUMPTION_NOT_OFFICIAL_RATE',
+            'stamp_tax':config.get('stamp_tax'), 'transfer_fee':'NOT_MODELED'}

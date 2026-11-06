@@ -9,8 +9,9 @@ from .core import database, db, digest, now, uid
 from .versioning import current_version, require_version, advance_version
 
 router=APIRouter()
-PARAMETERS=('strategy','initial_cash','lookback','top_n','holding_days','stop_loss','commission_rate','minimum_commission','stamp_tax','slippage_bps','train_ratio','max_participation','annualization_days')
-UNITS={'strategy':'策略','initial_cash':'人民币元','lookback':'交易日','top_n':'只','holding_days':'交易日','stop_loss':'比例（0.08=8%）','commission_rate':'比例','minimum_commission':'人民币元','stamp_tax':'比例','slippage_bps':'基点','train_ratio':'比例','max_participation':'成交量比例','annualization_days':'交易日/年'}
+PARAMETERS=('strategy','initial_cash','lookback','top_n','holding_days','stop_loss','commission_rate','minimum_commission','stamp_tax','slippage_bps','train_ratio','max_participation','annualization_days','fee_model','transfer_fee_treatment')
+FEE_DEFAULTS={'fee_model':'legacy_fixed_v1','transfer_fee_treatment':'separate'}
+UNITS={'fee_model':'版本化费用模型','transfer_fee_treatment':'过户费另收/已含','strategy':'策略','initial_cash':'人民币元','lookback':'交易日','top_n':'只','holding_days':'交易日','stop_loss':'比例（0.08=8%）','commission_rate':'比例','minimum_commission':'人民币元','stamp_tax':'比例','slippage_bps':'基点','train_ratio':'比例','max_participation':'成交量比例','annualization_days':'交易日/年'}
 
 def reject(code,message,status=422):raise HTTPException(status,{'code':code,'message':message})
 def init_db(var_dir):
@@ -22,7 +23,7 @@ def init_db(var_dir):
 
 def parse_input(raw):
     from .quant import ExperimentInput
-    if set(raw)!=set(PARAMETERS):reject('CONFIG_FIELDS','必须明确提供全部日线参数；未知字段不接受')
+    if set(raw) not in (set(PARAMETERS),set(PARAMETERS)-set(FEE_DEFAULTS)):reject('CONFIG_FIELDS','必须明确提供全部日线参数；未知字段不接受')
     if any(not isinstance(value,str) or not value.strip() or len(value)>120 for value in raw.values()):reject('CONFIG_EMPTY_VALUE','配置参数必须为非空、有限长度的原始文本；空值不能替代为零')
     values=dict(raw)
     for key in ('lookback','top_n','holding_days','annualization_days'):
@@ -36,6 +37,8 @@ def parse_input(raw):
     except (ValueError,ArithmeticError):reject('CONFIG_RANGE','配置字段类型、精度或范围不符合日线研究约束')
     if parsed['strategy']!='cash' and Decimal(parsed['initial_cash'])<=Decimal(parsed['minimum_commission'])*parsed['top_n']:
         reject('CONFIG_RELATION','非现金策略的研究资金必须大于持仓数量乘最低佣金；请核对金额与数量')
+    if 'fee_model' not in raw:
+        for key in FEE_DEFAULTS:parsed.pop(key)
     return parsed
 
 def read_version(c,identifier):
@@ -96,7 +99,7 @@ def update_draft(identifier:str,body:DraftUpdate,request:Request):
 
 def preview(c,identifier):
     draft=read_draft(c,identifier);base=read_version(c,draft['base_version_id']) if draft['base_version_id'] else None
-    difference=[{'field':field,'unit':UNITS[field],'raw_input':draft['raw_input'][field],'parsed':draft['parsed'][field],'previous':base['parsed'][field] if base else None,'changed':not base or base['parsed'][field]!=draft['parsed'][field]} for field in PARAMETERS]
+    difference=[{'field':field,'unit':UNITS[field],'raw_input':draft['raw_input'][field],'parsed':draft['parsed'][field],'previous':base['parsed'].get(field,FEE_DEFAULTS.get(field)) if base else None,'changed':not base or base['parsed'].get(field,FEE_DEFAULTS.get(field))!=draft['parsed'][field]} for field in PARAMETERS if field in draft['parsed']]
     value={'draft':draft,'base_version_id':draft['base_version_id'],'diff':difference,'scope':'daily_research_only','limitations':['不覆盖模型、数据处理、实时风控或费用预算配置','仅研究参数；不扩大实盘或资金权限']}
     return {**value,'preview_sha256':digest(value)}
 @router.get('/research-configs/drafts/{identifier}/preview')

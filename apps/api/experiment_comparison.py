@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .core import db, digest
 
 POLICY_VERSION='daily-paired-reevaluation-v1'
-CONTROLS=('dataset_id','initial_cash','train_ratio','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation','annualization_days')
+CONTROLS=('dataset_id','initial_cash','train_ratio','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation','annualization_days','fee_model','transfer_fee_treatment')
 METHODS=('strategy','lookback','top_n','holding_days','stop_loss')
 DECIMALS={'initial_cash','commission_rate','minimum_commission','stamp_tax','slippage_bps','max_participation','stop_loss'}
 LIMITATIONS=['仅统一新建日线规则实验的登记口径，不启动任务；两项均须另行明确运行。',
@@ -81,7 +81,10 @@ def compare(c,var,ids):
         if not dates or not all(isinstance(v,str) for v in dates):dates=None
         definition=({'valuation':'DAILY_MARK_TO_MARKET_NO_EXTERNAL_FLOWS','return':'EQUITY_RATIO_COST_AFTER',
                      'drawdown':'UNIT_NAV_FROM_INITIAL_CAPITAL'} if m.get('evaluator_version')=='daily-decimal-v1' else None)
-        values={key:config.get(key) for key in (*CONTROLS,*METHODS)}
+        from .research_config import FEE_DEFAULTS
+        from .historical_fees import config_manifest
+        values={key:config.get(key,FEE_DEFAULTS.get(key)) for key in (*CONTROLS,*METHODS)}
+        values['fee_policy']=m.get('fee_policy', config_manifest(config))
         values.update(data_hash=m.get('data_hash'),reference_version_id=m.get('reference_version_id'),
                       reference_sha256=_get(m,'dataset_manifest','manifest','reference_sha256'),
                       effective_dates=dates,fill_model=m.get('fill_model'),rule_set_id=m.get('rule_set_id'),
@@ -128,10 +131,12 @@ def preview(c,request,baseline_id,candidate_id):
     dataset=datasets[baseline['dataset_id']]
     output={}
     for role,e in (('baseline',baseline),('candidate',candidate)):
-        # No legacy missing parameter is silently replaced by a modern default.
-        if any(e['config'].get(key) is None for key in (*CONTROLS,*METHODS)):
+        # Only the two new fields have a known historical legacy meaning.
+        from .research_config import FEE_DEFAULTS
+        if any(e['config'].get(key,FEE_DEFAULTS.get(key)) is None for key in (*CONTROLS,*METHODS)):
             q.fail('REEVALUATION_UNKNOWN_CONFIGURATION','旧清单缺有效参数，不能推断统一重评条件',409)
-        params={key:baseline['config'][key] for key in CONTROLS}
+        from .research_config import FEE_DEFAULTS
+        params={key:baseline['config'].get(key,FEE_DEFAULTS.get(key)) for key in CONTROLS}
         params.update({key:e['config'][key] for key in METHODS})
         params['name']=('统一重评 '+('基线 ' if role=='baseline' else '候选 ')+e['name'])[:120]
         effective=q.ExperimentInput.model_validate(params).model_dump(exclude={'configuration_version_id'})
