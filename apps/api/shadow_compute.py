@@ -79,7 +79,7 @@ def _validate_result(result,operation,payload):
         raise ValueError('COMPUTE_RISK_PREFIX_CHANGED')
 
 
-def execute(operation,payload,binding,started,*,_direct=False):
+def execute(operation,payload,binding,started,*,_direct=False,_session=None):
     """Fixed executable/code only; no caller-selected command, path, env or timeout."""
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
     if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
@@ -87,50 +87,62 @@ def execute(operation,payload,binding,started,*,_direct=False):
     raw=encoded(request)+b'\n';request_sha=sha(request)
     evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':PROTOCOL,'request_sha256':request_sha,
               'binding':binding,'root_exited':False,'tree_exit_proven':False,'recovery_allowed':False}
-    child=None;deadline=time.monotonic()+(20 if _direct else TIMEOUT_SECONDS)
+    if _session is not None:evidence.update(persistent_session=True,session_id=_session.id)
+    child=None;working=None;deadline=time.monotonic()+(20 if _direct else TIMEOUT_SECONDS)
     # No inherited runtime location, bearer tokens, PYTHONPATH or external client configuration.
     env={'OPENBLAS_NUM_THREADS':'1','OMP_NUM_THREADS':'1','PYTHONIOENCODING':'utf-8'}
     try:
-        with tempfile.TemporaryDirectory(prefix='synthetic-shadow-compute-') as working:
-            child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker' if _direct else '--supervised-worker'],
-                cwd=working,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True)
-            evidence['pid']=child.pid
-            _send(child.stdin.fileno(),raw,deadline)
-            ready=_receive(child.stdout.fileno(),deadline)
-            expected={'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':child.pid}
-            if ready!=expected:raise ValueError('COMPUTE_READY_BINDING')
-            # Persist the actual root binding under the original API owner/fence before GO.
-            started(dict(evidence))
-            _send(child.stdin.fileno(),encoded({'state':'GO','request_sha256':request_sha})+b'\n',deadline)
-            child.stdin.close()
-            response=_receive(child.stdout.fileno(),deadline)
+        working=tempfile.TemporaryDirectory(prefix='synthetic-shadow-compute-')
+        child=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--worker' if _direct else ('--session-supervisor' if _session is not None else '--supervised-worker')],
+            cwd=working.name,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,close_fds=True)
+        if _session is not None:
+            # Ownership precedes READY/GO and survives any unconfirmed startup failure.
+            _session.child=child;_session.working=working
+        evidence['pid']=child.pid
+        _send(child.stdin.fileno(),raw,deadline)
+        ready=_receive(child.stdout.fileno(),deadline)
+        expected={'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':child.pid}
+        if ready!=expected:raise ValueError('COMPUTE_READY_BINDING')
+        # Persist the actual root binding under the original API owner/fence before GO.
+        reservation=started(dict(evidence))
+        go={'state':'GO','request_sha256':request_sha}
+        if _session is not None:
+            _session.reservation=reservation;go['anchor']=reservation
+        _send(child.stdin.fileno(),encoded(go)+b'\n',deadline)
+        if _session is None:child.stdin.close()
+        response=_receive(child.stdout.fileno(),deadline)
+        if _session is None:
             child.wait(timeout=max(.001,deadline-time.monotonic()))
             evidence.update(root_exited=True,exit_code=child.returncode)
             if child.returncode!=0:raise ValueError('COMPUTE_CHILD_FAILED')
-            if response.get('protocol')!=PROTOCOL or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
-                raise ValueError('COMPUTE_RESPONSE_BINDING')
-            if not _direct:
-                scope=response.pop('process_scope',None)
-                if (not isinstance(scope,dict) or scope.get('supervisor_pid')!=child.pid or
-                        scope.get('tree_exit_proven') is not False or scope.get('recovery_allowed') is not False):
-                    raise ValueError('COMPUTE_SCOPE_BINDING')
-                evidence['process_scope']=scope
-                if scope.get('local_descendants_empty') is not True or scope.get('kernel_observation')!='ECHILD':
-                    raise ValueError('COMPUTE_SCOPE_UNCONFIRMED')
-            if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
-                    response['state']!='RESULT' or response['protocol']!=PROTOCOL or
-                    response['request_sha256']!=request_sha or response['binding']!=binding or
-                    response['result_sha256']!=sha(response['result'])):raise ValueError('COMPUTE_RESULT_BINDING')
-            _validate_result(response['result'],operation,payload)
-            evidence['result_sha256']=response['result_sha256']
-            return response['result'],evidence
+        elif child.poll() is not None:raise ValueError('COMPUTE_SESSION_EXITED')
+        if response.get('protocol')!=PROTOCOL or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
+            raise ValueError('COMPUTE_RESPONSE_BINDING')
+        if not _direct:
+            scope=response.pop('process_scope',None)
+            if (not isinstance(scope,dict) or scope.get('supervisor_pid')!=child.pid or
+                    scope.get('tree_exit_proven') is not False or scope.get('recovery_allowed') is not False):
+                raise ValueError('COMPUTE_SCOPE_BINDING')
+            evidence['process_scope']=scope
+            if _session is not None:_session.attach(child,working,evidence,response)
+            if scope.get('local_descendants_empty') is not True or scope.get('kernel_observation')!='ECHILD':
+                raise ValueError('COMPUTE_SCOPE_UNCONFIRMED')
+        if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
+                response['state']!='RESULT' or response['protocol']!=PROTOCOL or
+                response['request_sha256']!=request_sha or response['binding']!=binding or
+                response['result_sha256']!=sha(response['result'])):raise ValueError('COMPUTE_RESULT_BINDING')
+        _validate_result(response['result'],operation,payload)
+        evidence['result_sha256']=response['result_sha256']
+        return response['result'],evidence
     except Exception as exc:
         if child is None:raise
+        if _session is not None:_session.state='UNKNOWN'
         evidence['failure_kind']=type(exc).__name__ # no exception text / paths / input disclosure
         raise ComputeUnresolved(evidence) from None
     finally:
-        if child is not None:
-            cleanup=[]
+        retained=_session is not None and _session.child is child and child is not None
+        cleanup=[]
+        if child is not None and not retained:
             try:
                 if child.poll() is None:child.kill() # exact root only, not tree containment
             except Exception as exc:cleanup.append(type(exc).__name__)
@@ -142,9 +154,12 @@ def execute(operation,payload,binding,started,*,_direct=False):
                 try:
                     if stream is not None and not stream.closed:stream.close()
                 except Exception as exc:cleanup.append(type(exc).__name__)
-            if cleanup:
-                evidence['cleanup_errors']=cleanup
-                raise ComputeUnresolved(evidence) from None
+        if working is not None and not retained:
+            try:working.cleanup()
+            except Exception as exc:cleanup.append(type(exc).__name__)
+        if cleanup:
+            evidence['cleanup_errors']=cleanup
+            raise ComputeUnresolved(evidence) from None
 
 
 def worker():
@@ -165,7 +180,7 @@ def worker():
     print(encoded(response).decode(),flush=True)
 
 
-def supervised_worker():
+def supervised_worker(*,persistent=False):
     sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
     from apps.api import shadow_process_scope as scope
     from apps.api.shadow_compute import execute as compute
@@ -177,7 +192,9 @@ def supervised_worker():
     request_sha=sha(request)
     print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
-    if go!={'state':'GO','request_sha256':request_sha}:raise ValueError('COMPUTE_NOT_RELEASED')
+    reservation=go.get('anchor') if persistent else None
+    expected={'state':'GO','request_sha256':request_sha,**({'anchor':reservation} if persistent else {})}
+    if go!=expected or (persistent and not isinstance(reservation,dict)):raise ValueError('COMPUTE_NOT_RELEASED')
     child_evidence={};result=None;failure=None
     def started(evidence):child_evidence.update(evidence)
     try:
@@ -198,9 +215,41 @@ def supervised_worker():
     if failure:response['failure_kind']=failure
     else:response.update(result=result,result_sha256=sha(result))
     print(encoded(response).decode(),flush=True)
+    if persistent:serve_session(request['binding'],reservation,response)
+
+
+def serve_session(binding,reservation,result):
+    from apps.api.core import digest
+    state='RESULT_READY' if result['state']=='RESULT' else 'UNKNOWN'
+    anchor=reservation;sequence=0
+    while True:
+        try:
+            # An idle session lives with its pipe owner; EOF ends it. Only a
+            # partially supplied control message has a bounded framing deadline.
+            select.select([sys.stdin.fileno()],[],[])
+            request=_receive(sys.stdin.fileno(),time.monotonic()+3)
+        except Exception:return
+        sequence+=1
+        if (request.get('seq')!=sequence or request.get('binding')!=binding or
+                not isinstance(request.get('nonce'),str)):return
+        op=request.get('op')
+        if op=='CLOSE':state='CLOSED'
+        elif op=='CHECKPOINT':
+            proposed=request.get('anchor')
+            if (state!='RESULT_READY' or request.get('previous_anchor_sha256')!=digest(reservation) or
+                    not isinstance(proposed,dict) or proposed.get('run_id')!=binding['run_id'] or
+                    proposed.get('fence')!=binding['fence'] or proposed.get('stage')!='COMMITTED' or
+                    proposed.get('status') not in ('COMPLETED','RECONCILED_MISSING') or
+                    proposed.get('result_sha256')!=result.get('result_sha256')):state='UNKNOWN'
+            else:anchor=proposed;state='CHECKPOINTED'
+        elif op!='CHECK' or state!='CHECKPOINTED':state='UNKNOWN'
+        reply={'state':state,'seq':sequence,'nonce':request['nonce'],'binding':binding,'anchor':anchor}
+        print(encoded(reply).decode(),flush=True)
+        if state in ('CLOSED','UNKNOWN'):return
 
 
 if __name__=='__main__':
     if sys.argv[1:]==['--worker']:worker()
     elif sys.argv[1:]==['--supervised-worker']:supervised_worker()
+    elif sys.argv[1:]==['--session-supervisor']:supervised_worker(persistent=True)
     else:raise SystemExit(2)

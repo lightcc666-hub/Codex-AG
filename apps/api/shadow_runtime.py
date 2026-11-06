@@ -38,7 +38,7 @@ def clock():return datetime.now(timezone.utc)
 def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
-    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
+    names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
     return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in names})
 
 def init_db(var):
@@ -119,7 +119,7 @@ class DailySchedule(Strict):
         if self.end_date<self.start_date or self.latest_decision_time<self.scheduled_time:raise ValueError('日程边界无效')
         return self
 class StrategyInput(Strict):
-    compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC']='IN_PROCESS'
+    compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
     action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
@@ -179,7 +179,7 @@ def create_strategy(body:StrategyInput,request:Request):
     from .portfolio_research import read_object
     from .reference_data import get_reference
     var=request.app.state.var_dir;require_running(var)
-    if body.compute_mode=='SUBPROCESS_SYNTHETIC':
+    if body.compute_mode!='IN_PROCESS':
         from .runtime_admission import require_workbench_platform
         require_workbench_platform()
     with database(var) as c:
@@ -299,6 +299,11 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
         return function(**payload)
     binding={'run_id':row['id'],'fence':fence,'execution_owner_sha256':digest(data['execution_owner']),
              'payload_sha256':digest(payload),'code_identity':s['content']['code_identity']}
+    persistent=s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC'
+    session=None
+    if persistent:
+        from . import shadow_sessions
+        session=shadow_sessions.allocate(var,row['id'],binding)
     def started(evidence):
         with database(var) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
@@ -309,9 +314,32 @@ def compute_for_run(var,s,row,fence,data,operation,payload):
             data['compute_process']=evidence
             save_run(c,live,data,'RUNNING')
             event(c,s['account_id'],'COMPUTE_PROCESS_BOUND',{'run_id':row['id'],'fence':fence,'evidence':evidence})
-    result,evidence=shadow_compute.execute(operation,payload,binding,started)
+            if persistent:return shadow_sessions.snapshot(c,row['id'])
+    try:
+        if session is not None:
+            with session.lock:
+                if session.state!='STARTING':shadow_sessions.fail('SHADOW_SESSION_START_CANCELLED')
+                result,evidence=shadow_compute.execute(operation,payload,binding,started,_session=session)
+        else:result,evidence=shadow_compute.execute(operation,payload,binding,started)
+    except Exception:
+        if session is not None and session.child is None:
+            try:shadow_sessions.close(var,row['id'])
+            except HTTPException:pass # A concurrent explicit close may already have removed it.
+        raise
     data['compute_process']=evidence
     return result
+
+
+def checkpoint_session(var,s,run_id):
+    if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC':
+        from .shadow_sessions import get,close
+        get(var,run_id).checkpoint()
+        # Only retire the predecessor after its replacement checkpoint was acknowledged.
+        if s['state']:
+            with database(var) as c:
+                row=c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(s['id'],s['state']['session_date'])).fetchone()
+            if row and row['id']!=run_id:
+                if close(var,row['id'])['state']!='CLOSED':fail('SHADOW_SESSION_RETIRE_UNCONFIRMED','前一监督会话关闭未确认')
 
 
 def preserve_unknown_compute(c,live,data,exc):
@@ -329,8 +357,9 @@ def recover_gap_day(var,identifier,day,actor,reason):
     recovery never rolls back an earlier successfully reconciled prefix.
     """
     from .shadow_engine import recover_missing_session
+    from .shadow_sessions import reservation_database
     now=clock();require_running(var)
-    with database(var) as c:
+    with reservation_database(var,identifier) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);check_history(c,a['id']);_active_sources(c,var,s)
         prior=s['state'];mode=a['content']['mode'];today=now.astimezone(TZ).date().isoformat()
         if not prior:fail('SHADOW_RECOVERY_INITIAL_STATE_REQUIRED','先完成首日现金和市场基准初始化，不能猜测初始权益')
@@ -376,7 +405,9 @@ def recover_gap_day(var,identifier,day,actor,reason):
             c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],))
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             event(c,a['id'],'GAP_RECOVERY_COMMITTED',{'run_id':row['id'],'fence':fence,'business_date':day,'recovered_at':finished.isoformat(),'result_sha256':digest(public),'new_trading_decision':False})
-            return save_run(c,dict(live),data,'RECONCILED_MISSING')
+            committed=save_run(c,dict(live),data,'RECONCILED_MISSING')
+        checkpoint_session(var,s,row['id'])
+        return committed
     except Exception as exc:
         from .shadow_compute import ComputeUnresolved
         if not isinstance(exc,ComputeUnresolved) and data.get('compute_process'):
@@ -440,7 +471,8 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
         if not entry['content']['config']['daily_schedule']['start_date']<=requested<=entry['content']['config']['daily_schedule']['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
     recover_through(var,identifier,(date.fromisoformat(requested)-timedelta(days=1)).isoformat(),actor,'自动核对缺失会话，未追补历史信号或成交',automatic=True)
     now=clock();today=now.astimezone(TZ).date().isoformat()
-    with database(var) as c:
+    from .shadow_sessions import reservation_database
+    with reservation_database(var,identifier) as c:
         s=strategy(c,identifier);a=account(c,s['account_id']);current_guard(var,s);mode=a['content']['mode'];schedule=s['content']['config']['daily_schedule']
         day=trade_day or today
         if mode=='SYNTHETIC_SHADOW' and day!=today:fail('SHADOW_NO_BACKDATING','实时影子只处理服务器当前业务日；中断历史须独立补算账户')
@@ -510,7 +542,9 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER'):
             data.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
-            return save_run(c,dict(live),data,'COMPLETED')
+            committed=save_run(c,dict(live),data,'COMPLETED')
+        checkpoint_session(var,s,row['id'])
+        return committed
     except Exception as exc:
         from .shadow_compute import ComputeUnresolved
         if not isinstance(exc,ComputeUnresolved) and data.get('compute_process'):
@@ -760,3 +794,15 @@ async def stop_scheduler(app):
 def recovery_preview(identifier:str,request:Request):
     from .shadow_recovery import preview
     return preview(request.app.state.var_dir,identifier)
+
+
+@router.get('/shadow-runs/{identifier}/supervisor')
+def supervisor_status(identifier:str,request:Request):
+    from .shadow_sessions import get
+    return get(request.app.state.var_dir,identifier).verify()
+
+
+@router.post('/shadow-runs/{identifier}/supervisor/close')
+def close_supervisor(identifier:str,body:Control,request:Request):
+    from .shadow_sessions import close
+    return close(request.app.state.var_dir,identifier)

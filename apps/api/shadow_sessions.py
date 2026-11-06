@@ -1,0 +1,196 @@
+"""Live per-task checkpoints; never recovery permission or a cross-restart anchor."""
+import os
+import json
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+import threading
+import time
+import uuid
+from fastapi import HTTPException
+from .core import database,digest
+
+_sessions={}
+_registry_lock=threading.RLock()
+_closing=set()
+MAX_SESSIONS=4
+
+
+def fail(code):raise HTTPException(409,{'code':code,'message':'监督会话证据不可用或状态已变化；保持阻断，不授予恢复'})
+
+
+def snapshot(c,run_id):
+    from .shadow_runtime import check_history
+    row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run_id,)).fetchone()
+    if row is None:fail('SHADOW_SESSION_RUN_MISSING')
+    strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(row['strategy_id'],)).fetchone()
+    account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(row['account_id'],)).fetchone()
+    control=c.execute('SELECT * FROM runtime_controls WHERE id=1').fetchone()
+    body={'run':dict(row),'strategy':dict(strategy),'account':dict(account),
+          'history':check_history(c,row['account_id']),'runtime_control':dict(control)}
+    return {'snapshot_sha256':digest(body),'run_id':run_id,'fence':row['fence'],'status':row['status']}
+
+
+def key(var,run):return (os.getpid(),str(Path(var).resolve()),run)
+
+
+class Session:
+    def __init__(self,var,run,binding):
+        self.var=Path(var).resolve();self.run=run;self.binding=binding
+        self.id=uuid.uuid4().hex;self.lock=threading.RLock();self.state='STARTING'
+        self.child=None;self.working=None;self.reservation=None;self.anchor=None;self.seq=0
+        self.result_sha=None
+
+    def owner(self):
+        from .shadow_runtime import execution_owner
+        if digest(execution_owner(self.var))!=self.binding['execution_owner_sha256']:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_OWNER_CHANGED')
+
+    def attach(self,child,working,evidence,response):
+        self.child=child;self.working=working;self.result_sha=response.get('result_sha256')
+        self.state='RESULT_READY' if response.get('state')=='RESULT' else 'UNKNOWN'
+        evidence.update(persistent_session=True,session_id=self.id)
+
+    def rpc(self,op,**fields):
+        from .shadow_compute import _send,_receive,encoded
+        if self.child is None or self.child.poll() is not None:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_EXITED')
+        self.seq+=1;nonce=uuid.uuid4().hex
+        request={'op':op,'seq':self.seq,'nonce':nonce,'binding':self.binding,**fields}
+        try:
+            deadline=time.monotonic()+3
+            _send(self.child.stdin.fileno(),encoded(request)+b'\n',deadline)
+            value=_receive(self.child.stdout.fileno(),deadline)
+            if value.get('seq')!=self.seq or value.get('nonce')!=nonce or value.get('binding')!=self.binding:
+                raise ValueError('reply binding')
+            return value
+        except Exception:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
+
+    def checkpoint(self):
+        with self.lock:
+            self.owner()
+            if self.state!='RESULT_READY':self.state='UNKNOWN';fail('SHADOW_SESSION_CHECKPOINT_ORDER')
+            with database(self.var) as c:
+                anchor={**snapshot(c,self.run),'stage':'COMMITTED','result_sha256':self.result_sha}
+                if anchor['status'] not in ('COMPLETED','RECONCILED_MISSING'):fail('SHADOW_SESSION_NOT_COMMITTED')
+                from .shadow_compute import sha
+                row=c.execute('SELECT s.state FROM shadow_strategies s JOIN shadow_daily_runs r ON s.id=r.strategy_id WHERE r.id=?',(self.run,)).fetchone()
+                if sha(json.loads(row['state'])['engine_result'])!=self.result_sha:
+                    self.state='UNKNOWN';fail('SHADOW_SESSION_RESULT_CHANGED')
+                self.owner()
+                reply=self.rpc('CHECKPOINT',previous_anchor_sha256=digest(self.reservation),anchor=anchor)
+                if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=anchor:
+                    self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
+                self.owner();self.anchor=anchor;self.state='CHECKPOINTED'
+
+    def verify(self):
+        with self.lock:
+            with database(self.var) as c:
+                return self.verify_transaction(c)
+
+    def verify_transaction(self,c):
+        """Caller holds session lock before the database transaction, including reservation."""
+        self.owner()
+        if self.state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED')
+        current={**snapshot(c,self.run),'stage':'COMMITTED','result_sha256':self.result_sha}
+        reply=self.rpc('CHECK')
+        self.owner()
+        if reply.get('state')!='CHECKPOINTED' or reply.get('anchor')!=self.anchor:
+            self.state='UNKNOWN';fail('SHADOW_SESSION_ACK_UNKNOWN')
+        if current!=self.anchor:fail('SHADOW_SESSION_STATE_CHANGED')
+        return {'state':'MATCHED_AT_CHECK','session_id':self.id,'supervisor_pid':self.child.pid,
+                'anchor':self.anchor,'reservation':self.reservation,'seq':self.seq,
+                'scope':'RUN_ACCOUNT_STRATEGY_SHADOW_HISTORY_RUNTIME_CONTROL',
+                'recovery_allowed':False,'real_forward_days':0,'cross_restart_verified':False}
+
+    def close(self):
+        with self.lock:
+            errors=[]
+            try:
+                if self.child is not None and self.child.poll() is None:
+                    self.rpc('CLOSE');self.child.wait(timeout=3)
+            except Exception:errors.append('CLOSE_UNCONFIRMED')
+            finally:
+                if self.child is not None:
+                    try:
+                        if self.child.poll() is None:self.child.kill()
+                        self.child.wait(timeout=3)
+                    except Exception:errors.append('ROOT_EXIT_UNCONFIRMED')
+                    for stream in (self.child.stdin,self.child.stdout):
+                        try:
+                            if stream is not None and not stream.closed:stream.close()
+                        except Exception:errors.append('PIPE_CLOSE_UNCONFIRMED')
+                if self.working is not None:
+                    try:self.working.cleanup()
+                    except Exception:errors.append('TEMP_CLEANUP_UNCONFIRMED')
+                self.state='CLOSED' if not errors else 'UNKNOWN'
+            return {'state':self.state,'session_id':self.id,'errors':errors,'recovery_allowed':False}
+
+
+def allocate(var,run,binding):
+    identity=key(var,run)
+    with _registry_lock:
+        if identity[:2] in _closing:fail('SHADOW_SESSION_SCOPE_CLOSING')
+        if identity in _sessions:fail('SHADOW_SESSION_ALREADY_REGISTERED')
+        if sum(k[:2]==identity[:2] for k in _sessions)>=MAX_SESSIONS:fail('SHADOW_SESSION_LIMIT')
+        session=Session(var,run,binding);_sessions[identity]=session;return session
+
+
+def get(var,run):
+    with _registry_lock:session=_sessions.get(key(var,run))
+    if session is None:fail('SHADOW_SESSION_UNAVAILABLE')
+    return session
+
+
+def close(var,run):
+    session=get(var,run)
+    return _close_registered(key(var,run),session)
+
+
+def _close_registered(identity,session):
+    result=session.close()
+    if result['state']=='CLOSED':
+        with _registry_lock:
+            if _sessions.get(identity) is session:_sessions.pop(identity)
+    return result
+
+
+def close_all(var):
+    prefix=key(var,'')[:2]
+    with _registry_lock:
+        _closing.add(prefix)
+        rows=[(k,s) for k,s in _sessions.items() if k[:2]==prefix]
+    for identity,session in rows:
+        _close_registered(identity,session)
+
+
+def open_scope(var):
+    prefix=key(var,'')[:2]
+    with _registry_lock:
+        if any(k[:2]==prefix for k in _sessions):fail('SHADOW_SESSION_SCOPE_NOT_CLOSED')
+        _closing.discard(prefix)
+
+
+def previous(c,identifier):
+    from .shadow_runtime import strategy
+    s=strategy(c,identifier)
+    if s['content']['config'].get('compute_mode')!='SESSION_SYNTHETIC' or not s['state']:return None
+    row=c.execute('SELECT id FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(identifier,s['state']['session_date'])).fetchone()
+    if row is None:fail('SHADOW_SESSION_RUN_MISSING')
+    return row['id']
+
+
+@contextmanager
+def reservation_database(var,identifier):
+    """Check the prior anchor and reserve under the same SQLite write transaction.
+
+    Initial lookup holds no session lock. Recheck its identity after acquiring the
+    session lock, always before the database lock; never adopt a changed predecessor.
+    """
+    with database(var) as c:run=previous(c,identifier)
+    session=get(var,run) if run is not None else None
+    with session.lock if session is not None else nullcontext():
+        with database(var) as c:
+            if previous(c,identifier)!=run:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+            if session is not None:session.verify_transaction(c)
+            yield c

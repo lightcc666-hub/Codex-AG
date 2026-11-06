@@ -37,12 +37,17 @@ def create_app(var_dir=None):
     @asynccontextmanager
     async def lifespan(app):
         from .shadow_runtime import start_scheduler,stop_scheduler
+        from .shadow_sessions import open_scope,close_all
+        open_scope(app.state.var_dir)
         if not catalog_blocked and (release_context is None or release_context.mode=='ACTIVE_RESEARCH') and queue_clock.startup_check(app.state.var_dir)['status']=='HEALTHY':start_scheduler(app)
         try:
             yield
         finally:
-            await stop_scheduler(app)
-            if release_context is not None:release_context.close()
+            try:await stop_scheduler(app)
+            finally:
+                try:close_all(app.state.var_dir)
+                finally:
+                    if release_context is not None:release_context.close()
     app=FastAPI(lifespan=lifespan,title='衡川量化研究 · A股本地工作台',version=release_context.application_version if release_context else '0.1.0',docs_url='/api/docs',openapi_url='/api/openapi.json')
     app.state.var_dir=runtime_path.resolve();app.state.release_context=release_context
     app.state.catalog_at_start=catalog_at_start
