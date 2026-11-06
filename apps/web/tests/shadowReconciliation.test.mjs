@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import ts from 'typescript';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+const cache='node_modules/.cache/shadow-reconciliation';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json','{"type":"commonjs"}');
+for(const [name,ext] of [['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+const require=createRequire(import.meta.url),{ShadowReconciliation,reconciliationLabel,cents}=require('../'+cache+'/ShadowReconciliation.js');
+const run={strategy_version:'s',business_date:'2026-01-05',completion_state:'COMPLETED',reconciliation:{status:'EXACT',prior_prefix_unchanged:true,cash_cents:12345,latest_checkpoint:{nav_cents:20000}}};
+const render=runs=>renderToStaticMarkup(React.createElement(ShadowReconciliation,{runs,strategyId:'s'}));
+test('Chinese summary keeps cents exact and states scope',()=>{const h=render([run]);for(const x of ['账本核对一致','123.45','200.00','真实有效观察日增量为 0','不是券商对账'])assert.ok(h.includes(x));assert.equal(cents(-1),'-0.01');for(const x of [null,undefined,'100',1.2,Infinity,Number.MAX_SAFE_INTEGER+1])assert.equal(cents(x),'未知');});
+test('missing session is not normal decision success',()=>{const h=render([{...run,completion_state:'RECONCILED_MISSING'}]);assert.ok(h.includes('未补造决策或成交'));assert.ok(h.includes('核查缺失日'));});
+test('missing malformed and unfinished evidence cannot claim pass',()=>{for(const r of [{...run,reconciliation:null},{...run,completion_state:'FAILED'},{...run,reconciliation:{...run.reconciliation,prior_prefix_unchanged:false}},{...run,reconciliation:{...run.reconciliation,cash_cents:'12345'}}])assert.notEqual(reconciliationLabel(r),'账本核对一致');});
+test('account strategy scope and escaping',()=>{assert.ok(!render([{...run,strategy_version:'other'}]).includes('123.45'));const h=render([{...run,completion_state:'FAILED',blocked_reason:'<img src=x>'}]);assert.ok(!h.includes('<img'));assert.ok(h.includes('&lt;img'));assert.ok(h.includes('不要另建账户规避'));});
+if(process.env.SHADOW_RECONCILIATION_FIXTURE)test('actual API daily and missing-session results render',()=>{const f=JSON.parse(readFileSync(process.env.SHADOW_RECONCILIATION_FIXTURE,'utf8'));const h=renderToStaticMarkup(React.createElement(ShadowReconciliation,{runs:f.runs,strategyId:f.strategy_id}));for(const x of ['账本核对一致','缺失日账务核对一致','未补造决策或成交','真实有效观察日增量为 0'])assert.ok(h.includes(x));assert.equal(f.effective_forward_days,0);if(process.env.SHADOW_RECONCILIATION_HTML)writeFileSync(process.env.SHADOW_RECONCILIATION_HTML,h);});
