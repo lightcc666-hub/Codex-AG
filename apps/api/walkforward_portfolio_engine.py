@@ -79,7 +79,7 @@ def _initial_cash_target(batch,policy,account,rows,reference,rules,actions,flows
 
 
 def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,end_date,*,
-        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None,execution_delay_sessions=0,observation_clock_overrides=None):
+        action_version,flow_version,schedule_policy,exit_policy,control_mode='CANDIDATE',deadline=None,execution_delay_sessions=0,observation_clock_overrides=None,_session_limit=60):
     """Consume label-free registered batches (including empty first-session placeholders).
 
     No folds are simulated separately: original order fees, actual lots, action record
@@ -92,7 +92,9 @@ def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,e
     if account.lots or cents(account.frozen_cash_cny) or cents(account.cash_cny)<=0:fail('WALKFORWARD_FLAT_ACCOUNT_REQUIRED','每个独立阶段必须从明确无冻结的正现金账户开始')
     actions,flows=versions(action_version,flow_version)
     if actions is None or flows.completeness!='COMPLETE' or flows.valuation_policy!='EXACT_SESSION_CLOSE':fail('WALKFORWARD_EXPLICIT_COVERAGE_REQUIRED','连续评价需要完整公司行为和精确资金流版本')
-    if not isinstance(batches,list) or not 1<=len(batches)<=60:fail('FORECAST_SCHEDULE_LIMIT','必须提供1至60个预登记会话批次')
+    if not isinstance(batches,list) or not batches:fail('FORECAST_SCHEDULE_LIMIT','缺少预登记会话批次')
+    from .portfolio_engine import _validate_session_budget
+    _validate_session_budget(_session_limit,len(batches),reference,observation_clock_overrides,{b.get('date') for b in batches if isinstance(b,dict)})
     batches=copy.deepcopy(batches);previous=None;identities=set();model_by_fold={}
     for batch in batches:
         if not isinstance(batch,dict):fail('INVALID_FORECAST_BATCH','预测批次格式无效')
@@ -128,7 +130,7 @@ def simulate_walkforward_portfolio(batches,policy,account,rows,reference,rules,e
         if not all(calendar(s,batch['date']) for s in policy.allowed_symbols):fail('FORECAST_SESSION_CLOSED','注册预测日期不是共同池声明会话')
     target=_initial_cash_target(batches[0],policy,account,rows,reference,rules,actions,flows)
     report=simulate_target(target,rows,reference,rules,end_date,action_version=action_version,flow_version=flow_version,
-        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode},execution_delay_sessions=execution_delay_sessions,observation_clock_overrides=observation_clock_overrides)
+        exit_policy=exit_spec.model_dump(mode='json'),rebalance_schedule={'batches':batches,'policy':schedule.model_dump(mode='json'),'control_mode':control_mode},execution_delay_sessions=execution_delay_sessions,observation_clock_overrides=observation_clock_overrides,_session_limit=_session_limit)
     if deadline is not None and time.monotonic()>deadline:fail('WALKFORWARD_PORTFOLIO_TIMEOUT','组合计算超过预登记资源时限')
     evaluation=evaluate_portfolio(report,flow_version=flow_version)
     boundaries=report['rebalance_events'];blocked=[b for b in boundaries if b['status']=='BLOCKED']

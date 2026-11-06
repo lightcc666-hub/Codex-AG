@@ -170,7 +170,7 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
         batch['actual_decision_at']=server.isoformat()
         batch.pop('batch_id',None);batch['batch_id']='shadow_prediction_'+digest(batch)[:24]
     batches=copy.deepcopy(accepted_batches)+[batch]
-    if len(batches)>60:fail('SHADOW_SESSION_BUDGET')
+    if len(batches)>120:fail('SHADOW_SESSION_BUDGET')
     common={k:frozen[k] for k in ('policy','account','reference','rules','action_version','flow_version','schedule_policy','exit_policy')}
     common['action_version']=action_version
     if previous is None:
@@ -194,7 +194,7 @@ def _advance_shadow(frozen,accepted_rows,accepted_batches,*,new_rows,session_dat
         engine=None;report=None;evaluation=None;canonical=[event];order_map={};event_map={};checkpoints=[checkpoint];status='AWAIT_NEXT_SESSION'
     else:
         clocks={b['date']:None if b.get('observation_state')=='MISSING_SESSION_RECONCILED_NO_DECISION' else b.get('actual_decision_at',b['decision_time']) for b in batches}
-        engine=simulate_walkforward_portfolio(batches=batches,rows=rows,end_date=session,**common,deadline=deadline,observation_clock_overrides=clocks)
+        engine=simulate_walkforward_portfolio(batches=batches,rows=rows,end_date=session,**common,deadline=deadline,observation_clock_overrides=clocks,_session_limit=120)
         report=engine['report'];evaluation=evaluate_portfolio(report,flow_version=frozen['flow_version'])
         canonical,order_map,event_map=_canonical(report,frozen['protocol_sha256']);checkpoints=report['valuation_checkpoints'];target=None;status='COMPLETED'
         if canonical[:len(previous['canonical_ledger'])]!=previous['canonical_ledger']:fail('SHADOW_HISTORICAL_LEDGER_CHANGED')

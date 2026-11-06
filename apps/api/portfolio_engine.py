@@ -337,8 +337,15 @@ def build_target(batch,policy,account,rows,reference,rules,*,action_version=None
     for i,order in enumerate(result['orders']):order['order_id']=identifier+f'_order_{i+1}'
     return result
 
-def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None,execution_delay_sessions=0,observation_clock_overrides=None):
-    """Replay a fixed target over at most 60 declared sessions, settling only exact cents."""
+def _validate_session_budget(limit,count,reference,clocks,expected):
+    if type(limit) is not int or limit not in (60,120):fail('SESSION_LIMIT','会话预算无效')
+    if count>limit:fail('SESSION_LIMIT','超过明确开市会话预算')
+    if limit==120 and (reference.get('synthetic') is not True or not isinstance(clocks,dict) or set(clocks)!=set(expected)):
+        fail('SYNTHETIC_SESSION_SCOPE_REQUIRED','扩展预算仅用于完整观察时钟的合成连续运行')
+
+
+def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,flow_version=None,exit_policy=None,rebalance_schedule=None,execution_delay_sessions=0,observation_clock_overrides=None,_session_limit=60):
+    """Replay with default 60 sessions; explicit synthetic clock-bound budget may be 120."""
     import copy
     if type(execution_delay_sessions) is not int or not 0<=execution_delay_sessions<=10:
         fail('INVALID_EXECUTION_DELAY','压力执行延迟必须为0至10个明确会话')
@@ -373,7 +380,7 @@ def simulate_target(target,rows,reference,rules,end_date,*,action_version=None,f
             fail('INVALID_OBSERVATION_CLOCKS','实际观察时间不能早于会话截止')
         if clock is None and any(r['date']==day for r in rows):
             fail('MISSING_OBSERVATION_HAS_QUOTES','缺失观察会话不可包含补录成交行情')
-    if len(sessions)>60:fail('SESSION_LIMIT','一次研究模拟最多60个明确开市会话')
+    _validate_session_budget(_session_limit,len(sessions),reference,observation_clock_overrides,set(sessions+[start.isoformat()]))
     def apply_delay(order):
         if execution_delay_sessions:
             eligible=[d for d in sessions if d>=order['earliest_session'] and calendar(order['symbol'],d)]

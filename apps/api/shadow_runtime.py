@@ -108,7 +108,7 @@ class DailySchedule(Strict):
     latest_decision_time:str
     late_policy:Literal['SKIP','DEFER']
     max_data_age_seconds:int=Field(ge=1,le=86400,strict=True)
-    max_sessions:int=Field(ge=2,le=60,strict=True)
+    max_sessions:int=Field(ge=2,le=120,strict=True)
     @field_validator('scheduled_time','latest_decision_time')
     @classmethod
     def tod(cls,v):
