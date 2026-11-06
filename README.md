@@ -16,6 +16,8 @@
 
 首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。
 
+需要前台持续监督的独立合成试验，可参阅[持续监督模式](docs/PERSISTENT_SUPERVISION.md)。该模式停止后保留未获进程树退出证明的记录，禁止自动重启；不是普通研究入口的默认替换。
+
 ## 安装与启动
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。

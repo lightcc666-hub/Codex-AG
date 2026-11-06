@@ -1,0 +1,41 @@
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+____________ test_root_exit_cleans_peer_and_restores_handlers[True] ____________
+
+tmp_path = PosixPath('/workspace/cont54-runs/persistent-supervision-review-20261106/pytest/test_root_exit_cleans_peer_and1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fd8529efda0>
+write_failure = True
+
+    @pytest.mark.parametrize('write_failure',[False,True])
+    def test_root_exit_cleans_peer_and_restores_handlers(tmp_path,monkeypatch,write_failure):
+        root=tmp_path/'runtime';root.mkdir();pidfile=root/'processes.json'
+        peer=Root();dead=Root(True);state={'status':'READY','supervisor':{'pid':1,'created':1}}
+        monkeypatch.setattr(manage,'_start_services',lambda *a,**kw:([('api',dead),('worker',peer)],state))
+        records=[]
+        def write(*a):
+            if write_failure:raise OSError('synthetic disk failure')
+            records.append(dict(a[1]))
+        monkeypatch.setattr(manage,'write_process_record',write)
+        before={s:signal.getsignal(s) for s in (signal.SIGINT,signal.SIGTERM)}
+        try:
+            with pytest.raises((SystemExit,OSError)):
+                supervision.supervise(root,pidfile)
+            assert peer.terminated
+>           assert {s:signal.getsignal(s) for s in before}==before
+E           assert {<Signals.SIG...7fd852850180>} == {<Signals.SIG...s.SIG_DFL: 0>}
+E             
+E             Differing items:
+E             {<Signals.SIGINT: 2>: <function supervise.<locals>.cancel at 0x7fd852850180>} != {<Signals.SIGINT: 2>: <built-in function default_int_handler>}
+E             {<Signals.SIGTERM: 15>: <function supervise.<locals>.cancel at 0x7fd852850180>} != {<Signals.SIGTERM: 15>: <Handlers.SIG_DFL: 0>}
+E             Use -v to get more diff
+
+tests/test_independent_persistent_supervision.py:28: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_independent_persistent_supervision.py::test_root_exit_cleans_peer_and_restores_handlers[True]
+1 failed, 1 passed, 1 warning in 0.27s

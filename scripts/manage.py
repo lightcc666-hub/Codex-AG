@@ -56,6 +56,10 @@ def write_process_record(path, state):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary, path)
+        if sys.platform=='linux':
+            directory_fd=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:os.fsync(directory_fd)
+            finally:os.close(directory_fd)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -84,7 +88,7 @@ def start_services(root, pidfile):
         return _start_services(root,pidfile)
 
 
-def _start_services(root, pidfile):
+def _start_services(root, pidfile, *, persistent=False, cancel_requested=None):
     import httpx
     import psutil
     if pidfile.exists():
@@ -102,12 +106,17 @@ def _start_services(root, pidfile):
     logs.mkdir(exist_ok=True)
     children = []
     state = {'port': port, 'status': 'STARTING', 'worker_id': worker_id}
+    if persistent:
+        state['supervisor']={'pid':os.getpid(),'created':psutil.Process().create_time()}
+        state['tree_exit_proven']=False
+        write_process_record(pidfile,state)
 
     def spawn(name, command):
+        if cancel_requested is not None and cancel_requested():raise RuntimeError('SUPERVISION_CANCELLED_DURING_START')
         with (logs / (name + '.log')).open('a') as output:
             from scripts.process_lifecycle import spawn_bound
             child, record = spawn_bound(command,cwd=ROOT,env=env,output=output,
-                evidence_dir=root.parent/('.'+root.name+'-lifecycle'),role=name,require_control=True)
+                evidence_dir=root.parent/('.'+root.name+'-lifecycle'),role=name,require_control=True,parent_death_required=persistent)
         children.append((name, child))
         state[name] = record
         write_process_record(pidfile, state)
@@ -119,6 +128,7 @@ def _start_services(root, pidfile):
         ready = False
         with httpx.Client(trust_env=False) as client:
             for _ in range(100):
+                if cancel_requested is not None and cancel_requested():raise RuntimeError('SUPERVISION_CANCELLED_DURING_START')
                 if api.poll() is not None:
                     break
                 try:
@@ -140,11 +150,13 @@ def _start_services(root, pidfile):
             state.update(status='QUEUE_CLOCK_RECOVERY_REQUIRED', worker_id=None)
             write_process_record(pidfile, state)
             print(f'诊断API已启动：http://127.0.0.1:{port}；队列时钟需显式恢复，worker未启动')
+            if persistent:raise RuntimeError('SUPERVISED_CLOCK_RECOVERY_FORBIDDEN')
             return
         started_at = time.time()
         worker = spawn('worker', [sys.executable, '-m', 'services.worker.main'])
         ready = False
         for _ in range(100):
+            if cancel_requested is not None and cancel_requested():raise RuntimeError('SUPERVISION_CANCELLED_DURING_START')
             if api.poll() is not None or worker.poll() is not None:
                 break
             if worker_has_registered(root, worker_id, started_at):
@@ -176,10 +188,14 @@ def _start_services(root, pidfile):
                 pass
             identities = ', '.join(f'{name} PID={child.pid}' for name, child in children if name in failures)
             raise SystemExit('启动失败，部分子进程未能停止；请检查进程记录后运行 stop：' + identities) from error
-        pidfile.unlink(missing_ok=True)
+        if persistent:
+            state['status']='SUPERVISION_STOPPED_TREE_UNPROVEN'
+            write_process_record(pidfile,state)
+        else:pidfile.unlink(missing_ok=True)
         raise SystemExit('启动失败，已停止本次创建的子进程；请查看 ' + str(logs) +
                          '（' + type(error).__name__ + '）') from None
-    print(f'已启动：http://127.0.0.1:{port}\n登录令牌：' + owner_token)
+    print(f'已启动：http://127.0.0.1:{port}\n登录令牌：' + owner_token,flush=True)
+    return children,state
 
 
 def stop_services(pidfile):
@@ -188,6 +204,11 @@ def stop_services(pidfile):
         print('无受管理进程记录')
         return
     state = json.loads(pidfile.read_text())
+    if 'supervisor' in state:
+        stop_managed_process(state['supervisor'],timeout=20)
+        for name in ('worker','api'):
+            if name in state:stop_managed_process(state[name])
+        raise SystemExit('SUPERVISION_TREE_EXIT_UNPROVEN：根进程已请求停止；保留监督记录，禁止自动恢复或删除。')
     failures = []
     for name in ('worker', 'api'):
         if name not in state:
@@ -310,9 +331,11 @@ def diagnose_services(root):
     worker = inspect_worker(root, state.get('worker_id'))
     lifecycle_status = state.get('status') if state.get('status') in ('READY', 'STARTING', 'CLEANUP_REQUIRED', 'QUEUE_CLOCK_RECOVERY_REQUIRED') else 'UNKNOWN'
     clock = local_queue_clock(root)
-    operational = (clock['status'] in ('HEALTHY', 'UNSUPPORTED_LEGACY') and record_status == 'PRESENT' and lifecycle_status == 'READY' and all(p['status'] == 'RUNNING' for p in processes.values())
+    supervisor=inspect_process(state.get('supervisor')) if 'supervisor' in state else {'status':'NOT_CONFIGURED'}
+    operational = (supervisor['status'] in ('RUNNING','NOT_CONFIGURED') and clock['status'] in ('HEALTHY', 'UNSUPPORTED_LEGACY') and record_status == 'PRESENT' and lifecycle_status == 'READY' and all(p['status'] == 'RUNNING' for p in processes.values())
                    and api['status'] == 'HEALTHY' and worker['status'] == 'FRESH')
     return {'python': platform.python_version(), 'platform': platform.platform(),
+            'supervisor':supervisor,'tree_exit_proven':False,
             'frontend_built': (ROOT / 'apps/web/dist/index.html').is_file(),
             'process_record': record_status, 'lifecycle_status': lifecycle_status, 'processes': processes, 'api_health': api,
             'worker_heartbeat': worker, 'queue_clock': clock, 'status': 'LOCAL_SERVICES_HEALTHY' if operational else 'DEGRADED',
@@ -322,11 +345,11 @@ def diagnose_services(root):
 
 def main():
     parser=argparse.ArgumentParser(description='衡川量化本地服务管理')
-    parser.add_argument('action',choices=['check','start','stop','status','diagnose','backup','restore','token'])
+    parser.add_argument('action',choices=['check','start','supervise','stop','status','diagnose','backup','restore','token'])
     parser.add_argument('--mode',choices=['workbench','offline-research'],default='workbench')
     parser.add_argument('--source');parser.add_argument('--target');args=parser.parse_args()
     if args.mode!='workbench' and args.action!='check':parser.error('--mode 仅适用于 check')
-    if sys.platform=='win32' and args.action in ('start','backup','restore'):
+    if sys.platform=='win32' and args.action in ('start','supervise','backup','restore'):
         raise SystemExit('WINDOWS_WORKBENCH_NOT_VALIDATED：完整工作台、备份迁移入口保持关闭；请用 check --mode offline-research 检查离线候选')
     root=Path(os.getenv('ASHARE_VAR_DIR',ROOT/'var')).resolve()
     if args.action=='check':
@@ -335,7 +358,10 @@ def main():
         raise SystemExit(2 if report['status']=='BLOCKED' else 0)
     if args.action not in ('status','diagnose'):root.mkdir(parents=True,exist_ok=True)
     pidfile=root/'processes.json'
-    if args.action in ('start','stop'):
+    if args.action=='supervise':
+        from scripts.persistent_supervision import supervise
+        supervise(root,pidfile)
+    elif args.action in ('start','stop'):
         with lifecycle_lock(root):
             if args.action=='start':start_services(root,pidfile)
             else:stop_services(pidfile)

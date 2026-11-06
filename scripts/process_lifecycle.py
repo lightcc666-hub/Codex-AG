@@ -7,8 +7,9 @@ from apps.api.release_runtime import safe_directory
 from apps.api.workbench_writer import require_owner,owner_session
 
 
-def spawn_bound(command,*,cwd,env,output,evidence_dir,role,require_control=False):
+def spawn_bound(command,*,cwd,env,output,evidence_dir,role,require_control=False,parent_death_required=False):
     if sys.platform!='linux':raise RuntimeError('PROCESS_TREE_NATIVE_START_NOT_VALIDATED')
+    if parent_death_required and not require_control:raise RuntimeError('PARENT_CONTROL_REQUIRED')
     if role not in ('api','worker'):raise ValueError('unsupported role')
     directory=safe_directory(evidence_dir);require_owner(directory);directory.mkdir(parents=True,exist_ok=True)
     nonce=uuid.uuid4().hex+uuid.uuid4().hex;intent=uuid.uuid4().hex
@@ -19,7 +20,7 @@ def spawn_bound(command,*,cwd,env,output,evidence_dir,role,require_control=False
     parent_channel=child_channel=None;child=None
     child_env={**env,'ASHARE_PREEXEC_NONCE':nonce}
     # Caller cannot smuggle a previous handshake into a new launch.
-    for name in ('ASHARE_START_ACK_FD','ASHARE_CONTROL_SESSION_SHA256'):
+    for name in ('ASHARE_START_ACK_FD','ASHARE_CONTROL_SESSION_SHA256','ASHARE_PARENT_DEATH_REQUIRED'):
         child_env.pop(name,None)
     kwargs={}
     try:
@@ -28,6 +29,7 @@ def spawn_bound(command,*,cwd,env,output,evidence_dir,role,require_control=False
             parent_channel.settimeout(15)
             child_env.update(ASHARE_START_ACK_FD=str(child_channel.fileno()),ASHARE_CONTROL_SESSION_SHA256=sha(control))
             kwargs['pass_fds']=(child_channel.fileno(),)
+            if parent_death_required:child_env['ASHARE_PARENT_DEATH_REQUIRED']='1'
         child=subprocess.Popen(command,cwd=cwd,env=child_env,stdin=subprocess.PIPE,stdout=output,stderr=output,**kwargs)
         if child_channel is not None:child_channel.close();child_channel=None
         created=psutil.Process(child.pid).create_time()
@@ -40,6 +42,7 @@ def spawn_bound(command,*,cwd,env,output,evidence_dir,role,require_control=False
             'status':'BOUND_BEFORE_BUSINESS_RELEASE','tree_containment':'UNPROVEN','recovery_allowed':False}
         if require_control:
             receipt['control']={'session_sha256':sha(control),'pid':os.getpid(),'created':psutil.Process().create_time()}
+        if parent_death_required:receipt['control']['parent_death']='SIGKILL_DIRECT_ROOT_ONLY'
         target=directory/(intent+'.json')
         fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
         with os.fdopen(fd,'wb') as handle:
