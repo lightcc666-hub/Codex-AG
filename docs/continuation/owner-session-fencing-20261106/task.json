@@ -1,0 +1,48 @@
+{
+  "id": "owner-session-fencing-20261106",
+  "requirements": [
+    "不依赖估算bootID的恢复架构评估",
+    "实际租约所有权绑定"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": [
+    "2465c381",
+    "existing queue and recovery protocol"
+  ],
+  "allowed_paths": [
+    "apps/api/workbench_writer.py",
+    "apps/api/queue_clock.py",
+    "scripts/release_recovery_facts.py",
+    "tests",
+    "docs/continuation/owner-session-fencing-20261106"
+  ],
+  "outputs": [
+    "owner-bound durable lease proof",
+    "recovery compatibility fix",
+    "architecture limits"
+  ],
+  "acceptance": [
+    "old session refused before publication",
+    "no Windows enablement",
+    "independent review"
+  ],
+  "budget": {
+    "repair_attempts": 3
+  },
+  "stop_conditions": [
+    "needs relaxed ACL or false native proof"
+  ],
+  "dependencies": [
+    "Windows native/ACL/storage proof missing"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "RESULT.md",
+    "lifecycle2.log",
+    "facts.log"
+  ],
+  "limitations": [
+    "only additional fencing slice; current clock checks retained"
+  ]
+}

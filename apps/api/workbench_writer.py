@@ -6,6 +6,7 @@ The Windows primitive is not a native acceptance result or a runtime enablement.
 import os
 from pathlib import Path
 import stat
+import uuid
 
 _owners = {}
 
@@ -25,6 +26,19 @@ def require_owner(runtime):
                 raise WriterUnavailable('WORKBENCH_OWNER_CHANGED')
         except OSError:
             raise WriterUnavailable('WORKBENCH_OWNER_UNAVAILABLE') from None
+
+
+def owner_session(runtime):
+    """Current kernel-lock acquisition identity, not a boot ID or time source."""
+    directory=Path(runtime).resolve()
+    require_owner(directory)
+    sessions=[]
+    for candidate in (directory,*directory.parents):
+        owner=_owners.get((os.getpid(),str(candidate)))
+        if owner is not None:
+            sessions.append(owner.session)
+    # Multiple enclosing owners must all remain the same; no omission of a parent.
+    return sessions or None
 
 
 def _after_fork():
@@ -72,6 +86,7 @@ class RuntimeWriter:
             named = self.path.stat(follow_symlinks=False)
             if not stat.S_ISREG(named.st_mode) or (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
                 raise WriterUnavailable('WRITER_PATH_CHANGED')
+            self.session = uuid.uuid4().hex
             self.fd = fd
             _owners[self.key] = self
         except BaseException:

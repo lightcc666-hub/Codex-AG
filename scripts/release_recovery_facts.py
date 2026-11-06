@@ -19,8 +19,8 @@ MAX_TOTAL_ROWS=300000
 MAX_FILES=20000
 MAX_FILE_BYTES=128*1024*1024
 MAX_TOTAL_BYTES=512*1024*1024
-ASSET_ROOTS=('datasets','raw_inputs','research_library','artifacts','experiments','models','artifact_staging','artifact_objects','artifact_manifests','artifact_quarantine','artifact_migration_snapshots')
-CONTROL_FILES={'auth_tokens.json','.application-binding.json','processes.json','release-stop.json','release-worker.json','lifecycle.lock','.account-write.lock','manifest.json'}
+ASSET_ROOTS=('datasets','raw_inputs','research_library','artifacts','experiments','models','artifact_staging','artifact_objects','artifact_manifests','artifact_quarantine','artifact_migration_snapshots','release-worker-history')
+CONTROL_FILES={'auth_tokens.json','.application-binding.json','processes.json','release-stop.json','release-worker.json','lifecycle.lock','.account-write.lock','manifest.json','.workbench-writer.lock'}
 CONTROL_DIRS={'logs','backups'}
 REQUIRED={
  'business.sqlite':{'jobs','job_events','api_idempotency','runtime_controls','budgets','budget_reservations','training_attempts','training_reservations','training_process_bindings','training_reconciliations','shadow_accounts','shadow_daily_runs','shadow_events'},

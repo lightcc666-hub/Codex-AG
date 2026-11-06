@@ -1,0 +1,67 @@
+.....F.................................................................. [ 94%]
+....                                                                     [100%]
+=================================== FAILURES ===================================
+___ test_real_fresh_owned_blocked_diagnostics_stop_approve_explicit_restart ____
+
+tmp_path = PosixPath('/workspace/cont54-runs/writer-session-20261106/pytest-final/test_real_fresh_owned_blocked_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f8f9303c230>
+
+    def test_real_fresh_owned_blocked_diagnostics_stop_approve_explicit_restart(tmp_path, monkeypatch):
+        from apps.api.workbench_writer import RuntimeWriter
+        root = tmp_path/'runtime'
+        # Fresh synthetic ownership from first write; never adopt an existing user DB.
+        with RuntimeWriter(root):
+            create_app(root)
+            clock.record_fault(root, clock.ClockFault('QUEUE_CLOCK_WALL_JUMP'))
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+        monkeypatch.setenv('ASHARE_PORT', str(port))
+        pidfile = root/'processes.json'
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                manage.start_services(root, pidfile)
+            state = json.loads(pidfile.read_text())
+            assert state['status'] == 'QUEUE_CLOCK_RECOVERY_REQUIRED' and 'worker' not in state
+            assert manage.diagnose_services(root)['status'] == 'DEGRADED'
+            token = json.loads((root/'auth_tokens.json').read_text())['owner']
+            with httpx.Client(trust_env=False, headers={'Authorization':'Bearer '+token}) as client:
+                response = client.get(f'http://127.0.0.1:{port}/api/v1/queue-clock')
+                assert response.status_code == 200 and response.json()['status'] == 'RECOVERY_REQUIRED'
+        finally:
+            manage.stop_services(pidfile)
+>       preview = recovery.preview_recovery(root)
+
+tests/test_cont33_clock_lifecycle.py:60: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+scripts/queue_clock_recovery.py:201: in preview_recovery
+    snapshot = _snapshot(runtime, installation, binding, active)
+scripts/queue_clock_recovery.py:150: in _snapshot
+    all_facts = facts(runtime)
+scripts/release_recovery_facts.py:156: in facts
+    with _snapshot(runtime) as (_,_,_,result):
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py:137: in __enter__
+    return next(self.gen)
+scripts/release_recovery_facts.py:115: in _snapshot
+    root=_root(runtime);budget=Budget();paths,assets,excluded=_layout(root,budget)
+scripts/release_recovery_facts.py:101: in _layout
+    else:_fail('RECOVERY_UNKNOWN_ROOT_ENTRY','Unclassified runtime root entry: '+name)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+code = 'RECOVERY_UNKNOWN_ROOT_ENTRY'
+message = 'Unclassified runtime root entry: .workbench-writer.lock'
+
+>   def _fail(code,message):raise ReleaseError(code,message)
+E   scripts.application_releases.ReleaseError: Unclassified runtime root entry: .workbench-writer.lock
+
+scripts/release_recovery_facts.py:34: ReleaseError
+----------------------------- Captured stdout call -----------------------------
+已停止本地进程；持久业务停止状态未改变
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont33_clock_lifecycle.py::test_real_fresh_owned_blocked_diagnostics_stop_approve_explicit_restart
+1 failed, 75 passed, 1 warning in 51.27s

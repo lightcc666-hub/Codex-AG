@@ -1,0 +1,131 @@
+............................F.....................................       [100%]
+=================================== FAILURES ===================================
+______ test_real_legacy_blocked_diagnostics_stop_approve_explicit_restart ______
+
+tmp_path = PosixPath('/workspace/cont54-runs/writer-session-20261106/pytest-recovery/test_real_legacy_blocked_diagn0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7fa1b9887500>
+
+    def test_real_legacy_blocked_diagnostics_stop_approve_explicit_restart(tmp_path, monkeypatch):
+        root = tmp_path/'runtime'; create_app(root)
+        clock.record_fault(root, clock.ClockFault('QUEUE_CLOCK_WALL_JUMP'))
+        with socket.socket() as sock:
+            sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
+        monkeypatch.setenv('ASHARE_PORT', str(port))
+        pidfile = root/'processes.json'
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+>               manage.start_services(root, pidfile)
+
+tests/test_cont33_clock_lifecycle.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/workspace/cont54-runs/writer-session-20261106/pytest-recovery/test_real_legacy_blocked_diagn0/runtime')
+pidfile = PosixPath('/workspace/cont54-runs/writer-session-20261106/pytest-recovery/test_real_legacy_blocked_diagn0/runtime/processes.json')
+
+    def start_services(root, pidfile):
+        import httpx
+        import psutil
+        if pidfile.exists():
+            raise SystemExit('已有受管理进程记录；请先运行 stop 核对并停止原进程，再启动')
+        port = int(os.getenv('ASHARE_PORT', '8000'))
+        with socket.socket() as sock:
+            if sock.connect_ex(('127.0.0.1', port)) == 0:
+                raise SystemExit(f'端口{port}已占用，请先检查服务')
+        if not (ROOT / 'apps/web/dist/index.html').exists():
+            raise SystemExit('请先运行安装脚本或在 apps/web 执行 npm run build')
+        worker_id = 'trusted-' + uuid.uuid4().hex
+        env = os.environ.copy()
+        env.update(ASHARE_VAR_DIR=str(root), ASHARE_API_URL=f'http://127.0.0.1:{port}')
+        logs = root / 'logs'
+        logs.mkdir(exist_ok=True)
+        children = []
+        state = {'port': port, 'status': 'STARTING', 'worker_id': worker_id}
+    
+        def spawn(name, command):
+            with (logs / (name + '.log')).open('a') as output:
+                child = subprocess.Popen(command, cwd=ROOT, env=env, stdout=output, stderr=output)
+            children.append((name, child))
+            state[name] = {'pid': child.pid, 'created': psutil.Process(child.pid).create_time()}
+            write_process_record(pidfile, state)
+            return child
+    
+        try:
+            api = spawn('api', [sys.executable, '-m', 'uvicorn', 'apps.api.guarded_workbench:create_app', '--factory', '--workers', '1',
+                                '--host', '127.0.0.1', '--port', str(port)])
+            ready = False
+            with httpx.Client(trust_env=False) as client:
+                for _ in range(100):
+                    if api.poll() is not None:
+                        break
+                    try:
+                        ready = client.get(f'http://127.0.0.1:{port}/api/v1/health', timeout=1).is_success
+                    except httpx.HTTPError:
+                        pass
+                    if ready:
+                        break
+                    time.sleep(.1)
+            if not ready:
+                raise RuntimeError('API未就绪')
+            tokens = json.loads((root / 'auth_tokens.json').read_text())
+            owner_token = tokens['owner']
+            env.pop('ASHARE_OWNER_TOKEN', None)
+            env.update(ASHARE_WORKER_TOKEN=tokens['research_worker'], ASHARE_WORKER_ID=worker_id)
+            clock = local_queue_clock(root)
+            state['queue_clock'] = clock
+            if clock['status'] not in ('HEALTHY', 'UNSUPPORTED_LEGACY'):
+                state.update(status='QUEUE_CLOCK_RECOVERY_REQUIRED', worker_id=None)
+                write_process_record(pidfile, state)
+                print(f'诊断API已启动：http://127.0.0.1:{port}；队列时钟需显式恢复，worker未启动')
+                return
+            started_at = time.time()
+            worker = spawn('worker', [sys.executable, '-m', 'services.worker.main'])
+            ready = False
+            for _ in range(100):
+                if api.poll() is not None or worker.poll() is not None:
+                    break
+                if worker_has_registered(root, worker_id, started_at):
+                    ready = True
+                    break
+                time.sleep(.1)
+            if not ready:
+                raise RuntimeError('独立worker未就绪')
+            state.update(status='READY', worker_id=worker_id)
+            write_process_record(pidfile, state)
+        except BaseException as error:
+            failures = []
+            for name, child in reversed(children):
+                try:
+                    if child.poll() is None:
+                        child.terminate()
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait(timeout=5)
+                except Exception:
+                    failures.append(name)
+            if failures:
+                state['status'] = 'CLEANUP_REQUIRED'
+                try:
+                    write_process_record(pidfile, state)
+                except OSError:
+                    pass
+                identities = ', '.join(f'{name} PID={child.pid}' for name, child in children if name in failures)
+                raise SystemExit('启动失败，部分子进程未能停止；请检查进程记录后运行 stop：' + identities) from error
+            pidfile.unlink(missing_ok=True)
+>           raise SystemExit('启动失败，已停止本次创建的子进程；请查看 ' + str(logs) +
+                             '（' + type(error).__name__ + '）') from None
+E           SystemExit: 启动失败，已停止本次创建的子进程；请查看 /workspace/cont54-runs/writer-session-20261106/pytest-recovery/test_real_legacy_blocked_diagn0/runtime/logs（RuntimeError）
+
+scripts/manage.py:170: SystemExit
+----------------------------- Captured stdout call -----------------------------
+无受管理进程记录
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/starlette/testclient.py:37
+  /workspace/Codex-AG-action-pit/.venv/lib/python3.12/site-packages/starlette/testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_cont33_clock_lifecycle.py::test_real_legacy_blocked_diagnostics_stop_approve_explicit_restart
+1 failed, 65 passed, 1 warning in 49.04s

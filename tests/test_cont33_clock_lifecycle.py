@@ -34,9 +34,13 @@ def test_new_local_runtime_missing_schema_is_blocked(tmp_path):
     assert manage.local_queue_clock(tmp_path)['status'] == 'RECOVERY_REQUIRED'
 
 
-def test_real_legacy_blocked_diagnostics_stop_approve_explicit_restart(tmp_path, monkeypatch):
-    root = tmp_path/'runtime'; create_app(root)
-    clock.record_fault(root, clock.ClockFault('QUEUE_CLOCK_WALL_JUMP'))
+def test_real_fresh_owned_blocked_diagnostics_stop_approve_explicit_restart(tmp_path, monkeypatch):
+    from apps.api.workbench_writer import RuntimeWriter
+    root = tmp_path/'runtime'
+    # Fresh synthetic ownership from first write; never adopt an existing user DB.
+    with RuntimeWriter(root):
+        create_app(root)
+        clock.record_fault(root, clock.ClockFault('QUEUE_CLOCK_WALL_JUMP'))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
     monkeypatch.setenv('ASHARE_PORT', str(port))
@@ -92,3 +96,12 @@ def test_real_managed_blocked_keeps_activation_and_api_only(tmp_path):
     finally:
         processes.stop_active(install)
     assert (install/'activation.json').read_bytes() == before
+
+
+def test_legacy_unmarked_fixture_cannot_be_silently_adopted(tmp_path):
+    from apps.api.workbench_writer import RuntimeWriter,WriterUnavailable
+    root=tmp_path/'legacy';create_app(root)
+    before=(root/'business.sqlite').read_bytes()
+    with pytest.raises(WriterUnavailable,match='ADOPTION_REQUIRES_OFFLINE_MIGRATION'):RuntimeWriter(root)
+    assert (root/'business.sqlite').read_bytes()==before
+    assert not (root/'.workbench-writer.lock').exists()

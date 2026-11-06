@@ -233,10 +233,22 @@ def check(conn, sampled=None):
     return {'state': state, 'sample': observed}
 
 
+def _writer_session(conn):
+    from .workbench_writer import owner_session, WriterUnavailable
+    rows=conn.execute('PRAGMA database_list').fetchall()
+    main=next((row[2] for row in rows if row[1]=='main'),None)
+    if not main:return None  # In-memory engineering fixtures are unmanaged.
+    try:return owner_session(Path(main).parent)
+    except WriterUnavailable:raise ClockFault('QUEUE_WRITER_OWNER_UNAVAILABLE') from None
+
+
 def _proof(conn, job, state, observed):
     row = conn.execute('SELECT payload,sha256 FROM queue_lease_proofs WHERE job_id=? AND fence=?', (job['id'], job['fence'])).fetchone()
     if row is None: raise ClockFault('QUEUE_CLOCK_LEASE_PROOF_MISSING', observed)
     p = _decode(row, 'QUEUE_CLOCK_LEASE_PROOF_INTEGRITY')
+    session=_writer_session(conn)
+    if not isinstance(p,dict) or p.get('writer_session')!=session:
+        raise ClockFault('QUEUE_WRITER_SESSION_CHANGED',observed)
     if (not isinstance(p, dict) or p.get('job_id') != job['id'] or p.get('worker_id') != job['worker']
             or p.get('attempt') != job['attempt'] or p.get('fence') != job['fence']
             or p.get('epoch') != state['epoch'] or p.get('domain_sha256') != observed['domain_sha256']
@@ -355,7 +367,7 @@ def register_lease(conn, job, *, seconds=45, sampled=None):
     if existing:
         # Replaying registration must not revive/extend an expired lease.
         return validate_lease(conn, job, sampled=observed)
-    p = {'job_id': job['id'], 'worker_id': job['worker'], 'attempt': job['attempt'], 'fence': job['fence'],
+    p = {'writer_session':_writer_session(conn),'job_id': job['id'], 'worker_id': job['worker'], 'attempt': job['attempt'], 'fence': job['fence'],
          'epoch': state['epoch'], 'domain_sha256': observed['domain_sha256'], 'clock_kind': observed['clock_kind'],
          'issued_ns': observed['mono_ns'], 'renewed_ns': observed['mono_ns'],
          'deadline_ns': observed['mono_ns'] + _duration(seconds)}
