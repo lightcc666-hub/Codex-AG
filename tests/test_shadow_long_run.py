@@ -7,7 +7,7 @@ from tests import test_walkforward_portfolio_research as prep
 from tests.test_shadow_runtime import prepare_shadow,daily
 from tests.test_portfolio_research import ok
 
-def test_same_strategy_crosses_sixty_with_missing_day_and_idempotence(client,app,monkeypatch):
+def prepare_long_shadow(client,app,monkeypatch):
     original=prep.demo_payload
     def longer():
         raw=original().model_dump(mode='json');last=max(r['date'] for r in raw['rows'])
@@ -25,6 +25,11 @@ def test_same_strategy_crosses_sixty_with_missing_day_and_idempotence(client,app
     config['daily_schedule'].update(end_date=f['dates'][124],max_sessions=63)
     f['strategy']=ok(client,'/shadow-strategies',config)
     ok(client,'/shadow-observations',{'strategy_version':f['strategy']['id'],'snapshot_id':f['data']['id']})
+    return f
+
+
+def test_same_strategy_crosses_sixty_with_missing_day_and_idempotence(client,app,monkeypatch):
+    f=prepare_long_shadow(client,app,monkeypatch)
     prefix=None
     for index in range(62,125):
         if index==122:continue # missing 61st declared session: recovery, no invented fill
