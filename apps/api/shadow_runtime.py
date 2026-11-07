@@ -11,7 +11,7 @@ from .core import database,digest,uid,require_running,runtime_state
 from .portfolio_engine import cents,money,aware,AccountSnapshot,ExitPolicy
 from .walkforward_portfolio_engine import SchedulePolicy
 from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
-from .shadow_admission import admit_snapshot, require_synthetic_account, require_synthetic_result
+from .shadow_admission import admit_snapshot, admit_snapshots, require_synthetic_account, require_synthetic_result
 
 router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
 TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED','RECONCILED_MISSING'}
@@ -287,9 +287,8 @@ def _market_row_identity(row):
 
 
 def _active_sources(c,var,s):
-    from .data_withdrawals import assert_dataset_active
-    for row in c.execute('SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],)):
-        admit_snapshot(var,row['snapshot_id'])
+    admit_snapshots(var,[row['snapshot_id'] for row in c.execute(
+        'SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],))])
 
 
 def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
@@ -677,8 +676,7 @@ def resume_account(var,identifier,reason,actor):
         active=[strategy(c,r[0]) for r in c.execute('SELECT id FROM shadow_strategies WHERE account_id=? AND active=1',(identifier,))]
         for s in active:
             current_guard(var,s)
-            from .data_withdrawals import assert_dataset_active
-            for observation in c.execute('SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],)):admit_snapshot(var,observation['snapshot_id'])
+            _active_sources(c,var,s)
             if s['state'] and a['reason'].startswith(('RECOVERY_BLOCKED:','MISSED_SESSION_REQUIRES_NEW_VERSION')):
                 blocked=c.execute("SELECT 1 FROM shadow_daily_runs WHERE strategy_id=? AND status='RECOVERY_BLOCKED'",(s['id'],)).fetchone()
                 if blocked:fail('SHADOW_GAP_UNRESOLVED','恢复失败原因尚未解除，请先核对并恢复缺失会话')

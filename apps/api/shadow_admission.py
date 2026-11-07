@@ -40,27 +40,45 @@ def admit_snapshot(var, identifier):
     governance binding; a fresh EXTEND cannot reauthorize an older generation.
     Metadata/raw-byte checks only: never decode protected research rows here.
     """
-    root, expected, visited = None, None, set()
-    for _ in range(MAX_PAGED_SNAPSHOTS):
-        if identifier in visited:
-            reject('SHADOW_PAGED_ANCESTRY_CYCLE')
-        visited.add(identifier)
-        meta = _admit_one_snapshot(var, identifier)
-        if meta.get('id') != identifier:
-            reject('SHADOW_PAGED_PARENT_BINDING_MISMATCH')
-        lineage = meta.get('paged_ingestion_lineage')
-        if expected and (not lineage or meta['content_sha256'] != expected['sha256']
-                or any(lineage.get(k) != expected[k] for k in
-                       ('source_version_id', 'source_sha256', 'scope_id', 'reference_sha256'))):
-            reject('SHADOW_PAGED_PARENT_BINDING_MISMATCH')
-        if root is None:
-            root = meta
-        if not lineage or lineage.get('parent_dataset_id') is None:
-            return root
-        expected = {'sha256': lineage['parent_sha256'], **{k: lineage[k] for k in
-            ('source_version_id', 'source_sha256', 'scope_id', 'reference_sha256')}}
-        identifier = lineage['parent_dataset_id']
-    reject('SHADOW_PAGED_ANCESTRY_BUDGET')
+    return admit_snapshots(var, [identifier])[0]
+
+
+def admit_snapshots(var, identifiers):
+    """Batch checks within the caller's existing business write transaction.
+
+    Reuse only successful single-snapshot checks within this call. Every root
+    still walks ALL edges with its own cycle/depth guard. Nothing is cached
+    across requests, compute/publication phases, or exposed as an admission flag.
+    """
+    checked = {}
+
+    def visit(identifier):
+        root, expected, visited = None, None, set()
+        for _ in range(MAX_PAGED_SNAPSHOTS):
+            if identifier in visited:
+                reject('SHADOW_PAGED_ANCESTRY_CYCLE')
+            visited.add(identifier)
+            if identifier not in checked:
+                meta = _admit_one_snapshot(var, identifier)
+                if meta.get('id') != identifier:
+                    reject('SHADOW_PAGED_PARENT_BINDING_MISMATCH')
+                checked[identifier] = meta
+            meta = checked[identifier]
+            lineage = meta.get('paged_ingestion_lineage')
+            if expected and (not lineage or meta['content_sha256'] != expected['sha256']
+                    or any(lineage.get(k) != expected[k] for k in
+                           ('source_version_id', 'source_sha256', 'scope_id', 'reference_sha256'))):
+                reject('SHADOW_PAGED_PARENT_BINDING_MISMATCH')
+            if root is None:
+                root = meta
+            if not lineage or lineage.get('parent_dataset_id') is None:
+                return root
+            expected = {'sha256': lineage['parent_sha256'], **{k: lineage[k] for k in
+                ('source_version_id', 'source_sha256', 'scope_id', 'reference_sha256')}}
+            identifier = lineage['parent_dataset_id']
+        reject('SHADOW_PAGED_ANCESTRY_BUDGET')
+
+    return [visit(identifier) for identifier in identifiers]
 
 
 def _admit_one_snapshot(var, identifier):
