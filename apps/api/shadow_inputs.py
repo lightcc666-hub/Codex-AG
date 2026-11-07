@@ -1,0 +1,264 @@
+"""Opt-in synthetic engine input evidence; no source grant or rollback anchor.
+
+The API's existing writer/transaction owns these append-only records. They bind
+ordinary application operations, not an adversarial local database writer.
+Only new IN_PROCESS strategies and consecutive advance calls are supported.
+"""
+import json
+
+from fastapi import HTTPException
+from .core import database, digest
+from .data import aware
+
+CONTRACT = 'FROZEN_V1'
+MAX_BYTES = 2 * 1024 * 1024
+MAX_STORED_BYTES = 16 * 1024 * 1024
+MAX_BINDINGS = 64
+MAX_DEPTH = 48
+MAX_NODES = 100_000
+BLOBS = 'shadow_input_blobs_v1'
+BINDINGS = 'shadow_input_bindings_v1'
+COMMITS = 'shadow_input_commits_v1'
+DDL = {
+    BLOBS: f'CREATE TABLE {BLOBS}(sha TEXT PRIMARY KEY, content BLOB NOT NULL CHECK(length(content)<={MAX_BYTES}))',
+    BINDINGS: f'CREATE TABLE {BINDINGS}(ref TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES shadow_daily_runs(id), fence INTEGER NOT NULL CHECK(fence>0), envelope BLOB NOT NULL CHECK(length(envelope)<={MAX_BYTES}), blob_sha TEXT NOT NULL REFERENCES {BLOBS}(sha), UNIQUE(run_id,fence))',
+    COMMITS: f'CREATE TABLE {COMMITS}(run_id TEXT PRIMARY KEY REFERENCES shadow_daily_runs(id), ref TEXT NOT NULL UNIQUE REFERENCES {BINDINGS}(ref), result_sha TEXT NOT NULL)',
+}
+for _table in (BLOBS, BINDINGS, COMMITS):
+    for _op in ('UPDATE', 'DELETE'):
+        _name = _table + '_no_' + _op.lower()
+        DDL[_name] = f"CREATE TRIGGER {_name} BEFORE {_op} ON {_table} BEGIN SELECT RAISE(ABORT,'frozen input immutable'); END"
+
+
+def reject(code):
+    raise HTTPException(409, {'code': 'SHADOW_INPUT_' + code,
+        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅连续日进程内运行，不授权恢复或真实交易'})
+
+
+def enabled(s):
+    config = s['content']['config']
+    contract = config.get('input_capture', 'NONE')
+    if contract not in ('NONE', CONTRACT):
+        reject('CONTRACT')
+    if contract == CONTRACT and config.get('compute_mode', 'IN_PROCESS') != 'IN_PROCESS':
+        reject('MODE_UNSUPPORTED')
+    return contract == CONTRACT
+
+
+def schema(c, *, create=False):
+    """Additive lazy migration in strategy creation, never repair a partial schema."""
+    if not c.in_transaction:
+        reject('TRANSACTION_REQUIRED')
+    rows = {r['name']: r['sql'] for r in c.execute(
+        'SELECT name,sql FROM sqlite_master WHERE name IN (' + ','.join('?' for _ in DDL) + ')', tuple(DDL))}
+    if not rows and create:
+        for statement in DDL.values():
+            c.execute(statement)
+        rows = {r['name']: r['sql'] for r in c.execute(
+            'SELECT name,sql FROM sqlite_master WHERE name IN (' + ','.join('?' for _ in DDL) + ')', tuple(DDL))}
+    if rows != DDL:
+        reject('SCHEMA')
+
+
+def encode(value):
+    # Limits are logical encoding budgets, not hard allocation/disk quotas.
+    count = 0
+    def bounded(x, depth=0):
+        nonlocal count
+        count += 1
+        if count > MAX_NODES or depth > MAX_DEPTH:
+            reject('BUDGET')
+        if isinstance(x, dict):
+            if any(type(k) is not str for k in x):
+                reject('JSON_TYPE')
+            for v in x.values():
+                bounded(v, depth + 1)
+        elif isinstance(x, list):
+            for v in x:
+                bounded(v, depth + 1)
+        elif x is not None and type(x) not in (str, int, float, bool):
+            reject('JSON_TYPE')
+    bounded(value)
+    try:
+        content = json.dumps(value, ensure_ascii=False, sort_keys=True,
+                             separators=(',', ':'), allow_nan=False).encode()
+    except (TypeError, ValueError, RecursionError):
+        reject('JSON_TYPE')
+    if len(content) > MAX_BYTES:
+        reject('BUDGET')
+    return content
+
+
+def decode(content):
+    if not isinstance(content, bytes) or len(content) > MAX_BYTES:
+        reject('BYTES')
+    try:
+        value = json.loads(content)
+    except (ValueError, RecursionError):
+        reject('BYTES')
+    if encode(value) != content:
+        reject('BYTES')
+    return value
+
+
+def scope(s, row, fence):
+    return {'account_id': s['account_id'], 'strategy_id': s['id'],
+            'run_id': row['id'], 'fence': fence, 'operation': 'advance'}
+
+
+def reserved_hash(payload):
+    return digest({'frozen': payload['frozen'], 'rows': payload['accepted_rows'],
+        'batches': payload['accepted_batches'], 'new_rows': payload['new_rows'],
+        'day': payload['session_date'], 'decision': payload['server_decision_at']})
+
+
+def read(c, ref, expected):
+    """Internal only. Callers derive the complete scope from the current DB row."""
+    schema(c)
+    if (set(expected) != {'account_id', 'strategy_id', 'run_id', 'fence', 'operation'}
+            or type(expected['fence']) is not int or expected['fence'] < 1
+            or any(type(expected[k]) is not str or not expected[k]
+                   for k in ('account_id', 'strategy_id', 'run_id', 'operation'))):
+        reject('SCOPE')
+    row = c.execute(f'SELECT * FROM {BINDINGS} WHERE ref=?', (ref,)).fetchone()
+    if row is None:
+        reject('MISSING')
+    envelope = decode(row['envelope'])
+    if (not isinstance(envelope, dict) or 'sdi_' + digest(encode(envelope)) != ref
+            or envelope.get('contract') != CONTRACT):
+        reject('BINDING')
+    if any(envelope.get(k) != v for k, v in expected.items()):
+        reject('SCOPE')
+    if (envelope['run_id'], envelope['fence'], envelope.get('payload_sha256')) != (row['run_id'], row['fence'], row['blob_sha']):
+        reject('BINDING')
+    blob = c.execute(f'SELECT content FROM {BLOBS} WHERE sha=?', (row['blob_sha'],)).fetchone()
+    if blob is None or not isinstance(blob[0], bytes) or digest(blob[0]) != row['blob_sha']:
+        reject('BYTES')
+    payload = decode(blob[0])
+    try:
+        if reserved_hash(payload) != envelope['reserved_input_sha256']:
+            reject('BINDING')
+    except (KeyError, TypeError):
+        reject('BINDING')
+    return payload, envelope
+
+
+def freeze(c, s, row, fence, data, payload):
+    schema(c)
+    if not enabled(s) or data.get('retry_authorization'):
+        reject('MODE_UNSUPPORTED')
+    if payload['mode'] not in ('BACKFILL', 'SYNTHETIC_SHADOW') or s['content']['synthetic'] is not True:
+        reject('SYNTHETIC_ONLY')
+    live = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (row['id'],)).fetchone()
+    if (live is None or live['account_id'] != s['account_id'] or live['strategy_id'] != s['id']
+            or fence != live['fence'] + 1 or live['status'] in ('RUNNING', 'RETRY_AUTHORIZED', 'COMPLETED', 'RECONCILED_MISSING')):
+        reject('FENCE')
+    if reserved_hash(payload) != data['input_sha256']:
+        reject('RESERVATION')
+    content = encode(payload)
+    sha = digest(content)
+    envelope = {**scope(s, row, fence), 'contract': CONTRACT, 'payload_sha256': sha,
+        'reserved_input_sha256': data['input_sha256'], 'snapshot_id': data['snapshot_id'],
+        'snapshot_sha256': data['snapshot_sha256'], 'engine_code_identity': s['content']['code_identity'],
+        'execution_owner': data['execution_owner'], 'trade_date': payload['session_date'],
+        'observation_references': [json.loads(r[0]) for r in c.execute(
+            'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
+        'scope_notice': 'NORMALIZED_ENGINE_INPUT_NOT_PROVIDER_ORIGINAL_OR_AUTHORIZATION',
+        'real_forward_days': 0, 'live_enabled': False}
+    encoded = encode(envelope)
+    ref = 'sdi_' + digest(encoded)
+    old_binding = c.execute(f'SELECT ref FROM {BINDINGS} WHERE run_id=? AND fence=?', (row['id'], fence)).fetchone()
+    if old_binding:
+        if old_binding[0] != ref:
+            reject('REBIND')
+        read(c, ref, scope(s, row, fence))
+        return ref
+    old = c.execute(f'SELECT content FROM {BLOBS} WHERE sha=?', (sha,)).fetchone()
+    if old is not None and old[0] != content:
+        reject('BYTES')
+    total = c.execute(f'SELECT coalesce(sum(length(content)),0) FROM {BLOBS}').fetchone()[0]
+    count, size = c.execute(f'SELECT count(*),coalesce(sum(length(envelope)),0) FROM {BINDINGS}').fetchone()
+    if count >= MAX_BINDINGS or total + size + len(encoded) + (len(content) if old is None else 0) > MAX_STORED_BYTES:
+        reject('BUDGET')
+    if old is None:
+        c.execute(f'INSERT INTO {BLOBS} VALUES(?,?)', (sha, content))
+    c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?)', (ref, row['id'], fence, encoded, sha))
+    return ref
+
+
+def for_run(c, s, row):
+    data = json.loads(row['content'])
+    if row['account_id'] != s['account_id'] or row['strategy_id'] != s['id']:
+        reject('SCOPE')
+    payload, envelope = read(c, data.get('decision_input_ref'), scope(s, row, row['fence']))
+    if (envelope['engine_code_identity'] != s['content']['code_identity']
+            or envelope['reserved_input_sha256'] != data.get('input_sha256')
+            or envelope['execution_owner'] != data.get('execution_owner')
+            or envelope['trade_date'] != row['trade_date']):
+        reject('BINDING')
+    return payload, envelope
+
+
+def load(var, s, row, fence, data):
+    from .shadow_runtime import validate_execution_owner
+    with database(var) as c:
+        live = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (row['id'],)).fetchone()
+        if live is None or live['fence'] != fence or live['status'] != 'RUNNING':
+            reject('FENCE')
+        validate_execution_owner(var, live, data)
+        if json.loads(live['content']).get('decision_input_ref') != data.get('decision_input_ref'):
+            reject('BINDING')
+        return for_run(c, s, live)[0]
+
+
+def public_result(result):
+    return {k: v for k, v in result.items() if k not in ('accepted_rows', 'accepted_batches')}
+
+
+def link(c, s, live, result):
+    payload, envelope = for_run(c, s, live)
+    previous = payload['previous']
+    old_ledger = previous['canonical_ledger'] if previous else []
+    # Structural consistency, not an independent proof of strategy arithmetic.
+    if (result['frozen_sha256'] != digest(payload['frozen']) or result['mode'] != payload['mode']
+            or result['business_date'] != payload['session_date']
+            or aware(result['server_observed_at']) != aware(payload['server_decision_at'])
+            or result['accepted_rows'][:len(payload['accepted_rows'])] != payload['accepted_rows']
+            or result['accepted_batches'][:len(payload['accepted_batches'])] != payload['accepted_batches']
+            or result['canonical_ledger'][:len(old_ledger)] != old_ledger
+            or result['reconciliation']['status'] != 'EXACT'):
+        reject('RESULT')
+    if result['state_sha256'] != digest({k: v for k, v in result.items() if k != 'state_sha256'}):
+        reject('RESULT')
+    ref = json.loads(live['content'])['decision_input_ref']
+    c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)', (live['id'], ref, digest(public_result(result))))
+
+
+def verify_existing(c, s, row):
+    """No archive backfill: attempts and completed idempotent reads must verify."""
+    if not enabled(s) or row['fence'] == 0:
+        return
+    for_run(c, s, row)
+    if row['status'] == 'COMPLETED':
+        data = json.loads(row['content'])
+        committed = c.execute(f'SELECT ref,result_sha FROM {COMMITS} WHERE run_id=?', (row['id'],)).fetchone()
+        if committed is None or tuple(committed) != (data['decision_input_ref'], digest(data.get('result'))):
+            reject('COMMIT_MISSING')
+
+
+def verify_cached_run(var, cached):
+    """A transport replay is only an old response, but must not hide missing evidence."""
+    if not isinstance(cached, dict) or not cached.get('decision_input_ref'):
+        return
+    from .shadow_runtime import strategy
+    with database(var) as c:
+        row = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (cached.get('id'),)).fetchone()
+        if row is None:
+            reject('MISSING')
+        s = strategy(c, row['strategy_id'])
+        if not enabled(s):
+            reject('CONTRACT')
+        verify_existing(c, s, row)
+        if (cached.get('fence') != row['fence']
+                or cached['decision_input_ref'] != json.loads(row['content']).get('decision_input_ref')):
+            reject('BINDING')
