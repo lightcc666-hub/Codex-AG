@@ -6,14 +6,20 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/shadow-retry-ui';mkdirSync(cache,{recursive:true});
 writeFileSync(cache+'/package.json','{"type":"commonjs"}');
-for(const [name,ext] of [['ShadowProtocolGuide','tsx'],['ShadowStrategyForm','tsx'],['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+for(const [name,ext] of [['ShadowReportPolicyForm','tsx'],['ShadowProtocolGuide','tsx'],['ShadowStrategyForm','tsx'],['ShadowRetry','tsx'],['ShadowDaily','tsx'],['ShadowReconciliation','tsx'],['ui','tsx'],['api','ts']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
 const require=createRequire(import.meta.url);
+const portfolioSource=ts.createSourceFile('PortfolioResearch.tsx',readFileSync('src/PortfolioResearch.tsx','utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+const sampleFunction=portfolioSource.statements.find(s=>ts.isFunctionDeclaration(s)&&s.name?.text==='syntheticExamples');
+if(!sampleFunction)throw Error('Existing synthetic example builder missing');
+writeFileSync(cache+'/PortfolioSamples.js',ts.transpileModule('export '+sampleFunction.getText(portfolioSource),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText);
+export const portfolioSamples=require('../'+cache+'/PortfolioSamples.js');
 export const apiModule=require('../'+cache+'/api.js'),view=require('../'+cache+'/ShadowRetry.js');
 export const dailyView=require('../'+cache+'/ShadowDaily.js'),ui=require('../'+cache+'/ui.js');
 export function storage(){const values=new Map();return {getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k)};}
 export function nodes(value){if(Array.isArray(value))return value.flatMap(nodes);if(!React.isValidElement(value))return [];return [value,...nodes(value.props.children),...nodes(value.props.rows)];}
 export function text(node){if(typeof node==='string')return node;if(Array.isArray(node))return node.map(text).join('');return React.isValidElement(node)?text(node.props.children):'';}
 export const protocolGuide=require('../'+cache+'/ShadowProtocolGuide.js');
+export const reportPolicyView=require('../'+cache+'/ShadowReportPolicyForm.js');
 export const strategyView=require('../'+cache+'/ShadowStrategyForm.js');
 export function harness(props,{timeoutMs=1000,component=view.ShadowRetry}={}){
  const slots=[],effects=[];let tree,liveProps=props;
