@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import pytest
+import hashlib
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('entry_readiness',ROOT/'scripts/first_use_readiness.py')
@@ -63,6 +64,42 @@ def test_powershell_source_retains_pre_mutation_guards():
     assert start.index("if ($Mode -eq 'Workbench')")<start.index('Set-Location')
     assert start.index('GetUnresolvedProviderPathFromPSPath')<start.index('Set-Location')
     assert 'scripts/manage.py start' not in start
+
+
+def test_offline_launcher_encoding_static_contract():
+    # Windows PowerShell 5.1 reads BOM-less source using the ANSI code page.
+    # Byte-level verification only; this does not execute PowerShell.
+    raw=(ROOT/'scripts/start.ps1').read_bytes()
+    assert raw.startswith(b'\xef\xbb\xbf')
+    assert '完整工作台保持关闭' in raw.decode('utf-8-sig')
+
+
+def test_offline_launcher_literal_path_static_contract():
+    # Positional Set-Location uses wildcard semantics even for quoted strings.
+    source=(ROOT/'scripts/start.ps1').read_text(encoding='utf-8-sig')
+    assert "Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')" in source
+    assert "Test-Path -LiteralPath '.venv\\Scripts\\python.exe'" in source
+    assert source.rstrip().endswith('exit 0')
+    assert 'Remove-Item' not in source and 'Set-ExecutionPolicy' not in source
+
+
+def test_actual_python_cli_chinese_space_bracket_output(tmp_path):
+    # Real Python entry on Linux, not a PowerShell or Windows filesystem test.
+    directory=tmp_path/'中文 空格 [研究]';directory.mkdir()
+    output=directory/'第一次 [报告].html'
+    env={**os.environ,'ASHARE_VAR_DIR':str(tmp_path/'no-runtime'),'PYTHONDONTWRITEBYTECODE':'1'}
+    command=[sys.executable,str(ROOT/'scripts/offline-research.py'),'--example',
+             '--format','html','--output',output.name,'--confirm-self-authored-research']
+    result=subprocess.run(command,cwd=directory,env=env,capture_output=True,text=True,timeout=20)
+    assert result.returncode==0,result.stdout+result.stderr
+    summary=json.loads(result.stdout.strip().splitlines()[-1])
+    assert summary['sessions']==80 and summary['effective_forward_days']==0 and not summary['live_enabled']
+    assert '自编合成' in output.read_text(encoding='utf-8')
+    before=hashlib.sha256(output.read_bytes()).hexdigest()
+    repeated=subprocess.run(command,cwd=directory,env=env,capture_output=True,text=True,timeout=20)
+    assert repeated.returncode==2 and 'OUTPUT_EXISTS' in repeated.stdout
+    assert hashlib.sha256(output.read_bytes()).hexdigest()==before
+    assert not (tmp_path/'no-runtime').exists()
 
 
 def test_installer_ignores_inherited_pip_sources_without_changing_parent(tmp_path):

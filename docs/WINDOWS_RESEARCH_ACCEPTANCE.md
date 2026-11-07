@@ -18,7 +18,7 @@
 
 ## 一次最小验收（全新目录，普通用户）
 
-1. 使用明确包含本轮桌面启动修正的源码，不覆盖旧项目。选择自己控制的全新本地目录，例如“研究验收 空格”；准备空的reports子目录。确认Python3.12、py启动器、Tcl/Tk可用。不要修改执行策略、安全设置或安装权限绕过拒绝；若被策略阻止，记录原错误并停止该步骤。
+1. 使用明确包含本轮桌面启动修正的源码，不覆盖旧项目。选择自己控制的全新本地目录，例如“研究验收 空格 [本机]”；准备空的reports子目录。确认Python3.12、py启动器、Tcl/Tk可用。不要修改执行策略、安全设置或安装权限绕过拒绝；若被策略阻止，记录原错误并停止该步骤。
 2. 在项目根PowerShell执行：
 
        .\scripts\install.ps1 -Mode OfflineResearch
@@ -59,3 +59,13 @@
 仓库目前没有自动卸载器，本轮也未新增删除行为。离线安装脚本不注册服务、定时任务、注册表或系统 PATH，不卸载系统 Python；它会创建项目 .venv，pip 可能使用用户缓存。关闭研究窗口后，可先核对哪些报告、原始文件、声明和测试证据保存在项目内外；这些是用户数据，不能随虚拟环境一并视为可丢弃文件。需要清理时应另行确认具体目录与内容，不使用整项目递归删除命令，不自动清理共享 pip 缓存。本轮没有执行卸载或删除任何文件。
 
 仍需 Windows 普通用户实测：全新目录安装（含中文/空格/方括号）、PyPI/wheel 可达、失败退出码、已有完整/不兼容环境重复执行、GUI 启动与文件权限。策略拒绝仍按原限制停止，不改系统安全设置。
+
+## 启动脚本补审：路径与中文源码
+
+后续检查发现安装器的路径/编码修正没有覆盖 `scripts/start.ps1`：其原先没有 UTF-8 BOM，且切换项目根使用默认的通配符路径语义。现与安装器一致，使用 UTF-8 BOM、`Set-Location -LiteralPath` 及字面项目 Python 路径检查；成功后明确退出 0。原有完整工作台阻断、显式合成确认、按调用位置解析报告路径以及拒绝覆盖保持不变。
+
+依据微软说明，Windows PowerShell 5.1 会将无 BOM 的非 ASCII 脚本按旧 ANSI 代码页解释；`-LiteralPath` 不将方括号等字符解释为通配符。见[官方编码说明](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_character_encoding?view=powershell-5.1)与[字面路径说明](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/set-location#-literalpath)。这两项修正通过源码字节/参数检查验证，不能当作 PowerShell 原生执行证据。
+
+Windows 本机第 3 步仍需在包含中文、空格和方括号的项目根执行；再从项目之外的另一个目录，以完整脚本路径调用并传入相对 `-OutputPath`，核对报告落在调用目录、退出码与重复输出保护。分别记录 Windows PowerShell 5.1 或 PowerShell 7 的实际版本，不以其中一个宿主结果替代另一个。Linux 上实际 Python 入口可验证带这些字符的报告路径，但不能替代这项 Shell 验收。
+
+此前 `956a6ac97cb1f277a303a15dd9ae1f3ada341490` 已在 Linux `/tmp` 全新安装锁定依赖并生成合成报告；那次未执行 PowerShell，也不包含本次启动脚本修正，不能据此认定当前 Windows 首用已通过。当前没有 Windows 原生验收记录、可下载的新增版本或完整工作台放行。
