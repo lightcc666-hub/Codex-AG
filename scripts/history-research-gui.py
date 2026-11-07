@@ -7,7 +7,7 @@ import threading
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 ENGINE_IMPORT_READY=True
 try:
-    from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report
+    from apps.api.history_research_ui import FILES,HistoryFlow,compute,error_message,open_completed_report,example_summary
     from apps.api.offline_report import EXECUTION_ESTIMATE_NOTICE
 except (ImportError,OSError):
     # Missing wheels/native libraries must not leak a traceback before startup guidance.
@@ -75,6 +75,9 @@ class HistoryWindow:
         self.form=ScrollableForm(root);frame=self.form.frame
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
         ttk.Label(frame,text='仅本地一次性研究，不创建模拟账户。许可与历史可用时点由你声明，系统未独立验证。\n前向观察始终为 0；真实行情与实盘关闭。Windows 图形操作尚待实机验证。\n撮合限制：'+EXECUTION_ESTIMATE_NOTICE,wraplength=850).pack(anchor='w',pady=10)
+        example=ttk.Button(frame,text='首次试用：用附带自编样例生成报告',command=self.start_example)
+        example.pack(anchor='w',pady=5);self.controls.append((example,'normal'))
+        ttk.Label(frame,text='无需准备五份文件。先选择新报告位置、查看固定参数，再确认运行；主表单内容会保留。',wraplength=850).pack(anchor='w')
         for key,label,limit in FILES:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
         reference_button=ttk.Button(frame,text='还没有主数据文件？生成待填写模板',command=self.reference_template)
@@ -200,6 +203,28 @@ class HistoryWindow:
             values['confirmed']=self.confirmed.get()
             prepared=self.flow.begin(values)
         except Exception as exc:self.status.set(error_message(exc));return
+        self.run_prepared(prepared)
+    def start_example(self):
+        if self.closed or self.flow.active is not None:return
+        from tkinter import filedialog,messagebox
+        output=filedialog.asksaveasfilename(parent=self.root,title='保存自编样例报告（新文件，不覆盖）',defaultextension='.html',filetypes=[('HTML报告','*.html')],confirmoverwrite=False)
+        if not output:return
+        prepared=None
+        try:
+            prepared=self.flow.preview_example(output)
+            accepted=messagebox.askyesno('确认自编合成演示',example_summary(prepared),parent=self.root,default='no')
+            if self.closed:
+                self.flow.failed(prepared);return
+            if not accepted:
+                self.flow.failed(prepared);self.status.set('已取消样例预览；未计算或导出报告。');return
+            prepared=self.flow.confirm_example(prepared,accepted)
+        except Exception as exc:
+            if prepared is not None:self.flow.failed(prepared)
+            self.status.set(error_message(exc));return
+        self.completed=None
+        if hasattr(self,'open_button'):self.open_button.configure(state='disabled')
+        self.run_prepared(prepared)
+    def run_prepared(self, prepared):
         self.set_busy(True);self.status.set('正在本地检查与计算，请勿修改输入。取消只会丢弃本次结果，不保存报告。')
         def work():
             try:self.messages.put((prepared,compute(prepared),None))

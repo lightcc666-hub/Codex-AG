@@ -14,7 +14,7 @@
 
 完成下方安装后，用项目 Python 检查所选入口：Windows 离线研究为 `.venv\Scripts\python.exe scripts/manage.py check --mode offline-research`；Linux 工作台为 `.venv/bin/python scripts/manage.py check`。检查不安装、不启动服务、不读令牌或修改运行数据。退出码2表示仍有阻塞；0只表示前置条件通过，不证明 Windows、浏览器或真实数据可用。Linux 工作台启动后还需 `diagnose` 及实际用户旅程验收。
 
-首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)运行 `offline-research.py --example`；不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。 用户历史文件已有[中文桌面操作入口](docs/USER_HISTORY_RESEARCH.md)：Windows 可显式启动 `scripts/start-history-research.cmd`，原生图形体验尚待实机验收，不启动完整工作台。
+首次只想完成一份合成研究报告，可按[研究版快速开始](docs/RESEARCH_QUICKSTART.md)，在离线桌面窗口点击“首次试用：用附带自编样例生成报告”，无需准备五份文件；也可运行 `offline-research.py --example`。不需要 Node 或服务。Windows完整工作台仍关闭，当前交付状态以该页为准。用户历史文件已有[中文桌面操作入口](docs/USER_HISTORY_RESEARCH.md)：Windows 可显式启动 `scripts/start-history-research.cmd`，原生图形体验尚待实机验收，不启动完整工作台。
 
 Linux 工作台的“日线影子运行”已有[三个协议的中文向导与持续监督合成策略入口](docs/SHADOW_UNRESOLVED_RECOVERY.md#从中文界面创建持续监督合成策略)。这是受限的合成逐日计算；创建、重试都需明确确认，真实观察日为0。另有开发用[API/worker 持续监督启动模式](docs/PERSISTENT_SUPERVISION.md)，它不是该功能的启动前提，不能替代普通 `start.sh`。
 

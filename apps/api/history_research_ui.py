@@ -1,5 +1,5 @@
 """Local desktop controller. No HTTP, upload, queue, account or browser."""
-from dataclasses import dataclass
+from dataclasses import dataclass,replace
 from pathlib import Path
 from typing import Literal
 import uuid
@@ -38,25 +38,35 @@ class Prepared:
     output:Path
     content:dict
     config:dict
+    permission:str|None='USER_DECLARED_HISTORICAL_RESEARCH'
+
+
+def report_output(value):
+    output=Path(value).absolute()
+    if output.suffix.lower()!='.html':raise ValueError('HTML_OUTPUT_REQUIRED')
+    if not output.parent.is_dir():raise ValueError('OUTPUT_DIRECTORY_REQUIRED')
+    if output.exists() or output.is_symlink():raise ValueError('OUTPUT_EXISTS')
+    return output
 
 
 def compute(prepared):
     v=prepared.content
+    if prepared.permission=='SELF_AUTHORED_SYNTHETIC_RESEARCH':
+        return research(v['sample'],v['reference'],v['license'],strict_json(v['declaration']),prepared.config,
+                        'SELF_AUTHORED_SYNTHETIC_RESEARCH')
+    if prepared.permission!='USER_DECLARED_HISTORICAL_RESEARCH':raise ValueError('EXAMPLE_CONFIRMATION_REQUIRED')
     return research(v['sample'],v['reference'],v['license'],strict_json(v['declaration']),prepared.config,
                     'USER_DECLARED_HISTORICAL_RESEARCH',historical_permission=strict_json(v['permission']))
 
 
 class HistoryFlow:
-    def __init__(self):self.active=None;self.cancelled=False
+    def __init__(self):self.active=None;self.cancelled=False;self.example_preview=None
     def begin(self, values):
         if self.active is not None:raise ValueError('RESEARCH_ALREADY_RUNNING')
         form=HistoryForm.model_validate(values)
         if not form.confirmed:raise ValueError('HISTORICAL_PERMISSION_REQUIRED')
         window=parse_research_window(form.research_start_date,form.research_end_date) if form.research_start_date or form.research_end_date else None
-        output=Path(form.output).absolute()
-        if output.suffix.lower()!='.html':raise ValueError('HTML_OUTPUT_REQUIRED')
-        if not output.parent.is_dir():raise ValueError('OUTPUT_DIRECTORY_REQUIRED')
-        if output.exists() or output.is_symlink():raise ValueError('OUTPUT_EXISTS')
+        output=report_output(form.output)
         content={}
         for key,_,limit in FILES:
             path=Path(getattr(form,key))
@@ -72,18 +82,59 @@ class HistoryFlow:
         prepared=Prepared(uuid.uuid4().hex,output,content,config)
         self.active=prepared.token;self.cancelled=False
         return prepared
+    def preview_example(self, output):
+        """Freeze bundled bytes for confirmation; never read the historical form."""
+        if self.active is not None:raise ValueError('RESEARCH_ALREADY_RUNNING')
+        output=report_output(output)
+        base=Path(__file__).resolve().parents[2]/'examples/offline-research'
+        content={}
+        try:
+            for key,name,limit in [('sample','sample.json',5*1024*1024),('reference','reference.json',4*1024*1024),
+                                   ('license','license.txt',1024*1024),('declaration','declaration.json',65536),('config','config.json',65536)]:
+                with (base/name).open('rb') as handle:raw=handle.read(limit+1)
+                if not 0<len(raw)<=limit:raise ValueError('EXAMPLE_UNAVAILABLE')
+                content[key]=raw
+            from .quant import ExperimentInput
+            config=strict_json(content.pop('config'))
+            # This button deliberately exposes the existing fixed-fee tutorial.
+            # Resolve engine defaults for preview rather than inventing UI defaults.
+            if not isinstance(config,dict) or {'dataset_id','configuration_version_id'} & config.keys():raise ValueError('EXAMPLE_UNAVAILABLE')
+            if config.pop('fee_model','legacy_fixed_v1')!='legacy_fixed_v1':raise ValueError('EXAMPLE_UNAVAILABLE')
+            settings=ExperimentInput.model_validate({**config,'dataset_id':'offline-self-authored'}).model_dump()
+            settings.pop('dataset_id');settings.pop('configuration_version_id');settings['fee_model']='legacy_fixed_v1'
+        except Exception as exc:
+            raise ValueError('EXAMPLE_UNAVAILABLE') from exc
+        prepared=Prepared(uuid.uuid4().hex,output,content,settings,permission=None)
+        self.active=prepared.token;self.cancelled=False;self.example_preview=prepared
+        return prepared
+    def confirm_example(self, prepared, confirmed):
+        if self.active!=prepared.token or self.example_preview is not prepared:raise ValueError('RESEARCH_RESULT_STALE')
+        if confirmed is not True or self.cancelled:raise ValueError('EXAMPLE_CONFIRMATION_REQUIRED')
+        self.example_preview=None
+        return replace(prepared,permission='SELF_AUTHORED_SYNTHETIC_RESEARCH')
     def cancel(self):
         if self.active is not None:self.cancelled=True
     def finish(self, prepared, result):
         if self.active!=prepared.token:raise ValueError('RESEARCH_RESULT_STALE')
         try:
             if self.cancelled:return {'status':'CANCELLED','message':'已取消导出；未写入报告。'}
+            if prepared.permission is None:raise ValueError('EXAMPLE_CONFIRMATION_REQUIRED')
             expected_hash=hashlib.sha256(render(result).encode('utf-8')).hexdigest()
             write_new(prepared.output,result)
             return {'status':'COMPLETED','message':'报告已保存：'+str(prepared.output),'path':str(prepared.output),'sha256':expected_hash}
-        finally:self.active=None
+        finally:self.active=None;self.example_preview=None
     def failed(self, prepared):
-        if self.active==prepared.token:self.active=None
+        if self.active==prepared.token:self.active=None;self.example_preview=None
+
+
+def example_summary(prepared):
+    c=prepared.config
+    strategy={'equal_weight':'等权持有','momentum':'动量','cash':'现金对照'}[c['strategy']]
+    return (f"使用附带自编样例和固定参数：{c['name']}\n策略：{strategy}；初始资金：{c['initial_cash']}元；持有周期：{c['holding_days']}个交易日。\n"
+            f"简化费用假设：佣金比例{c['commission_rate']}，最低{c['minimum_commission']}元，卖出印花税比例{c['stamp_tax']}，未计过户费。\n"
+            f"滑点{c['slippage_bps']}基点；事后全日成交量参与率{c['max_participation']}。这些是假设，不是券商报价或实际成交。\n"
+            f"输出新文件：{prepared.output}\n主表单的历史文件与参数保留；本次仅使用附带样例。\n"
+            "合成结果不证明收益或数据授权，真实观察为0，不创建账户，不开启交易；不会自动打开浏览器。\n确认开始本次合成演示？")
 
 
 def error_message(error):
@@ -105,6 +156,8 @@ def error_message(error):
         return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
     messages={'HOLDING_DAYS_INTEGER_REQUIRED':'持有周期须为1—252个交易日的整数；未导出报告。',
+      'EXAMPLE_UNAVAILABLE':'附带样例缺失或配置不兼容，请核对完整项目文件；未读取你的历史文件、未导出报告。',
+      'EXAMPLE_CONFIRMATION_REQUIRED':'请明确确认本次自编样例演示；未导出报告。',
       'OFFLINE_DECIMAL_FORMAT':'资金与费用参数须使用普通十进制数字，不含百分号、千位逗号或科学计数法；佣金率例如0.0003，金额例如100000.00。未导出报告。',
       'FEE_DATE_UNSUPPORTED':'税费规则仅覆盖2015-08-01至2026-11-06；所选时段缺少规则证据，未生成报告。',
       'FEE_MARKET_UNSUPPORTED':'历史税费仅支持沪深主板境内A股，未生成报告。',
