@@ -71,7 +71,7 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
     settings = ExperimentInput.model_validate({**config, 'dataset_id':'offline-user-declared-history' if historical else 'offline-self-authored'}).model_dump()
     checked = inspect_sample(sample, reference_bytes, license_bytes, declaration)
     if not checked['offline_checks_passed']:
-        raise SampleCheckFailed(checked['errors'])
+        raise SampleCheckFailed(checked['errors'],diagnostics=checked.get('diagnostics',()))
     if historical:
         for source in raw_normalization.read_rows(sample,spec.format):
             # Full-file declarations and unknown facts remain strict, including excluded dates.

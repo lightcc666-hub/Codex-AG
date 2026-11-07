@@ -54,7 +54,7 @@ def generate(values):
         'scope':'LOCAL_BACKTEST_ONLY','source_id':form.source_id,'license_evidence_sha256':digest(raw['license']),
         'valid_from':form.valid_from,'valid_until':form.valid_until}).model_dump(mode='json')
     checked=inspect_sample(raw['sample'],raw['reference'],raw['license'],declaration)
-    if not checked['offline_checks_passed']:raise SampleCheckFailed(checked['errors'],'DECLARATION_SAMPLE_REJECTED')
+    if not checked['offline_checks_passed']:raise SampleCheckFailed(checked['errors'],'DECLARATION_SAMPLE_REJECTED',diagnostics=checked.get('diagnostics',()))
     if owner_session(output.parent)!=opening_owner:raise WriterUnavailable('DECLARATION_OWNER_CHANGED')
     output.mkdir(mode=0o700)  # Exclusive; even an existing empty directory is refused.
     identity=output.stat(follow_symlinks=False)
