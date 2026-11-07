@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from . import data, raw_inputs, raw_normalization
 from .admission import coordinated_mutation
 from .artifact_publication import recover_publications, verify_publication
-from .core import database, digest, now, uid
+from .core import account_coordinator, database, digest, now, uid
 from .data_withdrawals import assert_dataset_active
 from .reference_data import get_reference
 
@@ -242,6 +242,37 @@ def list_sources(request: Request):
 def get_source(source_id: str, request: Request):
     source, state = source_state(request.app.state.var_dir, source_id)
     return {**source, 'governance': state}
+
+
+@router.get('/data/source-versions/{source_id}/events')
+def source_event_history(source_id: str, request: Request):
+    """Existing local governance only; no license decision or forward grant."""
+    from .workbench_writer import WriterUnavailable, require_owner
+    if not re.fullmatch(r'srcv_[a-f0-9]{24}',source_id) or request.query_params:
+        fail('SOURCE_HISTORY_REQUEST_INVALID','仅接受已登记来源版本 ID，不接受路径、时间或许可参数',422)
+    var=Path(request.app.state.var_dir)
+    try:
+        if not (var/'business.sqlite').is_file() or not (var/'.account-write.lock').is_file():
+            fail('SOURCE_HISTORY_STORE_REQUIRED','既有来源库或协调锁缺失；不初始化新库')
+        with account_coordinator(var):
+            with sqlite3.connect((var.resolve()/'business.sqlite').as_uri()+'?mode=ro',uri=True) as c:
+                validate_schema(c)
+            source,state=source_state(var,source_id)
+            events=[event for event in records(var,'page_source_events') if event['source_version_id']==source_id]
+            # Preserve persisted chain order. Never invent expiry/review events.
+            recent=events[-50:]
+            result={'schema_version':'source-governance-history-v1','source_version_id':source_id,
+                'source_sha256':digest(source),'checked_at':now(),'governance':state,
+                'items':recent,'total_events':len(events),'truncated':len(events)>50,
+                'events_sha256':digest(recent),'history_scope':'CURRENT_LOCAL_STORE_CHAIN',
+                'real_data_authorization':'UNVERIFIED','real_shadow_start':'BLOCKED',
+                'effective_day_increment':0,'live_permission':False}
+            require_owner(var)
+            return result
+    except WriterUnavailable:
+        fail('SOURCE_HISTORY_OWNER_UNAVAILABLE','应用所有权不可核验；不返回历史，不要清除锁')
+    except (ValueError,KeyError,TypeError,OSError,sqlite3.Error):
+        fail('SOURCE_HISTORY_INVALID','来源治理链或存储无效；不返回部分历史')
 
 
 def change_source(var, source_id, body, state):

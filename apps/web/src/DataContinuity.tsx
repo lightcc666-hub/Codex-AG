@@ -1,5 +1,6 @@
 import {emptyLicenseDraft, licenseEvidencePacket, SourceLicenseEvidenceForm, SourceLicenseEvidenceView} from './SourceLicenseEvidence';
 import {ReceiptAudit, canAuditReceipts} from './ReceiptAudit';
+import {SourceGovernanceHistory} from './SourceGovernanceHistory';
 import { useState } from 'react';
 import { api, ApiError, TOKEN_KEY, download, errorDescription, items, parseCsv, useResource } from './api';
 import type { Row } from './api';
@@ -143,11 +144,13 @@ export function DataContinuity({onPublished}: {onPublished: (id: string) => void
       <button className="button primary" onClick={() => void act(freezeRun, '完整计划已冻结；尚未接收文件或发布快照。')}>冻结计划并创建运行</button></fieldset>
     </details>
     <ResourceState resource={sources}/><ResourceState resource={runs}/>
-    {selectedSource && <SourceLicenseEvidenceView source={selectedSource}/>}
+    {selectedSource && !sources.loading && !sources.error && <><SourceLicenseEvidenceView source={selectedSource}/>
+      <SourceGovernanceHistory key={`${selectedSource.id}:${sources.updated?.getTime()}`} sourceId={selectedSource.id}/></>}
     <Field label="读取既有分页运行"><select aria-label="读取既有分页运行" disabled={busy} value={runId} onChange={e => {setRunId(e.target.value); setReceipt(null);}}><option value="">选择运行以恢复已确认进度</option>{items(runs.data).map(r => <option key={r.id} value={r.id}>{r.spec.name} · {r.status} · {r.id}</option>)}</select></Field>
     <button className="button secondary compact" disabled={busy} onClick={refresh}>重新读取运行与收据</button><ResourceState resource={detail}/>
     {d && <><div className="detail-meta"><Badge value={d.status}/><Badge value={d.current_eligibility}/><span>已确认 {d.next_sequence} / {plans.length} 页 · {d.accepted_rows} 行</span><span>处理尝试 {d.processing_attempts} / {d.spec.max_attempts}</span></div>
-      {d.id === runId && !sources.loading && !sources.error && items(sources.data).filter(s => s.id === d.spec.source_version_id).map(s => <SourceLicenseEvidenceView key={s.id} source={s}/>)}
+      {d.id === runId && !detail.loading && !detail.error && !sources.loading && !sources.error && items(sources.data).filter(s => s.id === d.spec.source_version_id).map(s => <div key={`${s.id}:${sources.updated?.getTime()}`}><SourceLicenseEvidenceView source={s}/>
+        {s.id !== selectedSource?.id && <SourceGovernanceHistory sourceId={s.id}/>}</div>)}
       <Info>确认游标：{d.confirmed_cursor ?? '全部页已确认'}。接收完成不等于发布成功。失败或超时先查询原页收据；重新选择原文件只按冻结 SHA256 匹配，不改变计划。</Info>
       {d.id === runId && !detail.loading && !detail.error && !sources.loading && !sources.error
         && canAuditReceipts(d, items(sources.data).find(s => s.id === d.spec.source_version_id))

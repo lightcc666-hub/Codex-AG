@@ -6,7 +6,7 @@ import ts from 'typescript';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 const cache='node_modules/.cache/source-license';mkdirSync(cache,{recursive:true});writeFileSync(cache+'/package.json',JSON.stringify({type:'commonjs'}));
-for(const [name,ext] of [['DataContinuity','tsx'],['ReceiptAudit','tsx'],['SourceLicenseEvidence','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
+for(const [name,ext] of [['DataContinuity','tsx'],['ReceiptAudit','tsx'],['SourceGovernanceHistory','tsx'],['SourceLicenseEvidence','tsx'],['api','ts'],['ui','tsx']])writeFileSync(cache+'/'+name+'.js',ts.transpileModule(readFileSync('src/'+name+'.'+ext,'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText);
 const require=createRequire(import.meta.url),{emptyLicenseDraft,licenseEvidencePacket,SourceLicenseEvidenceForm,SourceLicenseEvidenceView}=require('../'+cache+'/SourceLicenseEvidence.js');
 const draft={title:'test',source_reference:'fixture://artificial',declared_holder:'test holder',declared_uses:'test only',text:'人工材料\n '};
 test('optional packet keeps old registration unchanged and preserves explicit text',()=>{
