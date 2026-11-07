@@ -1,0 +1,74 @@
+{
+  "id": "library-panel-retries-20261107",
+  "requirements": [
+    "user:retrieval-lineage-unknown-retry-identity-and-read-only-boundary"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_approved_cleanup",
+  "inputs": {
+    "commit": "cd34648c4593844143a72492ccdf08c36d5183e8"
+  },
+  "allowed_paths": [
+    "apps/web/src/LibraryRetrieval.tsx",
+    "apps/web/src/LibraryLineage.tsx",
+    "apps/web/src/libraryWrite.ts",
+    "apps/web/src/api.ts",
+    "apps/web/tests/libraryPanel*",
+    "tests/test_library_panel_ui.py",
+    "docs/LIBRARY_CANDIDATE_WORKFLOW.md",
+    "docs/continuation/library-panel-retries-20261107"
+  ],
+  "outputs": [
+    "bound retrieval/import/pagination and lineage writes",
+    "read-only history remains usable",
+    "offline API/component evidence"
+  ],
+  "acceptance": [
+    "original identity/path/body preserved",
+    "no late context contamination",
+    "actual API lost response before send and after commit",
+    "unchanged backend permissions",
+    "GET unrestricted by write identity option"
+  ],
+  "budget": {
+    "min_free_bytes": 1073741824,
+    "max_new_evidence_bytes": 268435456
+  },
+  "stop_conditions": [
+    "below 1GiB",
+    "external network or security changes required"
+  ],
+  "dependencies": [
+    "existing idempotency registry",
+    "useMutation locking",
+    "existing server authority and immutable references"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/library-panel-retries-20261107",
+    "RESULT.md"
+  ],
+  "instructions": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md"
+  ],
+  "skill": "cloud-environment:cloud-environment-runtime",
+  "constraints": [
+    "no browser",
+    "no push",
+    "no cleanup or backups",
+    "preserve untracked H-share files"
+  ],
+  "review": "Independent read-only review accepted after ORIGINAL_WRITE_REQUIRED retention fix",
+  "environment": {
+    "observations_current": true,
+    "connectivity": "connected",
+    "network_policy": "restricted/enforced",
+    "external_requests": 0
+  }
+}

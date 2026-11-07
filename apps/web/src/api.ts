@@ -64,7 +64,7 @@ export function errorDescription(error: unknown): string {
   return lines.join('\n');
 }
 export function uncertainCode(code:string):boolean {return /UNKNOWN|UNCERTAIN|IDEMPOTENCY_CONFLICT/.test(code)||code==='SHADOW_COMPUTE_OUTCOME_UNRESOLVED';}
-export async function api<T = Row>(path: string, method = 'GET', body?: unknown, options?:{validateResponse?:(value:T)=>boolean}): Promise<T> {
+export async function api<T = Row>(path: string, method = 'GET', body?: unknown, options?:{validateResponse?:(value:T)=>boolean;preservePendingWrite?:boolean}): Promise<T> {
   const token = sessionStorage.getItem(TOKEN_KEY) || '';
   const headers: Record<string,string> = {Authorization: `Bearer ${token}`};
   const serialized = body === undefined ? undefined : JSON.stringify(body);
@@ -74,6 +74,13 @@ export async function api<T = Row>(path: string, method = 'GET', body?: unknown,
   let reusingPending = false;
   if (method !== 'GET') {
     headers['Content-Type'] = 'application/json';
+    // These library panels may unmount while a write is unresolved. Keep the
+    // existing registry authoritative; never infer new identity/body on remount.
+    if(options?.preservePendingWrite&&!pending.has(signature)){
+      for(const [prior,key] of pending)if(prior!==signature&&prior.replace(/^v2:[a-f0-9]{64}:/,'').startsWith(`${method}:${path}:`)){
+        throw new ApiError(`此入口仍有原写入待核对：${key}。请先查询原记录；仅恢复原身份及完整原请求可确认，不能更换身份或正文另建请求。`,409,'ORIGINAL_WRITE_REQUIRED');
+      }
+    }
     // Legacy versions did not record identity. Never transfer such a key to a
     // possibly different caller or silently discard it to create a new write.
     const legacyKey = pending.get(`${method}:${path}:${hash}`) || pending.get(previousSignature);
