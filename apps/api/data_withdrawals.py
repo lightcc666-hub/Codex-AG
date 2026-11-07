@@ -1,6 +1,8 @@
 """Append-only dataset withdrawals; historical artifacts are never rewritten."""
 from .admission import coordinated_mutation
 import json,sqlite3
+import stat
+from contextlib import contextmanager
 from pathlib import Path
 from fastapi import APIRouter,Request,HTTPException
 from pydantic import BaseModel,ConfigDict,Field
@@ -14,12 +16,39 @@ def init_db(var_dir):
         for operation in ('UPDATE','DELETE'):
             c.execute(f"CREATE TRIGGER IF NOT EXISTS dataset_withdrawals_no_{operation.lower()} BEFORE {operation} ON dataset_withdrawals BEGIN SELECT RAISE(ABORT,'withdrawal history is immutable'); END")
 
-def withdrawal_status(var_dir,dataset_id):
-    path=Path(var_dir).resolve()/'business.sqlite'
-    if not path.is_file():return {'withdrawn':False,'status':'ACTIVE','events':[]}
-    with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
-        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dataset_withdrawals'").fetchone():return {'withdrawn':False,'status':'ACTIVE','events':[]}
-        rows=c.execute('SELECT payload,sha256 FROM dataset_withdrawals WHERE dataset_id=? ORDER BY rowid',(dataset_id,)).fetchall()
+@contextmanager
+def _governance_connection(var_dir):
+    """One call's read-only connection; no read transaction or facts cache.
+
+    Recheck path identity before returning success. Existing caller ownership
+    checks remain separate: research workers may read without becoming writers.
+    This detects a persistent path replacement, not same-inode rollback or a
+    malicious same-UID replace/restore race, and is not an SQLite FD proof.
+    """
+    lexical=Path(var_dir).absolute();root=lexical.resolve();path=root/'business.sqlite'
+    def identity():
+        try:
+            directory=root.lstat();file=path.lstat()
+            if (lexical.resolve()!=root or not stat.S_ISDIR(directory.st_mode)
+                    or not stat.S_ISREG(file.st_mode) or file.st_nlink!=1
+                    or not directory.st_ino or not file.st_ino):
+                fail('GOVERNANCE_STORAGE_CHANGED','治理存储路径或文件身份无法确认')
+            return (directory.st_dev,directory.st_ino,file.st_dev,file.st_ino)
+        except OSError:
+            fail('GOVERNANCE_STORAGE_CHANGED','治理存储路径或文件身份无法确认')
+    expected=identity()
+    c=sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,isolation_level=None)
+    try:
+        if identity()!=expected:fail('GOVERNANCE_STORAGE_CHANGED','治理存储已替换，禁止拼接两代记录')
+        yield c
+        if identity()!=expected:fail('GOVERNANCE_STORAGE_CHANGED','治理存储已替换，禁止拼接两代记录')
+    finally:
+        c.close()
+
+
+def _withdrawal_status(c,dataset_id):
+    if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dataset_withdrawals'").fetchone():return {'withdrawn':False,'status':'ACTIVE','events':[]}
+    rows=c.execute('SELECT payload,sha256 FROM dataset_withdrawals WHERE dataset_id=? ORDER BY rowid',(dataset_id,)).fetchall()
     events=[]
     for raw,checksum in rows:
         value=json.loads(raw)
@@ -32,37 +61,44 @@ def withdrawal_status(var_dir,dataset_id):
     withdrawn=bool(events) and events[-1]['state']=='REVOKED'
     return {'withdrawn':withdrawn,'ever_withdrawn':bool(events),'status':'REVOKED' if withdrawn else 'ACTIVE','latest_event_id':events[-1]['id'] if events else None,'events':events}
 
-def dataset_dependencies(var_dir,dataset_id):
+def withdrawal_status(var_dir,dataset_id):
     path=Path(var_dir).resolve()/'business.sqlite'
+    if not path.is_file():return {'withdrawn':False,'status':'ACTIVE','events':[]}
+    with _governance_connection(var_dir) as c:return _withdrawal_status(c,dataset_id)
+
+
+def _dataset_dependencies(c,dataset_id):
     result=[];visiting=set()
-    if not path.is_file():return [dataset_id]
-    with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
-        def visit(identifier):
-            if identifier in visiting:fail('QUARANTINE_INTEGRITY','快照父链存在循环')
-            if identifier in result:return
-            visiting.add(identifier);result.append(identifier)
-            row=c.execute('SELECT metadata FROM datasets WHERE id=?',(identifier,)).fetchone()
-            if row:
-                parent=json.loads(row[0]).get('parent_dataset_id')
-                if parent:visit(parent)
-            visiting.remove(identifier)
-        visit(dataset_id)
+    def visit(identifier):
+        if identifier in visiting:fail('QUARANTINE_INTEGRITY','快照父链存在循环')
+        if identifier in result:return
+        visiting.add(identifier);result.append(identifier)
+        row=c.execute('SELECT metadata FROM datasets WHERE id=?',(identifier,)).fetchone()
+        if row:
+            parent=json.loads(row[0]).get('parent_dataset_id')
+            if parent:visit(parent)
+        visiting.remove(identifier)
+    visit(dataset_id)
     return result
 
+def dataset_dependencies(var_dir,dataset_id):
+    if not (Path(var_dir).resolve()/'business.sqlite').is_file():return [dataset_id]
+    with _governance_connection(var_dir) as c:return _dataset_dependencies(c,dataset_id)
+
+
 def assert_dataset_active(var_dir,dataset_id):
-    for identifier in dataset_dependencies(var_dir,dataset_id):
-        if withdrawal_status(var_dir,identifier)['withdrawn']:fail('DATASET_REVOKED','数据快照或祖先已撤回，禁止新增运行；历史报告保留并待重评')
-        # A published paging snapshot retains its source declaration. Withdrawal
-        # or expiry blocks new consumption, without rewriting historical bytes.
-        path = Path(var_dir).resolve()/'business.sqlite'
-        with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as c:
+    from .data_continuity import _source_state
+    with _governance_connection(var_dir) as c:
+        for identifier in _dataset_dependencies(c,dataset_id):
+            if _withdrawal_status(c,identifier)['withdrawn']:fail('DATASET_REVOKED','数据快照或祖先已撤回，禁止新增运行；历史报告保留并待重评')
+            # Re-read and verify every node's source/events, including its current
+            # expiry. Only the connection/SQLite statements are reused, not facts.
             row = c.execute('SELECT metadata FROM datasets WHERE id=?',(identifier,)).fetchone()
-        lineage = json.loads(row[0]).get('paged_ingestion_lineage') if row else None
-        if lineage:
-            from .data_continuity import source_state
-            _, state = source_state(var_dir, lineage['source_version_id'])
-            if state['state'] != 'ACTIVE' or state['expired']:
-                fail('SOURCE_UNAVAILABLE','分页快照来源已撤回或声明到期，禁止新增研究；历史证据保留')
+            lineage = json.loads(row[0]).get('paged_ingestion_lineage') if row else None
+            if lineage:
+                _, state = _source_state(c, lineage['source_version_id'])
+                if state['state'] != 'ACTIVE' or state['expired']:
+                    fail('SOURCE_UNAVAILABLE','分页快照来源已撤回或声明到期，禁止新增研究；历史证据保留')
 
 def impact_overlay(var_dir,obj,dataset_ids):
     ids=set()

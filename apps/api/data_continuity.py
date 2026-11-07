@@ -6,6 +6,7 @@ import binascii
 import json
 import re
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -104,9 +105,8 @@ def put(c, table, value, *, update=False):
         c.execute(f'INSERT INTO {table}(id,metadata,sha256) VALUES(?,?,?)', (value['id'], raw, digest(value)))
 
 
-def read(var, table, identifier, *, optional=False):
-    with sqlite3.connect((Path(var).resolve() / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as c:
-        row = c.execute(f'SELECT metadata,sha256 FROM {table} WHERE id=?', (identifier,)).fetchone()
+def _read(c, table, identifier, *, optional=False):
+    row = c.execute(f'SELECT metadata,sha256 FROM {table} WHERE id=?', (identifier,)).fetchone()
     if not row:
         if optional:
             return None
@@ -117,8 +117,18 @@ def read(var, table, identifier, *, optional=False):
     return value
 
 
+def read(var, table, identifier, *, optional=False):
+    with closing(sqlite3.connect((Path(var).resolve() / 'business.sqlite').as_uri() + '?mode=ro', uri=True)) as c:
+        return _read(c, table, identifier, optional=optional)
+
+
+def _records(c, table):
+    ids = [r[0] for r in c.execute(f'SELECT id FROM {table} ORDER BY rowid').fetchall()]
+    return [_read(c, table, identifier) for identifier in ids]
+
+
 def records(var, table):
-    with sqlite3.connect((Path(var).resolve() / 'business.sqlite').as_uri() + '?mode=ro', uri=True) as c:
+    with closing(sqlite3.connect((Path(var).resolve() / 'business.sqlite').as_uri() + '?mode=ro', uri=True)) as c:
         ids = [r[0] for r in c.execute(f'SELECT id FROM {table} ORDER BY rowid')]
     return [read(var, table, identifier) for identifier in ids]
 
@@ -173,11 +183,11 @@ class SourceEvent(Strict):
     reason: str = Field(min_length=1, max_length=1000)
 
 
-def source_state(var, identifier):
-    source = read(var, 'page_sources', identifier)
+def _source_state(c, identifier):
+    source = _read(c, 'page_sources', identifier)
     if 'srcv_' + digest(source['spec'])[:24] != identifier:
         fail('PAGE_INTEGRITY', '来源版本身份不符')
-    events = [x for x in records(var, 'page_source_events') if x['source_version_id'] == identifier]
+    events = [x for x in _records(c, 'page_source_events') if x['source_version_id'] == identifier]
     previous = None
     state = 'ACTIVE'
     for event in events:
@@ -185,6 +195,12 @@ def source_state(var, identifier):
             fail('PAGE_INTEGRITY', '来源治理链断裂')
         state, previous = event['state'], event['id']
     return source, {'state': state, 'event_id': previous, 'expired': data.aware(source['spec']['expires_at']) <= data.aware(now()), 'qualification': 'UNKNOWN'}
+
+
+def source_state(var, identifier):
+    from .data_withdrawals import _governance_connection
+    with _governance_connection(var) as c:
+        return _source_state(c, identifier)
 
 
 def eligible(var, run):
