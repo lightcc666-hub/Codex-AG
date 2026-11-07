@@ -35,7 +35,13 @@ class ReferenceCSVError(ValueError):
             'SIZE':'输入或转换结果超出4MiB限制。',
             'READ':'无法读取四份CSV，请检查所选目录和读取权限。',
         }
-        return f'{self.table} 记录{self.row} {self.field}：'+hints.get(self.code,'转换被拒绝。')
+        if self.row:
+            position=f'{self.table} 记录{self.row} {self.field}'
+        elif self.code=='STRUCTURE':
+            position='全局校验（跨记录或跨表，不能定位为单条CSV记录）'
+        else:
+            position=self.table or 'CSV输入'
+        return position+'：'+hints.get(self.code,'转换被拒绝。')
 
 
 def parse_table(raw, name):
@@ -82,10 +88,17 @@ def convert(raws):
     hashes={name:hashlib.sha256(raws[name]).hexdigest() for name in HEADERS}
     source['source_document']+='\n本地CSV转换原件SHA256（非许可或真实性证明）：'+json.dumps(hashes,sort_keys=True)
     instruments={}
+    # Model paths follow grouping order, not the original history.csv order.
+    # Keep record origins separately; never put source values into diagnostics.
+    locations={'':('source.csv',2)}
+    instrument_positions={}
     for number,row in enumerate(tables['instruments.csv'],2):
         item=dict(row)
         if item['instrument_id'] in instruments:
             raise ReferenceCSVError('CONFLICT','instruments.csv',number,'instrument_id')
+        prefix=f'instruments.{len(instruments)}'
+        instrument_positions[item['instrument_id']]=prefix
+        locations[prefix]=('instruments.csv',number)
         item.update(delisted_at=item['delisted_at'] or None,security_type='STOCK',board='MAINBOARD',
                     currency='CNY',name_history=[],status_history=[])
         instruments[item['instrument_id']]=item
@@ -96,15 +109,28 @@ def convert(raws):
         history['effective_to']=history['effective_to'] or None
         key='name' if row['kind']=='NAME' else 'status'
         history[key]=row['value']
-        instruments[row['instrument_id']][key+'_history'].append(history)
+        destination=instruments[row['instrument_id']][key+'_history']
+        prefix=f'{instrument_positions[row["instrument_id"]]}.{key}_history.{len(destination)}'
+        locations[prefix]=('history.csv',number)
+        destination.append(history)
     calendar=[]
     for number,row in enumerate(tables['calendar.csv'],2):
         item=dict(row);item['is_open']=boolean(item['is_open'],'calendar.csv',number,'is_open')
+        locations[f'calendar.{len(calendar)}']=('calendar.csv',number)
         calendar.append(item)
     source.update(instruments=list(instruments.values()),calendar=calendar)
     checked=check(json.dumps(source,ensure_ascii=False).encode())
     if not checked['valid_structure']:
-        raise ReferenceCSVError('STRUCTURE',field=checked['errors'][0]['field'])
+        field=checked['errors'][0]['field']
+        parent,_,column=field.rpartition('.')
+        if parent in locations:
+            table,number=locations[parent]
+            if table=='history.csv' and column in ('name','status'):column='value'
+            if column in HEADERS[table]:
+                raise ReferenceCSVError('STRUCTURE',table,number,column)
+        # Collection and model validators may involve several records. Do not
+        # guess a responsible line or claim that a missing record has a location.
+        raise ReferenceCSVError('STRUCTURE')
     value=ReferenceImport.model_validate(source).model_dump(mode='json')
     if len(json.dumps(value,ensure_ascii=False,indent=2).encode())+1>MAX_BYTES:
         raise ReferenceCSVError('SIZE')
