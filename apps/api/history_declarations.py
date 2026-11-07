@@ -10,6 +10,7 @@ from .sample_inspection import Declaration,inspect_sample,SampleCheckFailed
 from .offline_research import HistoricalPermission
 from .release_runtime import safe_directory
 from .workbench_writer import owner_session,WriterUnavailable
+from .history_input_files import read_input_file
 
 
 class DeclarationForm(BaseModel):
@@ -40,12 +41,8 @@ def generate(values):
     if not output.parent.is_dir():raise ValueError('OUTPUT_DIRECTORY_REQUIRED')
     opening_owner=owner_session(output.parent)
     raw={}
-    for key,limit in [('sample',5*1024*1024),('reference',4*1024*1024),('license',1024*1024)]:
-        path=Path(getattr(form,key))
-        if not path.is_file():raise ValueError('INPUT_FILE_REQUIRED')
-        with path.open('rb') as handle:content=handle.read(limit+1)
-        if not 0<len(content)<=limit:raise ValueError('INPUT_SIZE')
-        raw[key]=content
+    for key in ('sample','reference','license'):
+        raw[key]=read_input_file(key,getattr(form,key))
     if not raw['license'].strip():raise ValueError('HISTORICAL_LICENSE_EVIDENCE_EMPTY')
     units={'volume':form.volume,'amount':form.amount,'price':'CNY_PER_SHARE'}
     if form.volume=='lots':units['shares_per_lot']=100

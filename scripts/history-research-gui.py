@@ -78,6 +78,7 @@ class HistoryWindow:
         example=ttk.Button(frame,text='首次试用：用附带自编样例生成报告',command=self.start_example)
         example.pack(anchor='w',pady=5);self.controls.append((example,'normal'))
         ttk.Label(frame,text='无需准备五份文件。先选择新报告位置、查看固定参数，再确认运行；主表单内容会保留。',wraplength=850).pack(anchor='w')
+        ttk.Label(frame,text='改用自己的历史文件：先选行情、证券与日历、许可原件三份材料，再用下方中文声明向导生成两份声明。\n已有声明则逐项选择五份文件；随后填写策略参数、新报告位置并重新确认研究许可。不要复用样例的许可或日历；未知时点、单位或用途权限须先核实。',wraplength=850).pack(anchor='w',pady=6)
         for key,label,limit in FILES:
             self.row(frame,key,f'{label}（最多 {limit//1024} KiB）',lambda k=key:self.select(k))
         reference_button=ttk.Button(frame,text='还没有主数据文件？生成待填写模板',command=self.reference_template)
@@ -341,6 +342,10 @@ class DeclarationWindow:
 
 
 def declaration_error(error):
+    from apps.api.history_input_files import HistoryInputError,file_validation_message
+    if isinstance(error,HistoryInputError):return error.message()
+    file_hint=file_validation_message(error)
+    if file_hint:return file_hint
     from apps.api.sample_inspection import SampleCheckFailed,sample_error_message
     if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     messages={'DECLARATION_PERMISSION_REQUIRED':'必须分别确认样本检查和本地研究权限；不确定请取消。',

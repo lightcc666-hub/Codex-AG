@@ -8,10 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .sample_inspection import strict_json
 from .offline_research import research,parse_research_window
 from .offline_report import write_new,render
-
-FILES=(('sample','历史行情 CSV / JSON',5*1024*1024),('reference','证券与交易日历 JSON',4*1024*1024),
-       ('license','许可原件',1024*1024),('declaration','样本检查声明 JSON',65536),
-       ('permission','本地研究许可声明 JSON',65536))
+from .history_input_files import FILES,HistoryInputError,read_input_file,file_validation_message
 
 class HistoryForm(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)
@@ -68,12 +65,8 @@ class HistoryFlow:
         window=parse_research_window(form.research_start_date,form.research_end_date) if form.research_start_date or form.research_end_date else None
         output=report_output(form.output)
         content={}
-        for key,_,limit in FILES:
-            path=Path(getattr(form,key))
-            if not path.is_file():raise ValueError('INPUT_FILE_REQUIRED')
-            with path.open('rb') as handle:raw=handle.read(limit+1)
-            if not 0<len(raw)<=limit:raise ValueError('INPUT_SIZE')
-            content[key]=raw
+        for key,_,_ in FILES:
+            content[key]=read_input_file(key,getattr(form,key))
         config={'name':form.name,'strategy':form.strategy,
             'initial_cash':form.initial_cash,'holding_days':form.holding_days,
             'commission_rate':form.commission_rate,'minimum_commission':form.minimum_commission,
@@ -138,6 +131,9 @@ def example_summary(prepared):
 
 
 def error_message(error):
+    if isinstance(error,HistoryInputError):return error.message()
+    file_hint=file_validation_message(error)
+    if file_hint:return file_hint
     from .sample_inspection import SampleCheckFailed,sample_error_message
     if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     from pydantic import ValidationError
