@@ -5,7 +5,7 @@ import csv
 import io
 import json
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, localcontext
 from typing import Literal
 
@@ -92,6 +92,17 @@ def timestamp(value, field):
         reject('INVALID_TIME', f'{field} 必须为带时区 ISO 时间')
 
 
+def business_date(value):
+    # Pydantic accepts midnight timestamps/epoch values as dates. Raw files must
+    # explicitly declare the Shanghai business date, without guessing a timezone.
+    try:
+        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+            raise ValueError
+        date.fromisoformat(value)
+    except ValueError:
+        reject('INVALID_BUSINESS_DATE', 'date 必须为有效的 YYYY-MM-DD 上海业务日期；不自动转换时间戳或带时区时刻')
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -161,6 +172,7 @@ def normalize_bytes(content: bytes, format: str, units: Units, received_at: str)
             reject('UNKNOWN_FIELDS', '输入含未知字段或非原始成交额字段')
         if not REQUIRED.issubset(source):
             reject('MISSING_FIELDS', '数据行缺少标准化必需字段')
+        business_date(source['date'])
         for key, declared in [('amount_unit', units.amount), ('volume_unit', units.volume), ('price_unit', units.price)]:
             if key in source and source[key] != declared:
                 reject('UNIT_CONFLICT', '行单位声明与导入单位契约冲突')

@@ -111,6 +111,7 @@ def sample_error_message(error):
       'INVALID_TRADE_STATUS':'停牌或退市状态不能同时有成交量，请核对证券历史状态；不能把缺行情当成停牌。',
       'INVALID_CSV_HEADER':'CSV表头缺失或重名，请保留唯一列名。',
       'INVALID_DAILY_BAR':'行情行字段格式或范围不符合要求。请核对证券代码、日期与带时区时间、正数价格及最多6位小数、按声明单位换算后为非负整数股数的成交量和交易状态；不要通过猜测或静默四舍五入修补原件。',
+      'INVALID_BUSINESS_DATE':'行情date须为有效的上海业务日期YYYY-MM-DD。不能填Unix时间戳、Excel日期序号、紧凑日期或带时间/时区的时刻；请按原始来源核对交易日，不自动转换、截断或猜测。available_at另填有依据且带时区的历史可用时点。',
       'INVALID_JSON':'JSON须为有效数组，不能有重复字段或非有限数值。',
       'INVALID_ENCODING':'文件必须使用UTF-8编码。',
       'SAMPLE_DIGEST_MISMATCH':'行情文件已变化，与声明摘要不符；核对后用新目录重新生成声明。',
