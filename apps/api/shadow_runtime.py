@@ -537,6 +537,19 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
         index={(r['symbol'],r['date']):r for r in old_rows}
         if any((r['symbol'],r['date']) in index and _market_row_identity(r)!=_market_row_identity(index[(r['symbol'],r['date'])]) for r in rows):fail('SHADOW_HISTORY_REVISION','新快照改写已接受历史；保留原运行，需新版本独立重算')
         new_rows=[r for r in rows if (r['symbol'],r['date']) not in index]
+        if mode=='SYNTHETIC_SHADOW' and meta.get('paged_ingestion_lineage'):
+            # A declaration predating the cutoff is insufficient: replay also
+            # checks the persisted server receipt and reference reception time.
+            # Keep the full-snapshot revision check above; filtering first could
+            # hide changes to the already accepted prefix. That prefix retains
+            # its ORIGINAL receipts when an identical row is imported again.
+            cutoff=day_time_at(day,s['content']['policy']['data_cutoff_time'])
+            ready=load_rows(var,observation['snapshot_id'],include_revisions=False,
+                            as_of=cutoff.isoformat(),knowledge_mode='replay')
+            ready_index={(r['symbol'],r['date']):digest(r) for r in ready}
+            if any(ready_index.get((r['symbol'],r['date']))!=digest(r) for r in new_rows):
+                return save_run(c,row,{**data,'blocked_reason':'RECEIPT_NOT_READY_AT_CUTOFF',
+                                      'snapshot_id':observation['snapshot_id']},'WAITING_DATA')
         decision=now.isoformat();economic_time=decision if mode=='SYNTHETIC_SHADOW' else day_time_at(day,s['content']['policy']['data_cutoff_time']).isoformat()
         if _retry is not None:
             decision=_retry.input_payload['server_decision_at']
