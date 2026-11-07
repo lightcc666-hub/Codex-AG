@@ -1,0 +1,64 @@
+{
+  "id": "frontend-dist-alignment-20261107",
+  "requirements": [
+    "user:align-tracked-frontend-with-current-source"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_approved_cleanup",
+  "inputs": {
+    "commit": "c2f91b059a1624e07f8ff80647466e9a3b29b136"
+  },
+  "allowed_paths": [
+    "apps/web/dist/index.html",
+    "apps/web/dist/assets/index-Bj4VwBp4.js",
+    "apps/web/dist/assets/index-hXRBEniD.js",
+    "docs/continuation/frontend-dist-alignment-20261107"
+  ],
+  "outputs": [
+    "fresh tracked compiled frontend",
+    "source/build hash manifest",
+    "actual guarded ASGI static delivery evidence"
+  ],
+  "acceptance": [
+    "all 90 source/config hashes unchanged",
+    "HTML references exact fresh assets",
+    "guarded API serves byte-identical HTML/JS/CSS",
+    "old JS absent and API authentication preserved",
+    "new feature component tests pass",
+    "untracked H-share files and old evidence unchanged"
+  ],
+  "budget": {
+    "max_incremental_bytes": 67108864,
+    "min_free_bytes": 1073741824
+  },
+  "stop_conditions": [
+    "less than 1GiB free",
+    "needs browser/network/dependency installation or user-data modification"
+  ],
+  "dependencies": [
+    "existing local TypeScript/Vite dependencies",
+    "existing guarded API and frontend test harnesses"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/frontend-dist-alignment-20261107",
+    "RESULT.md",
+    "build-manifest.json"
+  ],
+  "instructions": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md"
+  ],
+  "constraints": [
+    "no push",
+    "no historical cleanup or backup",
+    "no real data/trading",
+    "preserve untracked H-share files"
+  ],
+  "independent_review": "accepted by /root/review_approved_cleanup; 90 inputs and three artifacts independently matched, only six authorized paths staged"
+}
