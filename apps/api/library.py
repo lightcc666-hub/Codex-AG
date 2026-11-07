@@ -467,7 +467,7 @@ def store_asset(var_dir: Path, content: str, sha: str) -> str:
 def create_version(item_id: str, body: VersionCreate, request: Request):
     sha = hashlib.sha256(body.content.encode("utf-8")).hexdigest()
     rights = rights_for(body.license, body.rights)
-    if body.rights and not body.rights_evidence:
+    if body.rights and not (body.rights_evidence or '').strip():
         fail("RIGHTS_EVIDENCE_REQUIRED", "手工覆盖许可动作必须说明依据和适用范围")
     if rights["download"] != "ALLOW":
         fail("BLOCKED_RIGHTS", "保存原文需要明确许可依据；未知或禁止许可只能保留书目元数据", 409)
