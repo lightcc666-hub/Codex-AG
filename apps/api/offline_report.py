@@ -7,6 +7,7 @@ import tempfile
 from .core import digest
 
 EXECUTION_ESTIMATE_NOTICE = '本报告使用次交易日开盘价加减滑点及事后全日成交量上限估算模拟成交；不能证明开盘流动性、实际成交或前向执行表现。信号时点校验不等于撮合输入在开盘时全部可得。'
+COST_SCOPE_NOTICE = '单列税费合计只累计成交记录中的配置佣金、卖出印花税及额外扣收过户费（如模型支持），不含成交价内的滑点。税费为零不代表没有交易成本。模型先按滑点调整开盘价，再四舍五入到分（ROUND_HALF_UP），然后计算成交金额及税费；取分后的等效滑点可能为零或高于设置值，不保证买卖两侧对称。滑点影响已经计入现金和净值，不可再次扣减。该合计不证明已覆盖券商全部实际费用。'
 
 
 
@@ -23,7 +24,7 @@ def render(report):
             or report.get('historical_permission_sha256')!=digest(report.get('historical_permission'))):
         raise ValueError('OFFLINE_REPORT_INVALID')
     notice=('用户提供历史行情文件。研究许可及历史可用时点由用户声明，未独立验证。' if historical else '自编合成数据研究。')
-    labels={'transfer_fee':'过户费计算额（元）','transfer_fee_charged':'额外扣收过户费（元）','transfer_fee_treatment':'过户费处理','fee_model':'费用模型','commission':'配置佣金（元）','stamp_tax':'卖出印花税（元）','initial_cash':'初始现金（元）','final_equity':'期末权益（元）','total_return':'累计收益率','max_drawdown':'最大回撤','annualized_return':'年化收益率','annualized_volatility':'年化波动率','sharpe':'夏普比率','turnover':'换手率','total_fees':'费用合计（元）','trade_count':'模拟成交笔数','win_rate':'正收益日占比','annualization_days':'年化交易日假设','date':'日期','equity':'权益（元）','cash':'现金（元）','nav':'净值','drawdown':'回撤','symbol':'证券代码','side':'方向','quantity':'数量（股）','price':'价格（元）','fee':'费用（元）','name':'名称','strategy':'策略'}
+    labels={'transfer_fee':'过户费计算额（元）','transfer_fee_charged':'额外扣收过户费（元）','transfer_fee_treatment':'过户费处理','fee_model':'费用模型','commission':'配置佣金（元）','stamp_tax':'卖出印花税（元）','initial_cash':'初始现金（元）','final_equity':'期末权益（元）','total_return':'累计收益率','max_drawdown':'最大回撤','annualized_return':'年化收益率','annualized_volatility':'年化波动率','sharpe':'夏普比率','turnover':'换手率','total_fees':'单列税费合计（元，不含价格内滑点）','trade_count':'模拟成交笔数','win_rate':'正收益日占比','annualization_days':'年化交易日假设','date':'日期','equity':'权益（元）','cash':'现金（元）','nav':'净值','drawdown':'回撤','symbol':'证券代码','side':'方向','quantity':'数量（股）','price':'价格（元）','fee':'单笔单列税费（元）','name':'名称','strategy':'策略'}
     def escape(value):return html.escape(str(value),quote=True)
     def table(rows):
         if not rows:return '<p>无记录</p>'
@@ -44,6 +45,7 @@ def render(report):
     assumptions=[
         ('价格与公司行为','此历史入口的研究区间仅接受原始价及明确无公司行为样本；不处理复权、分红送转或配股。' if historical else '本报告为人工合成数据，不证明真实复权或公司行为处理能力。'),
         ('费用与券商差异','费用按报告所列模型及用户参数计算；未核实兴业或其他券商的实际协议、最低收费及归并舍入。不能据此认定实际交割费用。'),
+        ('税费合计与价格内成本',COST_SCOPE_NOTICE),
         ('历史证券池','股票池由输入文件决定；系统未证明其包含当时全部上市、退市或停牌证券，幸存者偏差未消除。'),
         ('延迟与可得时点','信号按声明 available_at 截至当日18:00筛选；不证明实际历史接收时间。延迟数据可能没有信号，已有持仓可能沿用旧价估值。'),
         ('不可交易与收益边界','缺行情、停牌或零成交量、方向性涨跌停等可阻断模拟成交；见下方受限事件。未模拟真实排队或证明收益可复制。')]
