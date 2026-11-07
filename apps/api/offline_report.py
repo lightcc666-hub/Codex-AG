@@ -50,6 +50,23 @@ def render(report):
         ('延迟与可得时点','信号按声明 available_at 截至当日18:00筛选；不证明实际历史接收时间。延迟数据可能没有信号，已有持仓可能沿用旧价估值。'),
         ('不可交易与收益边界','缺行情、停牌或零成交量、方向性涨跌停等可阻断模拟成交；见下方受限事件。未模拟真实排队或证明收益可复制。')]
     assumptions_section='<h2>阅读收益前：重要假设</h2>'+table([{'事项':k,'说明':v} for k,v in assumptions])
+    inspection=report.get('inspection')
+    inspection=inspection if isinstance(inspection,dict) else {}
+    summary=inspection.get('summary');summary=summary if isinstance(summary,dict) else {}
+    bindings=inspection.get('bindings');bindings=bindings if isinstance(bindings,dict) else {}
+    def recorded(value):return value if isinstance(value,str) and value else '未记录'
+    received=inspection.get('inspection_received_at')
+    local_record=(received if isinstance(received,str) and received
+        and inspection.get('receipt_authority')=='LOCAL_FILE_INSPECTION_NOT_PROVIDER_RECEIPT'
+        and bindings.get('local_received_at')==received else '未记录或本地检查记录不一致')
+    time_section='<h2>时间声明与本机检查记录</h2>'+table([
+        {'时点':'完整行情原件声明的可用时间范围','记录值':recorded(summary.get('available_at_min'))+' 至 '+recorded(summary.get('available_at_max')),
+         '如何理解':'available_at：用户声明，未独立核验；显示标准化后的时间，保留时区含义。范围来自完整原件，不限于所选研究子区间。'},
+        {'时点':'本次本机检查记录时间','记录值':local_record,
+         '如何理解':'来自本机时钟，不是历史接收时间、供应商回执或可信时间戳；不能证明当年已经收到这些数据。'},
+        {'时点':'接收时间处理规则','记录值':('如原件提供 ingested_at，会校验格式；标准化行使用本次本机检查时间。' if summary.get('ingestion_time_policy')=='CLIENT_INGESTED_AT_REPLACED_BY_LOCAL_INSPECTION_TIME' else '未记录该处理规则。'),
+         '如何理解':'不据此认证文件中的历史接收声明；原件字节及其摘要不因标准化而改写。'}])
+    time_section+='<p>即使检查通过，也仅表示声明满足本次格式、顺序及一致性约束，不证明时间声明真实，不证明已排除未来函数。文件摘要绑定内容，不认证来源或时间；以上时间差不能直接解释为供应商延迟。缺失记录不以当前时间补齐，历史回填不增加真实前向观察天数。</p>'
     config=report['configuration']
     selection_section=('<h2>选股范围与对照含义</h2><p>每次选股最多 '+escape(config.get('top_n','未记录'))+' 只（top_n），不是总持仓数量上限。'
         '代码排序等额策略（equal_weight）从决策时点数据可用且合格的证券中按代码升序选择；'
@@ -86,7 +103,7 @@ def render(report):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
 <h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。<br><strong>撮合限制：</strong>'''+escape(EXECUTION_ESTIMATE_NOTICE)+'''</p>
-<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+selection_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
+<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+time_section+selection_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
 def write_new(path, report):
