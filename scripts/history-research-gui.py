@@ -67,7 +67,7 @@ class HistoryWindow:
     def __init__(self,root):
         import tkinter as tk
         from tkinter import ttk
-        self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None
+        self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None;self.last_saved_path=''
         root.title('本地历史研究 · 不开启实盘')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
         for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收'),('research_start_date',''),('research_end_date','')]:self.variables[k]=tk.StringVar(value=v)
@@ -109,6 +109,13 @@ class HistoryWindow:
         self.cancel_button=ttk.Button(buttons,text='取消本次导出',command=self.cancel,state='disabled');self.cancel_button.pack(side='left',padx=8)
         self.open_button=ttk.Button(buttons,text='打开本次报告',command=self.open_report,state='disabled');self.open_button.pack(side='left')
         ttk.Label(frame,textvariable=self.status,wraplength=850).pack(anchor='w',pady=8)
+        saved=ttk.Frame(frame);saved.pack(fill='x',pady=5)
+        ttk.Label(saved,text='最近成功保存的报告路径').pack(anchor='w')
+        self.report_path=tk.StringVar(value='')
+        ttk.Entry(saved,textvariable=self.report_path,state='readonly',width=72).pack(side='left',fill='x',expand=True)
+        self.copy_button=ttk.Button(saved,text='复制报告路径',command=self.copy_report_path,state='disabled')
+        self.copy_button.pack(side='left',padx=5)
+        ttk.Label(frame,text='最近路径记录不写入磁盘；主动复制后由系统剪贴板管理。打开失败或修改输入后仍可复制；记录不证明文件仍存在或内容未变。',wraplength=850).pack(anchor='w')
         ttk.Label(frame,text='成功后请手动打开显示的报告位置；仅点击“打开本次报告”才会调用本机默认浏览器。\n输入说明：docs/USER_HISTORY_RESEARCH.md',wraplength=850).pack(anchor='w')
         for variable in self.variables.values():variable.trace_add('write',self.changed)
         root.protocol('WM_DELETE_WINDOW',self.close)
@@ -248,13 +255,37 @@ class HistoryWindow:
                     receipt=self.flow.finish(prepared,result);self.status.set(receipt['message'])
                     if receipt['status']=='COMPLETED':
                         self.completed=receipt
+                        self.remember_report(receipt)
                         if hasattr(self,'open_button'):self.open_button.configure(state='normal')
             except Exception as exc:self.status.set(error_message(exc))
             finally:self.set_busy(False);self.confirmed.set(False)
         if not self.closed:self.root.after(100,self.poll)
+    def remember_report(self, receipt):
+        self.last_saved_path=receipt['path']
+        if hasattr(self,'report_path'):self.report_path.set(self.last_saved_path)
+        if hasattr(self,'copy_button'):self.copy_button.configure(state='normal')
+    def copy_report_path(self):
+        if self.closed:return
+        path=getattr(self,'last_saved_path','')
+        if not path:self.status.set('请先成功生成报告，再复制保存位置。');return
+        try:
+            self.root.clipboard_clear();self.root.clipboard_append(path)
+        except Exception:
+            if not self.closed:self.status.set('未能复制路径。可在下方只读框中手动选择并复制；文件不会重算或覆盖。')
+            return
+        if not self.closed:self.status.set('已复制最近保存的报告路径，可粘贴到本机文件管理器查找；请核对文件是否仍在原位置。')
     def open_report(self):
+        if self.closed:return
         try:open_completed_report(self.completed)
-        except Exception:self.status.set('报告无法打开或内容已变化，请手动核对已显示的位置；不会自动重算或覆盖。')
+        except Exception as exc:
+            if self.closed:return
+            code=str(exc) if isinstance(exc,ValueError) else ''
+            messages={'REPORT_NOT_READY':'本次打开资格已失效；最近保存路径仍可复制，但不会自动恢复打开资格。',
+                      'REPORT_CHANGED':'报告内容或类型已变化，已阻止打开；请核对最近保存路径与原文件。',
+                      'REPORT_OPEN_FAILED':'系统未确认已接受打开请求；可复制下方路径到文件管理器查找。'}
+            message='找不到本次报告文件；请按最近保存路径核对是否已移动或移除。' if isinstance(exc,FileNotFoundError) else messages.get(code,'读取文件或调用系统浏览器失败；可复制下方路径核对，未自动重算或覆盖。')
+            self.status.set(message);return
+        if not self.closed:self.status.set('已请求系统打开报告，是否显示请在本机确认；下方保存路径仍可复制。')
     def close(self):
         self.closed=True;self.completed=None;self.flow.cancel();self.root.destroy()
 
