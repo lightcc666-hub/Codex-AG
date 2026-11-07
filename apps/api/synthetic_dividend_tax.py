@@ -13,10 +13,10 @@ from pydantic import Field, StrictInt
 
 from .core import digest
 from .portfolio_actions import ActionVersion
-from .portfolio_engine import Strict, dec, money, cents, aware, TZ
+from .portfolio_engine import AccountSnapshot, Strict, dec, money, cents, aware, TZ
 from .portfolio_evaluation import evaluate_portfolio
 
-VERSION = 'synthetic-cash-dividend-tax-v1'
+VERSION = 'synthetic-cash-dividend-tax-v2'
 SOURCES = [
     'https://www.chinatax.gov.cn/n810341/n810755/c1797427/content.html',
     'https://m.mof.gov.cn/zcjd/201509/t20150909_1455696.htm',
@@ -30,6 +30,8 @@ class TaxAuditDeclaration(Strict):
     settlement_assumption: Literal['FILL_DATE_IS_DAILY_SETTLEMENT_TEST_ONLY']
     amount_policy: Literal['EXACT_CENTS_ONLY_NO_ROUNDING']
     purpose: Literal['INDEPENDENT_AUDIT_NOT_AFTER_TAX_BACKTEST']
+    opening_lot_basis: Literal['REJECT_INITIAL_POSITIONS', 'EXPLICIT_SYNTHETIC_ACQUISITIONS_THIS_ACTION_ONLY'] = 'REJECT_INITIAL_POSITIONS'
+    collection_policy: Literal['ONE_FULL_COLLECTION_PER_ASSESSMENT', 'EXPLICIT_PARTIAL_COLLECTIONS'] = 'ONE_FULL_COLLECTION_PER_ASSESSMENT'
 
 
 class SyntheticCollection(Strict):
@@ -73,12 +75,36 @@ def holding_rate(acquired, transferred):
     return Decimal('0.20') if transferred <= monthly else Decimal('0.10') if transferred <= annual else Decimal('0')
 
 
+def opening_tax_lots(account, events, start, symbol):
+    """Bind quantity events before regrouping declared acquisition dates for tax.
+
+    INITIAL_POSITION has no acquisition-date evidence of its own. The frozen
+    synthetic account is the sole declared source; earlier dividends are unknown.
+    """
+    initial = [e for e in events if e['event_type'] == 'INITIAL_POSITION']
+    if len(initial) != len(account['lots']) or initial != events[1:1+len(initial)]:
+        reject('INITIAL_POSITION_BINDING')
+    grouped = {}
+    for lot, event in zip(account['lots'], initial):
+        if (lot['symbol'] != symbol or lot['quantity'] <= 0 or lot['acquired_date'] >= start
+                or lot['sellable_quantity'] != lot['quantity'] or lot['frozen_quantity'] != 0):
+            reject('OPENING_LOT_BASIS_UNSUPPORTED')
+        if (event['symbol'] != symbol or event['date'] != start or event['quantity_delta'] != lot['quantity']
+                or event['cash_delta_cents'] or event['receivable_cash_delta_cents'] or event['receivable_share_delta']):
+            reject('INITIAL_POSITION_BINDING')
+        row = grouped.setdefault(lot['acquired_date'], {'acquired_date': lot['acquired_date'], 'quantity': 0, 'source_lot_ids': []})
+        row['quantity'] += lot['quantity']
+        row['source_lot_ids'].append(lot['lot_id'])
+    return [{**grouped[day], 'source_lot_ids': sorted(grouped[day]['source_lot_ids'])} for day in sorted(grouped)]
+
+
 def audit_cash_dividend(target, report, declaration, collections=()):
     """Internal engine output -> bounded, explicitly assumed tax reconciliation.
 
     Hashes bind artifacts for reproducibility, not external data authenticity.
-    Only one cash action, one security, empty initial positions and no external
-    flows are supported. Same-day two-way fills are rejected, not taxed per fill.
+    Only one cash action, one security and no external flows are supported.
+    Initial positions need an explicit acquisition-basis declaration. Same-day
+    two-way fills are rejected, not taxed per fill.
     """
     if declaration.get('synthetic') is not True:
         reject('SYNTHETIC_DECLARATION_REQUIRED')
@@ -86,6 +112,8 @@ def audit_cash_dividend(target, report, declaration, collections=()):
     if len(collections) > 1000:
         reject('COLLECTION_LIMIT')
     receipts = [SyntheticCollection.model_validate(c) for c in collections]
+    source_hashes = {'target': digest(target), 'report': digest(report)}
+    source_binding = digest({'version': VERSION, **source_hashes})
     base = copy.deepcopy(target)
     identity = base.pop('portfolio_id', None)
     for i, order in enumerate(base.get('orders', [])):
@@ -93,8 +121,11 @@ def audit_cash_dividend(target, report, declaration, collections=()):
             reject('TARGET_BINDING')
     if identity != 'target_' + digest(base)[:24] or report.get('target_id') != identity or report.get('input_hashes') != target.get('input_hashes'):
         reject('TARGET_BINDING')
-    account = target['account']
-    if account['lots'] or dec(account['frozen_cash_cny']) != 0:
+    account = AccountSnapshot.model_validate(target['account']).model_dump(mode='json')
+    if digest(account) != target['input_hashes']['account']:
+        reject('ACCOUNT_HASH_BINDING')
+    if (account['lots'] and declaration.opening_lot_basis != 'EXPLICIT_SYNTHETIC_ACQUISITIONS_THIS_ACTION_ONLY'
+            or dec(account['frozen_cash_cny']) != 0):
         reject('INITIAL_POSITIONS_OR_FROZEN_CASH_UNSUPPORTED')
     actions = ActionVersion.model_validate(target['action_version'])
     flows = target['flow_version']
@@ -120,6 +151,8 @@ def audit_cash_dividend(target, report, declaration, collections=()):
     start, end = checkpoints[0]['date'], checkpoints[-1]['date']
     if start != aware(target['decision_time']).astimezone(TZ).date().isoformat():
         reject('INITIAL_DATE_BINDING')
+    if action.record_date.isoformat() < start:
+        reject('PRIOR_ENTITLEMENT_UNSUPPORTED')
     consumed = 0
     for point in checkpoints:
         for event in events[consumed:point['ledger_event_count']]:
@@ -155,7 +188,8 @@ def audit_cash_dividend(target, report, declaration, collections=()):
         matched.add(fill['ledger_event_id'])
     if matched != set(fill_events):
         reject('FILL_BINDING')
-    allowed = {'INITIAL_CASH', 'SIMULATED_FILL', 'ACTION_RECORD', 'ACTION_EX_CASH', 'ACTION_PAY'}
+    opening = opening_tax_lots(account, events, start, symbol)
+    allowed = {'INITIAL_CASH', 'INITIAL_POSITION', 'SIMULATED_FILL', 'ACTION_RECORD', 'ACTION_EX_CASH', 'ACTION_PAY'}
     by_day, stages = {}, {}
     for i, event in enumerate(events):
         body = {k: v for k, v in event.items() if k != 'event_id'}
@@ -165,7 +199,7 @@ def audit_cash_dividend(target, report, declaration, collections=()):
             reject('EVENT_UNSUPPORTED')
         if event['external_flow_cents'] or event['receivable_share_delta']:
             reject('EVENT_UNSUPPORTED')
-        if event['event_type'] != 'SIMULATED_FILL' and event['quantity_delta']:
+        if event['event_type'] not in ('SIMULATED_FILL', 'INITIAL_POSITION') and event['quantity_delta']:
             reject('EVENT_UNSUPPORTED')
         if event['event_type'] in ('INITIAL_CASH', 'SIMULATED_FILL', 'ACTION_RECORD') and event['receivable_cash_delta_cents']:
             reject('EVENT_UNSUPPORTED')
@@ -184,7 +218,8 @@ def audit_cash_dividend(target, report, declaration, collections=()):
             reject('ACTION_STAGE_MISSING_OR_MISMATCH')
     if end > '2026-11-07':
         reject('RULE_DATE_UNSUPPORTED')
-    lots, assessments, snapshots = [], [], []
+    lots = [{**copy.deepcopy(lot), 'remaining': lot['quantity'], 'entitled_remaining': 0} for lot in opening]
+    assessments, snapshots = [], []
     entitlement = 0
     for day in sorted(by_day):
         daily = by_day[day]
@@ -194,7 +229,7 @@ def audit_cash_dividend(target, report, declaration, collections=()):
             reject('SAME_DAY_TWO_WAY_SETTLEMENT_UNSUPPORTED')
         net = sum(e['quantity_delta'] for e in fills)
         if net > 0:
-            lots.append({'acquired_date': day, 'remaining': net, 'entitled_remaining': 0})
+            lots.append({'acquired_date': day, 'quantity': net, 'source_lot_ids': [], 'remaining': net, 'entitled_remaining': 0})
         elif net < 0:
             remaining = -net
             for lot in lots:  # append in daily settlement order, hence FIFO
@@ -210,7 +245,7 @@ def audit_cash_dividend(target, report, declaration, collections=()):
                     assessment = {'action_id': action.action_id, 'acquired_date': lot['acquired_date'],
                                   'transfer_settlement_date': day, 'quantity': eligible,
                                   'tax_rate': str(rate), 'tax_cents': tax}
-                    assessment['assessment_id'] = 'tax_' + digest(assessment)[:24]
+                    assessment['assessment_id'] = 'tax_' + digest({'source_binding': source_binding, **assessment})[:24]
                     assessments.append(assessment)
                 lot['remaining'] -= take
                 lot['entitled_remaining'] -= eligible
@@ -231,16 +266,21 @@ def audit_cash_dividend(target, report, declaration, collections=()):
             or pay['cash_delta_cents'] != gross or pay['receivable_cash_delta_cents'] != -gross):
         reject('GROSS_CASH_RECONCILIATION')
     lookup = {a['assessment_id']: a for a in assessments}
-    used_ids, used_assessments = set(), set()
+    used_ids, paid_by_assessment = set(), {}
+    receipts.sort(key=lambda r: (r.date, r.collection_id))
     for receipt in receipts:
         a = lookup.get(receipt.assessment_id)
-        if (not a or receipt.collection_id in used_ids or receipt.assessment_id in used_assessments
-                or receipt.amount_cents != a['tax_cents']):
+        already = paid_by_assessment.get(receipt.assessment_id, 0)
+        if (not a or receipt.collection_id in used_ids
+                or declaration.collection_policy == 'ONE_FULL_COLLECTION_PER_ASSESSMENT'
+                and (already or receipt.amount_cents != a['tax_cents'])):
             reject('COLLECTION_ID_OR_AMOUNT')
+        if already + receipt.amount_cents > a['tax_cents']:
+            reject('COLLECTION_EXCEEDS_ASSESSMENT')
         if not max(action.pay_date.isoformat(), a['transfer_settlement_date']) <= receipt.date.isoformat() <= end:
             reject('COLLECTION_DATE_UNSUPPORTED')
         used_ids.add(receipt.collection_id)
-        used_assessments.add(receipt.assessment_id)
+        paid_by_assessment[receipt.assessment_id] = already + receipt.amount_cents
     timeline = []
     cash = receivable = 0
     for day in sorted(set(by_day) | {r.date.isoformat() for r in receipts} | {p['date'] for p in checkpoints}):
@@ -255,16 +295,23 @@ def audit_cash_dividend(target, report, declaration, collections=()):
                          'assessed_tax_cny': money(assessed), 'assumed_collected_tax_cny': money(paid),
                          'uncollected_assessed_tax_cny': money(assessed-paid), 'cash_after_assumed_collections_cny': money(cash-paid)})
     return {'version': VERSION, 'status': 'SYNTHETIC_AUDIT_ONLY', 'declaration': declaration.model_dump(),
-            'source_sha256': {'target': digest(target), 'report': digest(report)}, 'sources': SOURCES,
+            'source_sha256': source_hashes, 'assessment_source_binding': source_binding, 'sources': SOURCES,
             'rules': {'version': 'CAISHUI_2015_101_WITH_2012_85_HOLDING_RULES', 'reviewed_at': '2026-11-07',
                       'record_date_boundary_2015_09_08': 'EXCLUDED_PENDING_CLARIFICATION'},
             'action_id': action.action_id, 'entitlement_quantity': entitlement, 'gross_dividend_cny': money(gross),
             'assessments': assessments, 'assumed_collections': [r.model_dump(mode='json') for r in receipts],
+            'assessment_balances': [{'assessment_id': a['assessment_id'], 'tax_cents': a['tax_cents'],
+                                     'assumed_collected_cents': paid_by_assessment.get(a['assessment_id'], 0),
+                                     'uncollected_cents': a['tax_cents']-paid_by_assessment.get(a['assessment_id'], 0)} for a in assessments],
+            'opening_tax_lots': opening, 'remaining_tax_lots': lots,
+            'opening_basis_verified': False, 'prior_dividend_tax_liabilities': 'OUTSIDE_THIS_ACTION_AUDIT',
+            'collection_phase': 'AFTER_SOURCE_END_OF_DAY_TEST_ONLY',
             'timeline': timeline, 'settlement_snapshots': snapshots,
             'unresolved_entitled_shares': sum(l['entitled_remaining'] for l in lots),
             'actual_tax_collection_verified': False, 'after_tax_backtest_valid': False,
             'effective_forward_days': 0, 'live_enabled': False,
             'warnings': ['仅自编合成核验；日线成交日等同交割日是显式测试假设。',
+                         '初始取得日只绑定合成账户声明；不证明既往红利税余额或真实托管记录。',
                          '卖出计算税额不等于当日扣款；未给出扣款假设时现金不减少。',
                          '剩余权益未确定最终税额；不能按免税或税后收益展示。',
                          '未重跑扣税后的订单与资金约束，不输出税后收益；不认证许可或券商结算。']}

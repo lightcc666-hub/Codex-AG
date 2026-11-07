@@ -1,0 +1,51 @@
+{
+  "id": "synthetic-dividend-lots-20261107",
+  "requirements": [
+    "user:synthetic-dividend-opening-lots-partial-sales-and-dated-collections"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "commit": "63fea7031a12751954c387aa79fab3cffbcc59dc"
+  },
+  "allowed_paths": [
+    "apps/api/synthetic_dividend_tax.py",
+    "tests/test_synthetic_dividend_lots.py",
+    "docs/continuation/synthetic-dividend-lots-20261107"
+  ],
+  "outputs": [
+    "explicit synthetic opening lot audit",
+    "partial collection balances preserving legacy default"
+  ],
+  "acceptance": [
+    "frozen opening position event binding",
+    "independent tax FIFO without modifying execution lots",
+    "partial collection identity/date/cumulative limits",
+    "unknown prior tax balances not claimed zero",
+    "actual engine and CLI hand-calculated validation"
+  ],
+  "budget": {
+    "max_incremental_bytes": 20971520,
+    "min_free_bytes": 1073741824
+  },
+  "stop_conditions": [
+    "increment exceeds20MiB",
+    "free space below1GiB",
+    "requires real account/source or widening guards"
+  ],
+  "dependencies": [
+    "existing synthetic tax audit and portfolio engine"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/synthetic-dividend-lots-20261107"
+  ],
+  "constraints": [
+    "no push",
+    "no H-share edits",
+    "no cleanup or backups",
+    "synthetic only"
+  ],
+  "scope": "synthetic independent audit only; no real after-tax backtest",
+  "independent_review": "review_action_pit final static review accepted; no rerun"
+}
