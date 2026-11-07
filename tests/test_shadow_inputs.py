@@ -194,16 +194,21 @@ def test_existing_replay_export_preserves_its_numerical_only_scope(client, app, 
     assert table_counts(app.state.var_dir) == (2, 2, 2)
 
 
-def test_gap_and_recovery_remain_explicitly_unsupported(client, app, monkeypatch):
+def test_gap_reconciliation_uses_frozen_input_and_never_replays_a_decision(client, app, monkeypatch):
     f = setup(client, app, monkeypatch)
     assert daily(client, f, 62).status_code == 200
     assert daily(client, f, 63).status_code == 200
     skipped = daily(client, f, 65)
-    assert skipped.status_code == 409 and skipped.json()['error']['code'] == 'SHADOW_INPUT_GAP_UNSUPPORTED'
+    assert skipped.status_code == 200, skipped.text
     manual = post(client, '/shadow-strategies/' + f['strategy']['id'] + '/recover',
                   {'through_date': f['dates'][64], 'reason': 'synthetic missing day'})
-    assert manual.status_code == 409 and manual.json()['error']['code'] == 'SHADOW_INPUT_GAP_UNSUPPORTED'
-    assert table_counts(app.state.var_dir) == (2, 2, 2)
+    assert manual.status_code == 200 and manual.json()['status'] == 'NO_MISSING_SESSIONS'
+    runs = client.get('/api/v1/daily-runs', params={'strategy_version':f['strategy']['id']}).json()['items']
+    gap = next(r for r in runs if r['trade_date'] == f['dates'][64])
+    assert gap['status'] == 'RECONCILED_MISSING' and gap['input_operation'] == 'gap'
+    assert gap['actual_decision_at'] is None and gap['decision_id'] is None
+    assert gap['result']['effective_forward_days'] == 0 and gap['decision_input_ref'].startswith('sdi_')
+    assert table_counts(app.state.var_dir) == (4, 4, 4)
 
 
 @pytest.mark.parametrize('limit,value', [('MAX_BINDINGS', 0), ('MAX_STORED_BYTES', 1)])
@@ -242,6 +247,10 @@ def test_scope_immutable_content_and_bounded_encoding(client, app, monkeypatch):
         with pytest.raises(sqlite3.IntegrityError, match='immutable'):
             c.execute(f'UPDATE {inputs.BLOBS} SET content=?', (b'bad',))
         assert inputs.encode(payload)
+        # The original FROZEN_V1 advance shape had no explicit operation field.
+        legacy = json.loads(row['content']);legacy.pop('input_operation')
+        c.execute('UPDATE shadow_daily_runs SET content=? WHERE id=?',(json.dumps(legacy),row['id']))
+    assert client.get('/api/v1/daily-runs/' + result['id']).status_code == 200
     deep = {};cursor = deep
     for _ in range(inputs.MAX_DEPTH + 1):cursor['x'] = {};cursor = cursor['x']
     for invalid in (deep, {'oversize': 'x' * inputs.MAX_BYTES}, [None] * inputs.MAX_NODES, {'x': float('nan')}):

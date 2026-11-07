@@ -2,7 +2,8 @@
 
 The API's existing writer/transaction owns these append-only records. They bind
 ordinary application operations, not an adversarial local database writer.
-Only new IN_PROCESS strategies and consecutive advance calls are supported.
+Only new IN_PROCESS strategies, advance and missing-session reconciliation are
+supported. A stored input never authorizes takeover of an unresolved process.
 """
 import json
 
@@ -32,7 +33,7 @@ for _table in (BLOBS, BINDINGS, COMMITS):
 
 def reject(code):
     raise HTTPException(409, {'code': 'SHADOW_INPUT_' + code,
-        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅连续日进程内运行，不授权恢复或真实交易'})
+        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅进程内计算与缺日对账，不授权接管未决任务或真实交易'})
 
 
 def enabled(s):
@@ -101,12 +102,32 @@ def decode(content):
     return value
 
 
-def scope(s, row, fence):
+def operation_of(row):
+    data = json.loads(row['content'])
+    # V1's original advance records predate this explicit field. They remain
+    # readable; a gap record cannot silently inherit that legacy default.
+    operation = data.get('input_operation', 'advance')
+    if operation not in ('advance', 'gap'):
+        reject('OPERATION_UNSUPPORTED')
+    is_gap = data.get('operation_kind') == 'MISSING_SESSION_RECONCILIATION'
+    if (is_gap != (operation == 'gap') or operation == 'gap' and row['status'] == 'COMPLETED'
+            or operation == 'advance' and row['status'] == 'RECONCILED_MISSING'):
+        reject('OPERATION_BINDING')
+    return operation
+
+
+def scope(s, row, fence, operation='advance'):
     return {'account_id': s['account_id'], 'strategy_id': s['id'],
-            'run_id': row['id'], 'fence': fence, 'operation': 'advance'}
+            'run_id': row['id'], 'fence': fence, 'operation': operation}
 
 
-def reserved_hash(payload):
+def reserved_hash(payload, operation='advance'):
+    if operation == 'gap':
+        if set(payload) != {'frozen', 'accepted_rows', 'accepted_batches', 'session_date', 'recovered_at', 'previous'}:
+            reject('RESERVATION')
+        return digest({'operation': 'gap', 'payload': payload})
+    if operation != 'advance':
+        reject('OPERATION_UNSUPPORTED')
     return digest({'frozen': payload['frozen'], 'rows': payload['accepted_rows'],
         'batches': payload['accepted_batches'], 'new_rows': payload['new_rows'],
         'day': payload['session_date'], 'decision': payload['server_decision_at']})
@@ -120,6 +141,8 @@ def read(c, ref, expected):
             or any(type(expected[k]) is not str or not expected[k]
                    for k in ('account_id', 'strategy_id', 'run_id', 'operation'))):
         reject('SCOPE')
+    if expected['operation'] not in ('advance', 'gap'):
+        reject('OPERATION_UNSUPPORTED')
     row = c.execute(f'SELECT * FROM {BINDINGS} WHERE ref=?', (ref,)).fetchone()
     if row is None:
         reject('MISSING')
@@ -136,30 +159,37 @@ def read(c, ref, expected):
         reject('BYTES')
     payload = decode(blob[0])
     try:
-        if reserved_hash(payload) != envelope['reserved_input_sha256']:
+        if reserved_hash(payload, expected['operation']) != envelope['reserved_input_sha256']:
             reject('BINDING')
     except (KeyError, TypeError):
         reject('BINDING')
     return payload, envelope
 
 
-def freeze(c, s, row, fence, data, payload):
+def freeze(c, s, row, fence, data, payload, *, operation='advance'):
     schema(c)
     if not enabled(s) or data.get('retry_authorization'):
         reject('MODE_UNSUPPORTED')
-    if payload['mode'] not in ('BACKFILL', 'SYNTHETIC_SHADOW') or s['content']['synthetic'] is not True:
+    mode = payload['previous']['mode'] if operation == 'gap' else payload['mode']
+    if mode not in ('BACKFILL', 'SYNTHETIC_SHADOW') or s['content']['synthetic'] is not True:
         reject('SYNTHETIC_ONLY')
     live = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (row['id'],)).fetchone()
     if (live is None or live['account_id'] != s['account_id'] or live['strategy_id'] != s['id']
             or fence != live['fence'] + 1 or live['status'] in ('RUNNING', 'RETRY_AUTHORIZED', 'COMPLETED', 'RECONCILED_MISSING')):
         reject('FENCE')
-    if reserved_hash(payload) != data['input_sha256']:
+    if live['fence'] > 0:
+        verify_existing(c, s, live)
+        if operation_of(live) != operation:
+            reject('OPERATION_CHANGE')
+    if data.get('input_operation', 'advance') != operation:
+        reject('OPERATION_BINDING')
+    if reserved_hash(payload, operation) != data['input_sha256']:
         reject('RESERVATION')
     content = encode(payload)
     sha = digest(content)
-    envelope = {**scope(s, row, fence), 'contract': CONTRACT, 'payload_sha256': sha,
-        'reserved_input_sha256': data['input_sha256'], 'snapshot_id': data['snapshot_id'],
-        'snapshot_sha256': data['snapshot_sha256'], 'engine_code_identity': s['content']['code_identity'],
+    envelope = {**scope(s, row, fence, operation), 'contract': CONTRACT, 'payload_sha256': sha,
+        'reserved_input_sha256': data['input_sha256'], 'snapshot_id': data.get('snapshot_id'),
+        'snapshot_sha256': data.get('snapshot_sha256'), 'engine_code_identity': s['content']['code_identity'],
         'execution_owner': data['execution_owner'], 'trade_date': payload['session_date'],
         'observation_references': [json.loads(r[0]) for r in c.execute(
             'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
@@ -171,7 +201,7 @@ def freeze(c, s, row, fence, data, payload):
     if old_binding:
         if old_binding[0] != ref:
             reject('REBIND')
-        read(c, ref, scope(s, row, fence))
+        read(c, ref, scope(s, row, fence, operation))
         return ref
     old = c.execute(f'SELECT content FROM {BLOBS} WHERE sha=?', (sha,)).fetchone()
     if old is not None and old[0] != content:
@@ -190,7 +220,7 @@ def for_run(c, s, row):
     data = json.loads(row['content'])
     if row['account_id'] != s['account_id'] or row['strategy_id'] != s['id']:
         reject('SCOPE')
-    payload, envelope = read(c, data.get('decision_input_ref'), scope(s, row, row['fence']))
+    payload, envelope = read(c, data.get('decision_input_ref'), scope(s, row, row['fence'], operation_of(row)))
     if (envelope['engine_code_identity'] != s['content']['code_identity']
             or envelope['reserved_input_sha256'] != data.get('input_sha256')
             or envelope['execution_owner'] != data.get('execution_owner')
@@ -199,12 +229,14 @@ def for_run(c, s, row):
     return payload, envelope
 
 
-def load(var, s, row, fence, data):
+def load(var, s, row, fence, data, *, operation='advance'):
     from .shadow_runtime import validate_execution_owner
     with database(var) as c:
         live = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (row['id'],)).fetchone()
         if live is None or live['fence'] != fence or live['status'] != 'RUNNING':
             reject('FENCE')
+        if operation_of(live) != operation:
+            reject('OPERATION_BINDING')
         validate_execution_owner(var, live, data)
         if json.loads(live['content']).get('decision_input_ref') != data.get('decision_input_ref'):
             reject('BINDING')
@@ -215,19 +247,38 @@ def public_result(result):
     return {k: v for k, v in result.items() if k not in ('accepted_rows', 'accepted_batches')}
 
 
-def link(c, s, live, result):
+def link(c, s, live, result, *, operation='advance'):
+    if operation_of(live) != operation:
+        reject('OPERATION_BINDING')
     payload, envelope = for_run(c, s, live)
     previous = payload['previous']
     old_ledger = previous['canonical_ledger'] if previous else []
+    mode = previous['mode'] if operation == 'gap' else payload['mode']
+    observed = payload['recovered_at'] if operation == 'gap' else payload['server_decision_at']
     # Structural consistency, not an independent proof of strategy arithmetic.
-    if (result['frozen_sha256'] != digest(payload['frozen']) or result['mode'] != payload['mode']
+    if (result['frozen_sha256'] != digest(payload['frozen']) or result['mode'] != mode
             or result['business_date'] != payload['session_date']
-            or aware(result['server_observed_at']) != aware(payload['server_decision_at'])
+            or aware(result['server_observed_at']) != aware(observed)
             or result['accepted_rows'][:len(payload['accepted_rows'])] != payload['accepted_rows']
             or result['accepted_batches'][:len(payload['accepted_batches'])] != payload['accepted_batches']
             or result['canonical_ledger'][:len(old_ledger)] != old_ledger
             or result['reconciliation']['status'] != 'EXACT'):
         reject('RESULT')
+    if operation == 'gap':
+        batches = result['accepted_batches']
+        if (result['observation_state'] != 'MISSING_SESSION_RECONCILED_NO_DECISION'
+                or result['actual_decision_at'] is not None
+                or result['decision_time'] is not None
+                or result['accepted_rows'] != payload['accepted_rows']
+                or result['canonical_fills'] != previous['canonical_fills']
+                or len(batches) != len(payload['accepted_batches']) + 1
+                or batches[-1].get('date') != payload['session_date']
+                or result['new_batch'] != batches[-1]
+                or aware(batches[-1]['server_observed_at']) != aware(observed)
+                or batches[-1].get('rows') != [] or batches[-1].get('feature_evidence') != []
+                or batches[-1].get('actual_decision_at') is not None
+                or batches[-1].get('observation_state') != 'MISSING_SESSION_RECONCILED_NO_DECISION'):
+            reject('GAP_RESULT')
     if result['state_sha256'] != digest({k: v for k, v in result.items() if k != 'state_sha256'}):
         reject('RESULT')
     ref = json.loads(live['content'])['decision_input_ref']
@@ -236,10 +287,10 @@ def link(c, s, live, result):
 
 def verify_existing(c, s, row):
     """No archive backfill: attempts and completed idempotent reads must verify."""
-    if not enabled(s) or row['fence'] == 0:
+    if not enabled(s) or row['fence'] == 0 and row['status'] not in ('COMPLETED', 'RECONCILED_MISSING'):
         return
     for_run(c, s, row)
-    if row['status'] == 'COMPLETED':
+    if row['status'] in ('COMPLETED', 'RECONCILED_MISSING'):
         data = json.loads(row['content'])
         committed = c.execute(f'SELECT ref,result_sha FROM {COMMITS} WHERE run_id=?', (row['id'],)).fetchone()
         if committed is None or tuple(committed) != (data['decision_input_ref'], digest(data.get('result'))):
@@ -262,3 +313,10 @@ def verify_cached_run(var, cached):
         if (cached.get('fence') != row['fence']
                 or cached['decision_input_ref'] != json.loads(row['content']).get('decision_input_ref')):
             reject('BINDING')
+
+
+def verify_cached_recovery(var, cached):
+    """Recover responses aggregate historical per-day receipts; never re-execute."""
+    if isinstance(cached, dict) and isinstance(cached.get('items'), list):
+        for item in cached['items']:
+            verify_cached_run(var, item)
