@@ -63,20 +63,25 @@ def fake_window(values):
     window=module.HistoryWindow.__new__(module.HistoryWindow)
     window.flow=HistoryFlow();window.closed=False;window.messages=queue.Queue()
     window.variables={k:Var(str(v)) for k,v in values.items() if k!='confirmed'}
-    window.variables['strategy']=Var('等权持有');window.confirmed=Var(True);window.status=Var('')
+    window.variables['strategy']=Var('代码排序选股、等额分配');window.confirmed=Var(True);window.status=Var('')
     window.busy=[];window.set_busy=window.busy.append
     return module,window
 
 
 def test_thread_start_failure_restores_retry_state(values,monkeypatch):
     module,window=fake_window(values)
+    starts=[]
     class FailedThread:
         def __init__(self,**kwargs):pass
-        def start(self):raise RuntimeError('synthetic thread creation failure')
+        def start(self):
+            starts.append(True)
+            raise RuntimeError('synthetic thread creation failure')
     monkeypatch.setattr(module.threading,'Thread',FailedThread)
     window.start()
-    assert window.flow.active is None and window.busy[-1] is False
+    assert starts==[True] and window.busy==[True,False]
+    assert window.flow.active is None
     assert not window.confirmed.get() and not Path(values['output']).exists()
+    assert 'synthetic thread creation failure' not in window.status.get()
 
 
 def test_close_discards_already_queued_success(values):
