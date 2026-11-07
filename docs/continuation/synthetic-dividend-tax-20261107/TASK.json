@@ -1,0 +1,65 @@
+{
+  "id": "synthetic-dividend-tax-20261107",
+  "requirements": [
+    "RQ-E033",
+    "user:cash-dividend-tax-timing-synthetic-validation"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "commit": "6d8aad5949ae2eead8a917751bb3961f510481bd"
+  },
+  "allowed_paths": [
+    "apps/api/synthetic_dividend_tax.py",
+    "scripts/audit-synthetic-dividend-tax.py",
+    "tests/test_synthetic_dividend_tax.py",
+    "docs/continuation/synthetic-dividend-tax-20261107"
+  ],
+  "outputs": [
+    "bound synthetic tax audit and exclusive CLI output",
+    "hand-computed actual-engine integration checks"
+  ],
+  "acceptance": [
+    "record/ex/pay reconciliation",
+    "FIFO daily settlement and dated tax assessments",
+    "explicit assumed collection only",
+    "unknown timing/rounding/regimes blocked",
+    "original reports and guards unchanged"
+  ],
+  "budget": {
+    "max_incremental_bytes": 67108864,
+    "min_free_bytes": 1073741824
+  },
+  "stop_conditions": [
+    "less than 1GiB free",
+    "more than 64MiB added",
+    "requires user data or real runtime"
+  ],
+  "dependencies": [
+    "ActionState",
+    "simulate_target",
+    "evaluate_portfolio",
+    "existing exclusive write_new"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/synthetic-dividend-tax-20261107"
+  ],
+  "instructions": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md"
+  ],
+  "constraints": [
+    "no push",
+    "no H-share edits",
+    "no backup/cleanup",
+    "synthetic only"
+  ],
+  "scope": "restricted synthetic independent audit only; historical corporate-action support remains blocked",
+  "independent_review": "review_action_pit: final static review accepted, no rerun"
+}
