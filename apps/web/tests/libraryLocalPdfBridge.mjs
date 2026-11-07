@@ -1,0 +1,72 @@
+// User-authored text through existing library screens and real API; no browser.
+import {createRequire} from 'node:module';
+import {createInterface} from 'node:readline';
+import {writeFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {panel,storage,nodes,apiModule,ui} from './libraryPanelHarness.mjs';
+const require=createRequire(import.meta.url),views=require('../node_modules/.cache/library-governance-ui/DataLibrary.js'),evidenceView=require('../node_modules/.cache/library-governance-ui/LibraryEvidence.js'),governance=require('../node_modules/.cache/library-governance-ui/LibraryGovernance.js');
+const iterator=createInterface({input:process.stdin})[Symbol.asyncIterator](),initial=JSON.parse((await iterator.next()).value),pending=new Map();let seq=0,page,detail,manual,proof,scoring,document;
+globalThis.sessionStorage=storage();sessionStorage.setItem(apiModule.TOKEN_KEY,initial.token);
+// Minimal URL state for existing LibraryIdentity static rendering; no DOM/browser.
+globalThis.window={location:{hash:''}};
+globalThis.fetch=(url,options)=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});process.stdout.write(JSON.stringify({seq:id,url,...options})+'\n');});
+void(async()=>{for await(const line of iterator){const v=JSON.parse(line),p=pending.get(v.seq);pending.delete(v.seq);p.resolve(new Response(JSON.stringify(v.body),{status:v.status}));}})();
+try{
+ const resources={},notices=[],errors=()=>notices.filter(n=>n.kind==='error');let itemId='';
+ apiModule.useResource=path=>({data:resources[path]??{items:[]},loading:false,error:null,refresh(){return path?refresh(path):Promise.resolve();}});
+ const refresh=async(...paths)=>{for(const path of paths)resources[path]=await apiModule.api(path);};
+ const field=(h,label)=>nodes(h.find(n=>n.type===ui.Field&&n.props.label===label)).find(n=>['input','textarea','select'].includes(n.type));
+ const set=(h,label,value)=>field(h,label).props.onChange({target:{value}}),event={preventDefault(){}};
+ const navigate=(_,id)=>{itemId=id;};page=panel(views.LibraryPage,{id:'',navigate},notices,{timeoutMs:30000});
+ page.find(n=>n.type===ui.PageTitle).props.action.props.onClick();
+ for(const [label,value] of [['资料标题','自编 PDF 示例：证据局限'],['原始 HTTPS 链接','https://example.com/self-authored-pdf-test'],['许可','自编示例许可：仅限本地保存及研究'],['摘要与作者主张','仅为自编测试摘要，不宣称真实论文或策略有效。']])set(page,label,value);
+ page.find(n=>n.type==='form'&&nodes(n).some(x=>x.props?.label==='资料标题')).props.onSubmit(event);await page.wait(()=>itemId||errors().length);
+ assert.ok(itemId,JSON.stringify(errors()));await refresh('/research-items/'+itemId);page.draw({id:itemId,navigate});
+ const Detail=page.find(n=>typeof n.type==='function'&&n.type.name==='LibraryDetail').type;detail=panel(Detail,{id:itemId},notices,{timeoutMs:30000});
+ const Manual=nodes(detail.draw()).find(n=>typeof n.type==='function'&&n.type.name==='LibraryManualVersion'&&n.props.pdf);
+ manual=Manual?panel(Manual.type,Manual.props,notices,{timeoutMs:30000}):detail;
+ set(manual,'版本标识','local-pdf-v1');set(manual,'本版本许可','自编示例许可：仅限本地保存及研究');
+ const source='Self-authored test only. Costs need evidence; no profit claim.';
+ set(manual,'材料范围','FULLTEXT');set(manual,'许可依据与适用范围','自编 PDF，仅允许本机保存、可读性检查及研究证据；不允许翻译、第三方处理或再分发。');
+ manual.find(n=>n.props['aria-label']==='确认有权本地保存').props.onChange({target:{checked:true}});
+ manual.find(n=>n.props['aria-label']==='确认有权本地解析').props.onChange({target:{checked:true}});
+ const before=notices.length;manual.find(n=>n.type==='form'&&nodes(n).some(x=>x.props?.label==='版本标识')).props.onSubmit(event);await manual.wait(()=>notices.length>before);
+ assert.equal(errors().length,0,'custom local permission must be expressible: '+JSON.stringify(errors()));
+ await refresh('/research-items/'+itemId);const stored=resources['/research-items/'+itemId],version=stored.versions.find(v=>v.version==='local-pdf-v1');
+ assert.ok(version);assert.equal(version.content,'');assert.equal(version.material_mode,'LOCAL_PDF_DECLARATION');assert.equal(version.sha256,null);assert.equal(version.rights.download,'ALLOW');assert.equal(version.rights.local_parse,'ALLOW');
+ for(const action of ['translate','third_party','redistribute'])assert.equal(version.rights[action],'DENY');assert.equal(version.license_verified,false);assert.equal(version.source_identity_verified,false);
+ assert.equal(stored.rights.download,'UNKNOWN','version declaration must not rewrite source metadata permission');
+ detail.draw();
+ const doc=detail.find(n=>typeof n.type==='function'&&n.type.name==='DocumentParsing');assert.equal(doc.props.remote,false);assert.equal(doc.props.pdfOnly,true);
+ document=panel(doc.type,doc.props,notices,{timeoutMs:30000});
+ // Controlled FileReader stand-in: actual self-authored bytes, no browser execution.
+ globalThis.FileReader=class{readAsDataURL(file){void file.arrayBuffer().then(bytes=>{this.result='data:application/pdf;base64,'+Buffer.from(bytes).toString('base64');this.onload();});}};
+ document.find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[new File([Buffer.from(initial.pdf_base64,'base64')],'自编 论文.pdf',{type:'application/pdf'})]}});
+ const uploaded=notices.length;document.find(n=>n.type==='form').props.onSubmit(event);await document.wait(()=>notices.length>uploaded);assert.equal(errors().length,0,JSON.stringify(errors()));
+ await refresh(`/research-versions/${version.id}/assets`);const asset=resources[`/research-versions/${version.id}/assets`].items[0];assert.equal(asset.sha256,initial.pdf_sha256);assert.equal(asset.rights.translate,'DENY');assert.equal(asset.source_identity_verified,false);
+ assert.equal((await apiModule.api('/jobs')).items.length,0,'upload must not queue formal parsing automatically');
+ const queued=notices.length;document.button('创建 PDF 解析任务').props.onClick();await document.wait(()=>notices.length>queued);assert.equal(errors().length,0,JSON.stringify(errors()));
+ const jobs=await apiModule.api('/jobs');assert.equal(jobs.items.length,1);
+ // Parent uses actual claim/execute/publish/complete path, including real parser subprocess.
+ const executed=await new Promise(resolve=>{const id=++seq;pending.set(id,{resolve:r=>r.json().then(resolve)});process.stdout.write(JSON.stringify({seq:id,operation:'execute_document_worker'})+'\n');});
+ assert.equal(executed.status,'NEEDS_REVIEW');await refresh('/jobs/'+jobs.items[0].id,'/document-jobs/parses/'+executed.id);
+ assert.ok(document.html().includes(source));
+ proof=panel(evidenceView.LibraryEvidence,detail.find(n=>n.type===evidenceView.LibraryEvidence).props,notices,{timeoutMs:30000});
+ await proof.button('刷新已发布解析').props.onClick();set(proof,'证据原文解析',executed.id);
+ assert.equal(field(proof,'绑定的精确原文').props.value,source);
+ set(proof,'由原文支持的主张','自编材料要求记录费用；不支持盈利结论。');const proofBefore=notices.length;proof.find(n=>n.type==='form').props.onSubmit(event);await proof.wait(()=>notices.length>proofBefore);assert.equal(errors().length,0,JSON.stringify(errors()));
+ await refresh('/research-items/'+itemId);const quote=resources['/research-items/'+itemId].evidence[0];assert.equal(quote.source_sha256,asset.sha256);assert.equal(quote.source_asset_id,asset.id);assert.equal(quote.parse_id,executed.id);
+ detail.draw();set(detail,'评审决定','NEEDS_EVIDENCE');set(detail,'评审意见与局限','人工审阅自编摘要：缺乏实验、真实数据和复现证据；不批准技术采用。');
+ const reviewBefore=notices.length;detail.find(n=>n.type==='form'&&nodes(n).some(x=>x.props?.label==='评审决定')).props.onSubmit(event);await detail.wait(()=>notices.length>reviewBefore);assert.equal(errors().length,0,JSON.stringify(errors()));
+ await refresh('/research-items/'+itemId);scoring=panel(governance.LibraryGovernance,{itemId,versions:resources['/research-items/'+itemId].versions},notices,{timeoutMs:30000});
+ set(scoring,'项目相关性评分（权重 20）','2');set(scoring,'项目相关性评分证据说明','自编费用要求与本地研究有关；仅有限相关。');
+ for(const label of ['方法与实验可信度','数据与A股适用性','可复现性','与现有基线互补性','集成与维护成本','风险与可解释性'])set(scoring,label+'缺失原因','自编摘要未提供可核实的实验依据，保持未知。');
+ set(scoring,'评分引用证据 ID',quote.id);set(scoring,'七维评分备注','人工评分，不是策略采用或真实论文复现。');
+ const scoreBefore=notices.length;scoring.find(n=>n.type==='form').props.onSubmit(event);await scoring.wait(()=>notices.length>scoreBefore);assert.equal(errors().length,0,JSON.stringify(errors()));
+ await refresh('/research-items/'+itemId);const final=resources['/research-items/'+itemId];assert.equal(final.reviews.length,2);assert.ok(final.reviews.every(r=>r.adoption_approved===false));
+ const scored=final.reviews.find(r=>r.scoring.scores.relevance===2);assert.equal(scored.scoring.scores.method,null);assert.equal(scored.scoring.classification,'BLOCKED_GATES');
+ assert.equal((await apiModule.api('/jobs')).items.length,1);assert.equal((await apiModule.api('/research-items/'+itemId+'/adoptions')).items.length,0);
+ const html=detail.html()+manual.html()+document.html()+scoring.html();assert.ok(!html.includes(initial.token));writeFileSync(initial.html,html,{flag:'wx'});
+ process.stdout.write(JSON.stringify({done:true,item_id:itemId,version_id:version.id,content_sha256:asset.sha256,asset_id:asset.id,parse_id:executed.id,parser_subprocess:true,reviews:2,classification:scored.scoring.classification,license_verified:false,source_metadata_permission:'UNKNOWN',download_jobs:0,translation_jobs:0,adoptions:0})+'\n');
+ document.close();scoring.close();proof.close();if(manual!==detail)manual.close();detail.close();page.close();process.exit(0);
+}catch(e){document?.close();scoring?.close();proof?.close();if(manual!==detail)manual?.close();detail?.close();page?.close();process.stderr.write(String(e.stack)+'\n');process.exit(1);}

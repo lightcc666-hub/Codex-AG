@@ -166,7 +166,12 @@ def import_pdf(version_id: str, body: PDFImport, request: Request):
         version = _get(conn, "research_version", version_id)
         if version.get('acquisition'):
             fail('IMMUTABLE_VERSION', '远程版本只能通过登记的获取任务发布原件', 409)
-        require_rights(version, "download")
+        # Readability validation extracts text in a bounded subprocess too.
+        require_rights(version, "download", "local_parse")
+        legacy_text_grant = (version.get('content_type') == 'text/plain' and version.get('rights_evidence')
+                             and version['rights_evidence'] != f"导入者声明许可：{version['license']}；未经外部核验")
+        if legacy_text_grant or 'application/pdf' not in version.get('permitted_asset_types', ['application/pdf']):
+            fail('PDF_SCOPE_REQUIRED', '本版本声明仅覆盖文本；请登记独立 PDF 版本及对应许可，不能沿用摘要授权', 409)
         try:
             content = base64.b64decode(body.content_base64, validate=True)
         except (ValueError, binascii.Error):
@@ -175,6 +180,9 @@ def import_pdf(version_id: str, body: PDFImport, request: Request):
             fail("ASSET_SIZE", "单个 PDF 最大为 5 MiB")
         if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
             fail("INVALID_PDF_MAGIC", "文件头尾不符合 PDF，未保存为有效原件")
+        sha = hashlib.sha256(content).hexdigest()
+        if conn.execute('SELECT 1 FROM document_asset WHERE version_id=? AND sha256<>? LIMIT 1', (version_id, sha)).fetchone():
+            fail('IMMUTABLE_VERSION', '本版本已有不同 PDF 原件；请使用新版本，不能覆盖或混入另一文件', 409)
         from .connectors import validate_pdf_file, ConnectorError
         with tempfile.TemporaryDirectory(prefix='ashare-pdf-check-') as temporary:
             candidate = Path(temporary) / 'candidate.pdf'

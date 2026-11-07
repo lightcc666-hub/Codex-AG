@@ -436,7 +436,8 @@ def get_item(item_id: str, request: Request):
 class VersionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: str = Field(min_length=1, max_length=100)
-    content: str = Field(min_length=1, max_length=2_000_000)
+    content: str = Field(default="", max_length=2_000_000)
+    content_type: Literal["text/plain", "application/pdf"] = "text/plain"
     license: str = Field(min_length=1, max_length=1000)
     rights: dict[str, str] | None = None
     rights_evidence: str | None = Field(default=None, max_length=2000)
@@ -465,7 +466,15 @@ def store_asset(var_dir: Path, content: str, sha: str) -> str:
 @router.post("/research-items/{item_id}/versions", status_code=201)
 @coordinated_mutation
 def create_version(item_id: str, body: VersionCreate, request: Request):
-    sha = hashlib.sha256(body.content.encode("utf-8")).hexdigest()
+    pdf = body.content_type == 'application/pdf'
+    if (pdf and body.content) or (not pdf and not body.content.strip()):
+        fail('INVALID_VERSION_CONTENT', 'PDF 声明不能伪填原文；文本版本必须提供非空原文')
+    if pdf and body.license.strip().casefold() in {'', 'unknown', '未知', '待核实', '未授权'}:
+        fail('PDF_SCOPE_REQUIRED', '请登记实际 PDF 许可名称与依据；未知许可不能保存原件', 409)
+    if pdf and (not body.rights or any(body.rights.get(k) != 'DENY' for k in ('translate','third_party','redistribute'))
+                or any(body.rights.get(k) != 'ALLOW' for k in ('save_metadata','download','local_parse'))):
+        fail('PDF_SCOPE_REQUIRED', 'PDF 原件须明确允许本地保存及可读性解析；此入口不授权翻译、第三方处理或再分发', 409)
+    sha = None if pdf else hashlib.sha256(body.content.encode("utf-8")).hexdigest()
     rights = rights_for(body.license, body.rights)
     if body.rights and not (body.rights_evidence or '').strip():
         fail("RIGHTS_EVIDENCE_REQUIRED", "手工覆盖许可动作必须说明依据和适用范围")
@@ -478,12 +487,18 @@ def create_version(item_id: str, body: VersionCreate, request: Request):
         existing = _hydrate(conn, json.loads(existing_row["data"])) if existing_row else None
         if existing and existing.get('acquisition'):
             fail('IMMUTABLE_VERSION', '已登记远程版本不得替换为手工原文，请创建新版本', 409)
+        if existing and existing.get('material_mode') == 'LOCAL_PDF_DECLARATION':
+            if not pdf or any(existing.get(k) != v for k,v in {'license':body.license,'rights':rights,'rights_evidence':body.rights_evidence}.items()):
+                fail('IMMUTABLE_VERSION', '已登记 PDF 声明不可修改或转为文本，请创建新版本', 409)
+            return {**existing, 'duplicate': True}
         if existing and existing.get("sha256"):
             if existing["sha256"] != sha or existing["license"] != body.license or existing.get("rights") != rights:
                 fail("IMMUTABLE_VERSION", "已保存版本不可覆盖，请创建新版本", 409)
             verify_asset(Path(request.app.state.var_dir), existing)
             return {**existing, "duplicate": True}
-        path = store_asset(Path(request.app.state.var_dir), body.content, sha)
+        if existing and conn.execute('SELECT 1 FROM document_asset WHERE version_id=? LIMIT 1',(existing['id'],)).fetchone():
+            fail('IMMUTABLE_VERSION', '已有 PDF 原件的版本不可改写许可或填充文本，请创建新版本', 409)
+        path = None if pdf else store_asset(Path(request.app.state.var_dir), body.content, sha)
         parse_allowed = rights["local_parse"] == "ALLOW"
         segments = [{"anchor": f"paragraph:{i+1}", "original": paragraph, "sha256": hashlib.sha256(paragraph.encode()).hexdigest(), "order": i} for i, paragraph in enumerate(body.content.split("\n\n")) if paragraph.strip()] if parse_allowed else []
         entry = {"id": existing["id"] if existing else uid("rv"), "item_id": item_id, "version": body.version, "content": body.content,
@@ -491,13 +506,19 @@ def create_version(item_id: str, body: VersionCreate, request: Request):
             "source_url": item["source_url"], "asset_status": "MANUAL_TEXT_SAVED", "parse_status": "TEXT_SEGMENTED" if parse_allowed else "BLOCKED_RIGHTS", "segments": segments,
             "parser_version": "manual-text-paragraph-v1", "content_type": "text/plain", "size_bytes": len(body.content.encode("utf-8")),
             "provenance": "authorized_manual_submission", "source_identity_verified": False, "formula_review_status": "NOT_REVIEWED", "actor": actor(request)}
+        if body.rights:
+            # An explicit grant for one manually submitted text cannot authorize a different PDF.
+            entry['permitted_asset_types'] = [body.content_type]
+        if pdf:
+            entry.update(material_mode='LOCAL_PDF_DECLARATION', content_type='application/pdf',
+                         asset_status='NOT_REQUESTED', parse_status='NOT_STARTED', parser_version=None)
         publication=stage_json(request.app.state.var_dir,'manual_parse',entry['id'],uid('manual'),entry)
         entry['publication_ref']=publication
         if existing:
             conn.execute("UPDATE research_version SET data=? WHERE id=?", (json.dumps(reference_envelope(pending_value(entry)), ensure_ascii=False), entry["id"]))
         else:
             conn.execute("INSERT INTO research_version VALUES (?,?,?,?,?)", (entry["id"], item_id, body.version, entry["created_at"], json.dumps(reference_envelope(pending_value(entry)), ensure_ascii=False)))
-        item["asset_status"], item["parse_status"] = "MANUAL_TEXT_SAVED", entry["parse_status"]
+        item["asset_status"], item["parse_status"] = entry['asset_status'], entry["parse_status"]
         conn.execute("UPDATE research_item SET data=? WHERE id=?", (json.dumps(item, ensure_ascii=False), item_id))
         event(conn, item_id, "version_added", {"version_id": entry["id"], "sha256": sha})
         _refresh_index(conn, item_id)

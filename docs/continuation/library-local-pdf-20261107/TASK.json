@@ -1,0 +1,71 @@
+{
+  "id": "library-local-pdf-20261107",
+  "requirements": [
+    "user:authorized-local-pdf-to-human-review"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_approved_cleanup",
+  "inputs": {
+    "commit": "9d56772709aa799353879df543f3e2ebfac6ab0c"
+  },
+  "allowed_paths": [
+    "apps/api/library.py",
+    "apps/api/document_jobs.py",
+    "apps/web/src/DataLibrary.tsx",
+    "apps/web/src/DocumentParsing.tsx",
+    "apps/web/src/LibraryManualVersion.tsx",
+    "apps/web/src/LibraryEvidence.tsx",
+    "apps/web/src/localLibraryText.ts",
+    "apps/web/tests/libraryLocalPdf*",
+    "tests/test_library_local_pdf.py",
+    "docs/LIBRARY_CANDIDATE_WORKFLOW.md",
+    "docs/continuation/library-local-pdf-20261107"
+  ],
+  "outputs": [
+    "PDF-only declaration using existing VersionCreate and parser",
+    "readability rights and immutable originals",
+    "self-authored PDF UI/API/parser/evidence/review journey"
+  ],
+  "acceptance": [
+    "no fabricated original text or authorization",
+    "source/rights/hash binding and immutable PDF",
+    "no-text/corrupt/encrypted/size/pages failure handling",
+    "no automatic formal parse or translation",
+    "explicit rights and identity-bound retries"
+  ],
+  "budget": {
+    "min_free_bytes": 1073741824,
+    "max_new_evidence_bytes": 335544320
+  },
+  "stop_conditions": [
+    "below 1GiB",
+    "needs network/browser/user data changes"
+  ],
+  "dependencies": [
+    "existing version/publication API",
+    "existing PDF parser subprocess and job fence",
+    "existing manual evaluation UI",
+    "useLibraryWrite"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/library-local-pdf-20261107",
+    "RESULT.md"
+  ],
+  "instructions": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md"
+  ],
+  "constraints": [
+    "no push",
+    "no cleanup or backups",
+    "no browser or real data",
+    "preserve H-share files"
+  ],
+  "independent_review": "accepted after exact text duplicate compatibility correction; original bounded rights and manual review gates preserved"
+}

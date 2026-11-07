@@ -16,10 +16,18 @@ export async function readLocalLibraryText(file:Pick<File,'name'|'size'|'arrayBu
 }
 export function localVersionBody(input:{version:string;content:string;license:string;basis:string;scope:string;save:boolean;parse:boolean}){
  validateLocalText(input.content);
+ return declaredVersionBody(input);
+}
+function declaredVersionBody(input:Parameters<typeof localVersionBody>[0]){
  if(!input.version.trim())throw new Error('请明确填写本次版本标识；不能覆盖已保存版本。');
  if(!input.save||!input.license.trim()||/^(unknown|未知|待核实|未授权)$/i.test(input.license.trim())||!input.basis.trim())throw new Error('请明确许可名称、依据，并确认有权在本机保存；未知许可不能保存原文。');
  if(!['ABSTRACT','FULLTEXT'].includes(input.scope))throw new Error('请明确选择摘要或全文，不能把摘要当作已取得全文。');
  const rights_evidence=`用户声明；材料范围：${input.scope==='ABSTRACT'?'摘要（非全文）':'全文'}。本次仅保存用户提供文本${input.parse?'及本地解析':'，未授权本地解析'}；不授权翻译、第三方处理或再分发。依据：${input.basis.trim()}`;
  if(rights_evidence.length>2000)throw new Error('许可依据过长，请缩短至 1600 字以内。');
  return {version:input.version.trim(),content:input.content,license:input.license.trim(),rights:{save_metadata:'ALLOW',download:'ALLOW',local_parse:input.parse?'ALLOW':'DENY',translate:'DENY',third_party:'DENY',redistribute:'DENY'},rights_evidence};
+}
+export function localPDFVersionBody(input:Parameters<typeof localVersionBody>[0]){
+ if(!input.parse)throw new Error('PDF 可读性检查也会提取正文；必须明确有权本地解析，否则不能提交。');
+ const body=declaredVersionBody(input);
+ return {...body,content:'',content_type:'application/pdf',rights_evidence:body.rights_evidence.replace('用户提供文本','用户提供 PDF')};
 }
