@@ -74,6 +74,23 @@ def render(report):
         '资金、整手、流动性及买卖限制会影响实际数量和权重；旧仓卖出受阻时，实际持仓可能超过本次选股数量。'
         '现金策略不买入。</p><p>同配置等额选股对照仅将策略替换为 equal_weight，复用本次选股数量、持有周期、止损、费用与撮合参数。'
         '它不是全股票池买入持有，也不是市场指数；仍按退出规则卖出，后续信号可能再买入，不持续调仓至等权。</p>')
+    endings=[]
+    for label,key in [('本次策略','result'),('现金对照','cash_baseline'),('同配置等额选股对照','equal_weight_baseline')]:
+        curve=report[key].get('equity_curve')
+        last=curve[-1] if isinstance(curve,list) and curve and isinstance(curve[-1],dict) else {}
+        def terminal_value(field):
+            value=last.get(field)
+            return value if value is not None and value!='' else '未记录'
+        stale=last.get('stale_valuations')
+        stale_text=('、'.join(stale) if stale else '引擎未标记（不表示持仓可变现）') if isinstance(stale,list) and all(isinstance(s,str) for s in stale) else '未记录'
+        endings.append({'对照':label,'期末日期':terminal_value('date'),'模型现金（元）':terminal_value('cash'),
+            '持仓估值（元）':terminal_value('market_value'),'期末账面权益（元）':terminal_value('equity'),
+            '引擎标记的旧价证券':stale_text})
+    terminal_section=('<h2>期末现金与未卖出持仓</h2><p>期末账面权益＝模型现金＋持仓估值；累计收益率＝期末账面权益÷初始资金−1。'
+        '收益包含尚未卖出持仓的估值变化，不是清仓后现金或可提现金额。模型不强制平仓，未扣除尚未发生的卖出税费及成交价差；'
+        '将来成交还受停牌、涨跌停与流动性等限制。即使期末空仓，模型现金也不是实际账户资金。</p>'
+        +table(endings)+'<p>各行直接读取该策略或对照自己的最后一条净值记录，不模拟清仓，不重算指标。'
+        '旧价标记只描述引擎使用的价格日期，不证明价格真实或可成交；缺失字段显示“未记录”，不推算为零。</p>')
     window_section=''
     if report.get('research_window') is not None:
         w=report['research_window']
@@ -103,7 +120,7 @@ def render(report):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
 <h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。<br><strong>撮合限制：</strong>'''+escape(EXECUTION_ESTIMATE_NOTICE)+'''</p>
-<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+time_section+selection_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
+<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+time_section+selection_section+terminal_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
 def write_new(path, report):
