@@ -25,8 +25,14 @@ def _snapshot_body(c,run_id):
     strategy=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(row['strategy_id'],)).fetchone()
     account=c.execute('SELECT * FROM shadow_accounts WHERE id=?',(row['account_id'],)).fetchone()
     control=c.execute('SELECT * FROM runtime_controls WHERE id=1').fetchone()
-    return {'run':dict(row),'strategy':dict(strategy),'account':dict(account),
-            'history':check_history(c,row['account_id']),'runtime_control':dict(control)}
+    body={'run':dict(row),'strategy':dict(strategy),'account':dict(account),
+          'history':check_history(c,row['account_id']),'runtime_control':dict(control)}
+    from . import shadow_inputs
+    from .shadow_runtime import strategy as read_strategy
+    selected=read_strategy(c,row['strategy_id'])
+    if shadow_inputs.enabled(selected):
+        body['frozen_input']=shadow_inputs.checkpoint(c,selected,row)
+    return body
 
 
 def snapshot(c,run_id):

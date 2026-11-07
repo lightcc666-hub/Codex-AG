@@ -98,6 +98,12 @@ def _verify_failure(session,c):
     if (row['status']!='RUNNING' or row['fence']!=session.binding['fence'] or data.get('mode')!='BACKFILL' or
             data.get('result') is not None or data.get('retry_authorization') or data.get('synthetic') is not True or
             digest(session.input_payload)!=session.binding['payload_sha256']):sessions.fail('SHADOW_RETRY_NOT_ELIGIBLE')
+    from . import shadow_inputs
+    if shadow_inputs.enabled(s):
+        payload,_=shadow_inputs.for_run(c,s,row)
+        if (session.binding.get('decision_input_ref')!=data.get('decision_input_ref')
+                or session.binding.get('input_operation')!='advance'
+                or digest(payload)!=session.binding['payload_sha256']):sessions.fail('SHADOW_RETRY_INPUT_CHANGED')
     if capture(session,c,'FAILED_VERIFIED')!=session.control_anchor:
         session.state='UNKNOWN';sessions.fail('SHADOW_RETRY_EVIDENCE_CHANGED')
     rpc_checked(session,'FAILURE_CHECK','FAILURE_CHECKPOINTED',session.control_anchor,anchor_sha256=digest(session.control_anchor))
@@ -113,6 +119,8 @@ def preview_value(session,row,data):
          'recovery_allowed':True,'automatic_retry':False,'real_forward_days':0,'live_enabled':False,
          'trust_scope':'LIVE_MANAGED_WRITER_FIXED_SYNTHETIC_CODE_LOCAL_DESCENDANTS',
          'arbitrary_rollback_proven':False,'cross_restart_verified':False}
+    if data.get('decision_input_ref'):
+        obj.update(input_capture='FROZEN_V1',decision_input_ref=data['decision_input_ref'])
     return {**obj,'preview_sha256':digest(obj)}
 
 
@@ -181,6 +189,9 @@ def execute(var,run,expected,reason,actor):
                     'preview_sha256':expected,'from_fence':row['fence'],'to_fence':row['fence']+1,'reason':reason,'actor':actor,
                     'approved_at':runtime.stamp(),'input_sha256':session.binding['payload_sha256'],'used':True}
                 previous=copy.deepcopy(data)
+                from . import shadow_inputs
+                if shadow_inputs.enabled(s):
+                    data['decision_input_ref']=shadow_inputs.authorize_retry(c,s,row,authorization,session.binding)
                 data.update(retry_authorization=authorization,retry_history=[{'fence':row['fence'],'content':previous}],
                             blocked_reason='EXPLICIT_RETRY_AUTHORIZED_NOT_STARTED')
                 changed=c.execute("UPDATE shadow_daily_runs SET fence=fence+1,status='RETRY_AUTHORIZED',lease_until=NULL WHERE id=? AND fence=? AND status='RUNNING'",(run,row['fence'])).rowcount

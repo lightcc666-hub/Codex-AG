@@ -86,7 +86,7 @@ def save_run(c,row,data,status):
     return _public_run(c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
 
 def current_guard(var,s):
-    shadow_inputs.enabled(s)
+    shadow_inputs.require_session_owner(var,s)
     if s['content']['code_identity']!=identity():fail('SHADOW_CODE_CHANGED','代码已变化，请保留旧记录并登记新策略版本')
     from .data_withdrawals import assert_dataset_active
     admit_snapshot(var,s['content']['training_dataset_id'])
@@ -138,8 +138,8 @@ class StrategyInput(Strict):
     exit_policy:ExitPolicy
     @model_validator(mode='after')
     def capture_mode(self):
-        if self.input_capture=='FROZEN_V1' and self.compute_mode!='IN_PROCESS':
-            raise ValueError('冻结输入仅支持 IN_PROCESS 合成运行与缺日对账；不支持子进程或持续监督')
+        if self.input_capture=='FROZEN_V1' and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC'):
+            raise ValueError('冻结输入支持 IN_PROCESS；持续监督仅限受管 Linux 合成补算，不支持普通子进程')
         return self
 class ObserveInput(Strict):
     strategy_version:str
@@ -193,6 +193,7 @@ def create_strategy(body:StrategyInput,request:Request):
     with database(var) as c:
         a=account(c,body.account_id);policy(c,body.report_policy_id)
         if body.input_capture==shadow_inputs.CONTRACT:
+            shadow_inputs.require_session_owner(var,{'content':{'config':body.model_dump(),'account_mode':a['content']['mode']}})
             if c.execute('SELECT 1 FROM shadow_daily_runs WHERE account_id=?',(body.account_id,)).fetchone():
                 shadow_inputs.reject('NEW_ACCOUNT_REQUIRED')
             shadow_inputs.schema(c,create=True)
@@ -306,7 +307,7 @@ def _active_sources(c,var,s):
 def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
     from . import shadow_engine,shadow_compute
     if shadow_inputs.enabled(s):
-        if operation not in ('advance','gap') or predecessor is not None:
+        if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
             shadow_inputs.reject('OPERATION_UNSUPPORTED')
         payload=shadow_inputs.load(var,s,row,fence,data,operation=operation)
     if s['content']['config'].get('compute_mode','IN_PROCESS')=='IN_PROCESS':
@@ -314,6 +315,8 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
         return function(**payload)
     binding={'run_id':row['id'],'fence':fence,'execution_owner_sha256':digest(data['execution_owner']),
              'payload_sha256':digest(payload),'code_identity':s['content']['code_identity']}
+    if shadow_inputs.enabled(s):
+        binding.update(decision_input_ref=data['decision_input_ref'],input_operation=operation)
     persistent=s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC'
     session=None
     if persistent:
@@ -499,7 +502,6 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
     from . import shadow_retry
     with database(var) as c:
         entry=strategy(c,identifier);entry_account=account(c,entry['account_id']);requested=trade_day or today
-        if shadow_inputs.enabled(entry) and _retry is not None:shadow_inputs.reject('OPERATION_UNSUPPORTED')
         existing=unresolved_run(c,identifier)
         if _retry is not None:shadow_retry.verify_authorized(_retry,c,identifier,requested)
         elif existing:
@@ -590,7 +592,14 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
         data['input_sha256']=digest({'frozen':frozen,'rows':old_rows,'batches':old_batches,'new_rows':new_rows,'day':day,'decision':decision})
         if shadow_inputs.enabled(s):
             data['input_operation']='advance'
-            data['decision_input_ref']=shadow_inputs.freeze(c,s,row,fence,data,{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None})
+            candidate={'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None}
+            if _retry is None:
+                data['decision_input_ref']=shadow_inputs.freeze(c,s,row,fence,data,candidate)
+            else:
+                archived,_=shadow_inputs.for_run(c,s,row)
+                # Retain live source/state admission checks above. Computation
+                # below still reads the archive, never this reconstructed value.
+                if shadow_inputs.encode(candidate)!=shadow_inputs.encode(archived):shadow_inputs.reject('RETRY_INPUT_CHANGED')
         c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']));event(c,a['id'],'RUN_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'input_sha256':data['input_sha256']})
     try:
         result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None},predecessor=_retry)

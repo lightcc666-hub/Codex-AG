@@ -223,7 +223,7 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                     from .response_payloads import cached_body
                     try:cached=cached_body(request.app.state.var_dir,old['response'],scope,old['status'])
                     except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)
-                    if subpath=='/shadow-runs':
+                    if subpath=='/shadow-runs' or re.fullmatch(r'/shadow-runs/[^/]+/retry',subpath):
                         from .shadow_inputs import verify_cached_run
                         try:verify_cached_run(request.app.state.var_dir,cached)
                         except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)

@@ -2,8 +2,8 @@
 
 The API's existing writer/transaction owns these append-only records. They bind
 ordinary application operations, not an adversarial local database writer.
-Only new IN_PROCESS strategies, advance and missing-session reconciliation are
-supported. A stored input never authorizes takeover of an unresolved process.
+New in-process or managed Linux session strategies only. A stored input alone
+never authorizes takeover; the existing live supervisor must prove a clean failure.
 """
 import json
 
@@ -33,7 +33,7 @@ for _table in (BLOBS, BINDINGS, COMMITS):
 
 def reject(code):
     raise HTTPException(409, {'code': 'SHADOW_INPUT_' + code,
-        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅进程内计算与缺日对账，不授权接管未决任务或真实交易'})
+        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅合成输入；冻结记录本身不授权接管未决任务或真实交易'})
 
 
 def enabled(s):
@@ -41,9 +41,18 @@ def enabled(s):
     contract = config.get('input_capture', 'NONE')
     if contract not in ('NONE', CONTRACT):
         reject('CONTRACT')
-    if contract == CONTRACT and config.get('compute_mode', 'IN_PROCESS') != 'IN_PROCESS':
+    if contract == CONTRACT and config.get('compute_mode', 'IN_PROCESS') not in ('IN_PROCESS', 'SESSION_SYNTHETIC'):
         reject('MODE_UNSUPPORTED')
     return contract == CONTRACT
+
+
+def require_session_owner(var, s):
+    if enabled(s) and s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC':
+        from .shadow_runtime import execution_owner
+        from .runtime_admission import require_workbench_platform
+        require_workbench_platform()
+        if s['content']['account_mode'] != 'BACKFILL' or not execution_owner(var)['writer_sessions']:
+            reject('MANAGED_BACKFILL_REQUIRED')
 
 
 def schema(c, *, create=False):
@@ -195,13 +204,18 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
             'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
         'scope_notice': 'NORMALIZED_ENGINE_INPUT_NOT_PROVIDER_ORIGINAL_OR_AUTHORIZATION',
         'real_forward_days': 0, 'live_enabled': False}
+    return _store(c, envelope, content)
+
+
+def _store(c, envelope, content):
+    sha = digest(content)
     encoded = encode(envelope)
     ref = 'sdi_' + digest(encoded)
-    old_binding = c.execute(f'SELECT ref FROM {BINDINGS} WHERE run_id=? AND fence=?', (row['id'], fence)).fetchone()
+    old_binding = c.execute(f'SELECT ref FROM {BINDINGS} WHERE run_id=? AND fence=?', (envelope['run_id'], envelope['fence'])).fetchone()
     if old_binding:
         if old_binding[0] != ref:
             reject('REBIND')
-        read(c, ref, scope(s, row, fence, operation))
+        read(c, ref, {k: envelope[k] for k in ('account_id', 'strategy_id', 'run_id', 'fence', 'operation')})
         return ref
     old = c.execute(f'SELECT content FROM {BLOBS} WHERE sha=?', (sha,)).fetchone()
     if old is not None and old[0] != content:
@@ -212,8 +226,33 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
         reject('BUDGET')
     if old is None:
         c.execute(f'INSERT INTO {BLOBS} VALUES(?,?)', (sha, content))
-    c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?)', (ref, row['id'], fence, encoded, sha))
+    c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?)', (ref, envelope['run_id'], envelope['fence'], encoded, sha))
     return ref
+
+
+def authorize_retry(c, s, row, authorization, binding):
+    """Called inside the existing live-supervisor authorization/CAS transaction.
+
+    Create a new attempt binding to the same bytes, never a new interpretation.
+    Authorization does not include the new ref, avoiding a circular digest.
+    """
+    if not enabled(s) or s['content']['config'].get('compute_mode') != 'SESSION_SYNTHETIC':
+        reject('MODE_UNSUPPORTED')
+    data = json.loads(row['content'])
+    payload, old = for_run(c, s, row)
+    ref = data['decision_input_ref']
+    if (row['status'] != 'RUNNING' or operation_of(row) != 'advance'
+            or payload['mode'] != 'BACKFILL' or data.get('retry_authorization')
+            or binding.get('decision_input_ref') != ref or binding.get('input_operation') != 'advance'
+            or binding.get('payload_sha256') != digest(payload)
+            or authorization.get('from_fence') != row['fence']
+            or authorization.get('to_fence') != row['fence'] + 1
+            or authorization.get('input_sha256') != digest(payload)
+            or authorization.get('actor') != 'owner' or authorization.get('used') is not True):
+        reject('RETRY_BINDING')
+    envelope = {**old, 'fence': row['fence'] + 1, 'source_ref': ref,
+                'retry_authorization_sha256': digest(authorization)}
+    return _store(c, envelope, encode(payload))
 
 
 def for_run(c, s, row):
@@ -226,11 +265,46 @@ def for_run(c, s, row):
             or envelope['execution_owner'] != data.get('execution_owner')
             or envelope['trade_date'] != row['trade_date']):
         reject('BINDING')
+    if s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC':
+        mode = payload['previous']['mode'] if operation_of(row) == 'gap' else payload['mode']
+        if mode != 'BACKFILL' or not envelope['execution_owner'].get('writer_sessions'):
+            reject('MANAGED_BACKFILL_REQUIRED')
+    authorization = data.get('retry_authorization')
+    if authorization:
+        history = data.get('retry_history')
+        if (operation_of(row) != 'advance' or not isinstance(history, list) or len(history) != 1
+                or authorization.get('to_fence') != row['fence']
+                or authorization.get('from_fence') != row['fence'] - 1
+                or history[0].get('fence') != row['fence'] - 1
+                or authorization.get('actor') != 'owner' or authorization.get('used') is not True
+                or authorization.get('input_sha256') != digest(payload)
+                or envelope.get('retry_authorization_sha256') != digest(authorization)):
+            reject('RETRY_BINDING')
+        previous = history[0]['content']
+        original = {**dict(row), 'fence': row['fence'] - 1, 'status': 'RUNNING',
+                    'content': json.dumps(previous)}
+        if previous.get('retry_authorization') or envelope.get('source_ref') != previous.get('decision_input_ref'):
+            reject('RETRY_BINDING')
+        source, parent = for_run(c, s, original)
+        if (encode(source) != encode(payload) or parent.get('source_ref')
+                or parent['execution_owner'] != envelope['execution_owner']):
+            reject('RETRY_BINDING')
+    elif envelope.get('source_ref') or envelope.get('retry_authorization_sha256'):
+        reject('RETRY_BINDING')
     return payload, envelope
+
+
+def checkpoint(c, s, row):
+    """Read/hash the actual bytes on every live capture; no cross-call cache."""
+    verify_existing(c, s, row)
+    payload, envelope = for_run(c, s, row)
+    return {'ref': json.loads(row['content'])['decision_input_ref'],
+            'payload_sha256': digest(encode(payload)), 'envelope_sha256': digest(encode(envelope))}
 
 
 def load(var, s, row, fence, data, *, operation='advance'):
     from .shadow_runtime import validate_execution_owner
+    require_session_owner(var, s)
     with database(var) as c:
         live = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (row['id'],)).fetchone()
         if live is None or live['fence'] != fence or live['status'] != 'RUNNING':

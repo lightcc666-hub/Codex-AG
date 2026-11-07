@@ -82,7 +82,9 @@ def test_legacy_no_tables_no_backfill_and_unsupported_modes(client, app, monkeyp
         assert not c.execute("SELECT 1 FROM sqlite_master WHERE name=?", (inputs.BLOBS,)).fetchone()
     for mode in ('SUBPROCESS_SYNTHETIC', 'SESSION_SYNTHETIC'):
         response = post(client, '/shadow-strategies', {**f['config'], 'input_capture': 'FROZEN_V1', 'compute_mode': mode})
-        assert response.status_code == 422
+        assert response.status_code == (422 if mode == 'SUBPROCESS_SYNTHETIC' else 409)
+        if mode == 'SESSION_SYNTHETIC':
+            assert response.json()['error']['code'] == 'SHADOW_INPUT_MANAGED_BACKFILL_REQUIRED'
     result = daily(client, f, 62)
     assert result.status_code == 200 and 'decision_input_ref' not in result.json()
     rejected = post(client, '/shadow-strategies', {**f['config'], 'input_capture': 'FROZEN_V1'})
