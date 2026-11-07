@@ -1,6 +1,7 @@
 """Stateless declared local research; no queue, database or account."""
 from pathlib import Path
 from decimal import Decimal
+from datetime import date
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 import re
@@ -19,6 +20,19 @@ class HistoricalPermission(BaseModel):
     license_evidence_sha256:str=Field(pattern='^[a-f0-9]{64}$')
     valid_from:str
     valid_until:str
+
+
+def parse_research_window(start, end):
+    """An explicit closed interval; never infer or optimize around action dates."""
+    if start in (None, '') or end in (None, ''):
+        raise ValueError('RESEARCH_WINDOW_PAIR_REQUIRED')
+    for value in (start, end):
+        if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            raise ValueError('RESEARCH_WINDOW_DATE_INVALID')
+        try:date.fromisoformat(value)
+        except ValueError:raise ValueError('RESEARCH_WINDOW_DATE_INVALID') from None
+    if start >= end:raise ValueError('RESEARCH_WINDOW_ORDER_INVALID')
+    return {'start_date':start,'end_date':end}
 
 
 def research(sample, reference_bytes, license_bytes, declaration, config, permission, *, historical_permission=None):
@@ -41,6 +55,9 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
     if not isinstance(config, dict) or {'dataset_id', 'configuration_version_id'} & config.keys():
         raise ValueError('OFFLINE_CONFIG_ID_FORBIDDEN')
     config = dict(config)
+    window_keys={'research_start_date','research_end_date'} & config.keys()
+    window=(parse_research_window(config.pop('research_start_date',None),config.pop('research_end_date',None))
+            if window_keys else None)
     fee_model = config.pop('fee_model', 'cn_a_history_v1' if historical else 'legacy_fixed_v1')
     transfer_treatment = config.pop('transfer_fee_treatment', 'separate')
     from .historical_fees import HistoricalFees
@@ -57,7 +74,9 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         raise SampleCheckFailed(checked['errors'])
     if historical:
         for source in raw_normalization.read_rows(sample,spec.format):
-            if source.get('company_action')!='NONE' or source.get('price_type')!='raw' or 'trade_status' not in source:
+            # Full-file declarations and unknown facts remain strict, including excluded dates.
+            if (source.get('company_action') not in ('NONE','DIVIDEND','SPLIT','BONUS','RIGHTS')
+                    or source.get('price_type')!='raw' or 'trade_status' not in source):
                 raise ValueError('HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED')
     received = checked['inspection_received_at']
     if historical and not data.aware(rights.valid_from)<=data.aware(received)<=data.aware(rights.valid_until):
@@ -74,6 +93,30 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         raise ValueError('HISTORICAL_LIMIT_PRICES_REQUIRED')
     if historical and any(Decimal(r['high']) > Decimal(r['limit_up_price']) or Decimal(r['low']) < Decimal(r['limit_down_price']) for r in rows):
         raise ValueError('HISTORICAL_PRICES_OUTSIDE_LIMITS')
+    window_record=None
+    if window:
+        # All original bytes, reference coverage, revisions and price constraints have passed first.
+        original_rows=rows
+        original_dates=sorted({r['date'] for r in rows})
+        start,end=window['start_date'],window['end_date']
+        if start<original_dates[0] or end>original_dates[-1]:raise ValueError('RESEARCH_WINDOW_OUTSIDE_SOURCE')
+        if start not in original_dates or end not in original_dates:raise ValueError('RESEARCH_WINDOW_SESSION_REQUIRED')
+        if any(r.get('company_action')=='UNKNOWN' for r in rows):raise ValueError('RESEARCH_WINDOW_UNKNOWN_ACTION')
+        # Preserve all revisions inside the window; simulate still chooses by available_at.
+        rows=[r for r in rows if start<=r['date']<=end]
+        excluded=[r for r in original_rows if not start<=r['date']<=end]
+        window_record={**window,'selection':'EXPLICIT_USER_CLOSED_INTERVAL',
+            'source_start_date':original_dates[0],'source_end_date':original_dates[-1],
+            'source_rows_including_revisions':len(original_rows),'selected_rows_including_revisions':len(rows),
+            'excluded_rows_including_revisions':len(excluded),
+            'source_normalized_rows_sha256':digest(original_rows),'selected_normalized_rows_sha256':digest(rows),
+            'source_sample_sha256':digest(sample),
+            'excluded_action_markers':[{'date':r['date'],'symbol':r['symbol'],'company_action':r['company_action'],
+                'revision':r.get('revision',1),'available_at':r['available_at']} for r in excluded if r.get('company_action','NONE')!='NONE'],
+            'initial_positions':[],'initial_receivables':'NONE_CREATED_NO_PRIOR_ENTITLEMENTS',
+            'pre_window_feature_history_used':False,'continuous_full_source_return':False}
+    if historical and any(r.get('company_action')!='NONE' for r in rows):
+        raise ValueError('HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED')
     # Completeness and calendar validity have been enforced by bind_rows.
     exchanges = {r['symbol'].split('.')[0] for r in rows}
     sessions = sorted({day['date'] for day in reference['calendar'] if day['is_open']
@@ -106,10 +149,19 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
             '用户提供历史文件；本地研究许可由用户声明，系统未独立验证许可有效性',
             'available_at与主数据时点按文件声明校验，不证明实际历史接收时间或供应商前向回执',
             '历史回测不是前向观察，不创建模拟账户，不授权真实行情接入或实盘',
-            '仅支持原始价与无公司行为的日线样本；缺涨跌停价格、公司行为或复权数据拒绝研究',
+            '研究区间仅支持原始价与无公司行为的日线样本；完整原件的交易字段、涨跌停及质量检查仍执行，区间内公司行为或复权数据拒绝研究',
             *result['warnings'][1:3]]
     result['fee_policy'] = fee_policy.manifest() if fee_policy else {'version':'legacy_fixed_v1','commission':'USER_CONFIGURED_ASSUMPTION_NOT_OFFICIAL_RATE','stamp_tax':settings['stamp_tax'],'transfer_fee':'NOT_MODELED'}
     result['configuration'].update(fee_model=fee_model,transfer_fee_treatment=transfer_treatment)
+    if window_record is not None:
+        result['research_window']=window_record
+        result['configuration'].update(research_start_date=window['start_date'],research_end_date=window['end_date'])
+        result['warnings'].extend([
+            '本报告仅研究用户明确选择的闭区间；完整原件仍校验并绑定摘要，未自动选择或删除公司行为日期',
+            '区间从配置初始现金、零持仓及零应收开始；不继承区间前持仓或登记权益，不使用区间前数据热身；全部对照使用同一区间和资金',
+            '区间外公司行为未计入收益；不支持跨公司行为连续回测，分段报告不能拼接为长期收益',
+            '事后选择研究区间可能引入选择偏差；未证明样本外有效性，未消除幸存者偏差'
+        ])
     if fee_policy:
         result['configuration'].pop('stamp_tax',None)
     result['warnings'].extend([

@@ -42,12 +42,23 @@ def render(report):
         '舍入说明':'逐笔四舍五入到分，不保证与券商按委托归并一致'}]) if policy else
         '<p>旧报告：按报告内原始费用假设解释，未重算。</p>')
     assumptions=[
-        ('价格与公司行为','此历史入口仅接受原始价及明确无公司行为样本；不处理复权、分红送转或配股。' if historical else '本报告为人工合成数据，不证明真实复权或公司行为处理能力。'),
+        ('价格与公司行为','此历史入口的研究区间仅接受原始价及明确无公司行为样本；不处理复权、分红送转或配股。' if historical else '本报告为人工合成数据，不证明真实复权或公司行为处理能力。'),
         ('费用与券商差异','费用按报告所列模型及用户参数计算；未核实兴业或其他券商的实际协议、最低收费及归并舍入。不能据此认定实际交割费用。'),
         ('历史证券池','股票池由输入文件决定；系统未证明其包含当时全部上市、退市或停牌证券，幸存者偏差未消除。'),
         ('延迟与可得时点','信号按声明 available_at 截至当日18:00筛选；不证明实际历史接收时间。延迟数据可能没有信号，已有持仓可能沿用旧价估值。'),
         ('不可交易与收益边界','缺行情、停牌或零成交量、方向性涨跌停等可阻断模拟成交；见下方受限事件。未模拟真实排队或证明收益可复制。')]
     assumptions_section='<h2>阅读收益前：重要假设</h2>'+table([{'事项':k,'说明':v} for k,v in assumptions])
+    window_section=''
+    if report.get('research_window') is not None:
+        w=report['research_window']
+        window_section='<h2>本次研究区间：不是完整原件的连续收益</h2>'+table([{
+            '原件开始':w['source_start_date'],'原件结束':w['source_end_date'],
+            '选定开始（含）':w['start_date'],'选定结束（含）':w['end_date'],
+            '原件行数（含修订）':w['source_rows_including_revisions'],
+            '参与研究行数（含修订）':w['selected_rows_including_revisions'],
+            '区间外行数（含修订）':w['excluded_rows_including_revisions']}])
+        window_section+='<p>完整原件仍经检查并保留摘要。策略及全部对照从同一配置资金、零持仓和零应收开始，不继承区间前登记权益，不使用区间前行情热身。分段报告不能拼接为长期收益；事后择窗存在选择偏差。区间内公司行为仍拒绝，未计算分红税。</p><h3>区间外公司行为标记（仅原件声明）</h3>'
+        window_section+=table([{'日期':r['date'],'证券':r['symbol'],'标记':r['company_action'],'修订':r['revision'],'声明可用时点':r['available_at']} for r in w['excluded_action_markers']])
     reasons={'MISSING_BAR':'执行日缺少行情','SUSPENDED_OR_NO_VOLUME':'交易状态不允许该方向或成交量为零',
         'RISK_WARNING':'风险警示限制买入','UNVERIFIED_PRICE_LIMIT_RULES':'缺少可核验涨跌停规则',
         'LIMIT_UP':'买入价触及涨停限制','LIMIT_DOWN':'卖出价触及跌停限制',
@@ -66,7 +77,7 @@ def render(report):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
 <h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。<br><strong>撮合限制：</strong>'''+escape(EXECUTION_ESTIMATE_NOTICE)+'''</p>
-<h2>研究参数</h2>'''+table([report['configuration']])+fee_section+assumptions_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
+<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
 def write_new(path, report):

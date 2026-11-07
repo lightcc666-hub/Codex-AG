@@ -61,6 +61,7 @@ def main():
                           'effective_forward_days':0,'live_enabled':False,
                           'message':('用户声明的历史研究已完成；许可未独立验证，不代表前向观察或实盘授权' if args.research_permission else '合成研究已完成；报告包含参数、净值、模拟成交与对照，不代表市场收益或前向观察'),
                           'sessions':len(result['result']['equity_curve']),
+                          'research_window':({k:result['research_window'][k] for k in ('start_date','end_date','excluded_rows_including_revisions','continuous_full_source_return')} if result.get('research_window') else None),
                           'simulated_trades':len(result['result']['trades'])},ensure_ascii=False))
         return 0
     except Exception as exc:
@@ -68,7 +69,7 @@ def main():
         if not code.isupper() or len(code)>80:code = 'OFFLINE_RESEARCH_REJECTED'
         messages = {'HISTORICAL_PERMISSION_REQUIRED':'历史文件须提供独立研究许可声明并显式确认；不能与合成样本模式混用',
                     'HISTORICAL_LIMIT_PRICES_REQUIRED':'历史样本缺少明确涨跌停价格，当前模式拒绝估算',
-                    'HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED':'历史文件须明确交易状态、无公司行为及原始价格；当前模式不支持公司行为或复权行情',
+                    'HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED':'完整原件须明确交易状态、已知公司行为标记及原始价；所选区间须全部NONE，不能删除事件或修改标记绕过',
                     'HISTORICAL_PERMISSION_BINDING':'研究许可声明的来源或许可文件摘要不匹配',
                     'HISTORICAL_PERMISSION_EXPIRED_OR_NOT_YET_VALID':'研究许可声明当前未生效或已过期',
                     'OFFLINE_SAMPLE_REJECTED':'样本校验未通过；可先用 scripts/check-market-sample.py 查看具体校验错误',
@@ -78,6 +79,9 @@ def main():
                     'RESEARCH_PERMISSION_REQUIRED':'请明确添加 --confirm-self-authored-research 确认本次合成研究'}
         from apps.api.sample_inspection import SampleCheckFailed, sample_error_message
         message = sample_error_message(exc) if isinstance(exc,SampleCheckFailed) else messages.get(code,'研究未完成；请保留错误码并核对输入、依赖及输出目录')
+        if code.startswith('RESEARCH_WINDOW_'):
+            from apps.api.history_research_ui import error_message
+            message=error_message(exc)
         print(json.dumps({'status':'FAILED','error_code':code,'live_enabled':False,
                           'message':message},ensure_ascii=False))
         return 2

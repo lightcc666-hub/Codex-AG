@@ -6,7 +6,7 @@ import uuid
 import hashlib
 from pydantic import BaseModel, ConfigDict, Field
 from .sample_inspection import strict_json
-from .offline_research import research
+from .offline_research import research,parse_research_window
 from .offline_report import write_new,render
 
 FILES=(('sample','历史行情 CSV / JSON',5*1024*1024),('reference','证券与交易日历 JSON',4*1024*1024),
@@ -28,6 +28,8 @@ class HistoryForm(BaseModel):
     commission_rate:str = '0.0003'
     minimum_commission:str = '5.00'
     transfer_fee_treatment:Literal['separate','included_in_commission'] = 'separate'
+    research_start_date:str=''
+    research_end_date:str=''
     confirmed:bool
 
 @dataclass(frozen=True)
@@ -50,6 +52,7 @@ class HistoryFlow:
         if self.active is not None:raise ValueError('RESEARCH_ALREADY_RUNNING')
         form=HistoryForm.model_validate(values)
         if not form.confirmed:raise ValueError('HISTORICAL_PERMISSION_REQUIRED')
+        window=parse_research_window(form.research_start_date,form.research_end_date) if form.research_start_date or form.research_end_date else None
         output=Path(form.output).absolute()
         if output.suffix.lower()!='.html':raise ValueError('HTML_OUTPUT_REQUIRED')
         if not output.parent.is_dir():raise ValueError('OUTPUT_DIRECTORY_REQUIRED')
@@ -61,10 +64,12 @@ class HistoryFlow:
             with path.open('rb') as handle:raw=handle.read(limit+1)
             if not 0<len(raw)<=limit:raise ValueError('INPUT_SIZE')
             content[key]=raw
-        prepared=Prepared(uuid.uuid4().hex,output,content,{'name':form.name,'strategy':form.strategy,
+        config={'name':form.name,'strategy':form.strategy,
             'initial_cash':form.initial_cash,'holding_days':form.holding_days,
             'commission_rate':form.commission_rate,'minimum_commission':form.minimum_commission,
-            'fee_model':'cn_a_history_v1','transfer_fee_treatment':form.transfer_fee_treatment})
+            'fee_model':'cn_a_history_v1','transfer_fee_treatment':form.transfer_fee_treatment}
+        if window:config.update(research_start_date=window['start_date'],research_end_date=window['end_date'])
+        prepared=Prepared(uuid.uuid4().hex,output,content,config)
         self.active=prepared.token;self.cancelled=False
         return prepared
     def cancel(self):
@@ -113,7 +118,13 @@ def error_message(error):
       'HISTORICAL_PERMISSION_BINDING':'许可声明的来源或许可原件摘要不匹配，请核对原文件。',
       'HISTORICAL_PERMISSION_EXPIRED_OR_NOT_YET_VALID':'研究许可当前未生效或已过期。',
       'HISTORICAL_LIMIT_PRICES_REQUIRED':'历史行情缺少明确涨跌停价格，当前模式拒绝估算。',
-      'HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED':'每行须明确交易状态、无公司行为及原始价格；公司行为或复权行情暂不支持。',
+      'HISTORICAL_EXPLICIT_TRADING_BASIS_REQUIRED':'完整原件每行须明确交易状态、已知公司行为标记及原始价；所选研究区间须全部为NONE，不支持跨公司行为回测。不要删除事件或改标记。',
+      'RESEARCH_WINDOW_PAIR_REQUIRED':'研究起止日期须同时填写，或同时留空研究全文件。',
+      'RESEARCH_WINDOW_DATE_INVALID':'研究日期须为有效的YYYY-MM-DD，不自动推断或修正。',
+      'RESEARCH_WINDOW_ORDER_INVALID':'研究开始日期须早于结束日期，至少包含两个有效会话。',
+      'RESEARCH_WINDOW_OUTSIDE_SOURCE':'研究区间超出原件日期覆盖，不会自动裁剪。',
+      'RESEARCH_WINDOW_SESSION_REQUIRED':'起止日期须对应原件中的开市会话，不自动改到前后交易日。',
+      'RESEARCH_WINDOW_UNKNOWN_ACTION':'完整原件存在UNKNOWN公司行为，不能通过选择区间隐藏未知事实。',
       'OFFLINE_SAMPLE_REJECTED':'行情、摘要、单位、时点或交易日历检查未通过，请按历史文件说明核对。'}
     if isinstance(error,FileExistsError):return messages['OUTPUT_EXISTS']
     return messages.get(code,'研究未完成；未导出报告。请检查文件读取权限与声明内容，旧文件不会被覆盖。')
