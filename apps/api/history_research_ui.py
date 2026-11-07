@@ -22,6 +22,7 @@ class HistoryForm(BaseModel):
     strategy:Literal['equal_weight','momentum','cash']='equal_weight'
     initial_cash:str=Field(pattern=r'^[0-9]{1,16}(?:\.[0-9]{1,12})?$')
     holding_days:int=Field(ge=1,le=252)
+    stop_loss:str = '0.08'
     commission_rate:str = '0.0003'
     minimum_commission:str = '5.00'
     transfer_fee_treatment:Literal['separate','included_in_commission'] = 'separate'
@@ -68,7 +69,7 @@ class HistoryFlow:
         for key,_,_ in FILES:
             content[key]=read_input_file(key,getattr(form,key))
         config={'name':form.name,'strategy':form.strategy,
-            'initial_cash':form.initial_cash,'holding_days':form.holding_days,
+            'initial_cash':form.initial_cash,'holding_days':form.holding_days,'stop_loss':form.stop_loss,
             'commission_rate':form.commission_rate,'minimum_commission':form.minimum_commission,
             'fee_model':'cn_a_history_v1','transfer_fee_treatment':form.transfer_fee_treatment}
         if window:config.update(research_start_date=window['start_date'],research_end_date=window['end_date'])
@@ -124,6 +125,7 @@ def example_summary(prepared):
     c=prepared.config
     strategy={'equal_weight':'等权持有','momentum':'动量','cash':'现金对照'}[c['strategy']]
     return (f"使用附带自编样例和固定参数：{c['name']}\n策略：{strategy}；初始资金：{c['initial_cash']}元；持有周期：{c['holding_days']}个交易日。\n"
+            f"研究止损比例{c['stop_loss']}（0.08=8%，不是建议）：按持仓成本与可用收盘价形成卖出意向，下一交易日尝试撮合；不保证损失封顶，后续信号可能再次买入。\n"
             f"简化费用假设：佣金比例{c['commission_rate']}，最低{c['minimum_commission']}元，卖出印花税比例{c['stamp_tax']}，未计过户费。\n"
             f"滑点{c['slippage_bps']}基点；事后全日成交量参与率{c['max_participation']}。这些是假设，不是券商报价或实际成交。\n"
             f"输出新文件：{prepared.output}\n主表单的历史文件与参数保留；本次仅使用附带样例。\n"
@@ -140,6 +142,7 @@ def error_message(error):
     if isinstance(error,ValidationError):
         guidance={'name':'报告名称须为1—120个字符。','strategy':'请选择等权持有、动量或现金对照。',
             'holding_days':'持有周期须为1—252个交易日的整数。',
+            'stop_loss':'研究止损比例须为0—1的普通十进制数，例如0.08；0仅关闭本项，不含百分号。',
             'initial_cash':'初始资金须大于0且不超过1000000000000元，最多两位小数。',
             'commission_rate':'佣金率须为0—0.1之间的小数比例，例如0.0003；不要输入百分号。',
             'minimum_commission':'最低佣金须为0—100000元，最多两位小数。'}
@@ -154,7 +157,7 @@ def error_message(error):
     messages={'HOLDING_DAYS_INTEGER_REQUIRED':'持有周期须为1—252个交易日的整数；未导出报告。',
       'EXAMPLE_UNAVAILABLE':'附带样例缺失或配置不兼容，请核对完整项目文件；未读取你的历史文件、未导出报告。',
       'EXAMPLE_CONFIRMATION_REQUIRED':'请明确确认本次自编样例演示；未导出报告。',
-      'OFFLINE_DECIMAL_FORMAT':'资金与费用参数须使用普通十进制数字，不含百分号、千位逗号或科学计数法；佣金率例如0.0003，金额例如100000.00。未导出报告。',
+      'OFFLINE_DECIMAL_FORMAT':'资金、费用与研究止损参数须使用普通十进制数字，不含百分号、千位逗号或科学计数法；佣金率例如0.0003，止损比例例如0.08，金额例如100000.00。未导出报告。',
       'FEE_DATE_UNSUPPORTED':'税费规则仅覆盖2015-08-01至2026-11-06；所选时段缺少规则证据，未生成报告。',
       'FEE_MARKET_UNSUPPORTED':'历史税费仅支持沪深主板境内A股，未生成报告。',
       'FEE_BUNDLED_COMMISSION_TOO_SMALL':'声明佣金已含过户费，但佣金不足覆盖该费用；请核对佣金设置。',

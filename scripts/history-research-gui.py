@@ -70,7 +70,7 @@ class HistoryWindow:
         self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None;self.last_saved_path=''
         root.title('本地历史研究 · 不开启实盘')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
-        for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收'),('research_start_date',''),('research_end_date','')]:self.variables[k]=tk.StringVar(value=v)
+        for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('stop_loss','0.08'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收'),('research_start_date',''),('research_end_date','')]:self.variables[k]=tk.StringVar(value=v)
         self.confirmed=tk.BooleanVar(value=False);self.status=tk.StringVar(value='请选择文件。选择文件不会计算、上传或生成报告。')
         self.form=ScrollableForm(root);frame=self.form.frame
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
@@ -90,6 +90,8 @@ class HistoryWindow:
         wizard=ttk.Button(frame,text='还没有声明文件？填写中文声明向导',command=self.declarations)
         wizard.pack(anchor='w',pady=5);self.controls.append((wizard,'normal'))
         for key,label in [('name','报告名称'),('initial_cash','研究初始资金（元，不是实际入金）'),('holding_days','持有周期（1—252 个交易日）')]:self.row(frame,key,label)
+        self.row(frame,'stop_loss','研究止损比例（0—1；0仅关闭本项）')
+        ttk.Label(frame,text='原默认0.08=8%，不是建议；按持仓成本与可用收盘价形成卖出意向，下一交易日尝试撮合。\n停牌、跌停、T+1等约束可能延迟或拒绝成交，不保证损失封顶；后续信号可能再次买入。0不关闭持有周期等其他退出规则。',wraplength=850).pack(anchor='w')
         for key,label in [('research_start_date','研究开始日期（可选 YYYY-MM-DD）'),('research_end_date','研究结束日期（可选 YYYY-MM-DD）')]:self.row(frame,key,label)
         ttk.Label(frame,text='起止日期同时留空则研究全文件。指定区间时仍校验完整原件，所选区间必须无公司行为。\n每次从空仓和配置资金开始，不继承前期权益、不用区间前行情热身；分段收益不能拼接，事后择窗可能有偏差。',wraplength=850).pack(anchor='w')
         line=ttk.Frame(frame);line.pack(fill='x',pady=3);ttk.Label(line,text='策略',width=38).pack(side='left')
