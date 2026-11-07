@@ -1,5 +1,7 @@
 # A股量化研究与交易系统 · CONT54 独立续作（当前状态见[研究版快速开始](docs/RESEARCH_QUICKSTART.md)）
 
+首次安装或只想生成报告，请先看[个人研究候选使用入口](RESEARCH_START.md)。根目录 `VERSION` / `RELEASE.json` 保留的是历史 CONT54 标签及证据，不能当作本次续作身份或验收；完整检出以本项目 Git HEAD 和实际文件摘要核对，精简目录以其独立候选清单核对。下方历史审计链接仅在完整源码中保证存在。
+
 历史基础 v0.54.0-rc.1 新增有界研究变更控制，验收与当时发布状态见 [CONT54 检查点](docs/continuation/cont54/CHECKPOINT.md)；此前基线为 [v0.53.0-rc.1](docs/continuation/cont53/CHECKPOINT.md)。这些历史记录不等于当前续作已发行或全量验收。
 
 # 衡川 · A股量化研究工作台
@@ -22,7 +24,7 @@ Linux 工作台的“日线影子运行”已有[三个协议的中文向导与�
 
 推荐 Python **3.12**、Node **24**、pnpm **11.19.0**。已在 Linux 替代环境实际安装运行；Windows 脚本提供但尚未在真实 Windows 机器验证。不需要 Docker、数据库服务器或付费 API。
 
-当前 `release-manager.py` 受管升级、回滚与恢复控制器明确拒绝 Windows，仍需安全锁、文件/进程适配和真机验收。下列 PowerShell 脚本仅准备独立离线候选，默认工作台启动明确拒绝，不代表发布控制器已支持 Windows；详见 [Windows 首发差距](docs/continuation/cont30/WINDOWS-GAPS.md)。
+当前 `release-manager.py` 受管升级、回滚与恢复控制器明确拒绝 Windows，仍需安全锁、文件/进程适配和真机验收。下列 PowerShell 脚本仅准备独立离线候选，默认工作台启动明确拒绝，不代表发布控制器已支持 Windows；详见 [Windows 本机验收与当前限制](docs/WINDOWS_RESEARCH_ACCEPTANCE.md)。
 
 Windows PowerShell：
 

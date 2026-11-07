@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import sqlite3
 import statistics
 import subprocess
@@ -122,7 +123,14 @@ def _find(c, experiment_id):
 def _source_identity():
     root = Path(__file__).resolve().parents[2]
     try:
-        commit = subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], stderr=subprocess.DEVNULL, timeout=2).decode().strip()
+        # Git otherwise walks into a containing, unrelated checkout for copied
+        # deliveries. Inherited Git redirections must not supply another identity.
+        git_environment = {key:value for key,value in os.environ.items() if not key.upper().startswith('GIT_')}
+        checkout = subprocess.check_output(['git', '-C', str(root), 'rev-parse', '--show-toplevel'],
+            stderr=subprocess.DEVNULL, timeout=2, env=git_environment).decode().strip()
+        commit = (subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'],
+            stderr=subprocess.DEVNULL, timeout=2, env=git_environment).decode().strip()
+            if Path(checkout).resolve()==root else None)
     except Exception:
         commit = None
     lock = root / 'requirements.lock'
