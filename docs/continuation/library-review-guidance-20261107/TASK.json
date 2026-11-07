@@ -1,0 +1,66 @@
+{
+  "id": "library-review-guidance-20261107",
+  "requirements": [
+    "user:explain-blocked-gates-and-select-pdf-evidence"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_approved_cleanup",
+  "inputs": {
+    "commit": "4181e776025951976b1aaa21e2f9b0993c89540d"
+  },
+  "allowed_paths": [
+    "apps/web/src/LibraryGovernance.tsx",
+    "apps/web/src/LibraryReviewGuidance.tsx",
+    "apps/web/tests/libraryReviewGuidance.test.mjs",
+    "apps/web/tests/libraryLocalPdfBridge.mjs",
+    "tests/test_library_local_pdf.py",
+    "docs/LIBRARY_CANDIDATE_WORKFLOW.md",
+    "docs/continuation/library-review-guidance-20261107"
+  ],
+  "outputs": [
+    "read-only recorded gate explanations",
+    "explicit evidence selector",
+    "small actual PDF-to-human-review validation"
+  ],
+  "acceptance": [
+    "no inferred rights or gate satisfaction",
+    "current-item evidence selection with stale translation warning",
+    "advanced IDs checked by backend",
+    "no automatic scoring or adoption"
+  ],
+  "budget": {
+    "max_incremental_bytes": 20971520,
+    "min_free_bytes": 1073741824
+  },
+  "stop_conditions": [
+    "20MiB incremental limit reached",
+    "less than 1GiB free",
+    "needs external source/browser/user-data mutation"
+  ],
+  "dependencies": [
+    "existing scoring/gates contract",
+    "existing PDF evidence API and parser",
+    "existing governance request identity safeguards"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/library-review-guidance-20261107",
+    "RESULT.md"
+  ],
+  "instructions": [
+    "AGENTS.md",
+    "PRD.md",
+    "Plan.md",
+    "agents/roles.yaml",
+    "agents/workflow.yaml",
+    "agents/task_contract.schema.json",
+    "docs/adr/001-framework.md"
+  ],
+  "constraints": [
+    "no push",
+    "no cleanup or backups",
+    "no browser or real data",
+    "preserve H-share files"
+  ],
+  "independent_review": "accepted; no production backend or permission changes"
+}

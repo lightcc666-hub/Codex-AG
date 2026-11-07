@@ -187,3 +187,23 @@ def test_actual_pdf_ui_to_parser_evidence_and_human_review(client, app, tmp_path
     (tmp_path/'journey.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
     assert not any('/downloads' in path or '/translations' in path or '/runs' in path for _,path in paths)
     assert not client.get('/api/v1/shadow-runs').json()['items']
+    # The visual chooser is a convenience; advanced IDs remain independently checked.
+    detail=client.get('/api/v1/research-items/'+summary['item_id']).json()
+    review=next(r for r in detail['reviews'] if r['scoring']['scores']['relevance']==2)
+    body={key:review[key] for key in ('decision','notes','scores','score_evidence','score_missing_reasons','gates')}
+    body.update(evidence=['missing-or-foreign-evidence'],expected_version=detail['review_version'])
+    refused=post(client,f"/research-items/{summary['item_id']}/reviews",body)
+    assert refused.status_code==422 and refused.json()['error']['code']=='INVALID_EVIDENCE'
+    foreign=item(client,title='Self-authored separate evidence fixture',external_id=None,
+                 source_url='https://example.com/self-authored-separate-evidence',license='SELF-AUTHORED')
+    foreign_version=post(client,f"/research-items/{foreign['id']}/versions",dict(
+        version='test-v1',content='Self-authored foreign-item evidence only.',license='SELF-AUTHORED')).json()
+    foreign_evidence=post(client,f"/research-items/{foreign['id']}/evidence",dict(
+        version_id=foreign_version['id'],anchor=foreign_version['segments'][0]['anchor'],
+        quote=foreign_version['content'],claim='This belongs to a different test item.')).json()
+    assert foreign_evidence['item_id']==foreign['id']
+    body['evidence']=[foreign_evidence['id']]
+    cross_item=post(client,f"/research-items/{summary['item_id']}/reviews",body)
+    assert cross_item.status_code==422 and cross_item.json()['error']['code']=='INVALID_EVIDENCE'
+    unchanged=client.get('/api/v1/research-items/'+summary['item_id']).json()
+    assert len(unchanged['reviews'])==2 and unchanged['review_version']==detail['review_version']
