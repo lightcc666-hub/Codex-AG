@@ -121,6 +121,7 @@ def sample_error_message(error):
       'CALENDAR_CLOSED_OR_MISSING':'存在休市或日历缺失日期，不能直接导入该行。',
       'MISSING_OPEN_DAY_BAR':'存在应交易但缺行情的日期，不能当成休市或静默补值。',
       'REFERENCE_NOT_AVAILABLE':'主数据的可用时点晚于行情可用时点，请核对历史证据。',
+      'CLOSED_CALENDAR_NOT_AVAILABLE':'完整行情区间内有休市日历记录晚于该日上海时间18:00才可用，不能据此排除交易日或隐藏缺行情；请核对原始日历证据，不要倒填时点。选取子区间不能绕过此检查。',
       'UNKNOWN_INSTRUMENT':'行情含未在主数据登记的证券。',
       'STATUS_MISMATCH':'行情交易状态与主数据历史不一致。',
       'INVALID_TIME':'时间字段须为带时区的ISO时间。',

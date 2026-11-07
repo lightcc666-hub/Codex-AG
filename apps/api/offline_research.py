@@ -93,6 +93,15 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         raise ValueError('HISTORICAL_LIMIT_PRICES_REQUIRED')
     if historical and any(Decimal(r['high']) > Decimal(r['limit_up_price']) or Decimal(r['low']) < Decimal(r['limit_down_price']) for r in rows):
         raise ValueError('HISTORICAL_PRICES_OUTSIDE_LIMITS')
+    # Closed days have no bar on which bind_rows can check calendar availability.
+    # Do not let later closure declarations erase a historical session/gap. Check
+    # the full source before any user window, using this entry's 18:00 decision cut.
+    exchanges = {r['symbol'].split('.')[0] for r in rows}
+    if any(not day['is_open'] and day['exchange'] in exchanges
+           and rows[0]['date'] <= day['date'] <= rows[-1]['date']
+           and data.aware(day['available_at']) > data.aware(day['date']+'T18:00:00+08:00')
+           for day in reference['calendar']):
+        raise SampleCheckFailed(['CLOSED_CALENDAR_NOT_AVAILABLE'])
     window_record=None
     if window:
         # All original bytes, reference coverage, revisions and price constraints have passed first.
