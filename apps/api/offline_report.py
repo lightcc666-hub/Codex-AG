@@ -30,7 +30,7 @@ def render(report):
         columns=list(rows[0])
         return '<div class="scroll"><table><thead><tr>'+''.join('<th scope="col">'+escape(labels.get(c,c))+'</th>' for c in columns)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+escape(row.get(c,''))+'</td>' for c in columns)+'</tr>' for row in rows)+'</tbody></table></div>'
     metrics=[]
-    for label,key in [('本次策略','result'),('现金对照','cash_baseline'),('同股票池等权对照','equal_weight_baseline')]:
+    for label,key in [('本次策略','result'),('现金对照','cash_baseline'),('同配置等额选股对照','equal_weight_baseline')]:
         metrics.append({'对照':label,**{k:v for k,v in report[key]['metrics'].items() if k!='metric_definitions'}})
     title=escape(report['configuration']['name'])
     warnings=''.join('<li>'+escape(w)+'</li>' for w in report['warnings'])
@@ -48,6 +48,13 @@ def render(report):
         ('延迟与可得时点','信号按声明 available_at 截至当日18:00筛选；不证明实际历史接收时间。延迟数据可能没有信号，已有持仓可能沿用旧价估值。'),
         ('不可交易与收益边界','缺行情、停牌或零成交量、方向性涨跌停等可阻断模拟成交；见下方受限事件。未模拟真实排队或证明收益可复制。')]
     assumptions_section='<h2>阅读收益前：重要假设</h2>'+table([{'事项':k,'说明':v} for k,v in assumptions])
+    config=report['configuration']
+    selection_section=('<h2>选股范围与对照含义</h2><p>每次选股最多 '+escape(config.get('top_n','未记录'))+' 只（top_n），不是总持仓数量上限。'
+        '代码排序等额策略（equal_weight）从决策时点数据可用且合格的证券中按代码升序选择；'
+        '动量策略按过去 '+escape(config.get('lookback','未记录'))+' 个交易日收益排序，同分按代码升序。'
+        '资金、整手、流动性及买卖限制会影响实际数量和权重；旧仓卖出受阻时，实际持仓可能超过本次选股数量。'
+        '现金策略不买入。</p><p>同配置等额选股对照仅将策略替换为 equal_weight，复用本次选股数量、持有周期、止损、费用与撮合参数。'
+        '它不是全股票池买入持有，也不是市场指数；仍按退出规则卖出，后续信号可能再买入，不持续调仓至等权。</p>')
     window_section=''
     if report.get('research_window') is not None:
         w=report['research_window']
@@ -77,7 +84,7 @@ def render(report):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>本地研究报告</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#182538;background:#f7f9fc}h1,h2{line-height:1.3}.notice{padding:18px;background:#fff3cf;border-left:5px solid #a56a00}.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px}th,td{text-align:left;padding:9px;border:1px solid #d4dce6;white-space:nowrap}pre{white-space:pre-wrap;overflow-wrap:anywhere}code{overflow-wrap:anywhere}summary{cursor:pointer}</style></head><body>
 <h1>'''+title+'''</h1><p class="notice">'''+escape(notice)+'''前向观察：0 天；未创建模拟账户；真实行情与实盘均关闭。模拟成交不是实际订单，结果不能证明市场收益。<br><strong>撮合限制：</strong>'''+escape(EXECUTION_ESTIMATE_NOTICE)+'''</p>
-<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
+<h2>研究参数</h2>'''+table([report['configuration']])+window_section+fee_section+assumptions_section+selection_section+'''<h2>策略与对照</h2><p>收益、回撤等比率按小数展示（0.01 表示 1%）。指标为模型计算值；费用与撮合假设、完整字段定义见文末报告。</p>'''+table(metrics)+'''<h2>每日净值</h2>'''+table(report['result']['equity_curve'])+'''<h2>模拟成交</h2>'''+table(report['result']['trades'])+blocked_section+'''<h2>限制与来源声明</h2><ul>'''+warnings+'''</ul><p>结果摘要：<code>'''+escape(report['result_sha256'])+'''</code>。摘要用于核对内容，不证明数据许可或防回滚。</p><details><summary>完整机器可读报告与证据</summary><pre>'''+details+'''</pre></details></body></html>'''
 
 
 def write_new(path, report):

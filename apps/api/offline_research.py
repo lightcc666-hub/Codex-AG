@@ -138,7 +138,7 @@ def research(sample, reference_bytes, license_bytes, declaration, config, permis
         'equal_weight_baseline':results['equal_weight'],
         'warnings':['自编合成历史研究，不证明市场有效性或收益；不是前向观察或模拟账户',
                     '日线撮合、滑点和成交量上限为估计，费用采用简化假设',
-                    '仅现金与同股票池等权对照；未接入市场基准、监督训练或隔离保留集',
+                    '仅现金与同配置等额选股对照；后者沿用每次选股数量及退出规则，不是全股票池买入持有；未接入市场基准、监督训练或隔离保留集',
                     '本地接收时点和主数据是声明证据，不是供应商授权或历史前向回执']}
     if historical:
         result.update(schema_version='offline-user-history-research-v1',mode='OFFLINE_USER_DECLARED_HISTORY',

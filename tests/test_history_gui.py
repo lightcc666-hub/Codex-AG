@@ -33,7 +33,7 @@ def window(values,monkeypatch):
     w=gui.HistoryWindow.__new__(gui.HistoryWindow)
     w.root=Root();w.flow=HistoryFlow();w.messages=queue.Queue();w.closed=False
     w.variables={k:Variable(str(v)) for k,v in values.items() if k!='confirmed'}
-    w.variables['strategy']=Variable('等权持有');w.confirmed=Variable(True);w.status=Variable('');w.states=[]
+    w.variables['strategy']=Variable('代码排序选股、等额分配');w.confirmed=Variable(True);w.status=Variable('');w.states=[]
     w.set_busy=lambda value:w.states.append(value)
     monkeypatch.setattr(gui.threading,'Thread',ImmediateThread)
     return w

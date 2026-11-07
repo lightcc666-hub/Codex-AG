@@ -70,7 +70,7 @@ class HistoryWindow:
         self.root=root;self.flow=HistoryFlow();self.messages=queue.Queue();self.closed=False;self.controls=[];self.completed=None;self.last_saved_path=''
         root.title('本地历史研究 · 不开启实盘')
         self.variables={k:tk.StringVar() for k,_,_ in FILES}
-        for k,v in [('output',''),('name','我的历史研究'),('strategy','等权持有'),('initial_cash','100000.00'),('holding_days','5'),('stop_loss','0.08'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收'),('research_start_date',''),('research_end_date','')]:self.variables[k]=tk.StringVar(value=v)
+        for k,v in [('output',''),('name','我的历史研究'),('strategy','代码排序选股、等额分配'),('initial_cash','100000.00'),('holding_days','5'),('top_n','2'),('stop_loss','0.08'),('commission_rate','0.0003'),('minimum_commission','5.00'),('transfer_fee_treatment','过户费另收'),('research_start_date',''),('research_end_date','')]:self.variables[k]=tk.StringVar(value=v)
         self.confirmed=tk.BooleanVar(value=False);self.status=tk.StringVar(value='请选择文件。选择文件不会计算、上传或生成报告。')
         self.form=ScrollableForm(root);frame=self.form.frame
         ttk.Label(frame,text='用户历史文件 → 中文 HTML 研究报告',font=('',16)).pack(anchor='w')
@@ -95,7 +95,9 @@ class HistoryWindow:
         for key,label in [('research_start_date','研究开始日期（可选 YYYY-MM-DD）'),('research_end_date','研究结束日期（可选 YYYY-MM-DD）')]:self.row(frame,key,label)
         ttk.Label(frame,text='起止日期同时留空则研究全文件。指定区间时仍校验完整原件，所选区间必须无公司行为。\n每次从空仓和配置资金开始，不继承前期权益、不用区间前行情热身；分段收益不能拼接，事后择窗可能有偏差。',wraplength=850).pack(anchor='w')
         line=ttk.Frame(frame);line.pack(fill='x',pady=3);ttk.Label(line,text='策略',width=38).pack(side='left')
-        combo=ttk.Combobox(line,textvariable=self.variables['strategy'],values=['等权持有','动量','现金对照'],state='readonly');combo.pack(side='left',fill='x',expand=True);self.controls.append((combo,'readonly'))
+        combo=ttk.Combobox(line,textvariable=self.variables['strategy'],values=['代码排序选股、等额分配','动量','现金对照'],state='readonly');combo.pack(side='left',fill='x',expand=True);self.controls.append((combo,'readonly'))
+        self.row(frame,'top_n','每次选股最多数量（1—100，只）')
+        ttk.Label(frame,text='原默认只选2只：等额策略从当日合格证券中按代码升序选择前N只；动量按过去5个交易日收益排序，同分按代码排序。\n两者仍按持有周期、止损等规则退出，可能再次买入；不是全股票池买入持有，也不持续调仓至等权。\n资金、整手与成交限制会影响实际持仓；旧仓卖出受阻时可超过N只，因此N不是总持仓数量上限。现金策略不买入；等额对照仍用相同N及退出、费用设置。',wraplength=850).pack(anchor='w')
         costs=ttk.Frame(frame);costs.pack(fill='x',pady=3)
         for key,label in [('commission_rate','佣金比例'),('minimum_commission','最低佣金(元)')]:
             ttk.Label(costs,text=label).pack(side='left')
@@ -205,11 +207,14 @@ class HistoryWindow:
         if hasattr(self,'open_button'):self.open_button.configure(state='disabled')
         try:
             values={k:v.get() for k,v in self.variables.items()}
-            values['strategy']={'等权持有':'equal_weight','动量':'momentum','现金对照':'cash'}[values['strategy']]
+            values['strategy']={'代码排序选股、等额分配':'equal_weight','动量':'momentum','现金对照':'cash'}[values['strategy']]
             if 'transfer_fee_treatment' in values:
                 values['transfer_fee_treatment']={'过户费另收':'separate','佣金已含过户费':'included_in_commission'}[values['transfer_fee_treatment']]
             try:values['holding_days']=int(values['holding_days'])
             except (ValueError,TypeError):raise ValueError('HOLDING_DAYS_INTEGER_REQUIRED') from None
+            if 'top_n' in values:
+                try:values['top_n']=int(values['top_n'])
+                except (ValueError,TypeError):raise ValueError('TOP_N_INTEGER_REQUIRED') from None
             values['confirmed']=self.confirmed.get()
             prepared=self.flow.begin(values)
         except Exception as exc:self.status.set(error_message(exc));return

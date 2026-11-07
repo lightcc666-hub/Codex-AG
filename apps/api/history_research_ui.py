@@ -22,6 +22,7 @@ class HistoryForm(BaseModel):
     strategy:Literal['equal_weight','momentum','cash']='equal_weight'
     initial_cash:str=Field(pattern=r'^[0-9]{1,16}(?:\.[0-9]{1,12})?$')
     holding_days:int=Field(ge=1,le=252)
+    top_n:int=Field(default=2,ge=1,le=100)
     stop_loss:str = '0.08'
     commission_rate:str = '0.0003'
     minimum_commission:str = '5.00'
@@ -69,7 +70,7 @@ class HistoryFlow:
         for key,_,_ in FILES:
             content[key]=read_input_file(key,getattr(form,key))
         config={'name':form.name,'strategy':form.strategy,
-            'initial_cash':form.initial_cash,'holding_days':form.holding_days,'stop_loss':form.stop_loss,
+            'initial_cash':form.initial_cash,'holding_days':form.holding_days,'top_n':form.top_n,'stop_loss':form.stop_loss,
             'commission_rate':form.commission_rate,'minimum_commission':form.minimum_commission,
             'fee_model':'cn_a_history_v1','transfer_fee_treatment':form.transfer_fee_treatment}
         if window:config.update(research_start_date=window['start_date'],research_end_date=window['end_date'])
@@ -123,8 +124,9 @@ class HistoryFlow:
 
 def example_summary(prepared):
     c=prepared.config
-    strategy={'equal_weight':'等权持有','momentum':'动量','cash':'现金对照'}[c['strategy']]
+    strategy={'equal_weight':'代码排序选股、等额分配','momentum':'动量','cash':'现金对照'}[c['strategy']]
     return (f"使用附带自编样例和固定参数：{c['name']}\n策略：{strategy}；初始资金：{c['initial_cash']}元；持有周期：{c['holding_days']}个交易日。\n"
+            f"每次选股最多 {c['top_n']} 只：等额策略按合格证券代码升序选择；动量按过去{c['lookback']}个交易日的收益排序，同分按代码排序。不是全股票池买入持有，不保证实际持仓始终等权；旧仓无法卖出时可超过本次选股数量。\n"
             f"研究止损比例{c['stop_loss']}（0.08=8%，不是建议）：按持仓成本与可用收盘价形成卖出意向，下一交易日尝试撮合；不保证损失封顶，后续信号可能再次买入。\n"
             f"简化费用假设：佣金比例{c['commission_rate']}，最低{c['minimum_commission']}元，卖出印花税比例{c['stamp_tax']}，未计过户费。\n"
             f"滑点{c['slippage_bps']}基点；事后全日成交量参与率{c['max_participation']}。这些是假设，不是券商报价或实际成交。\n"
@@ -140,8 +142,9 @@ def error_message(error):
     if isinstance(error,SampleCheckFailed):return sample_error_message(error)
     from pydantic import ValidationError
     if isinstance(error,ValidationError):
-        guidance={'name':'报告名称须为1—120个字符。','strategy':'请选择等权持有、动量或现金对照。',
+        guidance={'name':'报告名称须为1—120个字符。','strategy':'请选择代码排序选股、动量或现金对照。',
             'holding_days':'持有周期须为1—252个交易日的整数。',
+            'top_n':'每次选股最多数量须为1—100的整数；不是总持仓数量上限。',
             'stop_loss':'研究止损比例须为0—1的普通十进制数，例如0.08；0仅关闭本项，不含百分号。',
             'initial_cash':'初始资金须大于0且不超过1000000000000元，最多两位小数。',
             'commission_rate':'佣金率须为0—0.1之间的小数比例，例如0.0003；不要输入百分号。',
@@ -155,6 +158,7 @@ def error_message(error):
         return '输入或声明格式不正确。请核对必选文件、参数和许可 JSON；未导出报告。'
     code=str(error) if isinstance(error,ValueError) else ''
     messages={'HOLDING_DAYS_INTEGER_REQUIRED':'持有周期须为1—252个交易日的整数；未导出报告。',
+      'TOP_N_INTEGER_REQUIRED':'每次选股最多数量须为1—100的整数；未导出报告。',
       'EXAMPLE_UNAVAILABLE':'附带样例缺失或配置不兼容，请核对完整项目文件；未读取你的历史文件、未导出报告。',
       'EXAMPLE_CONFIRMATION_REQUIRED':'请明确确认本次自编样例演示；未导出报告。',
       'OFFLINE_DECIMAL_FORMAT':'资金、费用与研究止损参数须使用普通十进制数字，不含百分号、千位逗号或科学计数法；佣金率例如0.0003，止损比例例如0.08，金额例如100000.00。未导出报告。',
