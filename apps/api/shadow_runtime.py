@@ -570,7 +570,11 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             if a['paused']:fail('SHADOW_PAUSED_DURING_RUN','运行期间账户已暂停')
             if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','账户状态已变化，请恢复同一任务')
             if mode=='SYNTHETIC_SHADOW' and (finished.astimezone(TZ).date().isoformat()!=day or finished>day_time_at(day,schedule['latest_decision_time'])):fail('SHADOW_DECISION_WINDOW_EXPIRED','计算结束已越过决策窗口，禁止倒签发表')
-            admit_snapshot(var,observation['snapshot_id'])
+            # Computation reuses the accepted prefix, whose original receipts
+            # may belong to independent snapshots, not ancestors of today's
+            # input. Recheck every observation inside the commit transaction;
+            # the pre-compute check cannot authorize a later governance change.
+            _active_sources(c,var,latest)
             require_synthetic_result(result)
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
