@@ -1,0 +1,17 @@
+{
+  "id": "synthetic-dividend-events-20261107",
+  "requirements": ["user:isolated-versioned-synthetic-dividend-identities-and-explicit-dates"],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {"commit": "74c24a75d1ec82aeae6bd40c0d7ba8b24e07e727"},
+  "allowed_paths": ["apps/api/synthetic_dividend_events.py", "tests/test_synthetic_dividend_events.py", "docs/continuation/synthetic-dividend-events-20261107"],
+  "outputs": ["frozen synthetic scope", "stable candidate events and immutable facts", "revalidated caller-provided report continuity"],
+  "acceptance": ["actual portfolio engine hand-calculated batches", "cross-account/report/date and duplicate rejection", "full prior source prefix verification", "no ledger values or guards changed", "independent review"],
+  "budget": {"max_incremental_bytes": 20971520, "min_free_bytes": 1073741824},
+  "stop_conditions": ["budget exceeded", "free space below1GiB", "ambiguous identities cannot be rejected", "requires relaxing historical or real-input guards"],
+  "dependencies": ["synthetic-dividend-tax-v2", "existing portfolio engine"],
+  "status": "DONE",
+  "evidence": ["/workspace/cont54-runs/synthetic-dividend-events-20261107"],
+  "constraints": ["no push", "no deletion or backup", "no H-share changes", "no actual account or data", "no posting"],
+  "independent_review": "review_action_pit final static review accepted; no test rerun by reviewer"
+}
