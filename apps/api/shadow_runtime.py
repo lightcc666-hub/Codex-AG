@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_parent_chain.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -123,7 +123,7 @@ class DailySchedule(Strict):
         return self
 class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
-    compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1']='JSON_V1'
+    compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1','FROZEN_DEDUP_WIRE_V1']='JSON_V1'
     input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
@@ -349,12 +349,19 @@ def _active_sources(c,var,s):
 
 def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pause_checkpoint=None):
     from . import shadow_engine,shadow_compute
-    from .shadow_compute_wire import selected,OPTION
+    from .shadow_compute_wire import selected
+    from . import shadow_compute_dedup as dedup
     packed_wire=selected(s['content']['config'])
+    transport=s['content']['config'].get('compute_transport','JSON_V1')
+    deduplicated=transport==dedup.OPTION
+    relation=None
     if shadow_inputs.enabled(s):
         if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
             shadow_inputs.reject('OPERATION_UNSUPPORTED')
-        payload=shadow_inputs.load(var,s,row,fence,data,operation=operation)
+        if deduplicated:
+            payload,envelope=shadow_inputs.load(var,s,row,fence,data,operation=operation,with_envelope=True)
+            relation=envelope['parent_chain']
+        else:payload=shadow_inputs.load(var,s,row,fence,data,operation=operation)
     if s['content']['config'].get('compute_mode','IN_PROCESS')=='IN_PROCESS':
         function=shadow_engine.advance_shadow if operation=='advance' else shadow_engine.recover_missing_session
         return function(**payload)
@@ -363,7 +370,9 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
     if shadow_inputs.enabled(s):
         binding.update(decision_input_ref=data['decision_input_ref'],input_operation=operation)
     if packed_wire:
-        binding.update(account_id=s['account_id'],strategy_id=s['id'],input_capture='FROZEN_PACKED_V2',compute_transport=OPTION)
+        binding.update(account_id=s['account_id'],strategy_id=s['id'],input_capture='FROZEN_PACKED_V2',compute_transport=transport)
+        if deduplicated:
+            binding.update(input_lineage=dedup.chain.OPTION,parent_chain_sha256=digest(relation),session_date=payload['session_date'])
     persistent=s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC'
     session=None
     if persistent:
@@ -403,7 +412,8 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
             with session.lock:
                 if session.state!='STARTING':shadow_sessions.fail('SHADOW_SESSION_START_CANCELLED')
                 result,evidence=shadow_compute.execute(operation,payload,binding,started,_session=session)
-        elif packed_wire:result,evidence=shadow_compute.execute(operation,payload,binding,started,transport=OPTION)
+        elif packed_wire:result,evidence=shadow_compute.execute(operation,payload,binding,started,transport=transport,
+                **({'parent_relation':relation} if deduplicated else {}))
         else:result,evidence=shadow_compute.execute(operation,payload,binding,started)
     except Exception:
         if session is not None and session.child is None:

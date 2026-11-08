@@ -423,7 +423,7 @@ def checkpoint(c, s, row):
             'payload_sha256': digest(encode(payload)), 'envelope_sha256': digest(encode(envelope))}
 
 
-def load(var, s, row, fence, data, *, operation='advance'):
+def load(var, s, row, fence, data, *, operation='advance', with_envelope=False):
     from .shadow_runtime import validate_execution_owner
     require_session_owner(var, s)
     with database(var) as c:
@@ -435,7 +435,8 @@ def load(var, s, row, fence, data, *, operation='advance'):
         validate_execution_owner(var, live, data)
         if json.loads(live['content']).get('decision_input_ref') != data.get('decision_input_ref'):
             reject('BINDING')
-        return for_run(c, s, live, **admission_context(s,var))[0]
+        value = for_run(c, s, live, **admission_context(s,var))
+        return value if with_envelope else value[0]
 
 
 def admission_context(s, var):

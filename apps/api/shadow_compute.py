@@ -91,15 +91,25 @@ def _validate_result(result,operation,payload):
         raise ValueError('COMPUTE_RISK_PREFIX_CHANGED')
 
 
-def execute(operation,payload,binding,started,*,_direct=False,_session=None,transport='JSON_V1'):
+def transport_codec(value, *, protocol=False):
+    from apps.api import shadow_compute_wire as wire, shadow_compute_dedup as dedup
+    choices = {wire.PROTOCOL if protocol else wire.OPTION: wire,
+               dedup.PROTOCOL if protocol else dedup.OPTION: dedup,
+               PROTOCOL if protocol else 'JSON_V1': None}
+    if value not in choices: raise ValueError('COMPUTE_TRANSPORT')
+    return choices[value]
+
+
+def execute(operation,payload,binding,started,*,_direct=False,_session=None,transport='JSON_V1',parent_relation=None):
     """Fixed executable/code only; no caller-selected command, path, env or timeout."""
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
     if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
-    from . import shadow_compute_wire as wire
-    if transport not in ('JSON_V1',wire.OPTION):raise ValueError('COMPUTE_TRANSPORT')
-    packed=transport==wire.OPTION
+    from . import shadow_compute_dedup as dedup
+    wire=transport_codec(transport)
+    packed=wire is not None
+    if parent_relation is not None and wire is not dedup:raise ValueError('COMPUTE_UNEXPECTED_PARENT')
     if packed and _session is not None:raise ValueError('COMPUTE_WIRE_SESSION_UNSUPPORTED')
-    packet=wire.pack(payload,binding,operation) if packed else payload
+    packet=wire.pack(payload,binding,operation,**({'relation':parent_relation} if wire is dedup else {})) if packed else payload
     if packed:payload=wire.unpack(packet,binding,operation)
     protocol=wire.PROTOCOL if packed else PROTOCOL
     request={'protocol':protocol,'nonce':uuid.uuid4().hex,'operation':operation,'payload':packet,'binding':binding}
@@ -208,10 +218,9 @@ def worker():
     raw=sys.stdin.buffer.readline(LIMIT+2)
     if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
     request=json.loads(raw)
-    from apps.api import shadow_compute_wire as wire
-    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol'] not in (PROTOCOL,wire.PROTOCOL):raise ValueError('COMPUTE_PROTOCOL')
-    protocol=request['protocol']
-    payload=wire.unpack(request['payload'],request['binding'],request['operation']) if protocol==wire.PROTOCOL else request['payload']
+    if set(request)!={'protocol','nonce','operation','payload','binding'}:raise ValueError('COMPUTE_PROTOCOL')
+    protocol=request['protocol'];wire=transport_codec(protocol,protocol=True)
+    payload=wire.unpack(request['payload'],request['binding'],request['operation']) if wire is not None else request['payload']
     request_sha=sha(request)
     print(encoded({'state':'READY','protocol':protocol,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
@@ -234,9 +243,9 @@ def supervised_worker(*,persistent=False):
     if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
     request=json.loads(raw)
     keys={'protocol','nonce','operation','payload','binding'}|({'storage_descriptors'} if persistent else set())
-    from apps.api import shadow_compute_wire as wire
-    if set(request)!=keys or request['protocol'] not in ((PROTOCOL,) if persistent else (PROTOCOL,wire.PROTOCOL)):raise ValueError('COMPUTE_PROTOCOL')
-    protocol=request['protocol'];packed=protocol==wire.PROTOCOL
+    from apps.api import shadow_compute_dedup as dedup
+    if set(request)!=keys or persistent and request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    protocol=request['protocol'];wire=transport_codec(protocol,protocol=True);packed=wire is not None
     payload=wire.unpack(request['payload'],request['binding'],request['operation']) if packed else request['payload']
     descriptors=request.get('storage_descriptors')
     if persistent:
@@ -253,7 +262,7 @@ def supervised_worker(*,persistent=False):
     def started(evidence):child_evidence.update(evidence)
     try:
         result,child_evidence=compute(request['operation'],payload,request['binding'],started,_direct=True,
-                                     **({'transport':wire.OPTION} if packed else {}))
+                                     **({'transport':wire.OPTION,**({'parent_relation':request['payload']['parent_chain']} if wire is dedup else {})} if packed else {}))
     except Exception as exc:
         failure=type(exc).__name__
         if isinstance(getattr(exc,'evidence',None),dict):child_evidence=exc.evidence

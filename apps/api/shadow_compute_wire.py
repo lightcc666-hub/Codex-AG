@@ -25,6 +25,9 @@ def require(ok, code):
 
 def selected(config):
     option = config.get('compute_transport', 'JSON_V1')
+    if option == 'FROZEN_DEDUP_WIRE_V1':
+        from .shadow_compute_dedup import selected as dedup_selected
+        return dedup_selected(config)
     require(option in ('JSON_V1', OPTION), 'OPTION')
     if option == 'JSON_V1':
         return False
