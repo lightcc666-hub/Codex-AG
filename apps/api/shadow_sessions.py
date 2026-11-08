@@ -159,6 +159,30 @@ class Session:
         self.owner();self.prepared=anchor;self.state='PREPARED'
         return True
 
+    def validate_control(self,c,before,kind,reason,actor):
+        """A fixed account flag/reason and one audit append; never a financial edit."""
+        after=_snapshot_body(c,self.run)
+        expected={**before['account'],'paused':int(kind=='PAUSED'),
+                  'reason':reason if kind=='PAUSED' else ''}
+        if (kind not in ('PAUSED','RESUMED') or after['account']!=expected or
+                {k:v for k,v in after.items() if k not in ('account','history')}!=
+                {k:v for k,v in before.items() if k not in ('account','history')} or
+                after['history']['events']!=before['history']['events']+1):
+            fail('SHADOW_SESSION_CONTROL_MUTATION')
+        audit=c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq DESC LIMIT 1',
+                        (before['run']['account_id'],)).fetchone()
+        payload={'reason':reason,'actor':actor}
+        if kind=='RESUMED':payload['integrity']=before['history']
+        if (audit is None or audit['kind']!=kind or json.loads(audit['data'])!=payload or
+                audit['previous_sha']!=before['history']['event_head_sha256']):
+            fail('SHADOW_SESSION_CONTROL_MUTATION')
+
+    def prepare_control(self,c):
+        anchor=self.committed_anchor(c)
+        reply=self.rpc('CONTROL_PREPARE',previous_anchor_sha256=digest(self.anchor),anchor=anchor)
+        if reply.get('state')!='PREPARED' or reply.get('anchor')!=anchor:fail('SHADOW_SESSION_ACK_UNKNOWN')
+        self.owner();self.prepared=anchor;self.state='PREPARED'
+
     def verify(self):
         with self.lock:
             if self.state!='CHECKPOINTED':fail('SHADOW_SESSION_NOT_CHECKPOINTED')
@@ -363,3 +387,92 @@ def report_database(var,identifier,event_kind):
                 if isinstance(exc,Exception) and not isinstance(exc,HTTPException):
                     fail('SHADOW_SESSION_REPORT_OUTCOME_UNRESOLVED')
             raise
+
+
+def _control_predecessor(c,var,identifier):
+    from .shadow_runtime import account,strategy
+    from .shadow_inputs import require_session_owner
+    account(c,identifier)
+    active=c.execute('SELECT id,content FROM shadow_strategies WHERE account_id=? AND active=1',
+                     (identifier,)).fetchall()
+    if len(active)>1:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+    if not active:return None
+    config=json.loads(active[0]['content'])['config']
+    if config.get('compute_mode')!='SESSION_SYNTHETIC' or config.get('input_capture')!='FROZEN_V1':return None
+    require_session_owner(var,strategy(c,active[0]['id']))
+    if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchone():
+        fail('SHADOW_SESSION_CONTROL_BUSY')
+    return (active[0]['id'],previous(c,active[0]['id']))
+
+
+def _control_result(value,state):
+    return {**value,'supervisor_control':{'status':state,'real_forward_days':0,
+        'message':('合成控制已持久记录，并由原存活监督者确认。' if state=='CHECKPOINTED' else
+                   '暂停已持久记录；监督证据不足，继续运行仍被阻断。不得通过重启或修改数据库接管。')}}
+
+
+def _pause_without_handoff(var,identifier,reason,actor):
+    # No caller callback here: missing authority permits only a persistent stop.
+    from .shadow_runtime import account,event
+    with database(var) as c:
+        account(c,identifier)
+        c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',(reason,identifier))
+        event(c,identifier,'PAUSED',{'reason':reason,'actor':actor})
+        value=account(c,identifier)
+    return _control_result(value,'BLOCKED_CONTINUATION')
+
+
+def account_control(var,identifier,kind,reason,actor,apply):
+    """Hand off only normal FROZEN_V1 controls, with the original live session.
+
+    Pause persists even if authority is missing/busy. Resume never falls back.
+    No unknown commit is retried and no new session adopts an old checkpoint.
+    The trusted apply callback must make exactly the whitelisted change.
+    """
+    from .shadow_retry import require_outermost
+    require_outermost(var)
+    stopping=kind=='PAUSED'
+    try:
+        with database(var) as c:selected=_control_predecessor(c,var,identifier)
+        session=get(var,selected[1]) if selected and selected[1] else None
+    except HTTPException:
+        if stopping:return _pause_without_handoff(var,identifier,reason,actor)
+        raise
+    if session is None:
+        with database(var) as c:
+            if _control_predecessor(c,var,identifier)!=selected:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+            return apply(c)
+    # Never hold a DB lock while waiting for the session lock. A stop must not
+    # wait for a busy computation or use its pipe concurrently.
+    if not session.lock.acquire(blocking=not stopping):
+        return _pause_without_handoff(var,identifier,reason,actor)
+    verified=False;prepared=False
+    try:
+        with database(var) as c:
+            if _control_predecessor(c,var,identifier)!=selected:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
+            session.verify_transaction(c);before=_snapshot_body(c,session.run);verified=True
+            value=apply(c)
+            session.validate_control(c,before,kind,reason,actor)
+            try:
+                session.prepare_control(c);prepared=True
+            except Exception:
+                session.state='UNKNOWN'
+                if not stopping:raise
+                # Only the validated fixed pause may commit after a failed RPC.
+        if prepared:
+            try:session.checkpoint()
+            except Exception:
+                session.state='UNKNOWN'
+                if not stopping:raise
+                return _control_result(value,'BLOCKED_CONTINUATION')
+        return _control_result(value,'CHECKPOINTED' if prepared else 'BLOCKED_CONTINUATION')
+    except BaseException as exc:
+        session.state='UNKNOWN'
+        if stopping and not verified and isinstance(exc,HTTPException):
+            return _pause_without_handoff(var,identifier,reason,actor)
+        if verified:
+            # Includes commit ambiguity: do not claim rollback or retry the write.
+            raise HTTPException(409,{'code':'SHADOW_SESSION_CONTROL_OUTCOME_UNRESOLVED',
+                'message':'控制变更或监督确认未完成；请查询账户暂停状态与事件。继续运行保持阻断，不要盲目重试。'}) from exc
+        raise
+    finally:session.lock.release()

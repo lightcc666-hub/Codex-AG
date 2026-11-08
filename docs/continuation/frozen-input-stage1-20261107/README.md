@@ -66,6 +66,22 @@
 
 Linux 子进程验证针对受信项目代码、本地 subreaper/pidfd 后代，不是恶意代码沙箱、任意系统进程树退出证明、恶意本机改库或回滚防护。真实观察计数始终为零。档案核验增加了监督检查成本，此组合尚未完成 60 日容量和性能验收。
 
+## 正常暂停、缺日核对与恢复
+
+新建受管 Linux 合成 `BACKFILL`、`SESSION_SYNTHETIC + FROZEN_V1` 账户，在原监督者持续存活且最近一次成功检查点一致时，可使用既有账户暂停/恢复 API；无需重新生成策略或丢弃账本。
+
+1. 显式暂停：`POST /api/v1/shadow-accounts/{account_id}/pause`，填写 `reason`，使用稳定幂等键。
+2. 如有漏日，调用原 `/shadow-strategies/{id}/recover`，填写 `through_date` 与原因。保持暂停，仅核对账务，不补造行情、历史信号或成交。预约后再次暂停会使本次核对停止放行或发表。
+3. 查询账户健康状态、事件与日记录。确认后显式 `/shadow-accounts/{account_id}/resume`；原 `/runtime/resume` 也执行同一核验。只有恢复确认成功后才请求下一合成日。
+
+正常控制响应新增 `supervisor_control.status=CHECKPOINTED`，表示这次账户控制及单条审计事件已与原监督者完成提交确认，不是未来无限续跑授权。状态更新仅允许暂停标志、原因和对应审计事件；不允许夹带现金、持仓、策略或输入变化。既有结果和冻结档案保持不变。
+
+暂停不能依赖监督者可用：忙碌、退出或证据失效时仍尽可能持久保存固定暂停，响应为 `BLOCKED_CONTINUATION`，继续运行保持阻断。普通日运行不能在暂停中启动。缺日核对仅在上述合成模式下允许保持预约时的暂停状态，启动时重新核对账户和事件摘要。
+
+若收到 `SHADOW_SESSION_CONTROL_OUTCOME_UNRESOLVED` 或 `REQUEST_OUTCOME_UNKNOWN`，先查询 `/shadow-accounts/{account_id}/health` 和 `/events`。数据库提交或监督回执丢失时，控制可能已经持久化，不能把错误等同于回滚；不要自动换键重试。监督状态 UNKNOWN、RUNNING 未决、原监督者退出或 API 重启，均不能借恢复账户解除。来源、时钟等恢复校验失败后也可能进入阻断，不能承诺修正条件即可续跑。它不改变旧模式，也不为旧策略补造监督证据。
+
+本扩展为后端接线；现有界面仍没有 `FROZEN_V1` 创建选择器，未新增或实测图形入口。Linux 合成实际 API 证据见[暂停交接验收记录](../frozen-controls-20261108/RESULT.md)。Windows、真实行情和实盘仍关闭，真实观察日为零。
+
 ## 旧记录、导出与回退
 
 新表 `shadow_input_*_v1` 仅在首次创建该模式策略时同事务增加；已有不完整或不同 schema 不自动修复。不会更改旧账本数值、报告或原表结构。

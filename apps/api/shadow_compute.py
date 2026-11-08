@@ -312,9 +312,9 @@ def serve_session(binding,reservation,result,descriptors):
             else:state='RETRY_DISPATCHED'
         elif op=='VERIFY_RESERVATION':
             if state!='RESULT_READY' or request.get('anchor_sha256')!=digest(reservation):state='UNKNOWN'
-        elif op in ('PREPARE','REPORT_PREPARE'):
+        elif op in ('PREPARE','REPORT_PREPARE','CONTROL_PREPARE'):
             proposed=request.get('anchor')
-            report_only=op=='REPORT_PREPARE'
+            report_only=op in ('REPORT_PREPARE','CONTROL_PREPARE')
             if (state!=('CHECKPOINTED' if report_only else 'RESULT_READY') or
                     request.get('previous_anchor_sha256')!=digest(anchor if report_only else reservation) or
                     not isinstance(proposed,dict) or proposed.get('run_id')!=binding['run_id'] or

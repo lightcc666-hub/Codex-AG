@@ -304,7 +304,7 @@ def _active_sources(c,var,s):
         'SELECT snapshot_id FROM shadow_observations WHERE strategy_id=?',(s['id'],))])
 
 
-def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
+def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pause_checkpoint=None):
     from . import shadow_engine,shadow_compute
     if shadow_inputs.enabled(s):
         if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
@@ -334,7 +334,18 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None):
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone()
             current_guard(var,strategy(c,s['id']));require_running(var)
             validate_execution_owner(var,live,data)
-            if live['fence']!=fence or live['status']!='RUNNING' or account(c,s['account_id'])['paused']:
+            a=account(c,s['account_id'])
+            # Explicit frozen gap reconciliation makes no trading decision and
+            # is offered while paused. Only its exact reservation-time control
+            # state may pass; a subsequent stop still cancels startup.
+            paused_gap=(operation=='gap' and persistent and shadow_inputs.enabled(s)
+                        and data['mode']=='BACKFILL' and data.get('input_operation')=='gap'
+                        and pause_checkpoint is not None)
+            if paused_gap:
+                shadow_inputs.require_session_owner(var,s)
+                if pause_checkpoint!=digest({'account':a,'history':check_history(c,a['id'])}):
+                    fail('SHADOW_COMPUTE_START_FENCE','缺日核对预约后控制状态已变化，禁止放行')
+            if live['fence']!=fence or live['status']!='RUNNING' or a['paused'] and not paused_gap:
                 fail('SHADOW_COMPUTE_START_FENCE','计算放行前所有权或账户状态已变化')
             data['compute_process']=evidence
             save_run(c,live,data,'RUNNING')
@@ -422,8 +433,10 @@ def recover_gap_day(var,identifier,day,actor,reason):
         c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']))
         c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(now.isoformat(),a['id']))
         event(c,a['id'],'GAP_RECOVERY_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'reason':reason,'previous_session':prior['session_date'],'previous_state_sha256':digest(prior)})
+        pause_checkpoint=(digest({'account':account(c,a['id']),'history':check_history(c,a['id'])})
+                          if shadow_inputs.enabled(s) and s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' else None)
     try:
-        result=compute_for_run(var,s,row,fence,data,'gap',{'frozen':frozen,'accepted_rows':prior['accepted_rows'],'accepted_batches':prior['accepted_batches'],'session_date':day,'recovered_at':now.isoformat(),'previous':prior['engine_result']})
+        result=compute_for_run(var,s,row,fence,data,'gap',{'frozen':frozen,'accepted_rows':prior['accepted_rows'],'accepted_batches':prior['accepted_batches'],'session_date':day,'recovered_at':now.isoformat(),'previous':prior['engine_result']},pause_checkpoint=pause_checkpoint)
         finished=clock()
         with (publication_database(var,s,row['id']) if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' else database(var)) as c:
             live=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone();latest=strategy(c,identifier)
@@ -711,15 +724,18 @@ def get_run(identifier:str,request:Request):
 
 @router.post('/shadow-accounts/{identifier}/pause')
 def pause(identifier:str,body:Control,request:Request):
-    with database(request.app.state.var_dir) as c:
+    from .shadow_sessions import account_control
+    def apply(c):
         account(c,identifier)
         c.execute('UPDATE shadow_accounts SET paused=1,reason=? WHERE id=?',(body.reason,identifier))
         event(c,identifier,'PAUSED',{'reason':body.reason,'actor':request.state.actor})
         return account(c,identifier)
+    return account_control(request.app.state.var_dir,identifier,'PAUSED',body.reason,request.state.actor,apply)
 
 def resume_account(var,identifier,reason,actor):
+    from .shadow_sessions import account_control
     require_running(var)
-    with database(var) as c:
+    def apply(c):
         a=account(c,identifier);integrity=check_history(c,identifier);now=clock()
         if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchone():fail('SHADOW_RUN_UNRESOLVED','账户仍有未解决执行，禁止恢复或自动重派')
         if a['last_clock'] and now<aware(a['last_clock']):fail('SHADOW_CLOCK_REGRESSION_UNRESOLVED','当前时钟仍早于最后可信时点')
@@ -734,6 +750,7 @@ def resume_account(var,identifier,reason,actor):
             if unresolved_run(c,s['id']):fail('SHADOW_RUN_STILL_ACTIVE','运行尚未确认退出，禁止通过恢复账户绕过')
         c.execute('UPDATE shadow_accounts SET paused=0,reason=? WHERE id=?',('',identifier));event(c,identifier,'RESUMED',{'reason':reason,'actor':actor,'integrity':integrity})
         return account(c,identifier)
+    return account_control(var,identifier,'RESUMED',reason,actor,apply)
 @router.post('/shadow-accounts/{identifier}/resume')
 def resume(identifier:str,body:Control,request:Request):return resume_account(request.app.state.var_dir,identifier,body.reason,request.state.actor)
 class RuntimeResume(Control):account_id:str
