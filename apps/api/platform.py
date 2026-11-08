@@ -24,6 +24,7 @@ def shadow_compute_options(request:Request):
     """Read-only UI prerequisites, never a strategy/retry authorization."""
     import sys
     from .workbench_writer import owner_session,WriterUnavailable
+    from . import shadow_inputs,shadow_unique_inputs
     supported=sys.platform=='linux'
     try:managed=bool(owner_session(request.app.state.var_dir));ownership_known=True
     except (WriterUnavailable,OSError):managed=False;ownership_known=False
@@ -37,7 +38,13 @@ def shadow_compute_options(request:Request):
             'managed_writer':managed,'owner_authorized':owner,
             'session_synthetic_selectable':not reasons,'blocked_reasons':reasons,
             'required_account_mode':'BACKFILL','synthetic_only':True,
-            'retry_eligibility_granted':False,'real_forward_days_increment':0,'live_enabled':False}
+            'retry_eligibility_granted':False,'real_forward_days_increment':0,'live_enabled':False,
+            'unique_input':{'contract':shadow_unique_inputs.CONTRACT,'selectable':not reasons,
+                'compute_modes':['IN_PROCESS','SESSION_SYNTHETIC'],'fresh_account_required':True,
+                'max_document_bytes':shadow_inputs.MAX_BYTES,
+                'shared_max_bindings':shadow_unique_inputs.MAX_BINDINGS,
+                'shared_max_content_bytes':shadow_unique_inputs.MAX_STORED_BYTES,
+                'unknown_recovery_allowed':False,'cross_restart_recovery_allowed':False}}
 
 @router.get('/readiness')
 def readiness(request:Request):
