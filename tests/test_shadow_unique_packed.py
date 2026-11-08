@@ -39,6 +39,68 @@ def counts(app):
         return tuple(c.execute(f'SELECT count(*) FROM {n}').fetchone()[0] for n in (compressed.BINDINGS,compressed.COMMITS))
 
 
+def test_batched_reads_preserve_reference_budget_and_reject_changes(managed,monkeypatch):
+    from apps.api import shadow_parent_chain as chain
+    codec=compressed.codec
+    client,app,f=managed
+    # An explicit self-authored annotation produces repeated blocks without
+    # changing any economic input, account, source or result-reservation hash.
+    store=compressed.store
+    def padded(c,doc):
+        doc=copy.deepcopy(doc);doc['provenance']['scope_notice']+='x'*131072
+        return store(c,doc)
+    with monkeypatch.context() as patch:
+        patch.setattr(compressed,'store',padded)
+        response=daily(client,f,62);assert response.status_code==200,response.text
+    value=response.json();ref=value['decision_input_ref']
+    with database(app.state.var_dir) as c:
+        s=runtime.strategy(c,f['strategy']['id']);row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(value['id'],)).fetchone()
+        scope=inputs.scope(s,row,row['fence']);raw,doc=compressed.read_document(c,ref,scope)
+        binding=c.execute(f'SELECT * FROM {compressed.BINDINGS} WHERE ref=?',(ref,)).fetchone()
+        meta,recipe=c.execute(f'SELECT meta,content FROM {compressed.RECIPES} WHERE account=? AND sha=?',(binding['account'],binding['recipe_sha'])).fetchone()
+        _,size,_,count=codec.HEADER.unpack_from(recipe)
+        refs=[codec.REF.unpack_from(recipe,codec.HEADER.size+i*codec.REF.size)[0].hex() for i in range(count)]
+        assert len(set(refs))<len(refs)
+        header_charge=size+len(meta)+len(recipe)+len(binding['envelope'])
+        expected=header_charge+sum(sum(c.execute(f'SELECT length(meta),length(packed) FROM {compressed.BLOCKS} WHERE account=? AND sha=?',(binding['account'],key)).fetchone()) for key in refs)
+        class Reads:
+            def __init__(self,fault=None):self.fault=fault;self.bodies=0;self.max_keys=0
+            def __getattr__(self,name):return getattr(c,name)
+            def execute(self,sql,parameters=()):
+                if sql.startswith('SELECT sha,meta,packed'):
+                    self.bodies+=1;self.max_keys=max(self.max_keys,len(parameters)-1)
+                    if self.fault and self.bodies==1:
+                        key=parameters[1];account=parameters[0]
+                        if self.fault in ('changed_length','same_size_damage','foreign_account','text_meta'):
+                            c.execute('DROP TRIGGER '+compressed.BLOCKS+'_no_update')
+                            if self.fault=='changed_length':c.execute(f'UPDATE {compressed.BLOCKS} SET meta=? WHERE account=? AND sha=?',(b'{}',account,key))
+                            elif self.fault=='foreign_account':c.execute(f'UPDATE {compressed.BLOCKS} SET account=? WHERE account=? AND sha=?',('foreign',account,key))
+                            elif self.fault=='text_meta':c.execute(f'UPDATE {compressed.BLOCKS} SET meta=CAST(meta AS TEXT) WHERE account=? AND sha=?',(account,key))
+                            else:
+                                body=c.execute(f'SELECT packed FROM {compressed.BLOCKS} WHERE account=? AND sha=?',(account,key)).fetchone()[0]
+                                c.execute(f'UPDATE {compressed.BLOCKS} SET packed=? WHERE account=? AND sha=?',(bytes([body[0]^1])+body[1:],account,key))
+                            c.execute(compressed.DDL[compressed.BLOCKS+'_no_update'])
+                        elif self.fault=='missing':
+                            c.execute('DROP TRIGGER '+compressed.BLOCKS+'_no_delete')
+                            c.execute(f'DELETE FROM {compressed.BLOCKS} WHERE account=? AND sha=?',(account,key))
+                            c.execute(compressed.DDL[compressed.BLOCKS+'_no_delete'])
+                return c.execute(sql,parameters)
+        probe=Reads();budget=chain.Budget()
+        assert compressed.read_document(probe,ref,scope,budget=budget)[0]==raw
+        assert (budget.nodes,budget.references,budget.bytes)==(1,count+1,expected)
+        assert 0<probe.max_keys<=64 and probe.bodies==(count+63)//64
+        for fault in ('missing','foreign_account','changed_length','same_size_damage','text_meta'):
+            c.execute('SAVEPOINT synthetic_damage')
+            with pytest.raises(HTTPException):compressed.read_document(Reads(fault),ref,scope)
+            c.execute('ROLLBACK TO synthetic_damage');c.execute('RELEASE synthetic_damage')
+            assert compressed.read_document(c,ref,scope)[0]==raw
+        with monkeypatch.context() as patch:
+            patch.setattr(chain,'MAX_READ_BYTES',header_charge)
+            probe=Reads()
+            with pytest.raises(HTTPException) as denied:compressed.read_document(probe,ref,scope,budget=chain.Budget())
+            assert denied.value.detail['code']=='SHADOW_INPUT_PARENT_BUDGET' and probe.bodies==0
+
+
 def test_actual_api_exact_input_gap_concurrency_report_and_export(managed,monkeypatch,tmp_path):
     client,app,f=managed;stored=[];arguments=[];original_store=compressed.store;original_freeze=inputs.freeze
     original=engine.advance_shadow;original_gap=engine.recover_missing_session

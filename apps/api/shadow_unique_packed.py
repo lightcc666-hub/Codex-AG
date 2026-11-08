@@ -13,6 +13,8 @@ CONTRACT = 'FROZEN_UNIQUE_PACKED_V1'
 PREFIX = 'suip1_'
 MAX_BINDINGS = 64
 MAX_STORED_BYTES = 16 * 1024 * 1024
+# Bound each SQL materialization, not the archive/parent budgets or process RSS.
+READ_BATCH_REFS = 64
 BLOCKS = 'shadow_unique_packed_blocks_v1'
 RECIPES = 'shadow_unique_packed_recipes_v1'
 BINDINGS = 'shadow_unique_packed_bindings_v1'
@@ -125,13 +127,29 @@ def read_document(c, ref, expected, *, budget=None):
         require(0<length<=codec.MAX_BLOCK and total<=inputs.MAX_BYTES,'EXPANSION');refs.append((key.hex(),length))
     require(total==size,'EXPANSION')
     parts=[]
-    for key,length in refs:
-        sizes=c.execute(f'SELECT length(meta),length(packed) FROM {BLOCKS} WHERE account=? AND sha=?',(row['account'],key)).fetchone()
-        require(sizes is not None and 0<sizes[0]<=4096 and 0<sizes[1]<=codec.MAX_BLOCK,'BLOCK_BOUNDS')
-        if budget is not None:budget.charge(sum(sizes))
-        meta,packed=c.execute(f'SELECT meta,packed FROM {BLOCKS} WHERE account=? AND sha=?',(row['account'],key)).fetchone()
-        raw=codec.unpack(row['account'],key,meta,packed,contract=CONTRACT)
-        require(len(raw)==length,'BLOCK_LENGTH');parts.append(raw)
+    for start in range(0,len(refs),READ_BATCH_REFS):
+        batch=refs[start:start+READ_BATCH_REFS]
+        keys=list(dict.fromkeys(key for key,_ in batch))
+        placeholders=','.join('?' for _ in keys);parameters=(row['account'],*keys)
+        found=c.execute(f'SELECT sha,length(meta),length(packed) FROM {BLOCKS} WHERE account=? AND sha IN ({placeholders})',parameters).fetchall()
+        sizes={item[0]:tuple(item[1:]) for item in found}
+        require(len(found)==len(sizes)==len(keys) and set(sizes)==set(keys),'BLOCK_BOUNDS')
+        # Charge every reference (including repeats) BEFORE fetching its body.
+        for key,_ in batch:
+            lengths=sizes[key]
+            require(all(type(n) is int for n in lengths) and 0<lengths[0]<=4096 and 0<lengths[1]<=codec.MAX_BLOCK,'BLOCK_BOUNDS')
+            if budget is not None:budget.charge(sum(lengths))
+        # SQL bounds materialized bodies even if the length view changed. The
+        # second check below also requires exact agreement with that first view.
+        found=c.execute(f"SELECT sha,meta,packed FROM {BLOCKS} WHERE account=? AND sha IN ({placeholders}) AND typeof(meta)='blob' AND typeof(packed)='blob' AND length(meta) BETWEEN 1 AND 4096 AND length(packed) BETWEEN 1 AND {codec.MAX_BLOCK}",parameters).fetchall()
+        bodies={item[0]:tuple(item[1:]) for item in found}
+        require(len(found)==len(bodies)==len(keys) and set(bodies)==set(keys),'BLOCK_BOUNDS')
+        for key,length in batch:
+            meta,packed=bodies[key]
+            require(type(meta) is bytes and type(packed) is bytes and (len(meta),len(packed))==sizes[key],'BLOCK_BOUNDS')
+            raw=codec.unpack(row['account'],key,meta,packed,contract=CONTRACT)
+            require(len(raw)==length,'BLOCK_LENGTH');parts.append(raw)
+            if budget is not None:budget.charge() # Preserve deadline checks while decoding the batch.
     raw=b''.join(parts);require(len(raw)==size and digest(raw)==row['doc_sha'],'DOCUMENT_SHA')
     doc=inputs.decode(raw);unique.arguments(doc)
     require(doc['scope']==expected and row['envelope']==_envelope(doc,row['recipe_sha'],row['doc_sha']),'DOCUMENT_BINDING')

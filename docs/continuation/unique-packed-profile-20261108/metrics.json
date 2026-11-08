@@ -1,0 +1,382 @@
+{
+  "baseline_commit": "d7d97d5421dcc642ab584fe110e4a7018af078b6",
+  "changed_file_sha256": {
+    "apps/api/shadow_unique_packed.py": "ecfd82f73dbf2428e797a18c55773e21afddee84f0e541508501bb62625c5238",
+    "tests/test_shadow_unique_packed.py": "7a6c5a1a31599a3e36e090698cae39cdb8d069f97b1c09dad09704797a4a9a56"
+  },
+  "task_scope": "Bounded SELECT batches only for FROZEN_UNIQUE_PACKED_V1; no cross-call cache or guard change",
+  "original_scene_unchanged": true,
+  "static_analysis": {
+    "scope": "STATIC_BUSINESS_IMAGE_IN_MEMORY_NO_SOURCE_ADMISSION_OR_API_LOCK_TIMING",
+    "sessions": 17,
+    "sql_before": 243287,
+    "sql_after": 5531,
+    "counts_before": {
+      "apps.api.shadow_unique_packed.for_run": 17,
+      "apps.api.shadow_unique_packed.read_document": 153,
+      "apps.api.shadow_unique_inputs.arguments": 306,
+      "apps.api.shadow_unique_inputs._public": 289,
+      "apps.api.shadow_packed_audit.unpack": 120867,
+      "apps.api.shadow_inputs.encode": 122380,
+      "apps.api.shadow_inputs.decode": 153,
+      "apps.api.shadow_parent_chain._previous": 136
+    },
+    "counts_after": {
+      "apps.api.shadow_unique_packed.for_run": 17,
+      "apps.api.shadow_unique_packed.read_document": 153,
+      "apps.api.shadow_unique_inputs.arguments": 306,
+      "apps.api.shadow_unique_inputs._public": 289,
+      "apps.api.shadow_packed_audit.unpack": 120867,
+      "apps.api.shadow_inputs.encode": 122380,
+      "apps.api.shadow_inputs.decode": 153,
+      "apps.api.shadow_parent_chain._previous": 136
+    },
+    "history_equal": true,
+    "history": {
+      "status": "VERIFIED",
+      "events": 57,
+      "event_head_sha256": "e8c261c392c58ce5e38d8a85a34a95df68128d5fa8cfdfd4f3c6489dd1ded17f"
+    },
+    "timing_comparison_claim": false
+  },
+  "actual_managed_api": {
+    "scope": "New independent 3 symbols / 500 history / 3 normal synthetic sessions each, sequential before and after",
+    "before": {
+      "samples": [
+        {
+          "session": 1,
+          "api_seconds": 5.246029896996333,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 21520,
+              "seconds": 3.9095045222129556
+            },
+            "OwnerConnection.execute": {
+              "count": 7161,
+              "seconds": 3.994908611406572
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 0.01036277099774452
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 4,
+              "seconds": 3.8167773880049936
+            }
+          },
+          "document_bytes": 1332008,
+          "document_sha256": "4226b5d7ec7b10916c8d73a7ec2ecc66acff38c4b32f5e18f80659f85a840fd2",
+          "ledger_events": 1,
+          "fills": 0,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        },
+        {
+          "session": 2,
+          "api_seconds": 10.238063242999488,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 40338,
+              "seconds": 8.017707746890665
+            },
+            "OwnerConnection.execute": {
+              "count": 13431,
+              "seconds": 8.174862961634062
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 1.0638393810004345
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 8,
+              "seconds": 7.726796337010455
+            }
+          },
+          "document_bytes": 1358161,
+          "document_sha256": "4880a64d19362db6dd7ab296c633d97c387ad707ea67e0fd0e2c3f113bda0ea5",
+          "ledger_events": 2,
+          "fills": 1,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        },
+        {
+          "session": 3,
+          "api_seconds": 14.39082461000362,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 63831,
+              "seconds": 11.728487283347931
+            },
+            "OwnerConnection.execute": {
+              "count": 21262,
+              "seconds": 11.934657655809133
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 2.945106865001435
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 13,
+              "seconds": 11.871685050988162
+            }
+          },
+          "document_bytes": 1383399,
+          "document_sha256": "5a70b27393d1ae8ea483e766648228e80c38c45d1f93e0d8a6a66454eb4b4648",
+          "ledger_events": 3,
+          "fills": 2,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        }
+      ],
+      "history": {
+        "status": "VERIFIED",
+        "events": 15,
+        "event_head_sha256": "6e538005c75eee23589a64dc9acaff2c143b68515028561bc098751e7a942985"
+      },
+      "normal_close": true,
+      "scene": "3 symbols / 500 history / 3 new synthetic sessions",
+      "real_days": 0
+    },
+    "after": {
+      "samples": [
+        {
+          "session": 1,
+          "api_seconds": 1.637348494004982,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 3307,
+              "seconds": 0.5708499485190259
+            },
+            "OwnerConnection.execute": {
+              "count": 1090,
+              "seconds": 0.5930368848785292
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 0.010681112995371222
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 4,
+              "seconds": 0.3121153690008214
+            }
+          },
+          "document_bytes": 1332008,
+          "document_sha256": "81d979203afe4b209d3d4223d2668b8a5c59f9ea8b4fc7aa18ff70c0613d51cf",
+          "ledger_events": 1,
+          "fills": 0,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        },
+        {
+          "session": 2,
+          "api_seconds": 2.82640407600411,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 3786,
+              "seconds": 0.7245381201573764
+            },
+            "OwnerConnection.execute": {
+              "count": 1249,
+              "seconds": 0.7733960080004181
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 0.15875675799907185
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 8,
+              "seconds": 0.629137935997278
+            }
+          },
+          "document_bytes": 1358161,
+          "document_sha256": "9d75285c967f84cbad19eb26648f135422d709b2f1220f3be4aa5b9d4d8c2f59",
+          "ledger_events": 2,
+          "fills": 1,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        },
+        {
+          "session": 3,
+          "api_seconds": 3.0552235140057746,
+          "calls": {
+            "OwnerConnection.check_owner": {
+              "count": 4341,
+              "seconds": 0.6626661669652094
+            },
+            "OwnerConnection.execute": {
+              "count": 1434,
+              "seconds": 0.7075045189922093
+            },
+            "apps.api.shadow_runtime.check_history": {
+              "count": 1,
+              "seconds": 0.30592983300448395
+            },
+            "apps.api.shadow_unique_packed.read_document": {
+              "count": 13,
+              "seconds": 0.9328297629981535
+            }
+          },
+          "document_bytes": 1383399,
+          "document_sha256": "d1acfbc9b60a1ac28e10132257003e366c8baff3e2081741223db9a5733ed929",
+          "ledger_events": 3,
+          "fills": 2,
+          "byte_reconstruction": true,
+          "engine_equivalence": true,
+          "duplicate_unchanged": true,
+          "real_days": 0
+        }
+      ],
+      "history": {
+        "status": "VERIFIED",
+        "events": 15,
+        "event_head_sha256": "0beb07564794e7a8f56c73b404b95476a62238284fcffe7437e55c6d0c7888f0"
+      },
+      "normal_close": true,
+      "scene": "3 symbols / 500 history / 3 new synthetic sessions",
+      "real_days": 0
+    },
+    "full_17_or_60_after_api_verified": false
+  },
+  "tests": {
+    "focused": {
+      "passed": 1,
+      "seconds": 4.06
+    },
+    "regression": {
+      "passed": 30,
+      "deselected": 1,
+      "seconds": 157.22,
+      "deselected_reason": "already completed focused case"
+    },
+    "warnings": [
+      "AnyIO BlockingPortal deprecated",
+      "Pydantic Field(exclude=True) has no effect in this usage"
+    ],
+    "full_backend_suite": false
+  },
+  "monitors": {
+    "baseline": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 16.877511453996703,
+      "workspace_min_free": 1164247040,
+      "tmp_sampled_total_growth_peak": 69632,
+      "min_memory_headroom": 6022717440,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "/tmp/ag-unique-profile-sq4hxypf/profile_scene.py",
+        "/tmp/ag-unique-profile-sq4hxypf/baseline-profile"
+      ]
+    },
+    "api-before": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 59.80086806599866,
+      "workspace_min_free": 1164234752,
+      "tmp_sampled_total_growth_peak": 14434304,
+      "min_memory_headroom": 5958062080,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "/tmp/ag-unique-profile-sq4hxypf/api_probe.py",
+        "/tmp/ag-unique-profile-sq4hxypf/api-before-scene"
+      ]
+    },
+    "api-after": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 15.971275413998228,
+      "workspace_min_free": 1164218368,
+      "tmp_sampled_total_growth_peak": 24961024,
+      "min_memory_headroom": 5949988864,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "/tmp/ag-unique-profile-sq4hxypf/api_probe.py",
+        "/tmp/ag-unique-profile-sq4hxypf/api-after-scene"
+      ]
+    },
+    "focused": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 6.042558929999359,
+      "workspace_min_free": 1164201984,
+      "tmp_sampled_total_growth_peak": 29552640,
+      "min_memory_headroom": 6023069696,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_shadow_unique_packed.py::test_batched_reads_preserve_reference_budget_and_reject_changes",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-unique-profile-sq4hxypf/focused-cases"
+      ]
+    },
+    "regression": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 159.1343902150038,
+      "workspace_min_free": 1164181504,
+      "tmp_sampled_total_growth_peak": 143859712,
+      "min_memory_headroom": 5796061184,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "tests/test_shadow_unique_packed.py",
+        "-k",
+        "not batched_reads_preserve",
+        "tests/test_shadow_unique_inputs.py::test_actual_api_gap_concurrency_reports_and_export",
+        "tests/test_shadow_unique_inputs.py::test_current_source_withdrawal_at_publication_rejects",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-unique-profile-sq4hxypf/regression-cases"
+      ]
+    },
+    "after-static": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 16.582972629003052,
+      "workspace_min_free": 1164193792,
+      "tmp_sampled_total_growth_peak": 42876928,
+      "min_memory_headroom": 5840175104,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "/tmp/ag-unique-profile-sq4hxypf/profile_scene.py",
+        "/tmp/ag-unique-profile-sq4hxypf/after-profile"
+      ]
+    }
+  },
+  "resources": {
+    "workspace_min": 1164181504,
+    "tmp_sampled_growth_peak": 143859712,
+    "minimum_memory_headroom": 5796061184
+  },
+  "scripts": {
+    "/tmp/ag-unique-profile-sq4hxypf/run.py": "f51622dc0bebb65e7ba19c8b93a34b41fd939a2e4c1341e58b833136d9ea0cb1",
+    "/tmp/ag-unique-profile-sq4hxypf/profile_scene.py": "16cffa21927aa07c63e1e73719f49589b04667e5cb3155a2decde0ddf533edbd",
+    "/tmp/ag-unique-profile-sq4hxypf/api_probe.py": "edb5a26faef440a0c15d38e7543690d7345cf6105a96b095143fe5153c7cf12b"
+  },
+  "real_forward_days": 0,
+  "windows_native": false,
+  "browser": false,
+  "network_data": false,
+  "trading": false
+}
