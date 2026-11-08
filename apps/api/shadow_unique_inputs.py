@@ -273,17 +273,22 @@ def commit(c, run, ref, sha):
 def _public(c, row, data, *, _archive=None, budget=None):
     archive = _archive or sys.modules[__name__]
     require(row['status'] in chain.TERMINAL, 'UNCOMMITTED')
-    public = data.get('result')
+    from .shadow_runtime import strategy
+    from . import shadow_segmented_result as segments
+    s=strategy(c,row['strategy_id'],hydrate=False)
+    segmented=segments.enabled(s)
+    public = inputs.public_result(segments.load(c,s,row,budget=budget)) if segmented else data.get('result')
     # A valid optional CAS audit copy cannot replace a missing inline authority.
     # Reject structural corruption before the synthetic-result field checks.
-    require(type(public) is dict, 'RESULT_TYPE'); inputs.encode(public)
+    require(type(public) is dict, 'RESULT_TYPE')
+    if not segmented:
+        require('result_ref' not in data,'RESULT_MODE');inputs.encode(public)
     from .shadow_admission import require_synthetic_result
     require_synthetic_result(public)
     require(public.get('mode') == 'BACKFILL' and public.get('business_date') == row['trade_date'], 'RESULT')
     archive.verify_commit(c, row['id'], data['decision_input_ref'], digest(public))
     from . import shadow_result_archive
-    from .shadow_runtime import strategy
-    shadow_result_archive.verify(c,strategy(c,row['strategy_id']),row,budget=budget)
+    shadow_result_archive.verify(c,s,row,budget=budget)
     return public
 
 

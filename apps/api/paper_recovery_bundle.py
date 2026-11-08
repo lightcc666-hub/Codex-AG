@@ -42,6 +42,9 @@ def export_bundle(var_dir, strategy_id):
     with sqlite3.connect(path.as_uri()+'?mode=ro', uri=True) as c:
         c.row_factory = sqlite3.Row
         c.execute('BEGIN')
+        strategy = runtime.strategy(c, strategy_id, hydrate=False)
+        from . import shadow_segmented_result
+        require(not shadow_segmented_result.enabled(strategy), 'SEGMENTED_RESULT_EXPORT_UNSUPPORTED')
         strategy = runtime.strategy(c, strategy_id)
         account = runtime.account(c, strategy['account_id'])
         require(account['content']['mode'] in ('SYNTHETIC_SHADOW', 'BACKFILL'), 'SYNTHETIC_ACCOUNT_REQUIRED')
@@ -64,7 +67,7 @@ def export_bundle(var_dir, strategy_id):
                 unreplayed.append({'run_id': stored['id'], 'business_date': stored['trade_date'],
                                    'status': stored['status']})
                 continue
-            row = runtime._public_run(stored)
+            row = runtime._public_run(c,stored)
             result = row['result']
             require(len(commits) == 1 and commits[0]['result_sha256'] == digest(result), 'DAILY_COMMIT_BINDING_MISMATCH')
             require(result['business_date'] == stored['trade_date'], 'DAILY_DATE_MISMATCH')

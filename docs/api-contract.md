@@ -140,3 +140,11 @@ GET/POST `/api/v1/research-reports/{id}/monthly-reviews` 仅固定月报。POST�
 `POST /api/v1/shadow-strategies` 新增 `compute_mode=SUBPROCESS_PRESTATE_V1`，仅允许受管 Linux、新合成 BACKFILL 账户，固定搭配 `input_capture=FROZEN_UNIQUE_PACKED_V1`、`compute_transport=JSON_V1`，`input_lineage/packed_archive_check/result_archive_check=OFF`。默认及现有界面选项不变，既有身份、owner 权限、幂等键、来源与代码身份检查继续执行。
 
 API 核验完整父结果后为实际独立 worker 生成绑定投影，发表前在原账本事务重新核验；worker 不宣称自行读取完整父结果。完整输入档案与输出仍受原 2 MiB 限制，共用原全库 64 次/16 MiB 档案池。正常缺日、报告和已完成任务的新进程查询/续跑可用；新模式无 SESSION 或显式重试授权，未知 RUNNING 保持阻断。未验收受管 500 日历史/60 次运行，650 日已知拒绝保留，真实日增量为零。配置说明与精确证据见 [阶段结果](continuation/managed-prestate-worker-20261108/RESULT.md)。
+
+### 合成分段权威结果（2026-11-08，独立显式格式）
+
+策略新增 `result_storage=INLINE_V1|SEGMENTED_RESULT_V1`，默认 `INLINE_V1` 保留上节完整输出限制。显式分段格式只允许新 Linux 受管合成 BACKFILL 账户、`SUBPROCESS_PRESTATE_V1`、`FROZEN_UNIQUE_PACKED_V1`、`JSON_V1`，所有 lineage/audit 选项为 OFF。旧账户不迁移，SESSION、显式重试和旧恢复包导出拒绝。
+
+新结果独立限 24×128 KiB、总 3 MiB、清单 16 KiB；worker/监督者/host 完整重建并核验绑定、规范原字节及摘要。结果块/清单/引用与原日账本同事务发表，日记录与策略 head 只保存权威引用。详情/列表/health/报告/缓存按持久策略分派，缺段、损坏、降级或身份不符均拒绝，响应缓存不成为替代权威。容量接口 v6 的 `segmented_result` 计入原共享 64 次/16 MiB，另限64份/8 MiB。
+
+**完整输入仍限 2 MiB**：大结果能够保存和查看，不代表下一日可继续。650 日拒绝及未知恢复阻断保留；真实日增量为0，未验收受管60次或Windows/浏览器。图形界面尚无新选择。实际范围和证据见 [分段结果阶段](continuation/managed-segmented-result-20261108/RESULT.md)。

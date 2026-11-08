@@ -492,7 +492,10 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
     payload, envelope = for_run(c, s, live, **({'admission_var':admission_var} if bounded else {}))
     from . import shadow_prestate_compute as prestate
     if prestate.selected(s['content']['config']):prestate.verify_publication(s,live,payload,envelope)
-    if unique_mode:encode(result)  # Complete output, including both histories, before any commit.
+    from . import shadow_segmented_result as segments
+    segmented=segments.enabled(s)
+    if segmented:segments.encode(result)
+    elif unique_mode:encode(result)  # Complete output, including both histories, before any commit.
     elif bounded:check_publication(result)
     previous = payload['previous']
     old_ledger = previous['canonical_ledger'] if previous else []
@@ -528,6 +531,7 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
     from . import shadow_packed_inputs as packed
     if unique_mode:
         archive.commit(c,live['id'],ref,digest(public_result(result)))
+        if segmented:return segments.store(c,s,live,result)
         from . import shadow_result_archive
         shadow_result_archive.store(c,s,live,result)
         return
@@ -550,7 +554,9 @@ def verify_existing(c, s, row):
         from . import shadow_packed_inputs as packed,shadow_unique_inputs as unique
         archive=unique_archive(s['content']['config'])
         if archive is not None:
-            archive.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
+            from . import shadow_segmented_result as segments
+            public=public_result(segments.load(c,s,row)) if segments.enabled(s) else data.get('result')
+            archive.verify_commit(c,row['id'],data['decision_input_ref'],digest(public))
             return
         if s['content']['config']['input_capture']==packed.CONTRACT:
             packed.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
@@ -565,19 +571,33 @@ def verify_existing(c, s, row):
 
 def verify_cached_run(var, cached):
     """A transport replay is only an old response, but must not hide missing evidence."""
-    if not isinstance(cached, dict) or not cached.get('decision_input_ref'):
-        return
+    if not isinstance(cached, dict):return
+    if not cached.get('id'):
+        if cached.get('result') is not None or cached.get('result_ref') is not None:reject('MISSING')
+        return  # Error/disabled responses carry no daily result authority.
     from .shadow_runtime import strategy
     with database(var) as c:
         row = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?', (cached.get('id'),)).fetchone()
         if row is None:
-            reject('MISSING')
+            if cached.get('decision_input_ref') or cached.get('result_ref') or cached.get('result') is not None:reject('MISSING')
+            return
         s = strategy(c, row['strategy_id'])
         if not enabled(s):
-            reject('CONTRACT')
+            if cached.get('decision_input_ref') or cached.get('result_ref'):reject('CONTRACT')
+            return
         verify_existing(c, s, row)
+        from . import shadow_segmented_result as segments
+        if segments.enabled(s) and row['status'] in ('COMPLETED','RECONCILED_MISSING'):
+            from .shadow_runtime import _public_run
+            stored=json.loads(row['content'])
+            segments.require(type(cached.get('fence')) is int,'CACHED_SCOPE')
+            segments.require(encode(cached.get('result_ref')) == encode(stored.get('result_ref')),'CACHED_REFERENCE')
+            segments.require(digest(cached.get('result')) == stored['result_ref']['public_sha256'],'CACHED_RESULT')
+            # A valid result hash alone cannot vouch for forged outer provenance,
+            # run identity or status in the derived response cache.
+            segments.require(digest(cached) == digest(_public_run(c,row)),'CACHED_RECORD')
         if (cached.get('fence') != row['fence']
-                or cached['decision_input_ref'] != json.loads(row['content']).get('decision_input_ref')):
+                or cached.get('decision_input_ref') != json.loads(row['content']).get('decision_input_ref')):
             reject('BINDING')
 
 

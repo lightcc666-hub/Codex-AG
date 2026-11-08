@@ -12,7 +12,7 @@ from .portfolio_engine import cents,money,aware,AccountSnapshot,ExitPolicy
 from .walkforward_portfolio_engine import SchedulePolicy
 from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
 from .shadow_admission import admit_snapshot, admit_snapshots, require_synthetic_account, require_synthetic_result
-from . import shadow_inputs,shadow_parent_chain,shadow_unique_inputs,shadow_unique_packed
+from . import shadow_inputs,shadow_parent_chain,shadow_unique_inputs,shadow_unique_packed,shadow_segmented_result
 
 router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
 TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED','RECONCILED_MISSING'}
@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','shadow_segmented_result.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -71,20 +71,28 @@ def account(c,identifier):
     content=json.loads(row['content']);require_synthetic_account(content)
     return {**dict(row),'content':content}
 
-def strategy(c,identifier):
+def strategy(c,identifier,*,hydrate=True):
     row=c.execute('SELECT * FROM shadow_strategies WHERE id=?',(identifier,)).fetchone()
     if row is None:fail('SHADOW_STRATEGY_NOT_FOUND','冻结影子策略不存在',404)
     obj={**dict(row),'content':json.loads(row['content']),'state':json.loads(row['state']) if row['state'] else None}
     if digest(obj['content'])!=obj['sha']:fail('SHADOW_STRATEGY_INTEGRITY','冻结策略摘要不一致')
+    if hydrate:obj['state']=shadow_segmented_result.hydrate_state(c,obj)
     return obj
 
 def _public_strategy(s):return {k:v for k,v in s.items() if k!='state'}
-def _public_run(row):return {**json.loads(row['content']),'completion_state':row['status'],'status':row['status'],'fence':row['fence'],'lease_until':row['lease_until']}
+def _public_run(c,row):
+    data=json.loads(row['content']);s=strategy(c,row['strategy_id'],hydrate=False)
+    if shadow_segmented_result.enabled(s):
+        if row['status'] in ('COMPLETED','RECONCILED_MISSING'):
+            data={**data,'result':shadow_inputs.public_result(shadow_segmented_result.load(c,s,row))}
+        else:shadow_segmented_result.require('result_ref' not in data and 'result' not in data,'UNCOMMITTED_REFERENCE')
+    else:shadow_segmented_result.require('result_ref' not in data,'RESULT_MODE')
+    return {**data,'completion_state':row['status'],'status':row['status'],'fence':row['fence'],'lease_until':row['lease_until']}
 def save_run(c,row,data,status,*,bounded_parent=False):
     data.update(completion_state=status,status=status,updated_at=stamp())
     if bounded_parent:shadow_parent_chain.check_record(data)
     c.execute('UPDATE shadow_daily_runs SET content=?,status=? WHERE id=?',(json.dumps(data),status,row['id']))
-    return _public_run(c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
+    return _public_run(c,c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
 
 def current_guard(var,s):
     shadow_inputs.require_session_owner(var,s)
@@ -128,6 +136,7 @@ class StrategyInput(Strict):
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1','FROZEN_UNIQUE_PACKED_V1']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     result_archive_check:Literal['OFF','CAS_RESULT_AUDIT_V1']='OFF'
+    result_storage:Literal['INLINE_V1','SEGMENTED_RESULT_V1']='INLINE_V1'
     action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
@@ -145,6 +154,9 @@ class StrategyInput(Strict):
     def capture_mode(self):
         from .shadow_compute_wire import selected
         from . import shadow_prestate_compute as prestate
+        if self.result_storage!=shadow_segmented_result.INLINE:
+            if self.compute_mode!=prestate.MODE or self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_transport!='JSON_V1' or any(x!='OFF' for x in (self.input_lineage,self.packed_archive_check,self.result_archive_check)):
+                raise ValueError('分段权威结果仅支持显式紧凑前态worker合成模式；不支持持续监督、重试或旧结果副本混用')
         if prestate.selected(self.model_dump()) and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF' or self.result_archive_check!='OFF'):
             raise ValueError('紧凑前态worker首阶段仅支持受管Linux合成补算和压缩唯一档案；旧完整输入/输出限额仍有效，无持续监督或重试授权')
         if self.result_archive_check!='OFF' and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_mode!='IN_PROCESS'):
@@ -250,6 +262,7 @@ def create_strategy(body:StrategyInput,request:Request):
             else:(shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
             if body.input_capture==shadow_unique_inputs.CONTRACT and body.compute_mode=='SESSION_SYNTHETIC':
                 shadow_unique_inputs.retry_schema(c,create=True)
+            if shadow_segmented_result.enabled(candidate):shadow_segmented_result.schema(c,create=True)
             if body.result_archive_check!='OFF':
                 from . import shadow_result_archive
                 shadow_result_archive.enabled(candidate)
@@ -493,7 +506,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
         existing=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(identifier,day)).fetchone()
         if existing is not None:shadow_inputs.verify_existing(c,s,existing)
         if day<=prior['session_date']:
-            if existing and existing['status'] in ('COMPLETED','RECONCILED_MISSING'):return _public_run(existing)
+            if existing and existing['status'] in ('COMPLETED','RECONCILED_MISSING'):return _public_run(c,existing)
             fail('SHADOW_RECOVERY_PREFIX_CONFLICT','历史状态与日记录不一致，禁止覆盖')
         next_day=next((d for d in s['content']['scheduled_sessions'] if d>prior['session_date']),None)
         if next_day!=day:fail('SHADOW_RECOVERY_ORDER','必须逐个交易会话按序恢复')
@@ -531,13 +544,15 @@ def recover_gap_day(var,identifier,day,actor,reason):
             if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','恢复期间账户状态变化，保留原任务身份后重试')
             require_synthetic_result(result)
             if result['reconciliation']['status']!='EXACT':fail('SHADOW_RECOVERY_RECONCILIATION_FAILED','缺失日账务未精确对账，不得继续')
-            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,operation='gap',**shadow_inputs.admission_context(latest,var))
+            result_ref=shadow_inputs.link(c,latest,live,result,operation='gap',**shadow_inputs.admission_context(latest,var)) if shadow_inputs.enabled(latest) else None
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
+            state=shadow_segmented_result.persist_state(latest,state,result_ref)
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
             bounded_parent=shadow_inputs.unique_archive(latest['content']['config']) is not None or shadow_parent_chain.enabled(latest)
             publication=dict(data) if bounded_parent else data
             publication.update(result=public,reconciliation=result['reconciliation'],recovered_at=finished.isoformat(),completed_at=finished.isoformat(),
                         actual_decision_at=None,decision_id=None,target_id=None,execution_session=None,late_reason='MISSING_SESSION_RECONCILED_WITHOUT_MARKET_REPLAY')
+            if result_ref is not None:publication.pop('result');publication['result_ref']=result_ref
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier))
             c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],))
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
@@ -605,7 +620,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
         if _retry is not None:shadow_retry.verify_authorized(_retry,c,identifier,requested)
         elif existing:
             shadow_inputs.verify_existing(c,entry,existing)
-            if existing['strategy_id']==identifier and existing['trade_date']==requested:return _public_run(existing)
+            if existing['strategy_id']==identifier and existing['trade_date']==requested:return _public_run(c,existing)
             fail('SHADOW_RUN_UNRESOLVED','先前任务尚未确认结束；超时不允许新日接管')
         if entry_account['content']['mode']=='SYNTHETIC_SHADOW' and requested!=today:fail('SHADOW_NO_BACKDATING','当天影子只处理服务器当前业务日')
         if not entry['content']['config']['daily_schedule']['start_date']<=requested<=entry['content']['config']['daily_schedule']['end_date']:fail('SHADOW_DAY_OUTSIDE_SCHEDULE','日期不在冻结日程内')
@@ -620,7 +635,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
         existing=unresolved_run(c,identifier)
         if existing and _retry is None:
             shadow_inputs.verify_existing(c,s,existing)
-            if existing['strategy_id']==identifier and existing['trade_date']==day:return _public_run(existing)
+            if existing['strategy_id']==identifier and existing['trade_date']==day:return _public_run(c,existing)
             fail('SHADOW_RUN_UNRESOLVED','先前任务尚未确认结束')
         if a['paused'] and s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' and shadow_inputs.enabled(s):
             # A new PAUSED placeholder appends an event without a supervisor
@@ -629,11 +644,11 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             completed=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(identifier,day)).fetchone()
             if completed is not None and completed['status'] in TERMINAL:
                 shadow_inputs.verify_existing(c,s,completed)
-                return _public_run(completed)
+                return _public_run(c,completed)
             fail('SHADOW_SESSION_PAUSED','合成账户已暂停；未创建日任务。请明确恢复账户，或使用缺日核对入口')
         row=make_run(c,a,s,day);data=json.loads(row['content'])
         shadow_inputs.verify_existing(c,s,row)
-        if row['status'] in TERMINAL:return _public_run(row)
+        if row['status'] in TERMINAL:return _public_run(c,row)
         if shadow_inputs.enabled(s) and row['fence']>0 and shadow_inputs.operation_of(row)!='advance':
             shadow_inputs.reject('OPERATION_CHANGE')
         if data.get('retry_authorization') and _retry is None:fail('SHADOW_RETRY_AUTHORIZATION_UNAVAILABLE','已消费重试授权不能由普通请求重新使用')
@@ -731,13 +746,15 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             # the pre-compute check cannot authorize a later governance change.
             _active_sources(c,var,latest)
             require_synthetic_result(result)
-            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,**shadow_inputs.admission_context(latest,var))
+            result_ref=shadow_inputs.link(c,latest,live,result,**shadow_inputs.admission_context(latest,var)) if shadow_inputs.enabled(latest) else None
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
+            state=shadow_segmented_result.persist_state(latest,state,result_ref)
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
             bounded_parent=shadow_inputs.unique_archive(latest['content']['config']) is not None or shadow_parent_chain.enabled(latest)
             publication=dict(data) if bounded_parent else data
             publication.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
+            if result_ref is not None:publication.pop('result');publication['result_ref']=result_ref
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
             committed=save_run(c,dict(live),publication,'COMPLETED',**({'bounded_parent':True} if bounded_parent else {}))
         checkpoint_session(var,s,row['id'])
@@ -780,7 +797,7 @@ def check_history(c,identifier):
         if row['status'] not in ('COMPLETED','RECONCILED_MISSING'):
             if row['id'] in committed:fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日状态被改写')
             continue
-        value=json.loads(row['content']);result=value.get('result')
+        value=_public_run(c,row);result=value.get('result')
         if not isinstance(result,dict):fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日结果缺失')
         require_synthetic_result(result)
         if (value.get('synthetic') is not True or value.get('real_forward_verified') is not False
@@ -813,7 +830,7 @@ def list_runs(request:Request,strategy_version:str|None=None):
     with database(request.app.state.var_dir) as c:
         rows=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(strategy_version,)).fetchall() if strategy_version else c.execute('SELECT * FROM shadow_daily_runs ORDER BY trade_date,id').fetchall()
         for row in rows:shadow_inputs.verify_existing(c,strategy(c,row['strategy_id']),row)
-        return {'items':[_public_run(row) for row in rows]}
+        return {'items':[_public_run(c,row) for row in rows]}
 @router.get('/daily-runs/{identifier}')
 @router.get('/shadow-runs/{identifier}')
 def get_run(identifier:str,request:Request):
@@ -821,7 +838,7 @@ def get_run(identifier:str,request:Request):
         row=c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
         if row is None:fail('SHADOW_RUN_NOT_FOUND','日运行不存在',404)
         shadow_inputs.verify_existing(c,strategy(c,row['strategy_id']),row)
-        return _public_run(row)
+        return _public_run(c,row)
 
 
 @router.post('/shadow-accounts/{identifier}/pause')
@@ -907,7 +924,7 @@ def change_report_policy(identifier:str,body:PolicyChange,request:Request):
         return _public_strategy(strategy(c,identifier))
 
 def _records(c,identifier):
-    s=strategy(c,identifier);records=[_public_run(row) for row in c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(identifier,))]
+    s=strategy(c,identifier);records=[_public_run(c,row) for row in c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(identifier,))]
     audits=[{**dict(r),'data':json.loads(r['data'])} for r in c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq',(s['account_id'],))]
     for record in records:
         cutoff=record.get('completed_at') or record.get('updated_at') or record['created_at']
@@ -930,6 +947,7 @@ def _store_report(c,kind,content):
         content={**content,'frozen_input_contract':shadow_packed_inputs.CONTRACT}
     from . import shadow_result_archive
     if shadow_result_archive.enabled(s):content={**content,'result_archive_contract':shadow_result_archive.CONTRACT}
+    if shadow_segmented_result.enabled(s):content={**content,'result_storage_contract':shadow_segmented_result.CONTRACT}
     identifier=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]
     c.execute('INSERT OR IGNORE INTO shadow_report_objects VALUES(?,?,?,?)',(identifier,kind,json.dumps(content),stamp()))
     return _read_report(c,identifier,kind)
@@ -968,6 +986,11 @@ def _read_report(c,identifier,kind):
     if not row:fail('SHADOW_REPORT_NOT_FOUND','报告不存在',404)
     content=json.loads(row['content'])
     if identifier!=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]:fail('SHADOW_REPORT_INTEGRITY','报告摘要不一致')
+    saved_strategy=strategy(c,content['strategy_version'],hydrate=False)
+    if shadow_segmented_result.enabled(saved_strategy):
+        shadow_segmented_result.require(content.get('result_storage_contract')==shadow_segmented_result.CONTRACT
+                                        and 'frozen_input_contract' in content,'REPORT_CONTRACT')
+    else:shadow_segmented_result.require('result_storage_contract' not in content,'REPORT_MODE')
     from . import shadow_packed_audit,shadow_result_archive
     if 'result_archive_contract' in content:
         shadow_result_archive.require('frozen_input_contract' in content,'REPORT_CONTRACT')
@@ -979,6 +1002,9 @@ def _read_report(c,identifier,kind):
     if 'frozen_input_contract' in content:
         from . import shadow_packed_inputs
         s=strategy(c,content['strategy_version'])
+        if shadow_segmented_result.enabled(s):
+            shadow_segmented_result.require(content.get('result_storage_contract')==shadow_segmented_result.CONTRACT,'REPORT_CONTRACT')
+        else:shadow_segmented_result.require('result_storage_contract' not in content,'REPORT_MODE')
         if shadow_result_archive.enabled(s):
             shadow_result_archive.require(content.get('result_archive_contract')==shadow_result_archive.CONTRACT,'REPORT_CONTRACT')
         else:shadow_result_archive.require('result_archive_contract' not in content,'REPORT_MODE')
@@ -993,11 +1019,12 @@ def _read_report(c,identifier,kind):
     return {'id':identifier,'kind':kind,'content':content,'content_sha256':digest(content),'generated_at':row['created_at']}
 
 def verify_cached_packed_report(var,cached):
-    if not isinstance(cached,dict) or not cached.get('id') or not isinstance(cached.get('content'),dict):return
-    if 'packed_archive_contract' not in cached['content'] and 'frozen_input_contract' not in cached['content']:return
+    if not isinstance(cached,dict) or not isinstance(cached.get('content'),dict):return
+    if not isinstance(cached.get('id'),str) or cached.get('kind') not in ('REPORT','REVIEW'):
+        fail('SHADOW_REPORT_INTEGRITY','缓存报告身份缺失')
     with database(var) as c:
         actual=_read_report(c,cached['id'],cached['kind'])
-        if actual!=cached:fail('SHADOW_REPORT_INTEGRITY','缓存报告与已保存双存证据不一致')
+        if digest(actual)!=digest(cached):fail('SHADOW_REPORT_INTEGRITY','缓存报告与已保存证据不一致')
 @router.get('/shadow-reports')
 def report_list(request:Request):
     with database(request.app.state.var_dir) as c:return {'items':[_read_report(c,r[0],'REPORT') for r in c.execute("SELECT id FROM shadow_report_objects WHERE kind='REPORT' ORDER BY created_at")]}
@@ -1054,6 +1081,7 @@ async def stop_scheduler(app):
 
 @router.get('/shadow-runs/{identifier}/recovery-preview')
 def recovery_preview(identifier:str,request:Request):
+    reject_segmented_recovery(request.app.state.var_dir,identifier)
     from .shadow_sessions import get
     from . import shadow_retry
     try:session=get(request.app.state.var_dir,identifier)
@@ -1070,8 +1098,16 @@ class RetryInput(Control):
 
 @router.post('/shadow-runs/{identifier}/retry')
 def retry_synthetic_run(identifier:str,body:RetryInput,request:Request):
+    reject_segmented_recovery(request.app.state.var_dir,identifier)
     from .shadow_retry import execute
     return execute(request.app.state.var_dir,identifier,body.expected_preview_sha256,body.reason,request.state.actor)
+
+
+def reject_segmented_recovery(var,identifier):
+    with database(var) as c:
+        row=c.execute('SELECT strategy_id FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
+        if row is not None:
+            shadow_segmented_result.require(not shadow_segmented_result.enabled(strategy(c,row[0],hydrate=False)),'RECOVERY_UNSUPPORTED')
 
 
 @router.get('/shadow-runs/{identifier}/supervisor')

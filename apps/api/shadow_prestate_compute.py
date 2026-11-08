@@ -48,6 +48,8 @@ def require_mode(s):
             and cfg.get('compute_transport', 'JSON_V1') == 'JSON_V1'
             and all(cfg.get(k, 'OFF') == 'OFF' for k in ('input_lineage', 'packed_archive_check', 'result_archive_check'))
             and s['content'].get('synthetic') is True and s['content'].get('account_mode') == 'BACKFILL', 'MODE')
+    from . import shadow_segmented_result as segments
+    segments.enabled(s)  # also reject unknown or incompatible result formats
 
 
 def code_check():
@@ -106,6 +108,11 @@ def prepare(s, row, fence, data, operation, payload, envelope):
                    'full_parent_state_sha256':full['state_sha256'] if full else None,
                    'parent_commit':copy.deepcopy(parent), 'projection_sha256':digest(prior),
                    'session_date':payload['session_date'], 'authority':NOTICE}}
+    from . import shadow_segmented_result as segments
+    if segments.enabled(s):
+        binding.update(result_contract=segments.CONTRACT,result_context={
+            'frozen_sha256':digest(payload['frozen']),
+            'frozen_account_sha256':digest(payload['frozen']['account'])})
     validate(result, binding, operation)
     return result, binding
 
@@ -113,7 +120,9 @@ def prepare(s, row, fence, data, operation, payload, envelope):
 def validate(payload, binding, operation):
     """No DB authority here. Check exactly what READY/GO binds, before compute."""
     code_check()
-    require(type(binding) is dict and set(binding) == BINDING_KEYS, 'BINDING_KEYS')
+    from . import shadow_segmented_result as segments
+    extra={'result_contract','result_context'} if segments.wire_selected(binding) else set()
+    require(type(binding) is dict and set(binding) == BINDING_KEYS | extra, 'BINDING_KEYS')
     meta = binding['prestate']
     require(type(meta) is dict and set(meta) == META_KEYS and meta['contract'] == CONTRACT and meta['authority'] == NOTICE, 'CONTRACT')
     require(operation in ('advance', 'gap') and binding['input_operation'] == operation
@@ -124,6 +133,10 @@ def validate(payload, binding, operation):
             and is_sha(meta['original_call_sha256']) and is_sha(meta['projection_sha256'])
             and binding['decision_input_ref'] == 'suip1_' + binding['unique_document_sha256'], 'IDENTITY')
     require(type(payload) is dict and set(payload) == compact_keys(operation) | set(ALIASES), 'INPUT_FIELDS')
+    if extra:
+        require(inputs.encode(binding['result_context']) == inputs.encode({
+            'frozen_sha256':digest(payload['frozen']),
+            'frozen_account_sha256':digest(payload['frozen']['account'])}), 'RESULT_CONTEXT')
     body = {k:v for k,v in payload.items() if k not in ALIASES}
     # Identity metadata counts toward the same 2MiB/nodes/depth limit. Alias
     # arguments are compared separately, bounded by their individually encoded

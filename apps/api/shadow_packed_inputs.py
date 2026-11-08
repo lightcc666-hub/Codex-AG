@@ -100,10 +100,12 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
         proposed_sessions=proposed_sessions if proposed_contract==unique.CONTRACT else 0,consuming_run=consuming_run)
     fourth=compressed.capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==compressed.CONTRACT else 0,consuming_run=consuming_run)
-    from . import shadow_result_archive
+    from . import shadow_result_archive,shadow_segmented_result
     result_audit=shadow_result_archive.capacity(c)
+    segmented_result=shadow_segmented_result.capacity(c)
     count=sum(v['used_bindings'] for v in (first,second,third,fourth));pending=sum(v['pending_first_attempts'] for v in (first,second,third,fourth))
     charged=first['used_content_bytes']+second['charged_content_bytes']+third['charged_content_bytes']+fourth['charged_content_bytes']+result_audit['charged_content_bytes']
+    charged+=segmented_result['charged_content_bytes']
     max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS,unique.MAX_BINDINGS,compressed.MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES,unique.MAX_STORED_BYTES,compressed.MAX_STORED_BYTES)
     value={'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
         'max_bindings':max_count,'used_bindings':count,'pending_first_attempts':pending,
@@ -121,6 +123,9 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
     if result_audit['archive_schema']=='PRESENT':
         value.update(result_audit=result_audit,schema_version='shadow-primary-capacity-v5',
             notice=value['notice']+' 结果CAS核验副本所有列额外计入共享16MiB，另限64条/8MiB，不额外消耗主档次数、不替代完整结果或授予恢复。')
+    if segmented_result['archive_schema']=='PRESENT':
+        value.update(segmented_result=segmented_result,schema_version='shadow-primary-capacity-v6',
+            notice='四种冻结主档与分段权威结果共用64次/16MiB；分段结果另限64份/8MiB，完整输出最多24×128KiB。原完整输入仍限2MiB。仅API显式选择的受管Linux合成模式，无持续恢复授权，不代表60日通过；逻辑额度不是物理磁盘限额。')
     return value
 
 

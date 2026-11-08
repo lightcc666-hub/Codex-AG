@@ -111,6 +111,10 @@ def validate_unique_input(payload,binding,operation):
 
 
 def validate_unique_output(result,binding):
+    from apps.api import shadow_segmented_result as segments
+    if segments.wire_selected(binding):
+        segments.encode(result);segments.checked_result(result)
+        return
     if binding.get('input_capture')=='FROZEN_UNIQUE_V1' or 'prestate' in binding:
         from apps.api.shadow_inputs import encode
         encode(result)  # Complete result, including histories, before IPC/publication.
@@ -192,6 +196,12 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None,tran
             _session.failure_receipt=receipt;_session.state='FAILED_CLEAN'
             evidence['clean_failure']=receipt
             raise CleanComputeFailure(evidence)
+        from apps.api import shadow_segmented_result as segments
+        result_key='result_segments' if segments.wire_selected(binding) else 'result'
+        if set(response)!={'state','protocol','request_sha256','binding',result_key,'result_sha256'}:
+            raise ValueError('COMPUTE_RESULT_FORMAT')
+        if result_key=='result_segments':
+            response['result']=segments.unpack(response.pop(result_key),binding)
         if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
                 response['state']!='RESULT' or response['protocol']!=protocol or
                 response['request_sha256']!=request_sha or response['binding']!=binding or
@@ -248,7 +258,9 @@ def worker():
     try:
         result=functions[request['operation']](**payload)
         validate_unique_output(result,request['binding'])
-        response={'state':'RESULT','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
+        from apps.api import shadow_segmented_result as segments
+        body={'result_segments':segments.pack(result,request['binding'])} if segments.wire_selected(request['binding']) else {'result':result}
+        response={'state':'RESULT','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],**body,'result_sha256':sha(result)}
     except Exception as exc:
         response={'state':'COMPUTATION_FAILED','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'failure_kind':type(exc).__name__}
     print(encoded(response).decode(),flush=True)
@@ -302,7 +314,10 @@ def supervised_worker(*,persistent=False):
     response={'state':'ERROR' if failure else 'RESULT','protocol':protocol,'request_sha256':request_sha,
               'binding':request['binding'],'process_scope':cleanup}
     if failure:response['failure_kind']=failure
-    else:response.update(result=result,result_sha256=sha(result))
+    else:
+        from apps.api import shadow_segmented_result as segments
+        body={'result_segments':segments.pack(result,request['binding'])} if segments.wire_selected(request['binding']) else {'result':result}
+        response.update(**body,result_sha256=sha(result))
     if persistent and storage_valid and failure and clean_failure_eligible(request['binding'],cleanup):response['state']='FAILED_CLEAN'
     print(encoded(response).decode(),flush=True)
     if persistent:serve_session(request['binding'],reservation,response,descriptors)
