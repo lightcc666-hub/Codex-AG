@@ -1,0 +1,220 @@
+{
+  "runtime_identity": "4d1790e697ab255f4b630e86a2044ff13c49fbfad4551c78f0c66b79104eb6f6",
+  "source_files": {
+    "apps/api/shadow_inputs.py": "d21403a6e56a56fe3ae00f501bb6b8cef1c0c20ef7010f6b26ad364db5ec8446",
+    "apps/api/shadow_packed_inputs.py": "611cfdd18f7787e1b34ec5fc15bc702272072b46fe4f8029c87d5cb414d37ffd",
+    "apps/api/shadow_runtime.py": "d3ac7ee909cdd12bb927c6204fc29b61144e404b1e321cd335952c74788b3b76",
+    "apps/api/shadow_unique_inputs.py": "be1445d0528b25dcfb9849b020694884da583f1d5c835b2dcbb7f8abe2100342",
+    "tests/test_shadow_unique_inputs.py": "aaefa23610e845b55cb26cfe607c062b2bdc8bdcb2caff2f8fec55a7c47a7b31"
+  },
+  "existing_test_identity_matches": 29,
+  "measurements": {
+    "sessions": [
+      {
+        "old_input_bytes": 1330685,
+        "old_encoder_refused": false,
+        "pre_reservation_arguments_exact": true,
+        "full_result_equal": true,
+        "result_bytes": 1100145,
+        "stored_document_bytes": 1331998
+      },
+      {
+        "old_input_bytes": 2441672,
+        "old_encoder_refused": true,
+        "pre_reservation_arguments_exact": true,
+        "full_result_equal": true,
+        "result_bytes": 1125370,
+        "stored_document_bytes": 1358140
+      },
+      {
+        "old_input_bytes": 2476757,
+        "old_encoder_refused": true,
+        "pre_reservation_arguments_exact": true,
+        "full_result_equal": true,
+        "result_bytes": 1144114,
+        "stored_document_bytes": 1383368
+      }
+    ],
+    "quota": {
+      "schema_version": "shadow-primary-capacity-v3",
+      "scope": "WHOLE_RUNTIME_DATABASE_ALL_PRIMARY",
+      "max_bindings": 64,
+      "used_bindings": 3,
+      "pending_first_attempts": 6,
+      "remaining_bindings": 61,
+      "unallocated_bindings": 55,
+      "plan_binding_shortfall": 0,
+      "max_content_bytes": 16777216,
+      "charged_content_bytes": 4074286,
+      "remaining_content_bytes": 12702930,
+      "v1": {
+        "schema_version": "shadow-input-capacity-v1",
+        "archive_schema": "ABSENT",
+        "scope": "WHOLE_RUNTIME_DATABASE",
+        "max_bindings": 64,
+        "used_bindings": 0,
+        "remaining_bindings": 64,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "unallocated_bindings": 64,
+        "plan_binding_shortfall": 0,
+        "max_content_bytes": 16777216,
+        "used_content_bytes": 0,
+        "blob_content_bytes": 0,
+        "binding_content_bytes": 0,
+        "remaining_content_bytes": 16777216,
+        "max_single_content_bytes": 2097152,
+        "committed_runs": 0,
+        "future_content_bytes": null,
+        "sixty_sessions_verified": false,
+        "real_forward_days": 0,
+        "live_enabled": false,
+        "notice": "全库共享；失败和重试也计次数，待首次会话按冻结交易日历计数。字节仅含去重输入和绑定正文，不含数据库页、索引或WAL。未来输入字节未知，次数可容纳不保证60日可完成；查询不是额度授权，最终写事务仍会核验。"
+      },
+      "packed_v2": {
+        "contract": "FROZEN_PACKED_V2",
+        "archive_schema": "PRESENT",
+        "used_bindings": 0,
+        "charged_content_bytes": 0,
+        "stored_content_bytes": 0,
+        "blocks_bytes": 0,
+        "recipes_bytes": 0,
+        "envelopes_bytes": 0,
+        "reserved_receipt_bytes": 0,
+        "stored_receipt_bytes": 0,
+        "committed_runs": 0,
+        "active_frozen_plans": 1,
+        "pending_first_attempts": 6,
+        "single_input_bytes": 2097152,
+        "real_forward_days": 0
+      },
+      "real_forward_days": 0,
+      "live_enabled": false,
+      "notice": "V1、压缩V2和独立唯一输入共用64次/16MiB；失败尝试和预留结果收据均计费。唯一输入全文含元数据仍限2MiB，原样存储不承诺60日；额度不是磁盘硬限制或恢复授权。",
+      "unique_v1": {
+        "contract": "FROZEN_UNIQUE_V1",
+        "archive_schema": "PRESENT",
+        "used_bindings": 3,
+        "charged_content_bytes": 4074286,
+        "stored_content_bytes": 4074286,
+        "document_bytes": 4073506,
+        "reserved_receipt_bytes": 780,
+        "stored_receipt_bytes": 780,
+        "committed_runs": 3,
+        "active_frozen_plans": 1,
+        "pending_first_attempts": 0,
+        "single_document_bytes": 2097152,
+        "real_forward_days": 0
+      }
+    },
+    "12_symbol_first_day": "REJECTED",
+    "real_days": 0
+  },
+  "tests": {
+    "pilot": {
+      "exit_code": 1,
+      "stop": null,
+      "seconds": 8.477512925997871,
+      "workspace_min_free": 1167319040,
+      "tmp_sampled_total_growth_peak": 5656576,
+      "min_memory_headroom": 6928060416,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_unique_inputs.py::test_actual_api_gap_concurrency_reports_and_export",
+        "--basetemp=/tmp/ag-unique-input-integration-d0sbhzlt/pilot-cases",
+        "-p",
+        "no:cacheprovider",
+        "-q"
+      ]
+    },
+    "main": {
+      "exit_code": 1,
+      "stop": null,
+      "seconds": 69.39734652799962,
+      "workspace_min_free": 1167298560,
+      "tmp_sampled_total_growth_peak": 63770624,
+      "min_memory_headroom": 6730846208,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_unique_inputs.py",
+        "-k",
+        "not changed_persistent",
+        "--basetemp=/tmp/ag-unique-input-integration-d0sbhzlt/main-cases",
+        "-p",
+        "no:cacheprovider",
+        "-q"
+      ]
+    },
+    "corrected": {
+      "exit_code": 1,
+      "stop": null,
+      "seconds": 99.30694484500054,
+      "workspace_min_free": 1167282176,
+      "tmp_sampled_total_growth_peak": 146333696,
+      "min_memory_headroom": 6644461568,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_unique_inputs.py",
+        "--basetemp=/tmp/ag-unique-input-integration-d0sbhzlt/corrected-cases",
+        "-p",
+        "no:cacheprovider",
+        "-q"
+      ]
+    },
+    "strengthened": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 27.82862493200082,
+      "workspace_min_free": 1167265792,
+      "tmp_sampled_total_growth_peak": 170016768,
+      "min_memory_headroom": 6683930624,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_unique_inputs.py",
+        "-k",
+        "large_document or coherently or parent_budgets",
+        "--basetemp=/tmp/ag-unique-input-integration-d0sbhzlt/strengthened-cases",
+        "-p",
+        "no:cacheprovider",
+        "-q"
+      ]
+    },
+    "compatibility": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 131.40558478399907,
+      "workspace_min_free": 1167245312,
+      "tmp_sampled_total_growth_peak": 196595712,
+      "min_memory_headroom": 6553460736,
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_packed_inputs.py::test_actual_exact_input_concurrency_gap_reports_export",
+        "tests/test_shadow_packed_inputs.py::test_both_versions_share_plans_and_last_byte_under_concurrency",
+        "tests/test_shadow_packed_inputs.py::test_shared_last_plan_race_and_unused_version_replacement",
+        "tests/test_shadow_packed_inputs.py::test_two_versions_retry_race_for_last_binding",
+        "tests/test_shadow_frozen_session.py::test_frozen_one_retry_exact_bytes_prefix_and_duplicate",
+        "tests/test_shadow_packed_session.py::test_multiday_pause_gap_resume_retry_exact_bytes_and_reports",
+        "tests/test_shadow_compute_dedup.py::test_actual_bytes_engine_ledger_concurrency_gap_and_report",
+        "--basetemp=/tmp/ag-unique-input-integration-d0sbhzlt/compatibility-cases",
+        "-p",
+        "no:cacheprovider",
+        "-q"
+      ]
+    }
+  }
+}

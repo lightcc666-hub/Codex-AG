@@ -89,30 +89,36 @@ def capacity(c,*,replacing_account=None,proposed_sessions=0,consuming_run=None):
 
 def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_sessions=0,consuming_run=None):
     """One authorizing snapshot in the existing write transaction, never a grant."""
-    from . import shadow_inputs as v1
+    from . import shadow_inputs as v1,shadow_unique_inputs as unique
     require(c.in_transaction,'TRANSACTION_REQUIRED')
-    require(proposed_contract in (None,v1.CONTRACT,CONTRACT),'CONTRACT')
+    require(proposed_contract in (None,v1.CONTRACT,CONTRACT,unique.CONTRACT),'CONTRACT')
     first=v1.capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==v1.CONTRACT else 0,consuming_run=consuming_run)
     second=capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==CONTRACT else 0,consuming_run=consuming_run)
-    count=first['used_bindings']+second['used_bindings'];pending=first['pending_first_attempts']+second['pending_first_attempts']
-    charged=first['used_content_bytes']+second['charged_content_bytes']
-    max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES)
-    return {'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
+    third=unique.capacity(c,replacing_account=replacing_account,
+        proposed_sessions=proposed_sessions if proposed_contract==unique.CONTRACT else 0,consuming_run=consuming_run)
+    count=first['used_bindings']+second['used_bindings']+third['used_bindings'];pending=first['pending_first_attempts']+second['pending_first_attempts']+third['pending_first_attempts']
+    charged=first['used_content_bytes']+second['charged_content_bytes']+third['charged_content_bytes']
+    max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS,unique.MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES,unique.MAX_STORED_BYTES)
+    value={'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
         'max_bindings':max_count,'used_bindings':count,'pending_first_attempts':pending,
         'remaining_bindings':max(0,max_count-count),'unallocated_bindings':max(0,max_count-count-pending),
         'plan_binding_shortfall':max(0,count+pending-max_count),'max_content_bytes':max_bytes,
         'charged_content_bytes':charged,'remaining_content_bytes':max(0,max_bytes-charged),
         'v1':first,'packed_v2':second,'real_forward_days':0,'live_enabled':False,
         'notice':'V1与独立压缩V2主档共用64次/16MiB上限；V2已预留每次结果收据空间，失败尝试不释放。V0双存副本仍另占空间。未来输入未知；次数足够不保证60日。逻辑额度不含页、索引、WAL，不是磁盘硬限额或恢复授权。'}
+    if third['archive_schema']=='PRESENT' or proposed_contract==unique.CONTRACT:
+        value.update(schema_version='shadow-primary-capacity-v3',scope='WHOLE_RUNTIME_DATABASE_ALL_PRIMARY',unique_v1=third,
+            notice='V1、压缩V2和独立唯一输入共用64次/16MiB；失败尝试和预留结果收据均计费。唯一输入全文含元数据仍限2MiB，原样存储不承诺60日；额度不是磁盘硬限制或恢复授权。')
+    return value
 
 
 def require_capacity(c,*,adding_bindings=0,adding_bytes=0,**kwargs):
     value=shared_capacity(c,**kwargs)
     if value['used_bindings']+value['pending_first_attempts']+adding_bindings>value['max_bindings']:
         from fastapi import HTTPException
-        raise HTTPException(409,{'code':'SHADOW_INPUT_SHARED_PLAN_BUDGET','message':'V1与独立压缩V2的主档共用绑定额度；本计划或新增尝试会占用其他待首次会话额度，已阻断且不清理旧记录。请查询共享容量。'})
+        raise HTTPException(409,{'code':'SHADOW_INPUT_SHARED_PLAN_BUDGET','message':'所有已启用冻结主档共用绑定额度；本计划或新增尝试会占用其他待首次会话额度，已阻断且不清理旧记录。请查询共享容量。'})
     if value['charged_content_bytes']+adding_bytes>value['max_content_bytes']:fail('SHARED_BYTE_BUDGET')
     return value
 

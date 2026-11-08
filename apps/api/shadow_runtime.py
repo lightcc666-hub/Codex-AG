@@ -12,7 +12,7 @@ from .portfolio_engine import cents,money,aware,AccountSnapshot,ExitPolicy
 from .walkforward_portfolio_engine import SchedulePolicy
 from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
 from .shadow_admission import admit_snapshot, admit_snapshots, require_synthetic_account, require_synthetic_result
-from . import shadow_inputs,shadow_parent_chain
+from . import shadow_inputs,shadow_parent_chain,shadow_unique_inputs
 
 router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
 TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED','RECONCILED_MISSING'}
@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -125,7 +125,7 @@ class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
     compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1','FROZEN_DEDUP_WIRE_V1']='JSON_V1'
     input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
-    input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2']='NONE'
+    input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     action_timeline:dict|None=None
     account_id:str
@@ -143,6 +143,8 @@ class StrategyInput(Strict):
     @model_validator(mode='after')
     def capture_mode(self):
         from .shadow_compute_wire import selected
+        if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode!='IN_PROCESS' or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
+            raise ValueError('独立唯一输入首阶段仅支持受管Linux进程内合成补算，不支持旧传输、持续监督或恢复混用')
         packed_wire=selected(self.model_dump())
         if self.input_lineage!='OFF' and not packed_wire:
             raise ValueError('持久父提交链仅支持受管合成压缩传输；不自动升级旧策略')
@@ -224,6 +226,8 @@ def create_strategy(body:StrategyInput,request:Request):
         a=account(c,body.account_id);policy(c,body.report_policy_id)
         from . import shadow_packed_inputs
         used=c.execute('SELECT 1 FROM shadow_daily_runs WHERE account_id=?',(body.account_id,)).fetchone()
+        if used and any(shadow_unique_inputs.selected(json.loads(r[0])['config']) for r in c.execute('SELECT content FROM shadow_strategies WHERE account_id=?',(body.account_id,))):
+            shadow_inputs.reject('UNIQUE_NEW_ACCOUNT_REQUIRED')
         if used and any(json.loads(r[0])['config'].get('input_capture')==shadow_packed_inputs.CONTRACT
                         for r in c.execute('SELECT content FROM shadow_strategies WHERE account_id=?',(body.account_id,))):
             shadow_inputs.reject('V2_NEW_ACCOUNT_REQUIRED')
@@ -233,7 +237,8 @@ def create_strategy(body:StrategyInput,request:Request):
             shadow_inputs.require_session_owner(var,candidate)
             if c.execute('SELECT 1 FROM shadow_daily_runs WHERE account_id=?',(body.account_id,)).fetchone():
                 shadow_inputs.reject('NEW_ACCOUNT_REQUIRED')
-            (shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
+            if body.input_capture==shadow_unique_inputs.CONTRACT:shadow_unique_inputs.schema(c,create=True)
+            else:(shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
             if body.packed_archive_check!='OFF':
                 from . import shadow_packed_audit
                 shadow_packed_audit.enabled({'content':{'config':body.model_dump(),'account_mode':a['content']['mode'],'synthetic':a['content']['synthetic']}})
@@ -508,7 +513,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
             if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,operation='gap',**shadow_inputs.admission_context(latest,var))
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
-            bounded_parent=shadow_parent_chain.enabled(latest)
+            bounded_parent=shadow_unique_inputs.selected(latest['content']['config']) or shadow_parent_chain.enabled(latest)
             publication=dict(data) if bounded_parent else data
             publication.update(result=public,reconciliation=result['reconciliation'],recovered_at=finished.isoformat(),completed_at=finished.isoformat(),
                         actual_decision_at=None,decision_id=None,target_id=None,execution_session=None,late_reason='MISSING_SESSION_RECONCILED_WITHOUT_MARKET_REPLAY')
@@ -703,7 +708,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,**shadow_inputs.admission_context(latest,var))
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
-            bounded_parent=shadow_parent_chain.enabled(latest)
+            bounded_parent=shadow_unique_inputs.selected(latest['content']['config']) or shadow_parent_chain.enabled(latest)
             publication=dict(data) if bounded_parent else data
             publication.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
@@ -891,6 +896,9 @@ def _store_report(c,kind,content):
     s=strategy(c,content['strategy_version'])
     if shadow_packed_audit.enabled(s):
         content={**content,'packed_archive_contract':shadow_packed_audit.CONTRACT}
+    elif shadow_unique_inputs.selected(s['content']['config']):
+        shadow_unique_inputs.require_mode(s)
+        content={**content,'frozen_input_contract':shadow_unique_inputs.CONTRACT}
     elif s['content']['config'].get('input_capture')==shadow_packed_inputs.CONTRACT:
         shadow_packed_inputs.require_mode(s)
         content={**content,'frozen_input_contract':shadow_packed_inputs.CONTRACT}
@@ -940,8 +948,11 @@ def _read_report(c,identifier,kind):
         check_history(c,s['account_id'])
     if 'frozen_input_contract' in content:
         from . import shadow_packed_inputs
-        shadow_packed_inputs.require(content['frozen_input_contract']==shadow_packed_inputs.CONTRACT,'REPORT_CONTRACT')
-        s=strategy(c,content['strategy_version']);shadow_packed_inputs.require_mode(s)
+        s=strategy(c,content['strategy_version'])
+        if content['frozen_input_contract']==shadow_unique_inputs.CONTRACT:shadow_unique_inputs.require_mode(s)
+        else:
+            shadow_packed_inputs.require(content['frozen_input_contract']==shadow_packed_inputs.CONTRACT,'REPORT_CONTRACT')
+            shadow_packed_inputs.require_mode(s)
         check_history(c,s['account_id'])
     return {'id':identifier,'kind':kind,'content':content,'content_sha256':digest(content),'generated_at':row['created_at']}
 
