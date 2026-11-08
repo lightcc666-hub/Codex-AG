@@ -188,7 +188,7 @@ def _public(c,row,data,*,budget=None):return unique._public(c,row,data,_archive=
 def _node(c,s,row,budget):return unique._node(c,s,row,budget,_archive=sys.modules[__name__])
 def for_run(c,s,row,*,admission_var=None):
     budget=chain.Budget()
-    value=unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget)
+    value=unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget,_reuse_public=True)
     # Verify original business commit event chain too, without recursive
     # check_history -> input -> check_history calls or cross-request caching.
     sizes=c.execute('SELECT count(*),coalesce(sum(length(CAST(data AS BLOB))),0),coalesce(max(length(CAST(data AS BLOB))),0) FROM shadow_events WHERE account_id=?',(s['account_id'],)).fetchone()

@@ -5,6 +5,7 @@ The child's retained full previous state is authenticated against its parent's
 immutable public-result receipt AND full-state hash before rebuilding aliases.
 """
 import json
+import math
 import time
 
 from .core import digest
@@ -51,9 +52,22 @@ class Budget:
 
     def charge(self, size=0, refs=0):
         self.bytes += size; self.references += refs
-        require(self.nodes <= MAX_NODES and self.bytes <= MAX_READ_BYTES
-                and self.references <= MAX_REFERENCES, 'BUDGET')
-        require(time.monotonic() - self.started <= SECONDS, 'TIME_BUDGET')
+        # Preserve the original codes and limits. Diagnostics contain only
+        # fixed field names and numeric counters, never data, IDs or paths.
+        counters = (('nodes', 'NODES', self.nodes, MAX_NODES),
+                    ('read_bytes', 'READ_BYTES', self.bytes, MAX_READ_BYTES),
+                    ('references', 'REFERENCES', self.references, MAX_REFERENCES))
+        details = [{'field': 'parent_chain.' + field,
+                    'code': 'PARENT_' + code + '_LIMIT',
+                    'message': f'本次父链核验累计 {value}，上限 {limit}；已在首次超限处停止'}
+                   for field, code, value, limit in counters if value > limit]
+        if details:
+            inputs.reject('PARENT_BUDGET', details=details)
+        elapsed = time.monotonic() - self.started
+        if elapsed > SECONDS:
+            inputs.reject('PARENT_TIME_BUDGET', details=[{
+                'field': 'parent_chain.elapsed_ms', 'code': 'PARENT_TIME_LIMIT',
+                'message': f'本次父链核验耗时 {math.ceil(elapsed * 1000)} 毫秒，上限 {SECONDS * 1000} 毫秒；已停止'}])
 
 
 def _row(c, identifier):

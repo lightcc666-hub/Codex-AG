@@ -300,7 +300,7 @@ def _row(c, identifier, budget):
     return c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
 
 
-def _node(c, s, row, budget, *, _archive=None):
+def _verified_node(c, s, row, budget, *, _archive=None):
     archive = _archive or sys.modules[__name__]
     require(row['account_id'] == s['account_id'] and row['strategy_id'] == s['id'], 'SCOPE')
     data = json.loads(row['content']); operation = inputs.operation_of(row)
@@ -310,22 +310,36 @@ def _node(c, s, row, budget, *, _archive=None):
     require(env['engine_code_identity'] == s['content']['code_identity'] and env['reserved_input_sha256'] == data.get('input_sha256')
             and env['execution_owner'] == data.get('execution_owner') and env['execution_owner'].get('writer_sessions')
             and env['trade_date'] == row['trade_date'], 'BINDING')
+    public = None
     if row['status'] in chain.TERMINAL:
         from . import shadow_prestate_compute as prestate
         if prestate.selected(s['content']['config']):prestate.verify_publication(s,row,payload,env)
-        archive._public(c,row,data,budget=budget)
+        public = archive._public(c,row,data,budget=budget)
     else: require(not c.execute(f'SELECT 1 FROM {archive.COMMITS} WHERE run_id=?',(row['id'],)).fetchone(), 'UNFINISHED_COMMIT')
-    return payload, env, data
+    return payload, env, data, public
 
 
-def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None):
+def _node(c, s, row, budget, *, _archive=None):
+    # Existing archive callers retain their private return shape and traversal.
+    return _verified_node(c,s,row,budget,_archive=_archive)[:3]
+
+
+def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None, _reuse_public=False):
     archive = _archive or sys.modules[__name__]
     # The compressed wrapper owns a fresh private budget and clears it on exit.
     # No request or persisted field can supply this internal argument.
     archive.require_mode(s); archive.schema(c); budget = chain.Budget() if _budget is None else _budget
+    if _reuse_public:
+        require(c.in_transaction and archive.CONTRACT == 'FROZEN_PRESTATE_REF_V1', 'PUBLIC_REUSE_SCOPE')
+    def visit(node):
+        if _reuse_public:
+            # One synchronous call in this transaction. Pass the public value
+            # that was just fully verified, not a cached DB/authority fact.
+            return _verified_node(c,s,node,budget,_archive=archive)
+        return (*archive._node(c,s,node,budget), None)
     days = chain._dates(s); seen = set(); sources = {}
     current = _row(c,row['id'],budget); require(current['fence'] == row['fence'], 'HEAD_CHANGED')
-    value, env, data = archive._node(c,s,current,budget); head = value, env
+    value, env, data, _ = visit(current); head = value, env
     while True:
         require(current['id'] not in seen and current['trade_date'] in days, 'CYCLE_OR_DATE'); seen.add(current['id'])
         refs = env.get('observation_references'); require(type(refs) is list and len(refs) <= 256, 'SOURCE_BOUNDS')
@@ -338,8 +352,9 @@ def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None):
             require(index == 0 and value['previous'] is None, 'GENESIS'); break
         require(index > 0 and type(parent['fence']) is int and parent['fence'] > 0
                 and parent['trade_date'] == days[index-1] and parent['run_id'] not in seen, 'PARENT_DATE_OR_CYCLE')
-        previous_row = _row(c,parent['run_id'],budget); prior_value, prior_env, prior_data = archive._node(c,s,previous_row,budget)
-        public = archive._public(c,previous_row,prior_data,budget=budget)
+        previous_row = _row(c,parent['run_id'],budget); prior_value, prior_env, prior_data, public = visit(previous_row)
+        if not _reuse_public: public = archive._public(c,previous_row,prior_data,budget=budget)
+        require(public is not None, 'UNCOMMITTED')
         require(parent == chain._identity(previous_row,prior_data,public), 'PARENT_IDENTITY')
         chain._previous(value,prior_value,public)  # complete state/frozen/public binding, no legacy encode
         current, value, env, data = previous_row, prior_value, prior_env, prior_data
