@@ -148,3 +148,13 @@ API 核验完整父结果后为实际独立 worker 生成绑定投影，发表�
 新结果独立限 24×128 KiB、总 3 MiB、清单 16 KiB；worker/监督者/host 完整重建并核验绑定、规范原字节及摘要。结果块/清单/引用与原日账本同事务发表，日记录与策略 head 只保存权威引用。详情/列表/health/报告/缓存按持久策略分派，缺段、损坏、降级或身份不符均拒绝，响应缓存不成为替代权威。容量接口 v6 的 `segmented_result` 计入原共享 64 次/16 MiB，另限64份/8 MiB。
 
 **完整输入仍限 2 MiB**：大结果能够保存和查看，不代表下一日可继续。650 日拒绝及未知恢复阻断保留；真实日增量为0，未验收受管60次或Windows/浏览器。图形界面尚无新选择。实际范围和证据见 [分段结果阶段](continuation/managed-segmented-result-20261108/RESULT.md)。
+
+### 独立紧凑前态引用输入（默认关闭，Linux 合成 API）
+
+全新受管合成 BACKFILL 账户可显式组合 `compute_mode=SUBPROCESS_PRESTATE_V1`、`input_capture=FROZEN_PRESTATE_REF_V1`、`result_storage=SEGMENTED_RESULT_V1`；传输为 `JSON_V1`，lineage/packed/result audit选项为OFF。旧默认、旧档案及旧完整输入规则不变；无SESSION、显式恢复或旧恢复包导出。没有GUI选择项或真实数据权限。
+
+新的 `spr1_` 文档保存紧凑前态及已提交分段父结果引用，规范展开与计算体（含binding）分别限2MiB。API仍每次完整重建父结果（每份3MiB以内），核验完整SHA、投影、父提交、输入收据、来源治理与业务事件，再绑定READY/GO；不得以合法但较早、跨账户或未知状态的父引用续算。发表事务保留原owner/fence/head与来源复核。输入、完整父、投影和原调用摘要具有不同语义，不能混用。
+
+`GET /shadow-input-capacity` 在新档案存在时返回 `shadow-primary-capacity-v7` 与 `prestate_reference` 分项。该模式共用原全库64次/16MiB；分段结果仍有原64份/8MiB子限额。新字段的计量对象为投影加持久引用，而不是原完整调用全文；整体API可能多次执行独立有界读取，不承诺统一全请求CPU/展开预算。完整审计数据不丢弃，未来仍可能触及2MiB、3MiB、父链时间或共享容量。
+
+本阶段证据与限制见 `docs/continuation/managed-prestate-reference-20261108/RESULT.md`。连续两个大结果是自制审计字段的边界夹具，不是受管60日、650日历史、Windows、浏览器或真实前向验收；真实日仍为0，实盘关闭。

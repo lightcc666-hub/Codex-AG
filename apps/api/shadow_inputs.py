@@ -54,8 +54,8 @@ def _encoding_budget(kind, observed, limit):
 
 def unique_archive(config):
     """Fixed dispatch by strategy contract; never trust a reference prefix."""
-    from . import shadow_unique_inputs as unique, shadow_unique_packed as compressed
-    return {unique.CONTRACT:unique, compressed.CONTRACT:compressed}.get(config.get('input_capture'))
+    from . import shadow_unique_inputs as unique, shadow_unique_packed as compressed, shadow_prestate_inputs as referenced
+    return {unique.CONTRACT:unique, compressed.CONTRACT:compressed, referenced.CONTRACT:referenced}.get(config.get('input_capture'))
 
 
 def enabled(s):

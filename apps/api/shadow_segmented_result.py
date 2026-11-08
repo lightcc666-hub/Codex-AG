@@ -39,7 +39,7 @@ def enabled(s):
     require(mode in (INLINE, CONTRACT), 'CONTRACT')
     if mode == INLINE: return False
     require(sys.platform == 'linux' and cfg.get('compute_mode') == 'SUBPROCESS_PRESTATE_V1'
-            and cfg.get('input_capture') == 'FROZEN_UNIQUE_PACKED_V1'
+            and cfg.get('input_capture') in ('FROZEN_UNIQUE_PACKED_V1','FROZEN_PRESTATE_REF_V1')
             and cfg.get('compute_transport') == 'JSON_V1'
             and all(cfg.get(k, 'OFF') == 'OFF' for k in ('input_lineage','packed_archive_check','result_archive_check'))
             and s['content']['synthetic'] is True and s['content']['account_mode'] == 'BACKFILL', 'MODE')

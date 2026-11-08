@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','shadow_segmented_result.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','shadow_segmented_result.py','shadow_prestate_inputs.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -133,7 +133,7 @@ class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC','SUBPROCESS_PRESTATE_V1']='IN_PROCESS'
     compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1','FROZEN_DEDUP_WIRE_V1']='JSON_V1'
     input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
-    input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1','FROZEN_UNIQUE_PACKED_V1']='NONE'
+    input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1','FROZEN_UNIQUE_PACKED_V1','FROZEN_PRESTATE_REF_V1']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     result_archive_check:Literal['OFF','CAS_RESULT_AUDIT_V1']='OFF'
     result_storage:Literal['INLINE_V1','SEGMENTED_RESULT_V1']='INLINE_V1'
@@ -155,10 +155,12 @@ class StrategyInput(Strict):
         from .shadow_compute_wire import selected
         from . import shadow_prestate_compute as prestate
         if self.result_storage!=shadow_segmented_result.INLINE:
-            if self.compute_mode!=prestate.MODE or self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_transport!='JSON_V1' or any(x!='OFF' for x in (self.input_lineage,self.packed_archive_check,self.result_archive_check)):
+            if self.compute_mode!=prestate.MODE or self.input_capture not in (shadow_unique_packed.CONTRACT,prestate.REFERENCE_CAPTURE) or self.compute_transport!='JSON_V1' or any(x!='OFF' for x in (self.input_lineage,self.packed_archive_check,self.result_archive_check)):
                 raise ValueError('分段权威结果仅支持显式紧凑前态worker合成模式；不支持持续监督、重试或旧结果副本混用')
-        if prestate.selected(self.model_dump()) and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF' or self.result_archive_check!='OFF'):
+        if prestate.selected(self.model_dump()) and (self.input_capture not in (shadow_unique_packed.CONTRACT,prestate.REFERENCE_CAPTURE) or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF' or self.result_archive_check!='OFF'):
             raise ValueError('紧凑前态worker首阶段仅支持受管Linux合成补算和压缩唯一档案；旧完整输入/输出限额仍有效，无持续监督或重试授权')
+        if self.input_capture==prestate.REFERENCE_CAPTURE and (self.compute_mode!=prestate.MODE or self.result_storage!=shadow_segmented_result.CONTRACT):
+            raise ValueError('紧凑前态引用仅支持显式分段结果和受管Linux合成worker；不支持旧结果、SESSION或自动恢复')
         if self.result_archive_check!='OFF' and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_mode!='IN_PROCESS'):
             raise ValueError('结果双存核验仅支持受管Linux合成补算/压缩唯一输入/进程内计算；不是恢复授权')
         if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):

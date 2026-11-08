@@ -1,0 +1,328 @@
+{
+  "base": "8ad8ba09a7f23f606f81bfbd1909553e5201e26d",
+  "branch": "continuation/managed-prestate-reference-20261108",
+  "platform": "linux",
+  "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "source_sha256": {
+    "apps/api/shadow_prestate_inputs.py": "43f38db474586ce342d8fcf1173ee2b04520aa4ac8733894150f40cceedd72e4",
+    "apps/api/shadow_inputs.py": "e2b9a15ef8e7136bc5f54a83a39b0797612a6c30310cfd6729bcaaf258bcb259",
+    "apps/api/shadow_packed_inputs.py": "aedeecd688547fb75df01de572bbf35708d654defad9d131c07b1535b3f6f672",
+    "apps/api/shadow_prestate_compute.py": "cda3edd7af0dca0bab4ddc2e8bce77ad0040a1429d1c53eacac36808fcc651ac",
+    "apps/api/shadow_runtime.py": "9754fb20675dbcd13c60f0323aa935cbff8d495995f70d02d538e11833f1fda3",
+    "apps/api/shadow_segmented_result.py": "92752bbac1698098a41c609f14b6af0643d28447b93f06a214713ad3f4261454"
+  },
+  "test_sha256": "9e783ff8af52aba7cd3da5b25a361268907487592f59155d47e684c8d67a9b18",
+  "h_files_unchanged_sha256": {
+    "apps/api/h_share_import_preview.py": "75ef6ff9e230d4080de2a13e81a11d53b471ced3dfb0a7b92beca17ef81722f3",
+    "tests/test_h_share_import_preview.py": "036874b323df21580a1f635efe65300d8d34b6af14b011372eb8ebbea257656d"
+  },
+  "groups": [
+    {
+      "name": "first-two",
+      "summary": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 38.01403786599985,
+        "workspace_free_min": 1160650752,
+        "tmp_growth_peak": 11206656,
+        "memory_headroom_min": 4238684160
+      },
+      "pytest_summary": "1 passed, 2 warnings in 33.89s",
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-prestate-reference-hf_fpklf/first-two/cases",
+        "tests/test_shadow_prestate_inputs.py"
+      ],
+      "stdout": "/tmp/ag-prestate-reference-hf_fpklf/first-two/stdout.log",
+      "stdout_sha256": "43a68e03c312e96103e54c2cfd8961b60ca183414d6578f1c7df0dc00f382f26",
+      "resources": "/tmp/ag-prestate-reference-hf_fpklf/first-two/resources.jsonl",
+      "resources_sha256": "8e5f2ddefea9ef7b00416a7cf894a549190805d2de9347d5edf1afd742a84693"
+    },
+    {
+      "name": "new-faults",
+      "summary": {
+        "exit_code": 1,
+        "stop_reason": null,
+        "elapsed_seconds": 240.0910463580003,
+        "workspace_free_min": 1160634368,
+        "tmp_growth_peak": 94318592,
+        "memory_headroom_min": 4162273280
+      },
+      "pytest_summary": "1 failed, 28 passed, 1 deselected, 2 warnings in 236.45s (0:03:56)",
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-prestate-reference-hf_fpklf/new-faults/cases",
+        "tests/test_shadow_prestate_inputs.py",
+        "-k",
+        "not two_large"
+      ],
+      "stdout": "/tmp/ag-prestate-reference-hf_fpklf/new-faults/stdout.log",
+      "stdout_sha256": "3679a3239db2fdd48de323bb9f2e3c0b68aa57d85a566d3d80bbafc37d1c0056",
+      "resources": "/tmp/ag-prestate-reference-hf_fpklf/new-faults/resources.jsonl",
+      "resources_sha256": "69f25bfa9dc2bbf9961a360a328a0f3a54957e9472a7a3d85d0642f849315ff4"
+    },
+    {
+      "name": "focused-final",
+      "summary": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 44.01295231500262,
+        "workspace_free_min": 1160626176,
+        "tmp_growth_peak": 114466816,
+        "memory_headroom_min": 4275277824
+      },
+      "pytest_summary": "7 passed, 27 deselected, 2 warnings in 40.26s",
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-prestate-reference-hf_fpklf/focused-final/cases",
+        "tests/test_shadow_prestate_inputs.py",
+        "-k",
+        "earlier or nodes or compact_document or reference_budget"
+      ],
+      "stdout": "/tmp/ag-prestate-reference-hf_fpklf/focused-final/stdout.log",
+      "stdout_sha256": "851e3b24efe26700b4578c5807a3ae0ed32cba0a29fe517b32706349391d5083",
+      "resources": "/tmp/ag-prestate-reference-hf_fpklf/focused-final/resources.jsonl",
+      "resources_sha256": "55c82ed5a5468a08315368b8b08c47589baf7ef63bf9b167e1d08cd9c48b146b"
+    },
+    {
+      "name": "legacy-final",
+      "summary": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 86.03486690899445,
+        "workspace_free_min": 1160626176,
+        "tmp_growth_peak": 141688832,
+        "memory_headroom_min": 4154322944
+      },
+      "pytest_summary": "9 passed, 2 warnings in 83.28s (0:01:23)",
+      "command": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-prestate-reference-hf_fpklf/legacy-final/cases",
+        "tests/test_shadow_prestate_compute.py::test_real_worker_full_engine_equivalence_gap_duplicates_report_cache_and_response_loss",
+        "tests/test_shadow_prestate_compute.py::test_real_worker_refuses_oversize_result_before_emitting_result",
+        "tests/test_shadow_segmented_result.py::test_big_worker_result_complete_api_report_and_next_day_rejected",
+        "tests/test_shadow_result_archive.py::test_real_api_gap_concurrency_exact_bytes_reports_export_and_response_loss",
+        "tests/test_shadow_result_archive.py::test_legacy_none_reports_reviews_lists_and_cache_keep_old_semantics",
+        "tests/test_shadow_unique_session.py::test_actual_pause_gap_once_retry_retried_parent_and_reports",
+        "tests/test_shadow_compute_wire.py::test_old_logical_budget_never_bypassed"
+      ],
+      "stdout": "/tmp/ag-prestate-reference-hf_fpklf/legacy-final/stdout.log",
+      "stdout_sha256": "d0cb2327486e3fe2ba9b0b90d724dfcd11c016efa40888b5c92f833e8624e3a4",
+      "resources": "/tmp/ag-prestate-reference-hf_fpklf/legacy-final/resources.jsonl",
+      "resources_sha256": "7ec12cb9d6d9383f0e16f78a901d57bc6b9ef2bdcde6f61c150e16229274475e"
+    }
+  ],
+  "new_distinct_passed": 34,
+  "legacy_passed": 9,
+  "same_application_sources_all_groups": true,
+  "full_suite": false,
+  "real_forward_days": 0,
+  "big_output_scope": "TEST_CHILD_ADDS_SELF_AUTHORED_AUDIT_PADDING_AFTER_REAL_ENGINE_NOT_LONG_MARKET_TRACE",
+  "big_output_path": "/tmp/ag-prestate-reference-hf_fpklf/first-two/cases/test_two_large_results_actual_0/two-results.json",
+  "big_output_sha256": "5972abe35a690bbef9d77aaf511f3753ac684e07c09bf92080ba3823bd810052",
+  "big_outputs": {
+    "calls": [
+      {
+        "run": "day_fc7bd665328c3aba7b6871de",
+        "result_bytes": 2399732,
+        "result_sha": "aa5bd514efcb4ef14b3987aa43ea68196c16c70f203e18cea2f35082179da7d4",
+        "compute_bytes": 181595,
+        "binding": {
+          "run_id": "day_fc7bd665328c3aba7b6871de",
+          "fence": 1,
+          "account_id": "sha_6673d3e4fe4249588454c314f7b8dc04",
+          "strategy_id": "shs_67b38a2877c3fd0bf6d61a47",
+          "execution_owner_sha256": "582cddebcb5b5955b40abf85d573bd3da5d408e7655567c99892b492284a51a4",
+          "payload_sha256": "08c91844ed98be2179a9fd0e95da29c0a7d2ffdb9fedf1e29f03686eda8a3743",
+          "code_identity": "2cb0b7c00b29cbebb3cdde70eed27ac76486260c8ef064ee56e58cfe29d6f42a",
+          "decision_input_ref": "spr1_c83247edc2fce7226d4fe0f7be00074390170976f1eeaafda98dab97e29d6ac8",
+          "input_operation": "advance",
+          "input_capture": "FROZEN_PRESTATE_REF_V1",
+          "unique_document_sha256": "c83247edc2fce7226d4fe0f7be00074390170976f1eeaafda98dab97e29d6ac8",
+          "prestate": {
+            "contract": "MANAGED_COMPACT_PRESTATE_V1",
+            "original_call_sha256": "08c91844ed98be2179a9fd0e95da29c0a7d2ffdb9fedf1e29f03686eda8a3743",
+            "full_parent_sha256": null,
+            "full_parent_state_sha256": null,
+            "parent_commit": null,
+            "projection_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "session_date": "2025-03-31",
+            "authority": "API_VERIFIED_PARENT_WORKER_CHECKS_PROJECTION_ONLY"
+          },
+          "result_contract": "SEGMENTED_RESULT_V1",
+          "result_context": {
+            "frozen_sha256": "2e7f06b18cdfdabe7b058220e4e9ba32c8631a2740ffe3c3c3e7f34b11574c5a",
+            "frozen_account_sha256": "b796ce5d320b46e0f54cd4c4556ff62bbb8e04d769aff4ab7e3b9093025e2bfd"
+          }
+        }
+      },
+      {
+        "run": "day_fbdf3ea8173fe4a51f8229ba",
+        "result_bytes": 2429602,
+        "result_sha": "4cc69b26acbaa1484b69a803ecce7a685f7c6d8d2cdf97c07efcb1ae36c9e063",
+        "compute_bytes": 194339,
+        "binding": {
+          "run_id": "day_fbdf3ea8173fe4a51f8229ba",
+          "fence": 1,
+          "account_id": "sha_6673d3e4fe4249588454c314f7b8dc04",
+          "strategy_id": "shs_67b38a2877c3fd0bf6d61a47",
+          "execution_owner_sha256": "582cddebcb5b5955b40abf85d573bd3da5d408e7655567c99892b492284a51a4",
+          "payload_sha256": "483fa673e6a074d832e114448087f0cc2c1fb5678580990439997a4560d6b2d2",
+          "code_identity": "2cb0b7c00b29cbebb3cdde70eed27ac76486260c8ef064ee56e58cfe29d6f42a",
+          "decision_input_ref": "spr1_68c62614c33078095a67ca9de7908068f8cafa248ffa49f8d8e467731594af45",
+          "input_operation": "advance",
+          "input_capture": "FROZEN_PRESTATE_REF_V1",
+          "unique_document_sha256": "68c62614c33078095a67ca9de7908068f8cafa248ffa49f8d8e467731594af45",
+          "prestate": {
+            "contract": "MANAGED_COMPACT_PRESTATE_V1",
+            "original_call_sha256": "be898b8279aa7306447015863694f06efa589d0852dff246740f5583f29cea00",
+            "full_parent_sha256": "aa5bd514efcb4ef14b3987aa43ea68196c16c70f203e18cea2f35082179da7d4",
+            "full_parent_state_sha256": "8c3b508da6a324444a41a4b22756b3543326bc165b2ed64afda65fa1c48cbb97",
+            "parent_commit": {
+              "account_id": "sha_6673d3e4fe4249588454c314f7b8dc04",
+              "fence": 1,
+              "input_ref": "spr1_c83247edc2fce7226d4fe0f7be00074390170976f1eeaafda98dab97e29d6ac8",
+              "operation": "advance",
+              "result_sha256": "eab5da4ee4abbcd2f5de84a787cf9ffd70a27410e39511e327c10f2bb555e957",
+              "run_id": "day_fc7bd665328c3aba7b6871de",
+              "state_sha256": "8c3b508da6a324444a41a4b22756b3543326bc165b2ed64afda65fa1c48cbb97",
+              "strategy_id": "shs_67b38a2877c3fd0bf6d61a47",
+              "trade_date": "2025-03-31"
+            },
+            "projection_sha256": "f4b680720863f5190864ee0bf7853098c7433dc5152b5cbca5a0a95cceaa165e",
+            "session_date": "2025-04-01",
+            "authority": "API_VERIFIED_PARENT_WORKER_CHECKS_PROJECTION_ONLY"
+          },
+          "result_contract": "SEGMENTED_RESULT_V1",
+          "result_context": {
+            "frozen_sha256": "2e7f06b18cdfdabe7b058220e4e9ba32c8631a2740ffe3c3c3e7f34b11574c5a",
+            "frozen_account_sha256": "b796ce5d320b46e0f54cd4c4556ff62bbb8e04d769aff4ab7e3b9093025e2bfd"
+          }
+        }
+      }
+    ],
+    "capacity": {
+      "schema_version": "shadow-primary-capacity-v7",
+      "scope": "WHOLE_RUNTIME_DATABASE_ALL_PRIMARY",
+      "max_bindings": 64,
+      "used_bindings": 2,
+      "pending_first_attempts": 4,
+      "remaining_bindings": 62,
+      "unallocated_bindings": 58,
+      "plan_binding_shortfall": 0,
+      "max_content_bytes": 16777216,
+      "charged_content_bytes": 78510,
+      "remaining_content_bytes": 16698706,
+      "v1": {
+        "schema_version": "shadow-input-capacity-v1",
+        "archive_schema": "ABSENT",
+        "scope": "WHOLE_RUNTIME_DATABASE",
+        "max_bindings": 64,
+        "used_bindings": 0,
+        "remaining_bindings": 64,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "unallocated_bindings": 64,
+        "plan_binding_shortfall": 0,
+        "max_content_bytes": 16777216,
+        "used_content_bytes": 0,
+        "blob_content_bytes": 0,
+        "binding_content_bytes": 0,
+        "remaining_content_bytes": 16777216,
+        "max_single_content_bytes": 2097152,
+        "committed_runs": 0,
+        "future_content_bytes": null,
+        "sixty_sessions_verified": false,
+        "real_forward_days": 0,
+        "live_enabled": false,
+        "notice": "全库共享；失败和重试也计次数，待首次会话按冻结交易日历计数。字节仅含去重输入和绑定正文，不含数据库页、索引或WAL。未来输入字节未知，次数可容纳不保证60日可完成；查询不是额度授权，最终写事务仍会核验。"
+      },
+      "packed_v2": {
+        "contract": "FROZEN_PACKED_V2",
+        "archive_schema": "PRESENT",
+        "used_bindings": 0,
+        "charged_content_bytes": 0,
+        "stored_content_bytes": 0,
+        "blocks_bytes": 0,
+        "recipes_bytes": 0,
+        "envelopes_bytes": 0,
+        "reserved_receipt_bytes": 0,
+        "stored_receipt_bytes": 0,
+        "committed_runs": 0,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "single_input_bytes": 2097152,
+        "real_forward_days": 0
+      },
+      "real_forward_days": 0,
+      "live_enabled": false,
+      "notice": "独立紧凑前态与提交引用输入共用原64次/16MiB；文档及计算体仍限2MiB，完整父结果按分段合同重建核验、最多3MiB。与旧完整输入计量对象不同，无自动迁移、恢复或60日承诺。仅受管Linux合成API。",
+      "segmented_result": {
+        "contract": "SEGMENTED_RESULT_V1",
+        "archive_schema": "PRESENT",
+        "records": 2,
+        "blocks": 21,
+        "charged_content_bytes": 48437,
+        "max_content_bytes": 8388608,
+        "max_records": 64,
+        "max_result_bytes": 3145728
+      },
+      "prestate_reference": {
+        "contract": "FROZEN_PRESTATE_REF_V1",
+        "archive_schema": "PRESENT",
+        "used_bindings": 2,
+        "charged_content_bytes": 30073,
+        "pending_first_attempts": 4,
+        "committed_runs": 2,
+        "single_document_bytes": 2097152,
+        "real_forward_days": 0
+      }
+    },
+    "real_days": 0,
+    "scope": "SELF_AUTHORED_AUDIT_PADDING_NOT_60_DAY_TRACE"
+  },
+  "resource_minima": {
+    "workspace_free": 1160626176,
+    "memory_headroom": 4154322944,
+    "tmp_growth_peak": 141688832
+  },
+  "retained_failure": "earlier fixture changed date without recomputing reservation SHA, so UNIQUE_RESERVATION preceded intended prestate.prepare assertion. Corrected test alone; final focused test asserts PRESTATE_NEXT_DAY. No product guards changed.",
+  "scope_correction": "reference_budget was initially named event_budget; it demonstrates cumulative references rejection, not isolated event-chain maximum.",
+  "test_accounting": "1 first-two + 28 new-faults + 5 distinct newly passing focused cases = 34; focused7 also reruns earlier_head and reference_budget. Production sources unchanged. Not a single full-suite invocation.",
+  "warnings": [
+    "Starlette anyio BlockingPortal DeprecationWarning",
+    "Pydantic UnsupportedFieldAttributeWarning for exclude metadata"
+  ],
+  "remaining": [
+    "No managed60/650 validation",
+    "No Windows/browser/real-market validation",
+    "No SESSION/retry/unknown RUNNING adoption or old recovery bundle export",
+    "No whole-API aggregate budget claim; store local comparisons bounded individually",
+    "No malicious local database or filesystem antirollback proof"
+  ],
+  "review": "APPROVED_SCOPED_SYNTHETIC_STAGE_BY_/root/review_action_pit"
+}

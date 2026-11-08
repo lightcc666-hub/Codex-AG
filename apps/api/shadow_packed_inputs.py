@@ -89,9 +89,9 @@ def capacity(c,*,replacing_account=None,proposed_sessions=0,consuming_run=None):
 
 def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_sessions=0,consuming_run=None):
     """One authorizing snapshot in the existing write transaction, never a grant."""
-    from . import shadow_inputs as v1,shadow_unique_inputs as unique,shadow_unique_packed as compressed
+    from . import shadow_inputs as v1,shadow_unique_inputs as unique,shadow_unique_packed as compressed,shadow_prestate_inputs as referenced
     require(c.in_transaction,'TRANSACTION_REQUIRED')
-    require(proposed_contract in (None,v1.CONTRACT,CONTRACT,unique.CONTRACT,compressed.CONTRACT),'CONTRACT')
+    require(proposed_contract in (None,v1.CONTRACT,CONTRACT,unique.CONTRACT,compressed.CONTRACT,referenced.CONTRACT),'CONTRACT')
     first=v1.capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==v1.CONTRACT else 0,consuming_run=consuming_run)
     second=capacity(c,replacing_account=replacing_account,
@@ -100,12 +100,14 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
         proposed_sessions=proposed_sessions if proposed_contract==unique.CONTRACT else 0,consuming_run=consuming_run)
     fourth=compressed.capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==compressed.CONTRACT else 0,consuming_run=consuming_run)
+    fifth=referenced.capacity(c,replacing_account=replacing_account,
+        proposed_sessions=proposed_sessions if proposed_contract==referenced.CONTRACT else 0,consuming_run=consuming_run)
     from . import shadow_result_archive,shadow_segmented_result
     result_audit=shadow_result_archive.capacity(c)
     segmented_result=shadow_segmented_result.capacity(c)
-    count=sum(v['used_bindings'] for v in (first,second,third,fourth));pending=sum(v['pending_first_attempts'] for v in (first,second,third,fourth))
+    count=sum(v['used_bindings'] for v in (first,second,third,fourth,fifth));pending=sum(v['pending_first_attempts'] for v in (first,second,third,fourth,fifth))
     charged=first['used_content_bytes']+second['charged_content_bytes']+third['charged_content_bytes']+fourth['charged_content_bytes']+result_audit['charged_content_bytes']
-    charged+=segmented_result['charged_content_bytes']
+    charged+=segmented_result['charged_content_bytes']+fifth['charged_content_bytes']
     max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS,unique.MAX_BINDINGS,compressed.MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES,unique.MAX_STORED_BYTES,compressed.MAX_STORED_BYTES)
     value={'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
         'max_bindings':max_count,'used_bindings':count,'pending_first_attempts':pending,
@@ -126,6 +128,9 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
     if segmented_result['archive_schema']=='PRESENT':
         value.update(segmented_result=segmented_result,schema_version='shadow-primary-capacity-v6',
             notice='四种冻结主档与分段权威结果共用64次/16MiB；分段结果另限64份/8MiB，完整输出最多24×128KiB。原完整输入仍限2MiB。仅API显式选择的受管Linux合成模式，无持续恢复授权，不代表60日通过；逻辑额度不是物理磁盘限额。')
+    if fifth['archive_schema']=='PRESENT' or proposed_contract==referenced.CONTRACT:
+        value.update(prestate_reference=fifth,schema_version='shadow-primary-capacity-v7',scope='WHOLE_RUNTIME_DATABASE_ALL_PRIMARY',
+            notice='独立紧凑前态与提交引用输入共用原64次/16MiB；文档及计算体仍限2MiB，完整父结果按分段合同重建核验、最多3MiB。与旧完整输入计量对象不同，无自动迁移、恢复或60日承诺。仅受管Linux合成API。')
     return value
 
 

@@ -16,6 +16,7 @@ from .core import digest
 MODE = 'SUBPROCESS_PRESTATE_V1'
 CONTRACT = 'MANAGED_COMPACT_PRESTATE_V1'
 CAPTURE = 'FROZEN_UNIQUE_PACKED_V1'
+REFERENCE_CAPTURE = 'FROZEN_PRESTATE_REF_V1'
 NOTICE = 'API_VERIFIED_PARENT_WORKER_CHECKS_PROJECTION_ONLY'
 PREVIOUS_KEYS = frozenset({
     'schema_version', 'frozen_sha256', 'mode', 'business_date', 'server_observed_at',
@@ -44,12 +45,13 @@ def selected(config): return config.get('compute_mode') == MODE
 
 def require_mode(s):
     cfg = s['content']['config']
-    require(selected(cfg) and sys.platform == 'linux' and cfg.get('input_capture') == CAPTURE
+    require(selected(cfg) and sys.platform == 'linux' and cfg.get('input_capture') in (CAPTURE, REFERENCE_CAPTURE)
             and cfg.get('compute_transport', 'JSON_V1') == 'JSON_V1'
             and all(cfg.get(k, 'OFF') == 'OFF' for k in ('input_lineage', 'packed_archive_check', 'result_archive_check'))
             and s['content'].get('synthetic') is True and s['content'].get('account_mode') == 'BACKFILL', 'MODE')
     from . import shadow_segmented_result as segments
-    segments.enabled(s)  # also reject unknown or incompatible result formats
+    segmented=segments.enabled(s)  # also reject unknown or incompatible result formats
+    require(cfg.get('input_capture') != REFERENCE_CAPTURE or segmented, 'REFERENCE_RESULT_REQUIRED')
 
 
 def code_check():
@@ -61,9 +63,12 @@ def is_sha(value):
     return type(value) is str and len(value) == 64 and all(ch in '0123456789abcdef' for ch in value)
 
 
-def projection(full):
+def projection(full, *, segmented=False):
     if full is None: return None
-    inputs.encode(full)
+    if segmented:
+        from .shadow_segmented_result import encode
+        encode(full)
+    else:inputs.encode(full)
     require(type(full) is dict and REQUIRED_PREVIOUS <= full.keys()
             and full.get('synthetic') is True and full.get('mode') == 'BACKFILL'
             and type(full.get('effective_forward_days')) is int and full['effective_forward_days'] == 0
@@ -77,9 +82,10 @@ def projection(full):
 def prepare(s, row, fence, data, operation, payload, envelope):
     """Only called with the payload/envelope from ONE authenticated API load."""
     require_mode(s); code_check()
+    capture=s['content']['config']['input_capture']
     scope = inputs.scope(s, row, fence, operation)
     require(all(envelope.get(k) == v for k,v in scope.items())
-            and envelope.get('contract') == CAPTURE
+            and envelope.get('contract') == capture
             and envelope.get('reserved_input_sha256') == data.get('input_sha256')
             and envelope.get('execution_owner') == data.get('execution_owner')
             and envelope.get('engine_code_identity') == s['content']['code_identity']
@@ -87,10 +93,10 @@ def prepare(s, row, fence, data, operation, payload, envelope):
             and envelope['execution_owner'].get('writer_sessions')
             and not data.get('retry_authorization') and not envelope.get('source_ref'), 'ARCHIVE_BINDING')
     require(type(payload) is dict and set(payload) == compact_keys(operation) | set(ALIASES), 'INPUT_FIELDS')
-    full = payload['previous']; prior = projection(full)
+    full = payload['previous']; prior = projection(full,segmented=capture==REFERENCE_CAPTURE)
     require(all(payload[k] == (full[k] if full else []) for k in ALIASES), 'FULL_ALIASES')
     relation = envelope.get('parent_chain')
-    require(type(relation) is dict and set(relation) == {'contract', 'parent'} and relation['contract'] == CAPTURE, 'PARENT_CONTRACT')
+    require(type(relation) is dict and set(relation) == {'contract', 'parent'} and relation['contract'] == capture, 'PARENT_CONTRACT')
     parent = relation['parent']
     if full is None: require(parent is None, 'GENESIS')
     else:
@@ -102,7 +108,7 @@ def prepare(s, row, fence, data, operation, payload, envelope):
     binding = {'run_id':row['id'], 'fence':fence, 'account_id':s['account_id'], 'strategy_id':s['id'],
                'execution_owner_sha256':digest(data['execution_owner']), 'payload_sha256':digest(result),
                'code_identity':s['content']['code_identity'], 'decision_input_ref':data['decision_input_ref'],
-               'input_operation':operation, 'input_capture':CAPTURE, 'unique_document_sha256':envelope['payload_sha256'],
+               'input_operation':operation, 'input_capture':capture, 'unique_document_sha256':envelope['payload_sha256'],
                'prestate':{'contract':CONTRACT, 'original_call_sha256':digest(payload),
                    'full_parent_sha256':digest(full) if full else None,
                    'full_parent_state_sha256':full['state_sha256'] if full else None,
@@ -126,13 +132,14 @@ def validate(payload, binding, operation):
     meta = binding['prestate']
     require(type(meta) is dict and set(meta) == META_KEYS and meta['contract'] == CONTRACT and meta['authority'] == NOTICE, 'CONTRACT')
     require(operation in ('advance', 'gap') and binding['input_operation'] == operation
-            and binding['input_capture'] == CAPTURE, 'OPERATION')
+            and binding['input_capture'] in (CAPTURE, REFERENCE_CAPTURE), 'OPERATION')
     inputs.validate_scope({**{k:binding[k] for k in ('run_id','account_id','strategy_id','fence')}, 'operation':operation})
     require(all(type(binding[k]) is str and 0 < len(binding[k]) <= 128 for k in ('run_id','account_id','strategy_id'))
             and all(is_sha(binding[k]) for k in ('execution_owner_sha256','payload_sha256','code_identity','unique_document_sha256'))
             and is_sha(meta['original_call_sha256']) and is_sha(meta['projection_sha256'])
-            and binding['decision_input_ref'] == 'suip1_' + binding['unique_document_sha256'], 'IDENTITY')
+            and binding['decision_input_ref'] == ('spr1_' if binding['input_capture']==REFERENCE_CAPTURE else 'suip1_') + binding['unique_document_sha256'], 'IDENTITY')
     require(type(payload) is dict and set(payload) == compact_keys(operation) | set(ALIASES), 'INPUT_FIELDS')
+    require(binding['input_capture'] != REFERENCE_CAPTURE or bool(extra), 'REFERENCE_RESULT_REQUIRED')
     if extra:
         require(inputs.encode(binding['result_context']) == inputs.encode({
             'frozen_sha256':digest(payload['frozen']),
