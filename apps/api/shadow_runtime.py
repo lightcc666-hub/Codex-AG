@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -127,6 +127,7 @@ class StrategyInput(Strict):
     input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1','FROZEN_UNIQUE_PACKED_V1']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
+    result_archive_check:Literal['OFF','CAS_RESULT_AUDIT_V1']='OFF'
     action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
@@ -143,6 +144,8 @@ class StrategyInput(Strict):
     @model_validator(mode='after')
     def capture_mode(self):
         from .shadow_compute_wire import selected
+        if self.result_archive_check!='OFF' and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_mode!='IN_PROCESS'):
+            raise ValueError('结果双存核验仅支持受管Linux合成补算/压缩唯一输入/进程内计算；不是恢复授权')
         if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
             raise ValueError('独立唯一输入仅支持受管Linux进程内或持续监督合成补算，不支持旧压缩传输混用')
         if self.input_capture==shadow_unique_packed.CONTRACT and (self.compute_mode!='IN_PROCESS' or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
@@ -244,6 +247,10 @@ def create_strategy(body:StrategyInput,request:Request):
             else:(shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
             if body.input_capture==shadow_unique_inputs.CONTRACT and body.compute_mode=='SESSION_SYNTHETIC':
                 shadow_unique_inputs.retry_schema(c,create=True)
+            if body.result_archive_check!='OFF':
+                from . import shadow_result_archive
+                shadow_result_archive.enabled(candidate)
+                shadow_result_archive.schema(c,create=True)
             if body.packed_archive_check!='OFF':
                 from . import shadow_packed_audit
                 shadow_packed_audit.enabled({'content':{'config':body.model_dump(),'account_mode':a['content']['mode'],'synthetic':a['content']['synthetic']}})
@@ -915,6 +922,8 @@ def _store_report(c,kind,content):
     elif s['content']['config'].get('input_capture')==shadow_packed_inputs.CONTRACT:
         shadow_packed_inputs.require_mode(s)
         content={**content,'frozen_input_contract':shadow_packed_inputs.CONTRACT}
+    from . import shadow_result_archive
+    if shadow_result_archive.enabled(s):content={**content,'result_archive_contract':shadow_result_archive.CONTRACT}
     identifier=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]
     c.execute('INSERT OR IGNORE INTO shadow_report_objects VALUES(?,?,?,?)',(identifier,kind,json.dumps(content),stamp()))
     return _read_report(c,identifier,kind)
@@ -953,7 +962,9 @@ def _read_report(c,identifier,kind):
     if not row:fail('SHADOW_REPORT_NOT_FOUND','报告不存在',404)
     content=json.loads(row['content'])
     if identifier!=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]:fail('SHADOW_REPORT_INTEGRITY','报告摘要不一致')
-    from . import shadow_packed_audit
+    from . import shadow_packed_audit,shadow_result_archive
+    if 'result_archive_contract' in content:
+        shadow_result_archive.require('frozen_input_contract' in content,'REPORT_CONTRACT')
     if 'packed_archive_contract' in content:
         shadow_packed_audit.require(content['packed_archive_contract']==shadow_packed_audit.CONTRACT,'REPORT_CONTRACT')
         s=strategy(c,content['strategy_version'])
@@ -962,6 +973,9 @@ def _read_report(c,identifier,kind):
     if 'frozen_input_contract' in content:
         from . import shadow_packed_inputs
         s=strategy(c,content['strategy_version'])
+        if shadow_result_archive.enabled(s):
+            shadow_result_archive.require(content.get('result_archive_contract')==shadow_result_archive.CONTRACT,'REPORT_CONTRACT')
+        else:shadow_result_archive.require('result_archive_contract' not in content,'REPORT_MODE')
         archive=shadow_inputs.unique_archive(s['content']['config'])
         if archive is not None:
             if content['frozen_input_contract']!=archive.CONTRACT:shadow_inputs.reject('REPORT_CONTRACT')

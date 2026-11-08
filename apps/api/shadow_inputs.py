@@ -526,6 +526,8 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
     from . import shadow_packed_inputs as packed
     if unique_mode:
         archive.commit(c,live['id'],ref,digest(public_result(result)))
+        from . import shadow_result_archive
+        shadow_result_archive.store(c,s,live,result)
         return
     if s['content']['config']['input_capture']==packed.CONTRACT:
         packed.link(c,live['id'],ref,digest(public_result(result)))

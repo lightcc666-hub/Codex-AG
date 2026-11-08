@@ -244,7 +244,7 @@ def validate_attempt(s, row, data, payload, env):
     require(not data.get('retry_authorization') and not env.get('source_ref'),'RETRY_UNSUPPORTED')
 
 
-def _public(c, row, data): return unique._public(c,row,data,_archive=sys.modules[__name__])
+def _public(c, row, data, *, budget=None): return unique._public(c,row,data,_archive=sys.modules[__name__],budget=budget)
 def _node(c, s, row, budget): return unique._node(c,s,row,budget,_archive=sys.modules[__name__])
 def for_run(c, s, row, *, admission_var=None):
     budget = _BlockReadBudget(c)

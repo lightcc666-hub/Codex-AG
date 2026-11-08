@@ -100,8 +100,10 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
         proposed_sessions=proposed_sessions if proposed_contract==unique.CONTRACT else 0,consuming_run=consuming_run)
     fourth=compressed.capacity(c,replacing_account=replacing_account,
         proposed_sessions=proposed_sessions if proposed_contract==compressed.CONTRACT else 0,consuming_run=consuming_run)
+    from . import shadow_result_archive
+    result_audit=shadow_result_archive.capacity(c)
     count=sum(v['used_bindings'] for v in (first,second,third,fourth));pending=sum(v['pending_first_attempts'] for v in (first,second,third,fourth))
-    charged=first['used_content_bytes']+second['charged_content_bytes']+third['charged_content_bytes']+fourth['charged_content_bytes']
+    charged=first['used_content_bytes']+second['charged_content_bytes']+third['charged_content_bytes']+fourth['charged_content_bytes']+result_audit['charged_content_bytes']
     max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS,unique.MAX_BINDINGS,compressed.MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES,unique.MAX_STORED_BYTES,compressed.MAX_STORED_BYTES)
     value={'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
         'max_bindings':max_count,'used_bindings':count,'pending_first_attempts':pending,
@@ -116,6 +118,9 @@ def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_s
     if fourth['archive_schema']=='PRESENT' or proposed_contract==compressed.CONTRACT:
         value.update(schema_version='shadow-primary-capacity-v4',scope='WHOLE_RUNTIME_DATABASE_ALL_PRIMARY',unique_v1=third,unique_packed_v1=fourth,
             notice='四种冻结主档共用64次/16MiB；压缩唯一输入仍全文限2MiB，块/配方元数据、完整绑定和预留收据均计费，失败尝试保留。仅受管Linux进程内合成补算；不支持持续监督重试。逻辑额度不是磁盘或恢复授权，未证明60日。')
+    if result_audit['archive_schema']=='PRESENT':
+        value.update(result_audit=result_audit,schema_version='shadow-primary-capacity-v5',
+            notice=value['notice']+' 结果CAS核验副本所有列额外计入共享16MiB，另限64条/8MiB，不额外消耗主档次数、不替代完整结果或授予恢复。')
     return value
 
 

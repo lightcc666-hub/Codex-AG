@@ -1,0 +1,68 @@
+{
+  "id": "CAS-RESULT-AUDIT-20261108",
+  "requirements": [
+    "真实受管身份与事务接线差异审计",
+    "默认关闭，仅新建Linux合成BACKFILL，不更改2MiB/64次/16MiB旧主档限制"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "head": "6dad196e79de0cab3d82f4d3d052304c326dad77",
+    "reference": "docs/continuation/cas-result-store-20261108",
+    "instructions": [
+      "AGENTS.md",
+      "PRD.md",
+      "Plan.md",
+      "agents/roles.yaml",
+      "agents/workflow.yaml",
+      "agents/task_contract.schema.json"
+    ],
+    "local_skills": ".agents/skills absent (prior task inspection)"
+  },
+  "allowed_paths": [
+    "apps/api/shadow_result_archive.py",
+    "apps/api/shadow_runtime.py",
+    "apps/api/shadow_inputs.py",
+    "apps/api/shadow_unique_inputs.py",
+    "apps/api/shadow_unique_packed.py",
+    "apps/api/shadow_packed_inputs.py",
+    "tests/test_shadow_result_archive.py",
+    "docs/continuation/cas-result-audit-20261108"
+  ],
+  "outputs": [
+    "code",
+    "targeted API evidence",
+    "review",
+    "limitations"
+  ],
+  "acceptance": [
+    "same transaction result/input receipt/ledger",
+    "strict actual scope binding",
+    "four old writer shared accounting",
+    "gap/idempotency/corruption/error/legacy regression"
+  ],
+  "budget": {
+    "developer_free_min": 1073741824,
+    "developer_growth_max": 8388608,
+    "temporary_growth_max": 402653184,
+    "memory_headroom_min": 3221225472,
+    "max_seconds_per_group": 1800
+  },
+  "stop_conditions": [
+    "resource floor",
+    "unproved authorization or atomicity",
+    "no deletion/backups/push/trading"
+  ],
+  "dependencies": [
+    "6dad196e reference only; not managed 60-day evidence"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/workspace/cont54-runs/cas-result-audit-20261108",
+    "/tmp/ag-result-audit-rsm3v2fy"
+  ],
+  "scope": "First opt-in synthetic dual-audit phase only; managed compressed-authoritative-result/60-session/recovery integration not delivered",
+  "graph": [
+    "baseline -> boundary audit -> opt-in transactional wiring -> API fault/compatibility tests -> independent review -> local commit"
+  ]
+}

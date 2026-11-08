@@ -270,14 +270,18 @@ def commit(c, run, ref, sha):
     require_capacity(c); c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)', (run,ref,raw))
 
 
-def _public(c, row, data, *, _archive=None):
+def _public(c, row, data, *, _archive=None, budget=None):
     archive = _archive or sys.modules[__name__]
     require(row['status'] in chain.TERMINAL, 'UNCOMMITTED')
     public = data.get('result'); inputs.encode(public)
     from .shadow_admission import require_synthetic_result
     require_synthetic_result(public)
     require(public.get('mode') == 'BACKFILL' and public.get('business_date') == row['trade_date'], 'RESULT')
-    archive.verify_commit(c, row['id'], data['decision_input_ref'], digest(public)); return public
+    archive.verify_commit(c, row['id'], data['decision_input_ref'], digest(public))
+    from . import shadow_result_archive
+    from .shadow_runtime import strategy
+    shadow_result_archive.verify(c,strategy(c,row['strategy_id']),row,budget=budget)
+    return public
 
 
 def _row(c, identifier, budget):
@@ -298,7 +302,7 @@ def _node(c, s, row, budget, *, _archive=None):
     require(env['engine_code_identity'] == s['content']['code_identity'] and env['reserved_input_sha256'] == data.get('input_sha256')
             and env['execution_owner'] == data.get('execution_owner') and env['execution_owner'].get('writer_sessions')
             and env['trade_date'] == row['trade_date'], 'BINDING')
-    if row['status'] in chain.TERMINAL: archive._public(c,row,data)
+    if row['status'] in chain.TERMINAL: archive._public(c,row,data,budget=budget)
     else: require(not c.execute(f'SELECT 1 FROM {archive.COMMITS} WHERE run_id=?',(row['id'],)).fetchone(), 'UNFINISHED_COMMIT')
     return payload, env, data
 
@@ -324,7 +328,7 @@ def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None):
         require(index > 0 and type(parent['fence']) is int and parent['fence'] > 0
                 and parent['trade_date'] == days[index-1] and parent['run_id'] not in seen, 'PARENT_DATE_OR_CYCLE')
         previous_row = _row(c,parent['run_id'],budget); prior_value, prior_env, prior_data = archive._node(c,s,previous_row,budget)
-        public = archive._public(c,previous_row,prior_data)
+        public = archive._public(c,previous_row,prior_data,budget=budget)
         require(parent == chain._identity(previous_row,prior_data,public), 'PARENT_IDENTITY')
         chain._previous(value,prior_value,public)  # complete state/frozen/public binding, no legacy encode
         current, value, env, data = previous_row, prior_value, prior_env, prior_data
