@@ -303,9 +303,12 @@ def _node(c, s, row, budget, *, _archive=None):
     return payload, env, data
 
 
-def for_run(c, s, row, *, admission_var=None, _archive=None):
+def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None):
     archive = _archive or sys.modules[__name__]
-    archive.require_mode(s); archive.schema(c); budget = chain.Budget(); days = chain._dates(s); seen = set(); sources = {}
+    # The compressed wrapper owns a fresh private budget and clears it on exit.
+    # No request or persisted field can supply this internal argument.
+    archive.require_mode(s); archive.schema(c); budget = chain.Budget() if _budget is None else _budget
+    days = chain._dates(s); seen = set(); sources = {}
     current = _row(c,row['id'],budget); require(current['fence'] == row['fence'], 'HEAD_CHANGED')
     value, env, data = archive._node(c,s,current,budget); head = value, env
     while True:

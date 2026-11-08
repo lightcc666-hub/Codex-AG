@@ -39,6 +39,102 @@ def counts(app):
         return tuple(c.execute(f'SELECT count(*) FROM {n}').fetchone()[0] for n in (compressed.BINDINGS,compressed.COMMITS))
 
 
+def test_block_memo_scope_limits_and_changed_bytes(monkeypatch):
+    codec=compressed.codec;account='self-authored-account';connection=object()
+    _,blocks=codec.prepare(account,inputs.encode({'synthetic':'x'*2048}),contract=compressed.CONTRACT)
+    key,(meta,body)=next(iter(blocks.items()));original=codec.unpack;calls=[]
+    def counted(*a,**kw):calls.append(a[1]);return original(*a,**kw)
+    monkeypatch.setattr(codec,'unpack',counted)
+    budget=compressed._BlockReadBudget(connection)
+    raw=budget.decode_block(connection,account,key,meta,body)
+    assert budget.decode_block(connection,account,key,meta,body)==raw and len(calls)==1
+    assert budget.body_bytes==len(meta)+len(body)+len(raw)
+    for bad_meta,bad_body in ((b'['+meta[1:],body),(meta,bytes([body[0]^1])+body[1:])):
+        with pytest.raises(HTTPException):budget.decode_block(connection,account,key,bad_meta,bad_body)
+    with pytest.raises(HTTPException):budget.decode_block(connection,'foreign',key,meta,body)
+    assert budget.decode_block(object(),account,key,meta,body)==raw
+    previous=len(calls)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _:budget.decode_block(connection,account,key,meta,body),range(2)))==[raw,raw]
+    assert len(calls)==previous+2 # Shared objects in another thread never hit.
+    budget.pid-=1;previous=len(calls)
+    assert budget.decode_block(connection,account,key,meta,body)==raw and len(calls)==previous+1
+    budget.close();assert budget.closed and budget.connection is None and not budget.blocks and budget.body_bytes==0
+    previous=len(calls);assert budget.decode_block(connection,account,key,meta,body)==raw and len(calls)==previous+1
+    for cap,value in (('MEMO_BLOCKS',0),('MEMO_BODY_BYTES',len(meta)+len(body)+len(raw)-1)):
+        with monkeypatch.context() as patch:
+            patch.setattr(compressed,cap,value);limited=compressed._BlockReadBudget(connection);previous=len(calls)
+            for _ in range(2):assert limited.decode_block(connection,account,key,meta,body)==raw
+            assert len(calls)==previous+2 and not limited.blocks and limited.body_bytes==0
+            limited.close()
+
+
+def test_chain_memo_fresh_reads_cleanup_nested_calls_and_hit_deadline(managed,monkeypatch):
+    from apps.api import shadow_parent_chain as chain
+    client,app,f=managed
+    assert daily(client,f,62).status_code==200
+    assert daily(client,f,63).status_code==200
+    made=[];initialize=compressed._BlockReadBudget.__init__
+    def capture(self,c):initialize(self,c);made.append(self)
+    monkeypatch.setattr(compressed._BlockReadBudget,'__init__',capture)
+    with database(app.state.var_dir) as c:
+        s=runtime.strategy(c,f['strategy']['id']);rows=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? ORDER BY trade_date',(s['id'],)).fetchall();row=rows[-1]
+        first=compressed.for_run(c,s,row);second=compressed.for_run(c,s,row)
+        assert canonical(first)==canonical(second) and len(made)==2 and made[0] is not made[1]
+        assert all(b.closed and not b.blocks and b.connection is None for b in made)
+        original=compressed.read_document;nested=[]
+        def nest(*a,**kw):
+            if not nested:
+                nested.append(True);assert canonical(compressed.for_run(c,s,row))==canonical(first)
+            return original(*a,**kw)
+        with monkeypatch.context() as patch:
+            patch.setattr(compressed,'read_document',nest)
+            assert canonical(compressed.for_run(c,s,row))==canonical(first)
+        assert all(b.closed and not b.blocks for b in made)
+        # Alter a cached block after the child was read. The ancestor must read
+        # the current DB bytes and fail even though the block SHA is unchanged.
+        parent_ref=json.loads(rows[0]['content'])['decision_input_ref']
+        account,recipe=c.execute(f'SELECT b.account,r.content FROM {compressed.BINDINGS} b JOIN {compressed.RECIPES} r ON r.account=b.account AND r.sha=b.recipe_sha WHERE b.ref=?',(parent_ref,)).fetchone()
+        codec=compressed.codec;count=codec.HEADER.unpack_from(recipe)[3]
+        parent_keys={codec.REF.unpack_from(recipe,codec.HEADER.size+i*codec.REF.size)[0].hex() for i in range(count)}
+        for field in ('meta','packed'):
+            altered=[];c.execute('SAVEPOINT memo_damage')
+            def change(*a,**kw):
+                value=original(*a,**kw)
+                if not altered:
+                    budget=kw['budget'];key=next(k for a,k in budget.blocks if a==account and k in parent_keys)
+                    before=c.execute(f'SELECT {field} FROM {compressed.BLOCKS} WHERE account=? AND sha=?',(account,key)).fetchone()[0]
+                    c.execute('DROP TRIGGER '+compressed.BLOCKS+'_no_update')
+                    c.execute(f'UPDATE {compressed.BLOCKS} SET {field}=? WHERE account=? AND sha=?',(bytes([before[0]^1])+before[1:],account,key))
+                    c.execute(compressed.DDL[compressed.BLOCKS+'_no_update']);altered.append(key)
+                return value
+            with monkeypatch.context() as patch:
+                patch.setattr(compressed,'read_document',change)
+                with pytest.raises(HTTPException):compressed.for_run(c,s,row)
+            assert altered and made[-1].closed and not made[-1].blocks
+            c.execute('ROLLBACK TO memo_damage');c.execute('RELEASE memo_damage')
+            assert canonical(compressed.for_run(c,s,row))==canonical(first)
+        # Budget and time checks are still executed when decoding hits a memo.
+        scope=inputs.scope(s,row,row['fence']);ref=json.loads(row['content'])['decision_input_ref'];budget=compressed._BlockReadBudget(c)
+        try:
+            original(c,ref,scope,budget=budget);assert budget.blocks
+            prior_bytes=budget.bytes
+            with monkeypatch.context() as patch:
+                patch.setattr(chain,'MAX_READ_BYTES',prior_bytes)
+                with pytest.raises(HTTPException) as denied:original(c,ref,scope,budget=budget)
+                assert denied.value.detail['code']=='SHADOW_INPUT_PARENT_BUDGET'
+            ticks=[budget.started];decode=compressed._BlockReadBudget.decode_block;hits=[]
+            def expire(self,connection,account,key,meta,body):
+                cached=self.blocks.get((account,key));value=decode(self,connection,account,key,meta,body)
+                if cached is not None and (meta,body)==cached[:2]:hits.append(key);ticks[0]=self.started+chain.SECONDS+1
+                return value
+            with monkeypatch.context() as patch:
+                patch.setattr(chain.time,'monotonic',lambda:ticks[0]);patch.setattr(compressed._BlockReadBudget,'decode_block',expire)
+                with pytest.raises(HTTPException) as denied:original(c,ref,scope,budget=budget)
+                assert hits and denied.value.detail['code']=='SHADOW_INPUT_PARENT_TIME_BUDGET'
+        finally:budget.close()
+
+
 def test_batched_reads_preserve_reference_budget_and_reject_changes(managed,monkeypatch):
     from apps.api import shadow_parent_chain as chain
     codec=compressed.codec

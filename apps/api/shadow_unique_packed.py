@@ -3,7 +3,9 @@
 New Linux synthetic BACKFILL/IN_PROCESS accounts only. No SESSION, migration,
 takeover or external authority. The inner UNIQUE document and limits are intact.
 """
+import os
 import sys
+import threading
 
 from . import shadow_inputs as inputs, shadow_unique_inputs as unique
 from . import shadow_packed_audit as codec, shadow_parent_chain as chain
@@ -15,6 +17,8 @@ MAX_BINDINGS = 64
 MAX_STORED_BYTES = 16 * 1024 * 1024
 # Bound each SQL materialization, not the archive/parent budgets or process RSS.
 READ_BATCH_REFS = 64
+MEMO_BLOCKS = 512
+MEMO_BODY_BYTES = 1024 * 1024
 BLOCKS = 'shadow_unique_packed_blocks_v1'
 RECIPES = 'shadow_unique_packed_recipes_v1'
 BINDINGS = 'shadow_unique_packed_bindings_v1'
@@ -101,6 +105,40 @@ def _envelope(doc, recipe_sha, doc_sha):
         'source_sha256':digest(inputs.encode(doc['provenance'])), 'parent_sha256':digest(inputs.encode(doc['parent']))})
 
 
+class _BlockReadBudget(chain.Budget):
+    """One synchronous ancestry traversal; never cache authority or DB reads."""
+    def __init__(self, connection):
+        super().__init__()
+        self.connection = connection
+        self.pid = os.getpid()
+        self.thread = threading.get_ident()
+        self.closed = False
+        self.blocks = {}
+        self.body_bytes = 0
+
+    def decode_block(self, connection, account, key, meta, packed):
+        eligible = (not self.closed and connection is self.connection
+                    and os.getpid() == self.pid and threading.get_ident() == self.thread)
+        identity = account, key
+        previous = self.blocks.get(identity) if eligible else None
+        # These are freshly read immutable bytes, not a cached database fact.
+        if previous is not None and meta == previous[0] and packed == previous[1]:
+            return previous[2]
+        raw = codec.unpack(account, key, meta, packed, contract=CONTRACT)
+        size = len(meta) + len(packed) + len(raw)
+        if (eligible and identity not in self.blocks and len(self.blocks) < MEMO_BLOCKS
+                and self.body_bytes + size <= MEMO_BODY_BYTES):
+            self.blocks[identity] = meta, packed, raw
+            self.body_bytes += size
+        return raw
+
+    def close(self):
+        self.closed = True
+        self.blocks.clear()
+        self.body_bytes = 0
+        self.connection = None
+
+
 def read_document(c, ref, expected, *, budget=None):
     schema(c); inputs.validate_scope(expected)
     require(type(ref) is str and ref.startswith(PREFIX) and len(ref) == len(PREFIX)+64, 'REFERENCE')
@@ -147,7 +185,8 @@ def read_document(c, ref, expected, *, budget=None):
         for key,length in batch:
             meta,packed=bodies[key]
             require(type(meta) is bytes and type(packed) is bytes and (len(meta),len(packed))==sizes[key],'BLOCK_BOUNDS')
-            raw=codec.unpack(row['account'],key,meta,packed,contract=CONTRACT)
+            raw=(budget.decode_block(c,row['account'],key,meta,packed) if type(budget) is _BlockReadBudget
+                 else codec.unpack(row['account'],key,meta,packed,contract=CONTRACT))
             require(len(raw)==length,'BLOCK_LENGTH');parts.append(raw)
             if budget is not None:budget.charge() # Preserve deadline checks while decoding the batch.
     raw=b''.join(parts);require(len(raw)==size and digest(raw)==row['doc_sha'],'DOCUMENT_SHA')
@@ -208,6 +247,10 @@ def validate_attempt(s, row, data, payload, env):
 def _public(c, row, data): return unique._public(c,row,data,_archive=sys.modules[__name__])
 def _node(c, s, row, budget): return unique._node(c,s,row,budget,_archive=sys.modules[__name__])
 def for_run(c, s, row, *, admission_var=None):
-    return unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__])
+    budget = _BlockReadBudget(c)
+    try:
+        return unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget)
+    finally:
+        budget.close()
 def freeze(c, s, row, fence, data, payload, operation):
     return unique.freeze(c,s,row,fence,data,payload,operation,_archive=sys.modules[__name__])
