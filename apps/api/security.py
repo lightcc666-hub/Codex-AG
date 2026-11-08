@@ -231,6 +231,10 @@ class SecurityMiddleware(BaseHTTPMiddleware):
                         from .shadow_inputs import verify_cached_recovery
                         try:verify_cached_recovery(request.app.state.var_dir,cached)
                         except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)
+                    elif subpath in ('/reports','/shadow-reports','/shadow-reviews'):
+                        from .shadow_runtime import verify_cached_packed_report
+                        try:verify_cached_packed_report(request.app.state.var_dir,cached)
+                        except HTTPException as exc:return error_response(request,exc.status_code,exc.detail)
                     return JSONResponse(cached,status_code=old['status'],headers={'X-Idempotent-Replay':'true','X-Request-ID':request_id})
                 with database(request.app.state.var_dir) as c:
                     c.execute('INSERT INTO api_idempotency VALUES(?,?,?,?,?)',(scope,fingerprint,0,json.dumps({'state':'PENDING','request_id':request_id,'path':subpath,'method':request.method}),now()))

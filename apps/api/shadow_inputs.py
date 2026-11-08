@@ -256,7 +256,11 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
             'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
         'scope_notice': 'NORMALIZED_ENGINE_INPUT_NOT_PROVIDER_ORIGINAL_OR_AUTHORIZATION',
         'real_forward_days': 0, 'live_enabled': False}
-    return _store(c, envelope, content)
+    ref = _store(c, envelope, content)
+    from . import shadow_packed_audit
+    if shadow_packed_audit.enabled(s):
+        shadow_packed_audit.store(c,ref,envelope,content)
+    return ref
 
 
 def _store(c, envelope, content):
@@ -345,6 +349,9 @@ def for_run(c, s, row):
             reject('RETRY_BINDING')
     elif envelope.get('source_ref') or envelope.get('retry_authorization_sha256'):
         reject('RETRY_BINDING')
+    from . import shadow_packed_audit
+    if shadow_packed_audit.enabled(s):
+        shadow_packed_audit.read(c,data['decision_input_ref'],envelope,encode(payload))
     return payload, envelope
 
 
@@ -411,6 +418,9 @@ def link(c, s, live, result, *, operation='advance'):
         reject('RESULT')
     ref = json.loads(live['content'])['decision_input_ref']
     c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)', (live['id'], ref, digest(public_result(result))))
+    from . import shadow_packed_audit
+    if shadow_packed_audit.enabled(s):
+        shadow_packed_audit.link(c,live['id'],ref,digest(public_result(result)))
 
 
 def verify_existing(c, s, row):
@@ -423,6 +433,9 @@ def verify_existing(c, s, row):
         committed = c.execute(f'SELECT ref,result_sha FROM {COMMITS} WHERE run_id=?', (row['id'],)).fetchone()
         if committed is None or tuple(committed) != (data['decision_input_ref'], digest(data.get('result'))):
             reject('COMMIT_MISSING')
+        from . import shadow_packed_audit
+        if shadow_packed_audit.enabled(s):
+            shadow_packed_audit.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
 
 
 def verify_cached_run(var, cached):
