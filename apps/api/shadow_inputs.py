@@ -70,6 +70,58 @@ def schema(c, *, create=False):
         reject('SCHEMA')
 
 
+def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=None):
+    """Read logical quota and pending first attempts in the caller's transaction.
+
+    No migration, byte forecast or archive-integrity certification. A consumed
+    (strategy, date) remains charged even when failed or no longer active.
+    """
+    from .shadow_runtime import strategy
+    present=c.execute('SELECT 1 FROM sqlite_master WHERE name IN ('+
+                      ','.join('?' for _ in DDL)+') LIMIT 1',tuple(DDL)).fetchone()
+    count=blob_bytes=envelope_bytes=committed=0
+    covered=set()
+    if present:
+        schema(c)
+        count,envelope_bytes=c.execute(f'SELECT count(*),coalesce(sum(length(envelope)),0) FROM {BINDINGS}').fetchone()
+        blob_bytes=c.execute(f'SELECT coalesce(sum(length(content)),0) FROM {BLOBS}').fetchone()[0]
+        committed=c.execute(f'SELECT count(*) FROM {COMMITS}').fetchone()[0]
+        covered={(r[0],r[1]) for r in c.execute(f'SELECT DISTINCT r.strategy_id,r.trade_date FROM {BINDINGS} b JOIN shadow_daily_runs r ON r.id=b.run_id')}
+    if consuming_run is not None:
+        run=c.execute('SELECT strategy_id,trade_date FROM shadow_daily_runs WHERE id=?',(consuming_run,)).fetchone()
+        if run is None:reject('SCOPE')
+        covered.add((run[0],run[1]))
+    planned=proposed_sessions;plans=0
+    for row in c.execute('SELECT id,account_id FROM shadow_strategies WHERE active=1'):
+        s=strategy(c,row['id'])
+        if not enabled(s) or row['account_id']==replacing_account:continue
+        if not present:reject('SCHEMA')
+        plans+=1
+        days=s['content']['scheduled_sessions']
+        if not isinstance(days,list) or len(days)!=len(set(days)):reject('PLAN')
+        planned+=sum((s['id'],day) not in covered for day in days)
+    used=blob_bytes+envelope_bytes
+    return {'schema_version':'shadow-input-capacity-v1','archive_schema':'PRESENT' if present else 'ABSENT',
+        'scope':'WHOLE_RUNTIME_DATABASE','max_bindings':MAX_BINDINGS,'used_bindings':count,
+        'remaining_bindings':max(0,MAX_BINDINGS-count),'active_frozen_plans':plans,
+        'pending_first_attempts':planned,'unallocated_bindings':max(0,MAX_BINDINGS-count-planned),
+        'plan_binding_shortfall':max(0,count+planned-MAX_BINDINGS),
+        'max_content_bytes':MAX_STORED_BYTES,'used_content_bytes':used,
+        'blob_content_bytes':blob_bytes,'binding_content_bytes':envelope_bytes,
+        'remaining_content_bytes':max(0,MAX_STORED_BYTES-used),'max_single_content_bytes':MAX_BYTES,
+        'committed_runs':committed,'future_content_bytes':None,'sixty_sessions_verified':False,
+        'real_forward_days':0,'live_enabled':False,
+        'notice':'全库共享；失败和重试也计次数，待首次会话按冻结交易日历计数。字节仅含去重输入和绑定正文，不含数据库页、索引或WAL。未来输入字节未知，次数可容纳不保证60日可完成；查询不是额度授权，最终写事务仍会核验。'}
+
+
+def require_plan_capacity(c,account_id,sessions):
+    value=capacity(c,replacing_account=account_id,proposed_sessions=len(sessions))
+    if value['plan_binding_shortfall']:
+        raise HTTPException(409,{'code':'SHADOW_INPUT_PLAN_BINDINGS_BUDGET',
+            'message':f"冻结输入计划超出全库 {MAX_BINDINGS} 次绑定限制：已用 {value['used_bindings']} 次，含本计划待首次会话 {value['pending_first_attempts']} 次，超出 {value['plan_binding_shortfall']} 次。请缩短合成计划并核对其它计划；重试另占次数，不会自动清理。"})
+    if not value['remaining_content_bytes']:reject('BUDGET')
+
+
 def encode(value):
     # Limits are logical encoding budgets, not hard allocation/disk quotas.
     count = 0
@@ -220,10 +272,12 @@ def _store(c, envelope, content):
     old = c.execute(f'SELECT content FROM {BLOBS} WHERE sha=?', (sha,)).fetchone()
     if old is not None and old[0] != content:
         reject('BYTES')
-    total = c.execute(f'SELECT coalesce(sum(length(content)),0) FROM {BLOBS}').fetchone()[0]
-    count, size = c.execute(f'SELECT count(*),coalesce(sum(length(envelope)),0) FROM {BINDINGS}').fetchone()
-    if count >= MAX_BINDINGS or total + size + len(encoded) + (len(content) if old is None else 0) > MAX_STORED_BYTES:
+    quota=capacity(c,consuming_run=envelope['run_id'])
+    if quota['used_bindings']>=MAX_BINDINGS or quota['used_content_bytes']+len(encoded)+(len(content) if old is None else 0)>MAX_STORED_BYTES:
         reject('BUDGET')
+    if quota['used_bindings']+1+quota['pending_first_attempts']>MAX_BINDINGS:
+        raise HTTPException(409,{'code':'SHADOW_INPUT_PLAN_BINDINGS_BUDGET',
+            'message':'本次新增尝试会占用其它待首次合成会话的次数额度；已用档案保留，未开始本次计算。请查询冻结输入容量，不要盲目重试或删除记录。'})
     if old is None:
         c.execute(f'INSERT INTO {BLOBS} VALUES(?,?)', (sha, content))
     c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?)', (ref, envelope['run_id'], envelope['fence'], encoded, sha))

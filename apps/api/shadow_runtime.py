@@ -168,6 +168,10 @@ def create_account(body:AccountInput,request:Request):
 def list_accounts(request:Request):
     with database(request.app.state.var_dir) as c:return {'items':[account(c,r[0]) for r in c.execute('SELECT id FROM shadow_accounts ORDER BY id').fetchall()]}
 
+@router.get('/shadow-input-capacity')
+def input_capacity(request:Request):
+    with database(request.app.state.var_dir) as c:return shadow_inputs.capacity(c)
+
 @router.post('/report-policies',status_code=201)
 def create_report_policy(body:ReportPolicy,request:Request):
     content=body.model_dump(mode='json');identifier='srp_'+digest(content)[:24]
@@ -220,6 +224,8 @@ def create_strategy(body:StrategyInput,request:Request):
         if daily.scheduled_time<objects['policy']['data_cutoff_time']:fail('SHADOW_SCHEDULE_BEFORE_DATA_CUTOFF','日程不能早于组合数据截止时间')
         selected=[d for d in axis if str(daily.start_date)<=d<=str(daily.end_date)]
         if not selected or len(selected)>daily.max_sessions:fail('SHADOW_SESSION_BUDGET','日程必须包含有界有效会话')
+        if body.input_capture==shadow_inputs.CONTRACT:
+            shadow_inputs.require_plan_capacity(c,body.account_id,selected)
         content={'config':body.model_dump(mode='json'),'model':model,'model_sha256':digest(model),'model_config':config.model_dump(mode='json'),**objects,'reference':ref,'session_dates':axis,'scheduled_sessions':selected,'training_dataset_id':config.dataset_id,'model_experiment_id':body.model_experiment_id,'code_identity':identity(),'created_at':stamp(),'account_mode':a['content']['mode'],'synthetic':True,'live_enabled':False}
         if body.action_timeline is not None:
             from .shadow_action_timeline import select_timeline
