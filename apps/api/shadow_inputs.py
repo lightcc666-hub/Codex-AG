@@ -296,6 +296,9 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
             'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
         'scope_notice': 'NORMALIZED_ENGINE_INPUT_NOT_PROVIDER_ORIGINAL_OR_AUTHORIZATION',
         'real_forward_days': 0, 'live_enabled': False}
+    from . import shadow_parent_chain
+    if shadow_parent_chain.enabled(s):
+        envelope['parent_chain']=shadow_parent_chain.parent(c,s,row,payload)
     if contract==packed.CONTRACT:return packed.store(c,envelope,content)
     ref = _store(c, envelope, content)
     from . import shadow_packed_audit
@@ -360,7 +363,7 @@ def authorize_retry(c, s, row, authorization, binding):
     return _store(c, envelope, encode(payload))
 
 
-def for_run(c, s, row):
+def for_run(c, s, row, *, admission_var=None):
     if not enabled(s):reject('CONTRACT')
     data = json.loads(row['content'])
     if row['account_id'] != s['account_id'] or row['strategy_id'] != s['id']:
@@ -404,6 +407,11 @@ def for_run(c, s, row):
     from . import shadow_packed_audit
     if shadow_packed_audit.enabled(s):
         shadow_packed_audit.read(c,data['decision_input_ref'],envelope,encode(payload))
+    from . import shadow_parent_chain
+    if shadow_parent_chain.enabled(s):
+        payload=shadow_parent_chain.verify(c,s,row,payload,envelope,admission_var=admission_var)
+    elif 'parent_chain' in envelope:
+        reject('PARENT_CONTRACT_DOWNGRADE')
     return payload, envelope
 
 
@@ -427,21 +435,29 @@ def load(var, s, row, fence, data, *, operation='advance'):
         validate_execution_owner(var, live, data)
         if json.loads(live['content']).get('decision_input_ref') != data.get('decision_input_ref'):
             reject('BINDING')
-        return for_run(c, s, live)[0]
+        return for_run(c, s, live, **admission_context(s,var))[0]
+
+
+def admission_context(s, var):
+    from .shadow_parent_chain import enabled
+    return {'admission_var':var} if enabled(s) else {}
 
 
 def public_result(result):
     return {k: v for k, v in result.items() if k not in ('accepted_rows', 'accepted_batches')}
 
 
-def link(c, s, live, result, *, operation='advance'):
+def link(c, s, live, result, *, operation='advance', admission_var=None):
     # Keep pure input codecs usable by the single-threaded process supervisor.
     # Loading the data module here (API publication only) avoids PyArrow worker
     # threads during transport validation; the reaper invariant is unchanged.
     from .data import aware
     if operation_of(live) != operation:
         reject('OPERATION_BINDING')
-    payload, envelope = for_run(c, s, live)
+    from .shadow_parent_chain import enabled,check_publication
+    if enabled(s) and admission_var is None:reject('PARENT_ADMISSION_CONTEXT_REQUIRED')
+    payload, envelope = for_run(c, s, live, **({'admission_var':admission_var} if enabled(s) else {}))
+    if enabled(s):check_publication(result)
     previous = payload['previous']
     old_ledger = previous['canonical_ledger'] if previous else []
     mode = previous['mode'] if operation == 'gap' else payload['mode']

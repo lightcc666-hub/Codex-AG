@@ -12,7 +12,7 @@ from .portfolio_engine import cents,money,aware,AccountSnapshot,ExitPolicy
 from .walkforward_portfolio_engine import SchedulePolicy
 from .shadow_reports import ReportPolicy,build_period_report,build_shadow_review
 from .shadow_admission import admit_snapshot, admit_snapshots, require_synthetic_account, require_synthetic_result
-from . import shadow_inputs
+from . import shadow_inputs,shadow_parent_chain
 
 router=APIRouter();TZ=ZoneInfo('Asia/Shanghai');LEASE_SECONDS=45
 TERMINAL={'COMPLETED','SKIPPED_CLOSED','SKIPPED_LATE','DEFERRED','RECONCILED_MISSING'}
@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_parent_chain.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -80,8 +80,9 @@ def strategy(c,identifier):
 
 def _public_strategy(s):return {k:v for k,v in s.items() if k!='state'}
 def _public_run(row):return {**json.loads(row['content']),'completion_state':row['status'],'status':row['status'],'fence':row['fence'],'lease_until':row['lease_until']}
-def save_run(c,row,data,status):
+def save_run(c,row,data,status,*,bounded_parent=False):
     data.update(completion_state=status,status=status,updated_at=stamp())
+    if bounded_parent:shadow_parent_chain.check_record(data)
     c.execute('UPDATE shadow_daily_runs SET content=?,status=? WHERE id=?',(json.dumps(data),status,row['id']))
     return _public_run(c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
 
@@ -123,6 +124,7 @@ class DailySchedule(Strict):
 class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
     compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1']='JSON_V1'
+    input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     action_timeline:dict|None=None
@@ -142,6 +144,8 @@ class StrategyInput(Strict):
     def capture_mode(self):
         from .shadow_compute_wire import selected
         packed_wire=selected(self.model_dump())
+        if self.input_lineage!='OFF' and not packed_wire:
+            raise ValueError('持久父提交链仅支持受管合成压缩传输；不自动升级旧策略')
         if self.input_capture=='FROZEN_PACKED_V2' and (not packed_wire and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.packed_archive_check!='OFF'):
             raise ValueError('独立压缩冻结V2仅支持原进程或受管Linux持续监督合成补算；不支持双存或普通子进程')
         if self.input_capture=='FROZEN_V1' and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC'):
@@ -491,16 +495,18 @@ def recover_gap_day(var,identifier,day,actor,reason):
             if digest(latest['state'])!=digest(prior):fail('SHADOW_STATE_CHANGED','恢复期间账户状态变化，保留原任务身份后重试')
             require_synthetic_result(result)
             if result['reconciliation']['status']!='EXACT':fail('SHADOW_RECOVERY_RECONCILIATION_FAILED','缺失日账务未精确对账，不得继续')
-            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,operation='gap')
+            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,operation='gap',**shadow_inputs.admission_context(latest,var))
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
-            data.update(result=public,reconciliation=result['reconciliation'],recovered_at=finished.isoformat(),completed_at=finished.isoformat(),
+            bounded_parent=shadow_parent_chain.enabled(latest)
+            publication=dict(data) if bounded_parent else data
+            publication.update(result=public,reconciliation=result['reconciliation'],recovered_at=finished.isoformat(),completed_at=finished.isoformat(),
                         actual_decision_at=None,decision_id=None,target_id=None,execution_session=None,late_reason='MISSING_SESSION_RECONCILED_WITHOUT_MARKET_REPLAY')
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier))
             c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],))
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             event(c,a['id'],'GAP_RECOVERY_COMMITTED',{'run_id':row['id'],'fence':fence,'business_date':day,'recovered_at':finished.isoformat(),'result_sha256':digest(public),'new_trading_decision':False})
-            committed=save_run(c,dict(live),data,'RECONCILED_MISSING')
+            committed=save_run(c,dict(live),publication,'RECONCILED_MISSING',**({'bounded_parent':True} if bounded_parent else {}))
         checkpoint_session(var,s,row['id'])
         return committed
     except Exception as exc:
@@ -684,13 +690,15 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             # the pre-compute check cannot authorize a later governance change.
             _active_sources(c,var,latest)
             require_synthetic_result(result)
-            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result)
+            if shadow_inputs.enabled(latest):shadow_inputs.link(c,latest,live,result,**shadow_inputs.admission_context(latest,var))
             state={'session_date':day,'frozen_account':initial,'accepted_rows':result['accepted_rows'],'accepted_batches':result['accepted_batches'],'engine_result':result}
             public={k:v for k,v in result.items() if k not in ('accepted_rows','accepted_batches')}
-            data.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
+            bounded_parent=shadow_parent_chain.enabled(latest)
+            publication=dict(data) if bounded_parent else data
+            publication.update(actual_decision_at=decision,decision_completed_at=finished.isoformat(),result=public,target_id=(public.get('initial_target') or {}).get('portfolio_id') or (public.get('report') or {}).get('target_id'),execution_session=next((d for d in s['content']['session_dates'] if d>day),None),reconciliation=public.get('reconciliation'),completed_at=finished.isoformat())
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
-            committed=save_run(c,dict(live),data,'COMPLETED')
+            committed=save_run(c,dict(live),publication,'COMPLETED',**({'bounded_parent':True} if bounded_parent else {}))
         checkpoint_session(var,s,row['id'])
         return committed
     except Exception as exc:
