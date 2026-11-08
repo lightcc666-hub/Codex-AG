@@ -353,6 +353,8 @@ def authorize_retry(c, s, row, authorization, binding):
     """
     if not enabled(s) or s['content']['config'].get('compute_mode') != 'SESSION_SYNTHETIC':
         reject('MODE_UNSUPPORTED')
+    from . import shadow_unique_inputs as unique
+    if unique.selected(s['content']['config']):return unique.authorize_retry(c,s,row,authorization,binding)
     data = json.loads(row['content'])
     payload, old = for_run(c, s, row)
     ref = data['decision_input_ref']
@@ -431,6 +433,11 @@ def checkpoint(c, s, row):
     """Read/hash the actual bytes on every live capture; no cross-call cache."""
     verify_existing(c, s, row)
     payload, envelope = for_run(c, s, row)
+    from . import shadow_unique_inputs as unique
+    if unique.selected(s['content']['config']):
+        return {'contract':unique.CONTRACT,'ref':json.loads(row['content'])['decision_input_ref'],
+                'document_sha256':envelope['payload_sha256'],'retry_binding_sha256':envelope.get('retry_binding_sha256'),
+                'payload_sha256':digest(payload),'envelope_sha256':digest(encode(envelope))}
     return {'ref': json.loads(row['content'])['decision_input_ref'],
             'payload_sha256': digest(encode(payload)), 'envelope_sha256': digest(encode(envelope))}
 

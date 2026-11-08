@@ -89,7 +89,7 @@ def test_new_mode_permissions_platform_and_no_account_downgrade(managed,client,a
     c,a,f=managed
     for role in ('viewer','researcher','library_worker','evaluator'):
         assert post(c,'/shadow-strategies',f['config'],a,role).status_code==403
-    for extra in ({'compute_mode':'SESSION_SYNTHETIC'},{'compute_mode':'SUBPROCESS_SYNTHETIC'},
+    for extra in ({'compute_mode':'SUBPROCESS_SYNTHETIC'},
                   {'compute_transport':'FROZEN_PACKED_WIRE_V1'},{'input_lineage':'COMMITTED_PARENT_V1'},{'packed_archive_check':'DUAL_WRITE_V1'}):
         assert post(c,'/shadow-strategies',{**f['config'],**extra}).status_code==422
     with monkeypatch.context() as patch:

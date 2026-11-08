@@ -100,6 +100,18 @@ def transport_codec(value, *, protocol=False):
     return choices[value]
 
 
+def validate_unique_input(payload,binding,operation):
+    if binding.get('input_capture')=='FROZEN_UNIQUE_V1':
+        from apps.api.shadow_unique_inputs import validate_compute
+        validate_compute(payload,binding,operation)
+
+
+def validate_unique_output(result,binding):
+    if binding.get('input_capture')=='FROZEN_UNIQUE_V1':
+        from apps.api.shadow_inputs import encode
+        encode(result)  # Complete result, including histories, before IPC/publication.
+
+
 def execute(operation,payload,binding,started,*,_direct=False,_session=None,transport='JSON_V1',parent_relation=None):
     """Fixed executable/code only; no caller-selected command, path, env or timeout."""
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
@@ -111,6 +123,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None,tran
     if packed and _session is not None:raise ValueError('COMPUTE_WIRE_SESSION_UNSUPPORTED')
     packet=wire.pack(payload,binding,operation,**({'relation':parent_relation} if wire is dedup else {})) if packed else payload
     if packed:payload=wire.unpack(packet,binding,operation)
+    validate_unique_input(payload,binding,operation)
     protocol=wire.PROTOCOL if packed else PROTOCOL
     request={'protocol':protocol,'nonce':uuid.uuid4().hex,'operation':operation,'payload':packet,'binding':binding}
     if _session is not None:
@@ -180,6 +193,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None,tran
                 response['request_sha256']!=request_sha or response['binding']!=binding or
                 response['result_sha256']!=sha(response['result'])):raise ValueError('COMPUTE_RESULT_BINDING')
         _validate_result(response['result'],operation,payload)
+        validate_unique_output(response['result'],binding)
         evidence['result_sha256']=response['result_sha256']
         return response['result'],evidence
     except Exception as exc:
@@ -221,6 +235,7 @@ def worker():
     if set(request)!={'protocol','nonce','operation','payload','binding'}:raise ValueError('COMPUTE_PROTOCOL')
     protocol=request['protocol'];wire=transport_codec(protocol,protocol=True)
     payload=wire.unpack(request['payload'],request['binding'],request['operation']) if wire is not None else request['payload']
+    validate_unique_input(payload,request['binding'],request['operation'])
     request_sha=sha(request)
     print(encoded({'state':'READY','protocol':protocol,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
@@ -228,6 +243,7 @@ def worker():
     functions={'advance':advance_shadow,'gap':recover_missing_session}
     try:
         result=functions[request['operation']](**payload)
+        validate_unique_output(result,request['binding'])
         response={'state':'RESULT','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
     except Exception as exc:
         response={'state':'COMPUTATION_FAILED','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'failure_kind':type(exc).__name__}
@@ -247,6 +263,7 @@ def supervised_worker(*,persistent=False):
     if set(request)!=keys or persistent and request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
     protocol=request['protocol'];wire=transport_codec(protocol,protocol=True);packed=wire is not None
     payload=wire.unpack(request['payload'],request['binding'],request['operation']) if packed else request['payload']
+    validate_unique_input(payload,request['binding'],request['operation'])
     descriptors=request.get('storage_descriptors')
     if persistent:
         from apps.api.workbench_writer import check_research_storage_fds

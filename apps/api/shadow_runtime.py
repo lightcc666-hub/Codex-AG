@@ -143,8 +143,8 @@ class StrategyInput(Strict):
     @model_validator(mode='after')
     def capture_mode(self):
         from .shadow_compute_wire import selected
-        if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode!='IN_PROCESS' or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
-            raise ValueError('独立唯一输入首阶段仅支持受管Linux进程内合成补算，不支持旧传输、持续监督或恢复混用')
+        if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
+            raise ValueError('独立唯一输入仅支持受管Linux进程内或持续监督合成补算，不支持旧压缩传输混用')
         packed_wire=selected(self.model_dump())
         if self.input_lineage!='OFF' and not packed_wire:
             raise ValueError('持久父提交链仅支持受管合成压缩传输；不自动升级旧策略')
@@ -239,6 +239,8 @@ def create_strategy(body:StrategyInput,request:Request):
                 shadow_inputs.reject('NEW_ACCOUNT_REQUIRED')
             if body.input_capture==shadow_unique_inputs.CONTRACT:shadow_unique_inputs.schema(c,create=True)
             else:(shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
+            if body.input_capture==shadow_unique_inputs.CONTRACT and body.compute_mode=='SESSION_SYNTHETIC':
+                shadow_unique_inputs.retry_schema(c,create=True)
             if body.packed_archive_check!='OFF':
                 from . import shadow_packed_audit
                 shadow_packed_audit.enabled({'content':{'config':body.model_dump(),'account_mode':a['content']['mode'],'synthetic':a['content']['synthetic']}})
@@ -363,9 +365,9 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
     if shadow_inputs.enabled(s):
         if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
             shadow_inputs.reject('OPERATION_UNSUPPORTED')
-        if deduplicated:
+        if deduplicated or shadow_unique_inputs.selected(s['content']['config']):
             payload,envelope=shadow_inputs.load(var,s,row,fence,data,operation=operation,with_envelope=True)
-            relation=envelope['parent_chain']
+            if deduplicated:relation=envelope['parent_chain']
         else:payload=shadow_inputs.load(var,s,row,fence,data,operation=operation)
     if s['content']['config'].get('compute_mode','IN_PROCESS')=='IN_PROCESS':
         function=shadow_engine.advance_shadow if operation=='advance' else shadow_engine.recover_missing_session
@@ -374,6 +376,9 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
              'payload_sha256':digest(payload),'code_identity':s['content']['code_identity']}
     if shadow_inputs.enabled(s):
         binding.update(decision_input_ref=data['decision_input_ref'],input_operation=operation)
+    if shadow_unique_inputs.selected(s['content']['config']):
+        binding.update(input_capture=shadow_unique_inputs.CONTRACT,unique_document_sha256=envelope['payload_sha256'],
+                       unique_retry_binding_sha256=envelope.get('retry_binding_sha256'),account_id=s['account_id'],strategy_id=s['id'])
     if packed_wire:
         binding.update(account_id=s['account_id'],strategy_id=s['id'],input_capture='FROZEN_PACKED_V2',compute_transport=transport)
         if deduplicated:
@@ -686,7 +691,12 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
                 archived,_=shadow_inputs.for_run(c,s,row)
                 # Retain live source/state admission checks above. Computation
                 # below still reads the archive, never this reconstructed value.
-                if shadow_inputs.encode(candidate)!=shadow_inputs.encode(archived):shadow_inputs.reject('RETRY_INPUT_CHANGED')
+                if shadow_unique_inputs.selected(s['content']['config']):
+                    # Bound the compact new-contract view and verify the original
+                    # supervisor payload commitment; do not reapply V1's limit.
+                    shadow_unique_inputs.validate_compute(candidate,_retry.binding,'advance')
+                    if digest(candidate)!=digest(archived):shadow_inputs.reject('RETRY_INPUT_CHANGED')
+                elif shadow_inputs.encode(candidate)!=shadow_inputs.encode(archived):shadow_inputs.reject('RETRY_INPUT_CHANGED')
         c.execute('UPDATE shadow_daily_runs SET fence=?,lease_until=?,status=?,content=? WHERE id=?',(fence,lease,'RUNNING',json.dumps(data),row['id']));event(c,a['id'],'RUN_RESERVED',{'run_id':row['id'],'fence':fence,'actor':actor,'input_sha256':data['input_sha256']})
     try:
         result=compute_for_run(var,s,row,fence,data,'advance',{'frozen':frozen,'accepted_rows':old_rows,'accepted_batches':old_batches,'new_rows':new_rows,'session_date':day,'server_decision_at':decision,'mode':mode,'previous':prior['engine_result'] if prior else None},predecessor=_retry)

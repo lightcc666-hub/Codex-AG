@@ -1,6 +1,6 @@
 """Opt-in complete unique documents, owned by the existing API transaction.
 
-Only managed Linux IN_PROCESS synthetic BACKFILL. V1/V2 bytes never migrate.
+Only managed Linux IN_PROCESS/SESSION synthetic BACKFILL. V1/V2 bytes never migrate.
 This is a new metering contract, not an increase of their old full-input limit.
 """
 import json
@@ -18,6 +18,12 @@ MAX_STORED_BYTES = 16 * 1024 * 1024
 DOCS = 'shadow_unique_documents_v1'
 BINDINGS = 'shadow_unique_bindings_v1'
 COMMITS = 'shadow_unique_commits_v1'
+RETRIES = 'shadow_unique_retry_bindings_v1'
+RETRY_PREFIX = 'sur1_'
+RETRY_CONTRACT = 'unique-original-once-v1'
+RETRY_DDL = {RETRIES: f'CREATE TABLE {RETRIES}(ref TEXT PRIMARY KEY REFERENCES {BINDINGS}(ref), content BLOB NOT NULL CHECK(length(content)<=4096))'}
+for action in ('UPDATE','DELETE'):
+    RETRY_DDL[RETRIES+'_no_'+action.lower()] = f"CREATE TRIGGER {RETRIES}_no_{action.lower()} BEFORE {action} ON {RETRIES} BEGIN SELECT RAISE(ABORT,'unique retry immutable'); END"
 DDL = {
     DOCS: f'CREATE TABLE {DOCS}(account TEXT NOT NULL, sha TEXT NOT NULL, content BLOB NOT NULL CHECK(length(content)<=2097152), PRIMARY KEY(account,sha))',
     BINDINGS: f'CREATE TABLE {BINDINGS}(ref TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES shadow_daily_runs(id), fence INTEGER NOT NULL CHECK(fence>0), account TEXT NOT NULL, doc_sha TEXT NOT NULL, receipt_bytes INTEGER NOT NULL CHECK(receipt_bytes>0 AND receipt_bytes<=4096), UNIQUE(run_id,fence), FOREIGN KEY(account,doc_sha) REFERENCES {DOCS}(account,sha))',
@@ -39,7 +45,7 @@ def selected(config):
 
 def require_mode(s):
     content = s['content']; cfg = content['config']
-    require(selected(cfg) and sys.platform == 'linux' and cfg.get('compute_mode', 'IN_PROCESS') == 'IN_PROCESS'
+    require(selected(cfg) and sys.platform == 'linux' and cfg.get('compute_mode', 'IN_PROCESS') in ('IN_PROCESS','SESSION_SYNTHETIC')
             and cfg.get('compute_transport', 'JSON_V1') == 'JSON_V1' and cfg.get('input_lineage', 'OFF') == 'OFF'
             and cfg.get('packed_archive_check', 'OFF') == 'OFF'
             and content.get('account_mode') == 'BACKFILL' and content.get('synthetic') is True, 'MODE')
@@ -62,6 +68,16 @@ def receipt(run, ref, sha):
 def receipt_size(run): return len(receipt(run, PREFIX + '0'*64, '0'*64))
 
 
+def retry_schema(c, *, create=False, optional=False):
+    require(c.in_transaction, 'TRANSACTION')
+    rows={r['name']:r['sql'] for r in c.execute('SELECT name,sql FROM sqlite_master WHERE name IN ('+','.join('?' for _ in RETRY_DDL)+')',tuple(RETRY_DDL))}
+    if not rows and create:
+        for sql in RETRY_DDL.values():c.execute(sql)
+        rows=dict(RETRY_DDL)
+    if not rows and optional:return False
+    require(rows==RETRY_DDL,'RETRY_SCHEMA');return True
+
+
 def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=None):
     from .shadow_runtime import strategy
     present = bool(c.execute('SELECT 1 FROM sqlite_master WHERE name IN (' + ','.join('?' for _ in DDL) + ') LIMIT 1', tuple(DDL)).fetchone())
@@ -72,6 +88,11 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
         content = c.execute(f'SELECT coalesce(sum(length(content)),0) FROM {DOCS}').fetchone()[0]
         committed, actual = c.execute(f'SELECT count(*),coalesce(sum(length(content)),0) FROM {COMMITS}').fetchone()
         covered = {tuple(r) for r in c.execute(f'SELECT DISTINCT r.strategy_id,r.trade_date FROM {BINDINGS} b JOIN shadow_daily_runs r ON r.id=b.run_id')}
+    retry_bytes=0
+    if retry_schema(c,optional=True):
+        require(present,'SCHEMA')
+        retry_bytes=c.execute(f'SELECT coalesce(sum(length(content)),0) FROM {RETRIES}').fetchone()[0]
+        content+=retry_bytes
     if consuming_run is not None:
         row = c.execute('SELECT strategy_id,trade_date FROM shadow_daily_runs WHERE id=?', (consuming_run,)).fetchone()
         require(row is not None, 'SCOPE'); covered.add(tuple(row))
@@ -79,12 +100,14 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
     for row in c.execute('SELECT id,account_id FROM shadow_strategies WHERE active=1'):
         s = strategy(c, row['id'])
         if not selected(s['content']['config']) or row['account_id'] == replacing_account: continue
-        require_mode(s); require(present, 'SCHEMA'); days = chain._dates(s); plans += 1
+        require_mode(s); require(present, 'SCHEMA')
+        if s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC':retry_schema(c)
+        days = chain._dates(s); plans += 1
         pending += sum((s['id'], day) not in covered for day in days)
     require(actual <= reserved, 'RECEIPT_ACCOUNTING')
     return {'contract':CONTRACT, 'archive_schema':'PRESENT' if present else 'ABSENT', 'used_bindings':count,
             'charged_content_bytes':content+reserved, 'stored_content_bytes':content+actual,
-            'document_bytes':content, 'reserved_receipt_bytes':reserved, 'stored_receipt_bytes':actual,
+            'document_bytes':content-retry_bytes, 'retry_binding_bytes':retry_bytes, 'reserved_receipt_bytes':reserved, 'stored_receipt_bytes':actual,
             'committed_runs':committed, 'active_frozen_plans':plans, 'pending_first_attempts':pending,
             'single_document_bytes':inputs.MAX_BYTES, 'real_forward_days':0}
 
@@ -116,7 +139,31 @@ def arguments(doc):
     return payload
 
 
+def validate_compute(payload,binding,operation):
+    """Fixed trusted worker checks the API-bound arguments, not DB authority.
+
+    The API has verified the full <=2MiB archive, including metadata. Here the
+    compact body is independently bounded before aliases are compared. JSON_V1
+    retains its old 32MiB framing limit; no arbitrary reconstruction is allowed.
+    """
+    require(binding.get('input_capture')==CONTRACT and binding.get('input_operation')==operation
+            and operation in ('advance','gap') and type(binding.get('fence')) is int and binding['fence']>0
+            and type(binding.get('unique_document_sha256')) is str and len(binding['unique_document_sha256'])==64
+            and all(ch in '0123456789abcdef' for ch in binding['unique_document_sha256']), 'COMPUTE_BINDING')
+    require(type(payload) is dict and set(payload)==compact_keys(operation)|set(ALIASES),'INPUT_FIELDS')
+    inputs.encode({k:v for k,v in payload.items() if k not in ALIASES})
+    previous=payload['previous']
+    require(all(inputs.encode(payload[k])==inputs.encode(previous[k] if previous else []) for k in ALIASES),'HISTORY_ALIAS')
+    require(payload['frozen']['account']['id']==binding.get('account_id')
+            and (payload.get('mode') if operation=='advance' else previous['mode'])=='BACKFILL'
+            and digest(payload)==binding.get('payload_sha256'),'COMPUTE_PAYLOAD')
+    ref=binding.get('decision_input_ref');retry=binding.get('unique_retry_binding_sha256')
+    require(type(ref) is str and (ref==PREFIX+binding['unique_document_sha256'] if retry is None else
+            type(retry) is str and ref==RETRY_PREFIX+retry and len(retry)==64 and operation=='advance'),'COMPUTE_REFERENCE')
+
+
 def read(c, ref, expected, *, budget=None):
+    if type(ref) is str and ref.startswith(RETRY_PREFIX):return read_retry(c,ref,expected,budget=budget)
     schema(c); inputs.validate_scope(expected)
     require(type(ref) is str and ref.startswith(PREFIX) and len(ref) == len(PREFIX)+64, 'REFERENCE')
     row = c.execute(f'SELECT b.*,length(d.content) AS size FROM {BINDINGS} b JOIN {DOCS} d ON d.account=b.account AND d.sha=b.doc_sha WHERE b.ref=?', (ref,)).fetchone()
@@ -132,6 +179,67 @@ def read(c, ref, expected, *, budget=None):
     envelope = {**expected, **doc['provenance'], 'contract':CONTRACT, 'payload_sha256':digest(raw),
                 'parent_chain':{'contract':CONTRACT, 'parent':doc['parent']}}
     return payload, envelope
+
+
+def read_retry(c, ref, expected, *, budget=None):
+    schema(c);retry_schema(c);inputs.validate_scope(expected)
+    require(expected['operation']=='advance' and expected['fence']>1,'RETRY_SCOPE')
+    record=c.execute(f'SELECT length(content) FROM {RETRIES} WHERE ref=?',(ref,)).fetchone()
+    require(record is not None and 0<record[0]<=4096,'RETRY_MISSING')
+    if budget is not None:budget.charge(record[0],1)
+    raw=c.execute(f'SELECT content FROM {RETRIES} WHERE ref=?',(ref,)).fetchone()[0]
+    obj=inputs.decode(raw)
+    require(type(obj) is dict and set(obj)=={'contract','scope','source_ref','document_sha256','payload_sha256','source_record_sha256','authorization_sha256'}
+            and obj['contract']==RETRY_CONTRACT and ref==RETRY_PREFIX+digest(raw) and obj['scope']==expected,'RETRY_BINDING')
+    source=obj['source_ref'];require(type(source) is str and source.startswith(PREFIX),'RETRY_SOURCE')
+    payload,old=read(c,source,{**expected,'fence':expected['fence']-1},budget=budget)
+    binding=c.execute(f'SELECT run_id,fence,account,doc_sha,receipt_bytes FROM {BINDINGS} WHERE ref=?',(ref,)).fetchone()
+    require(binding is not None and tuple(binding)==(expected['run_id'],expected['fence'],expected['account_id'],old['payload_sha256'],receipt_size(expected['run_id']))
+            and obj['document_sha256']==old['payload_sha256'] and obj['payload_sha256']==digest(payload),'RETRY_BINDING')
+    return payload,{**old,**expected,'source_ref':source,'retry_authorization_sha256':obj['authorization_sha256'],
+                    'retry_source_record_sha256':obj['source_record_sha256'],'retry_binding_sha256':digest(raw)}
+
+
+def authorize_retry(c,s,row,authorization,binding):
+    require_mode(s);retry_schema(c)
+    data=json.loads(row['content']);payload,env=for_run(c,s,row)
+    ref=data['decision_input_ref']
+    require(s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' and row['status']=='RUNNING'
+            and inputs.operation_of(row)=='advance' and ref.startswith(PREFIX) and not data.get('retry_authorization')
+            and data.get('blocked_reason')=='SHADOW_COMPUTE_FAILED_VERIFIED' and data.get('failure_sha256')
+            and not data.get('result') and binding.get('decision_input_ref')==ref and binding.get('input_capture')==CONTRACT
+            and binding.get('unique_document_sha256')==env['payload_sha256'] and binding.get('input_operation')=='advance'
+            and binding.get('payload_sha256')==digest(payload) and authorization.get('input_sha256')==digest(payload)
+            and authorization.get('from_fence')==row['fence'] and authorization.get('to_fence')==row['fence']+1
+            and authorization.get('actor')=='owner' and authorization.get('used') is True,'RETRY_AUTHORIZATION')
+    obj={'contract':RETRY_CONTRACT,'scope':inputs.scope(s,row,row['fence']+1),'source_ref':ref,
+         'document_sha256':env['payload_sha256'],'payload_sha256':digest(payload),
+         'source_record_sha256':digest(data),'authorization_sha256':digest(authorization)}
+    raw=inputs.encode(obj);require(len(raw)<=4096,'RETRY_BUDGET');new=RETRY_PREFIX+digest(raw)
+    from .shadow_packed_inputs import require_capacity
+    require_capacity(c,consuming_run=row['id'],adding_bindings=1,adding_bytes=len(raw)+receipt_size(row['id']))
+    c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?,?)',(new,row['id'],row['fence']+1,s['account_id'],env['payload_sha256'],receipt_size(row['id'])))
+    c.execute(f'INSERT INTO {RETRIES} VALUES(?,?)',(new,raw))
+    read(c,new,obj['scope']);return new
+
+
+def validate_attempt(s,row,data,payload,env):
+    authorization=data.get('retry_authorization')
+    if not authorization:
+        require(not env.get('source_ref'),'RETRY_AUTHORIZATION');return
+    history=data.get('retry_history')
+    require(s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' and env['operation']=='advance'
+            and type(history) is list and len(history)==1 and history[0].get('fence')==row['fence']-1
+            and authorization.get('from_fence')==row['fence']-1 and authorization.get('to_fence')==row['fence']
+            and authorization.get('actor')=='owner' and authorization.get('used') is True
+            and authorization.get('input_sha256')==digest(payload) and env.get('retry_authorization_sha256')==digest(authorization),'RETRY_AUTHORIZATION')
+    original=history[0]['content']
+    require(type(original) is dict and digest(original)==env.get('retry_source_record_sha256')
+            and original.get('decision_input_ref')==env.get('source_ref') and not original.get('retry_authorization')
+            and original.get('blocked_reason')=='SHADOW_COMPUTE_FAILED_VERIFIED' and original.get('failure_sha256')
+            and not original.get('result') and original.get('input_operation')=='advance'
+            and original.get('execution_owner')==env['execution_owner']
+            and original.get('input_sha256')==env['reserved_input_sha256'],'RETRY_SOURCE_RECORD')
 
 
 def store(c, doc):
@@ -182,8 +290,9 @@ def _row(c, identifier, budget):
 def _node(c, s, row, budget):
     require(row['account_id'] == s['account_id'] and row['strategy_id'] == s['id'], 'SCOPE')
     data = json.loads(row['content']); operation = inputs.operation_of(row)
-    require(not data.get('retry_authorization') and data.get('input_operation') == operation, 'RETRY_UNSUPPORTED')
+    require(data.get('input_operation') == operation, 'OPERATION')
     payload, env = read(c, data.get('decision_input_ref'), inputs.scope(s,row,row['fence'],operation), budget=budget)
+    validate_attempt(s,row,data,payload,env)
     require(env['engine_code_identity'] == s['content']['code_identity'] and env['reserved_input_sha256'] == data.get('input_sha256')
             and env['execution_owner'] == data.get('execution_owner') and env['execution_owner'].get('writer_sessions')
             and env['trade_date'] == row['trade_date'], 'BINDING')
