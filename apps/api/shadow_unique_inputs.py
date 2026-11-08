@@ -305,7 +305,10 @@ def _node(c, s, row, budget, *, _archive=None):
     require(env['engine_code_identity'] == s['content']['code_identity'] and env['reserved_input_sha256'] == data.get('input_sha256')
             and env['execution_owner'] == data.get('execution_owner') and env['execution_owner'].get('writer_sessions')
             and env['trade_date'] == row['trade_date'], 'BINDING')
-    if row['status'] in chain.TERMINAL: archive._public(c,row,data,budget=budget)
+    if row['status'] in chain.TERMINAL:
+        from . import shadow_prestate_compute as prestate
+        if prestate.selected(s['content']['config']):prestate.verify_publication(s,row,payload,env)
+        archive._public(c,row,data,budget=budget)
     else: require(not c.execute(f'SELECT 1 FROM {archive.COMMITS} WHERE run_id=?',(row['id'],)).fetchone(), 'UNFINISHED_COMMIT')
     return payload, env, data
 

@@ -44,7 +44,9 @@ def selected(config): return config.get('input_capture', 'NONE') == CONTRACT
 
 def require_mode(s):
     content = s['content']; cfg = content['config']
-    require(selected(cfg) and sys.platform == 'linux' and cfg.get('compute_mode', 'IN_PROCESS') == 'IN_PROCESS'
+    from . import shadow_prestate_compute as prestate
+    if prestate.selected(cfg):prestate.require_mode(s)
+    require(selected(cfg) and sys.platform == 'linux' and cfg.get('compute_mode', 'IN_PROCESS') in ('IN_PROCESS',prestate.MODE)
             and cfg.get('compute_transport', 'JSON_V1') == 'JSON_V1' and cfg.get('input_lineage', 'OFF') == 'OFF'
             and cfg.get('packed_archive_check', 'OFF') == 'OFF'
             and content.get('account_mode') == 'BACKFILL' and content.get('synthetic') is True, 'MODE')

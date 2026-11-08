@@ -134,3 +134,9 @@ GET/POST `/api/v1/research-reports/{id}/monthly-reviews` 仅固定月报。POST�
 `GET /api/v1/shadow-compute-options` 保持 v1 原字段，新增 `unique_input`：契约 `FROZEN_UNIQUE_V1`、`selectable`（同 Linux/受管/owner 条件）、`compute_modes=[IN_PROCESS,SESSION_SYNTHETIC]`、`fresh_account_required=true`、`max_document_bytes=2097152`、`shared_max_bindings=64`、`shared_max_content_bytes=16777216`、`unknown_recovery_allowed=false`、`cross_restart_recovery_allowed=false`。此诊断不授予身份、许可、额度或恢复授权；未知状态的跨重启恢复不支持，不禁止 IN_PROCESS 已完成状态的正常连续执行。
 
 界面支持 `/shadow-input-capacity` 中的共享容量 v2 与 v3：尚无唯一输入表时仍为 v2；v3 的 `unique_v1` 明列 `document_bytes`、`retry_binding_bytes`、预留/实际收据及绑定/提交计数。三种格式总额度不变。缺项、混用版本或分项求和不符时隐藏可用数字并禁用新选择，不回退成 V1 剩余额度。创建时仍由原事务核验实际日历、账户、来源及所有权。默认请求继续省略 `input_capture` 和 `compute_mode`；显式 UNIQUE 提交固定 `compute_transport=JSON_V1`、`input_lineage=OFF`、`packed_archive_check=OFF`，计算模式来自用户选择。真实数据与交易守卫不变。
+
+### 紧凑前态受管 worker 第一阶段（2026-11-08，仅 API 显式选择）
+
+`POST /api/v1/shadow-strategies` 新增 `compute_mode=SUBPROCESS_PRESTATE_V1`，仅允许受管 Linux、新合成 BACKFILL 账户，固定搭配 `input_capture=FROZEN_UNIQUE_PACKED_V1`、`compute_transport=JSON_V1`，`input_lineage/packed_archive_check/result_archive_check=OFF`。默认及现有界面选项不变，既有身份、owner 权限、幂等键、来源与代码身份检查继续执行。
+
+API 核验完整父结果后为实际独立 worker 生成绑定投影，发表前在原账本事务重新核验；worker 不宣称自行读取完整父结果。完整输入档案与输出仍受原 2 MiB 限制，共用原全库 64 次/16 MiB 档案池。正常缺日、报告和已完成任务的新进程查询/续跑可用；新模式无 SESSION 或显式重试授权，未知 RUNNING 保持阻断。未验收受管 500 日历史/60 次运行，650 日已知拒绝保留，真实日增量为零。配置说明与精确证据见 [阶段结果](continuation/managed-prestate-worker-20261108/RESULT.md)。

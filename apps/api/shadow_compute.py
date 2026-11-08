@@ -101,13 +101,17 @@ def transport_codec(value, *, protocol=False):
 
 
 def validate_unique_input(payload,binding,operation):
+    if 'prestate' in binding:
+        from apps.api.shadow_prestate_compute import validate
+        validate(payload,binding,operation)
+        return
     if binding.get('input_capture')=='FROZEN_UNIQUE_V1':
         from apps.api.shadow_unique_inputs import validate_compute
         validate_compute(payload,binding,operation)
 
 
 def validate_unique_output(result,binding):
-    if binding.get('input_capture')=='FROZEN_UNIQUE_V1':
+    if binding.get('input_capture')=='FROZEN_UNIQUE_V1' or 'prestate' in binding:
         from apps.api.shadow_inputs import encode
         encode(result)  # Complete result, including histories, before IPC/publication.
 

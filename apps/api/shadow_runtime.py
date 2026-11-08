@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -122,7 +122,7 @@ class DailySchedule(Strict):
         if self.end_date<self.start_date or self.latest_decision_time<self.scheduled_time:raise ValueError('日程边界无效')
         return self
 class StrategyInput(Strict):
-    compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
+    compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC','SUBPROCESS_PRESTATE_V1']='IN_PROCESS'
     compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1','FROZEN_DEDUP_WIRE_V1']='JSON_V1'
     input_lineage:Literal['OFF','COMMITTED_PARENT_V1']='OFF'
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2','FROZEN_UNIQUE_V1','FROZEN_UNIQUE_PACKED_V1']='NONE'
@@ -144,11 +144,14 @@ class StrategyInput(Strict):
     @model_validator(mode='after')
     def capture_mode(self):
         from .shadow_compute_wire import selected
+        from . import shadow_prestate_compute as prestate
+        if prestate.selected(self.model_dump()) and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF' or self.result_archive_check!='OFF'):
+            raise ValueError('紧凑前态worker首阶段仅支持受管Linux合成补算和压缩唯一档案；旧完整输入/输出限额仍有效，无持续监督或重试授权')
         if self.result_archive_check!='OFF' and (self.input_capture!=shadow_unique_packed.CONTRACT or self.compute_mode!='IN_PROCESS'):
             raise ValueError('结果双存核验仅支持受管Linux合成补算/压缩唯一输入/进程内计算；不是恢复授权')
         if self.input_capture==shadow_unique_inputs.CONTRACT and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
             raise ValueError('独立唯一输入仅支持受管Linux进程内或持续监督合成补算，不支持旧压缩传输混用')
-        if self.input_capture==shadow_unique_packed.CONTRACT and (self.compute_mode!='IN_PROCESS' or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
+        if self.input_capture==shadow_unique_packed.CONTRACT and (self.compute_mode not in ('IN_PROCESS',prestate.MODE) or self.compute_transport!='JSON_V1' or self.input_lineage!='OFF' or self.packed_archive_check!='OFF'):
             raise ValueError('压缩唯一输入首阶段仅支持受管Linux进程内合成补算；持续监督、重试及其它传输仍关闭')
         packed_wire=selected(self.model_dump())
         if self.input_lineage!='OFF' and not packed_wire:
@@ -365,7 +368,7 @@ def _active_sources(c,var,s):
 
 
 def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pause_checkpoint=None):
-    from . import shadow_engine,shadow_compute
+    from . import shadow_engine,shadow_compute,shadow_prestate_compute as prestate
     from .shadow_compute_wire import selected
     from . import shadow_compute_dedup as dedup
     packed_wire=selected(s['content']['config'])
@@ -375,7 +378,7 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
     if shadow_inputs.enabled(s):
         if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
             shadow_inputs.reject('OPERATION_UNSUPPORTED')
-        if deduplicated or shadow_unique_inputs.selected(s['content']['config']):
+        if deduplicated or shadow_unique_inputs.selected(s['content']['config']) or prestate.selected(s['content']['config']):
             payload,envelope=shadow_inputs.load(var,s,row,fence,data,operation=operation,with_envelope=True)
             if deduplicated:relation=envelope['parent_chain']
         else:payload=shadow_inputs.load(var,s,row,fence,data,operation=operation)
@@ -393,6 +396,9 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
         binding.update(account_id=s['account_id'],strategy_id=s['id'],input_capture='FROZEN_PACKED_V2',compute_transport=transport)
         if deduplicated:
             binding.update(input_lineage=dedup.chain.OPTION,parent_chain_sha256=digest(relation),session_date=payload['session_date'])
+    if prestate.selected(s['content']['config']):
+        if predecessor is not None:shadow_inputs.reject('PRESTATE_RETRY_UNSUPPORTED')
+        payload,binding=prestate.prepare(s,row,fence,data,operation,payload,envelope)
     persistent=s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC'
     session=None
     if persistent:

@@ -1,0 +1,304 @@
+{
+  "base": "1be47c9f0e8c18df84a63cabc46b69b9f078684f",
+  "branch": "continuation/managed-prestate-worker-20261108",
+  "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+  "python": "3.12.14",
+  "bounds": {
+    "base": "1be47c9f0e8c18df84a63cabc46b69b9f078684f",
+    "root": "/tmp/ag-managed-prestate-29vfjzld",
+    "workspace_free": 1161297920,
+    "tmp_free": 5355274240,
+    "developer_floor": 1073741824,
+    "max_developer_growth": 8388608,
+    "max_tmp_growth": 268435456,
+    "memory_headroom_floor": 3221225472,
+    "max_group_seconds": 600
+  },
+  "source_sha256": {
+    "apps/api/shadow_prestate_compute.py": "056abc0840af9dbdcd2fecb2fe97b85b1e6acfac2ec26ce455bde85eb2a809dc",
+    "apps/api/shadow_compute.py": "9480f27449b23c86a24ec98ceb6397f42471c61609c8de973488169256c5fb4c",
+    "apps/api/shadow_inputs.py": "53d042de959991554b12c44aa6a6b871ea707ec1fbafc6b6b9b308165dc1ed64",
+    "apps/api/shadow_runtime.py": "a9654b9d661e456a2dcf3bfc619e6b17314c02467fce50a5a4ff007a1a9fa735",
+    "apps/api/shadow_unique_inputs.py": "91923a8403d1da3aea4fa621ce0b390c6b22fd88811bfdae85f1a33b08258915",
+    "apps/api/shadow_unique_packed.py": "25def6981426663562d7215eaf981d178e0b2cc409756c744c3a83257899247a",
+    "tests/test_shadow_prestate_compute.py": "1758433d0a00d83005f68212f5731f2209be32117a5f304f98ec4f6720499e17"
+  },
+  "groups": {
+    "first-journey": {
+      "monitor": {
+        "exit_code": 1,
+        "stop_reason": null,
+        "elapsed_seconds": 18.00940394299687,
+        "workspace_free_min": 1161269248,
+        "tmp_growth_peak": 5447680,
+        "memory_headroom_min": 4829126656
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_prestate_compute.py::test_real_worker_full_engine_equivalence_gap_duplicates_report_cache_and_response_loss",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/first-journey/cases"
+      ],
+      "log_sha256": "aaffc49ab6832d79bb36e1dec74ca5672a6db5dc53eb13ec7981b116fd197383",
+      "log_bytes": 5877,
+      "pytest_summary": "1 failed, 2 warnings in 15.52s"
+    },
+    "stage-regression": {
+      "monitor": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 82.02858867000032,
+        "workspace_free_min": 1161269248,
+        "tmp_growth_peak": 46972928,
+        "memory_headroom_min": 4758634496
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_prestate_compute.py",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/stage-regression/cases"
+      ],
+      "log_sha256": "a9103cb1bbf8a7e61c8dd62d8c24ce28f7ed5e36324f87e2b0b1c3e4a414da63",
+      "log_bytes": 1362,
+      "pytest_summary": "13 passed, 2 warnings in 79.53s (0:01:19)"
+    },
+    "review-counterexamples": {
+      "monitor": {
+        "exit_code": 1,
+        "stop_reason": null,
+        "elapsed_seconds": 28.00937904699822,
+        "workspace_free_min": 1161265152,
+        "tmp_growth_peak": 66076672,
+        "memory_headroom_min": 4706361344
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_prestate_compute.py",
+        "-q",
+        "-k",
+        "persisted_worker_fence or refuses_oversize_result",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/review-counterexamples/cases"
+      ],
+      "log_sha256": "14164e888dcc9db5767427fa01c6273f2b8e35074e64bc044ed7b47139dae19a",
+      "log_bytes": 50555,
+      "pytest_summary": "5 failed, 13 deselected, 2 warnings in 24.70s"
+    },
+    "final-stage": {
+      "monitor": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 122.0326061529995,
+        "workspace_free_min": 1161256960,
+        "tmp_growth_peak": 152162304,
+        "memory_headroom_min": 4304261120
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_prestate_compute.py",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/final-stage/cases"
+      ],
+      "log_sha256": "84c8feea2deea6151b7a1320ee15348734761fe52a1a0d1378dd21eb15817534",
+      "log_bytes": 1363,
+      "pytest_summary": "20 passed, 2 warnings in 119.07s (0:01:59)"
+    },
+    "legacy-compatibility": {
+      "monitor": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 78.03626384800009,
+        "workspace_free_min": 1161256960,
+        "tmp_growth_peak": 159100928,
+        "memory_headroom_min": 4339433472
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_compute_process.py::test_actual_subprocess_daily_gap_and_exact_engine_equivalence",
+        "tests/test_shadow_compute_wire.py::test_actual_api_worker_gap_concurrent_duplicate_and_report",
+        "tests/test_shadow_unique_packed.py::test_actual_api_exact_input_gap_concurrency_report_and_export",
+        "tests/test_shadow_result_archive.py::test_real_api_gap_concurrency_exact_bytes_reports_export_and_response_loss",
+        "tests/test_shadow_unique_session.py::test_actual_pause_gap_once_retry_retried_parent_and_reports",
+        "tests/test_shadow_compute_wire.py::test_old_logical_budget_never_bypassed",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/legacy-compatibility/cases"
+      ],
+      "log_sha256": "00cefb959c6dd7540e71b7b272b1de4ddd652148a1ca24d7427e3b5c08d7686e",
+      "log_bytes": 1335,
+      "pytest_summary": "8 passed, 2 warnings in 74.50s (0:01:14)"
+    },
+    "shared-budget": {
+      "monitor": {
+        "exit_code": 0,
+        "stop_reason": null,
+        "elapsed_seconds": 16.00945173999935,
+        "workspace_free_min": 1161256960,
+        "tmp_growth_peak": 158400512,
+        "memory_headroom_min": 4322971648
+      },
+      "invocation": [
+        ".venv/bin/python",
+        "-B",
+        "-m",
+        "pytest",
+        "tests/test_shadow_prestate_compute.py",
+        "-q",
+        "-k",
+        "same_remaining_bytes or share_original_encoding_budget",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-managed-prestate-29vfjzld/shared-budget/cases"
+      ],
+      "log_sha256": "8882cea69aec78d144e76a6e40aa7952bb8a816ce3205fd440a356da91ebec3b",
+      "log_bytes": 1345,
+      "pytest_summary": "2 passed, 20 deselected, 2 warnings in 13.21s"
+    }
+  },
+  "final_passed": 30,
+  "full_suite": false,
+  "journey": {
+    "path": "/tmp/ag-managed-prestate-29vfjzld/final-stage/cases/test_real_worker_full_engine_e0/journey.json",
+    "sha256": "04d389becea8c55b678076d3ad102e0dd38f7ad7223376a200a2c80b24907e88",
+    "commits": 4,
+    "real_days": 0,
+    "operations": [
+      "advance",
+      "gap",
+      "advance",
+      "advance"
+    ],
+    "capacity_snapshot": {
+      "schema_version": "shadow-primary-capacity-v4",
+      "scope": "WHOLE_RUNTIME_DATABASE_ALL_PRIMARY",
+      "max_bindings": 64,
+      "used_bindings": 3,
+      "pending_first_attempts": 3,
+      "remaining_bindings": 61,
+      "unallocated_bindings": 58,
+      "plan_binding_shortfall": 0,
+      "max_content_bytes": 16777216,
+      "charged_content_bytes": 175129,
+      "remaining_content_bytes": 16602087,
+      "v1": {
+        "schema_version": "shadow-input-capacity-v1",
+        "archive_schema": "ABSENT",
+        "scope": "WHOLE_RUNTIME_DATABASE",
+        "max_bindings": 64,
+        "used_bindings": 0,
+        "remaining_bindings": 64,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "unallocated_bindings": 64,
+        "plan_binding_shortfall": 0,
+        "max_content_bytes": 16777216,
+        "used_content_bytes": 0,
+        "blob_content_bytes": 0,
+        "binding_content_bytes": 0,
+        "remaining_content_bytes": 16777216,
+        "max_single_content_bytes": 2097152,
+        "committed_runs": 0,
+        "future_content_bytes": null,
+        "sixty_sessions_verified": false,
+        "real_forward_days": 0,
+        "live_enabled": false,
+        "notice": "全库共享；失败和重试也计次数，待首次会话按冻结交易日历计数。字节仅含去重输入和绑定正文，不含数据库页、索引或WAL。未来输入字节未知，次数可容纳不保证60日可完成；查询不是额度授权，最终写事务仍会核验。"
+      },
+      "packed_v2": {
+        "contract": "FROZEN_PACKED_V2",
+        "archive_schema": "PRESENT",
+        "used_bindings": 0,
+        "charged_content_bytes": 0,
+        "stored_content_bytes": 0,
+        "blocks_bytes": 0,
+        "recipes_bytes": 0,
+        "envelopes_bytes": 0,
+        "reserved_receipt_bytes": 0,
+        "stored_receipt_bytes": 0,
+        "committed_runs": 0,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "single_input_bytes": 2097152,
+        "real_forward_days": 0
+      },
+      "real_forward_days": 0,
+      "live_enabled": false,
+      "notice": "四种冻结主档共用64次/16MiB；压缩唯一输入仍全文限2MiB，块/配方元数据、完整绑定和预留收据均计费，失败尝试保留。仅受管Linux进程内合成补算；不支持持续监督重试。逻辑额度不是磁盘或恢复授权，未证明60日。",
+      "unique_v1": {
+        "contract": "FROZEN_UNIQUE_V1",
+        "archive_schema": "ABSENT",
+        "used_bindings": 0,
+        "charged_content_bytes": 0,
+        "stored_content_bytes": 0,
+        "document_bytes": 0,
+        "retry_binding_bytes": 0,
+        "reserved_receipt_bytes": 0,
+        "stored_receipt_bytes": 0,
+        "committed_runs": 0,
+        "active_frozen_plans": 0,
+        "pending_first_attempts": 0,
+        "single_document_bytes": 2097152,
+        "real_forward_days": 0
+      },
+      "unique_packed_v1": {
+        "contract": "FROZEN_UNIQUE_PACKED_V1",
+        "archive_schema": "PRESENT",
+        "used_bindings": 3,
+        "charged_content_bytes": 175129,
+        "stored_content_bytes": 175129,
+        "blocks_bytes": 160853,
+        "recipes_bytes": 11637,
+        "envelopes_bytes": 1835,
+        "reserved_receipt_bytes": 804,
+        "stored_receipt_bytes": 804,
+        "committed_runs": 3,
+        "active_frozen_plans": 1,
+        "pending_first_attempts": 3,
+        "single_document_bytes": 2097152,
+        "real_forward_days": 0
+      }
+    }
+  },
+  "retained_h_file_sha256": {
+    "apps/api/h_share_import_preview.py": "75ef6ff9e230d4080de2a13e81a11d53b471ced3dfb0a7b92beca17ef81722f3",
+    "tests/test_h_share_import_preview.py": "036874b323df21580a1f635efe65300d8d34b6af14b011372eb8ebbea257656d"
+  },
+  "boundaries": [
+    "No managed 500/60 claim",
+    "650 reference stays blocked at iteration32 2100666 bytes",
+    "Old archive/output limits and defaults unchanged",
+    "No new-mode SESSION or unknown RUNNING recovery",
+    "No Windows/browser/real data/live verification",
+    "Physical database bytes and report caches are not claimed covered by archive logical pool"
+  ],
+  "test_evidence_note": "The final-stage collected the first 20 tests. Two shared-budget tests were then appended and run separately. Application source bytes were unchanged across all three final groups; the final test-module digest includes all22 tests. Legacy group contains8 existing cases. No full suite claimed.",
+  "review": {
+    "agent": "/root/review_action_pit",
+    "status": "LIMITED_STAGE_APPROVED",
+    "execution": "read-only source/log/document inspection; did not rerun tests",
+    "remaining_notice": "The retained capacity.notice still says IN_PROCESS only; new API mode is documented separately, no evidence rewritten."
+  }
+}

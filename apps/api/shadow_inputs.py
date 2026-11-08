@@ -490,6 +490,8 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
     bounded=unique_mode or enabled(s)
     if bounded and admission_var is None:reject('PARENT_ADMISSION_CONTEXT_REQUIRED')
     payload, envelope = for_run(c, s, live, **({'admission_var':admission_var} if bounded else {}))
+    from . import shadow_prestate_compute as prestate
+    if prestate.selected(s['content']['config']):prestate.verify_publication(s,live,payload,envelope)
     if unique_mode:encode(result)  # Complete output, including both histories, before any commit.
     elif bounded:check_publication(result)
     previous = payload['previous']
