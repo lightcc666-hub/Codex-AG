@@ -1,0 +1,70 @@
+{
+  "id": "ISOLATED-COMMITTED-PRESTATE-20261108",
+  "requirements": [
+    "从已提交父引用构造紧凑前态",
+    "第51/52次原输入超限复现",
+    "完整审计/结果/账本等价",
+    "生产闭环未完成继续阻断"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "base": "25b63979800c0f539ee0404ba719276beb4a94be",
+    "instructions": [
+      "AGENTS.md",
+      "PRD.md",
+      "Plan.md",
+      "agents/roles.yaml",
+      "agents/workflow.yaml",
+      "agents/task_contract.schema.json"
+    ],
+    "reused": [
+      "cas-result-store-20261108",
+      "segmented-previous-bridge-20261108",
+      "packed-input-scale-20261108"
+    ],
+    "data": "SELF_AUTHORED_SYNTHETIC_ONLY"
+  },
+  "allowed_paths": [
+    "docs/continuation/committed-prestate-20261108"
+  ],
+  "outputs": [
+    "isolated contract",
+    "negative and crash tests",
+    "fresh 52-step reference measurement",
+    "Chinese boundaries and evidence"
+  ],
+  "acceptance": [
+    "no caller-provided history/projection/expected result",
+    "all parent results reconstructed and compared",
+    "input-only requests bound to current head and local context",
+    "publication rechecks controls and token",
+    "unresolved RUNNING blocked",
+    "original protocols unchanged"
+  ],
+  "budget": {
+    "developer_floor_bytes": 1073741824,
+    "developer_growth_bytes": 8388608,
+    "tmp_growth_bytes": 268435456,
+    "memory_headroom_bytes": 3221225472,
+    "group_seconds": 1200
+  },
+  "stop_conditions": [
+    "resource thresholds",
+    "unknown execution state",
+    "source/identity/quota mismatch",
+    "no deletion/backups/push/trading"
+  ],
+  "dependencies": [
+    "Production authentication, shared archive billing, authoritative report readers and recovery authorization remain outside this prototype"
+  ],
+  "graph": [
+    "audit -> isolated input-only contract -> unit faults -> independent review -> fresh 52 references -> new-process reconstruction -> final review -> local commit"
+  ],
+  "status": "DONE",
+  "evidence": [
+    "/tmp/ag-cas-result-prestate-r11ys5k7",
+    "/workspace/cont54-runs/committed-prestate-20261108"
+  ],
+  "completion_scope": "Only isolated contract with52 reference commits and independent review complete; production registration/authentication/consumers/recovery remain BLOCKED_NOT_IMPLEMENTED"
+}
