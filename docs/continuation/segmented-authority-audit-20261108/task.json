@@ -1,0 +1,68 @@
+{
+  "id": "SEGMENTED-AUTHORITY-AUDIT-20261108",
+  "requirements": [
+    "评估唯一权威分段结果闭环",
+    "未证明路径保持阻断",
+    "明确原子性/下一日前态/跨版本/统一限额边界"
+  ],
+  "owner": "/root",
+  "reviewer": "/root/review_action_pit",
+  "inputs": {
+    "base": "f9009e8979b2a2f072168898c1da715c17ebbeb5",
+    "instructions": [
+      "AGENTS.md",
+      "PRD.md",
+      "Plan.md",
+      "agents/roles.yaml",
+      "agents/workflow.yaml",
+      "agents/task_contract.schema.json"
+    ],
+    "existing_prototypes": [
+      "compact-previous-prototype-20261108",
+      "segmented-result-prototype-20261108",
+      "segmented-previous-bridge-20261108",
+      "cas-result-store-20261108"
+    ]
+  },
+  "allowed_paths": [
+    "apps/api/shadow_unique_inputs.py",
+    "tests/test_shadow_result_archive.py",
+    "docs/continuation/segmented-authority-audit-20261108"
+  ],
+  "outputs": [
+    "boundary audit",
+    "reproducible fresh engine probe",
+    "small missing-result integrity fix",
+    "API negative regression"
+  ],
+  "acceptance": [
+    "new unsupported mode remains refused",
+    "missing inline result is precise409 without CAS fallback",
+    "normal old modes compatible",
+    "full/projected pure engine output byte equivalence reported with scope"
+  ],
+  "budget": {
+    "developer_floor": 1073741824,
+    "developer_growth": 8388608,
+    "tmp_growth": 268435456,
+    "memory_headroom": 3221225472,
+    "group_seconds": 600
+  },
+  "stop_conditions": [
+    "source process visibility insufficient -> stop old source read",
+    "resource thresholds",
+    "no deleting/backups/push/trading"
+  ],
+  "dependencies": [
+    "one authoritative format requires all consumers and parent input contract closed"
+  ],
+  "graph": [
+    "audit -> isolate blockers -> precise API reproduction -> minimal error fix -> fresh pure-engine probe -> independent review -> local commit"
+  ],
+  "status": "DONE",
+  "completion_scope": "audit and verified error fix only; authoritative production format BLOCKED_NOT_IMPLEMENTED",
+  "evidence": [
+    "/tmp/ag-authority-audit-9wswxl9b",
+    "/workspace/cont54-runs/segmented-authority-audit-20261108"
+  ]
+}

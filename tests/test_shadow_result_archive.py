@@ -261,3 +261,33 @@ def test_bounded_decoder_rejects_stream_or_scope_confusion(fault):
     if fault == 'wrong_sha': meta['sha256'] = '0' * 64
     meta['stored_bytes'] = len(packed_bytes)
     with pytest.raises(HTTPException): audit.unpack('self', key, inputs.encode(meta), packed_bytes)
+
+
+def test_valid_audit_copy_is_not_inline_authority_fallback(managed, tmp_path):
+    client, app, f = managed
+    run = daily(client, f, 62); assert run.status_code == 200, run.text
+    from apps.api import shadow_runtime as runtime
+    with database(app.state.var_dir) as c:
+        row = c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(run.json()['id'],)).fetchone()
+        s = runtime.strategy(c, f['strategy']['id'])
+        assert audit.verify(c, s, row) is not None
+        value = json.loads(row['content']); value.pop('result')
+        # This intentional fault affects only this newly generated synthetic DB.
+        # The valid audit copy remains intact; no repair or migration is attempted.
+        value['result_reference'] = {'contract':audit.CONTRACT,'run_id':row['id']}
+        c.execute('UPDATE shadow_daily_runs SET content=? WHERE id=?',(json.dumps(value),row['id']))
+    replies = []
+    for path, error in (('/daily-runs/'+run.json()['id'],'SHADOW_INPUT_UNIQUE_RESULT_TYPE'),
+                        ('/daily-runs','SHADOW_INPUT_UNIQUE_RESULT_TYPE'),
+                        ('/shadow-accounts/'+f['account']['id']+'/health','SHADOW_DAILY_COMMIT_INTEGRITY')):
+        reply = client.get('/api/v1'+path)
+        replies.append({'path':path,'status':reply.status_code,'error':reply.json()['error']['code']})
+        (tmp_path/'no_fallback.json').write_text(json.dumps(replies,indent=2))
+        assert reply.status_code == 409 and reply.json()['error']['code'] == error, reply.text
+    next_day = daily(client, f, 63)
+    assert next_day.status_code == 409 and next_day.json()['error']['code'] == 'SHADOW_DAILY_COMMIT_INTEGRITY'
+    replies.append({'path':'next_day','status':next_day.status_code,'error':next_day.json()['error']['code']})
+    with database(app.state.var_dir) as c:
+        assert c.execute('SELECT count(*) FROM shadow_daily_runs').fetchone()[0] == 1
+        assert audit.capacity(c)['records'] == 1
+    (tmp_path/'no_fallback.json').write_text(json.dumps(replies,indent=2))

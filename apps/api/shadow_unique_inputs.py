@@ -273,7 +273,10 @@ def commit(c, run, ref, sha):
 def _public(c, row, data, *, _archive=None, budget=None):
     archive = _archive or sys.modules[__name__]
     require(row['status'] in chain.TERMINAL, 'UNCOMMITTED')
-    public = data.get('result'); inputs.encode(public)
+    public = data.get('result')
+    # A valid optional CAS audit copy cannot replace a missing inline authority.
+    # Reject structural corruption before the synthetic-result field checks.
+    require(type(public) is dict, 'RESULT_TYPE'); inputs.encode(public)
     from .shadow_admission import require_synthetic_result
     require_synthetic_result(public)
     require(public.get('mode') == 'BACKFILL' and public.get('business_date') == row['trade_date'], 'RESULT')
