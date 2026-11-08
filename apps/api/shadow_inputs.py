@@ -31,9 +31,26 @@ for _table in (BLOBS, BINDINGS, COMMITS):
         DDL[_name] = f"CREATE TRIGGER {_name} BEFORE {_op} ON {_table} BEGIN SELECT RAISE(ABORT,'frozen input immutable'); END"
 
 
-def reject(code):
-    raise HTTPException(409, {'code': 'SHADOW_INPUT_' + code,
-        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅合成输入；冻结记录本身不授权接管未决任务或真实交易'})
+def reject(code, *, details=None):
+    value = {'code': 'SHADOW_INPUT_' + code,
+        'message': '合成冻结输入证据缺失、冲突或超过限额；保持阻断。仅合成输入；冻结记录本身不授权接管未决任务或真实交易'}
+    if details is not None:
+        value['details'] = details
+    raise HTTPException(409, value)
+
+
+def _encoding_budget(kind, observed, limit):
+    # Fixed public fields and numeric counters only; never echo keys or values.
+    # Nodes/depth stop at the first violation, not a second diagnostic traversal.
+    field, code, message = {
+        'bytes': ('canonical_bytes', 'FROZEN_INPUT_BYTES_LIMIT',
+                  f'规范编码为 {observed} 字节，上限为 {limit} 字节；请缩小合成输入规模'),
+        'nodes': ('visited_nodes', 'FROZEN_INPUT_NODES_LIMIT',
+                  f'已访问 {observed} 个节点，上限为 {limit} 个；已提前停止，并非输入总节点数'),
+        'depth': ('observed_depth', 'FROZEN_INPUT_DEPTH_LIMIT',
+                  f'检查到嵌套深度 {observed}，上限为 {limit}；已提前停止，并非完整输入的最大深度'),
+    }[kind]
+    reject('BUDGET', details=[{'field': 'frozen_input.' + field, 'code': code, 'message': message}])
 
 
 def enabled(s):
@@ -140,8 +157,10 @@ def encode(value):
     def bounded(x, depth=0):
         nonlocal count
         count += 1
-        if count > MAX_NODES or depth > MAX_DEPTH:
-            reject('BUDGET')
+        if count > MAX_NODES:
+            _encoding_budget('nodes', count, MAX_NODES)
+        if depth > MAX_DEPTH:
+            _encoding_budget('depth', depth, MAX_DEPTH)
         if isinstance(x, dict):
             if any(type(k) is not str for k in x):
                 reject('JSON_TYPE')
@@ -159,7 +178,7 @@ def encode(value):
     except (TypeError, ValueError, RecursionError):
         reject('JSON_TYPE')
     if len(content) > MAX_BYTES:
-        reject('BUDGET')
+        _encoding_budget('bytes', len(content), MAX_BYTES)
     return content
 
 
