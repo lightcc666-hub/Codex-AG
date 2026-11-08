@@ -51,15 +51,34 @@ export function ShadowInputCapacity({resource}:{resource:ReturnType<typeof useRe
   &&c.plan_binding_shortfall===Math.max(0,c.used_bindings+c.pending_first_attempts-c.max_bindings)
   &&c.used_content_bytes===c.blob_content_bytes+c.binding_content_bytes&&c.remaining_content_bytes===Math.max(0,c.max_content_bytes-c.used_content_bytes)
   &&c.future_content_bytes===null&&c.sixty_sessions_verified===false&&c.real_forward_days===0&&c.live_enabled===false;
- return <Panel title="冻结输入档案容量（FROZEN_V1）" subtitle="同一运行库的所有账户共享；此处只查询，不开启冻结模式">
+ const shared=c?.shared_primary,v2=shared?.packed_v2;
+ const sharedValid=shared===undefined||(c!==null&&shared?.schema_version==='shadow-primary-capacity-v2'&&shared.scope==='WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY'
+  &&['max_bindings','used_bindings','pending_first_attempts','remaining_bindings','unallocated_bindings','plan_binding_shortfall','max_content_bytes','charged_content_bytes','remaining_content_bytes'].every(k=>Number.isSafeInteger(shared[k])&&shared[k]>=0)
+  &&shared.max_bindings>0&&shared.max_bindings<=c.max_bindings&&shared.max_content_bytes>0&&shared.max_content_bytes<=c.max_content_bytes
+  &&v2?.contract==='FROZEN_PACKED_V2'&&['ABSENT','PRESENT'].includes(v2.archive_schema)
+  &&['used_bindings','pending_first_attempts','charged_content_bytes','stored_content_bytes','blocks_bytes','recipes_bytes','envelopes_bytes','reserved_receipt_bytes','stored_receipt_bytes'].every(k=>Number.isSafeInteger(v2[k])&&v2[k]>=0)
+  &&v2.charged_content_bytes===v2.blocks_bytes+v2.recipes_bytes+v2.envelopes_bytes+v2.reserved_receipt_bytes
+  &&v2.stored_content_bytes===v2.blocks_bytes+v2.recipes_bytes+v2.envelopes_bytes+v2.stored_receipt_bytes&&v2.stored_receipt_bytes<=v2.reserved_receipt_bytes
+  &&shared.v1?.used_bindings===c.used_bindings&&shared.v1?.used_content_bytes===c.used_content_bytes&&shared.v1?.pending_first_attempts===c.pending_first_attempts
+  &&shared.used_bindings===c.used_bindings+v2.used_bindings&&shared.pending_first_attempts===c.pending_first_attempts+v2.pending_first_attempts
+  &&shared.charged_content_bytes===c.used_content_bytes+v2.charged_content_bytes
+  &&shared.remaining_bindings===Math.max(0,shared.max_bindings-shared.used_bindings)
+  &&shared.unallocated_bindings===Math.max(0,shared.remaining_bindings-shared.pending_first_attempts)
+  &&shared.plan_binding_shortfall===Math.max(0,shared.used_bindings+shared.pending_first_attempts-shared.max_bindings)
+  &&shared.remaining_content_bytes===Math.max(0,shared.max_content_bytes-shared.charged_content_bytes)
+  &&shared.real_forward_days===0&&shared.live_enabled===false&&v2.real_forward_days===0);
+ const q=shared||c;
+ return <Panel title={shared===undefined?'冻结输入档案容量（旧接口，仅 V1 统计）':'冻结输入档案容量（V1 / 独立压缩 V2）'} subtitle="同一运行库的所有账户共享；此处只查询，不开启冻结模式">
  <ResourceState resource={resource}/><button type="button" disabled={resource.loading} onClick={resource.refresh}>刷新档案额度（只读）</button>
- {!valid||resource.loading||resource.error?<Info warning>容量尚未核验，不能把缺失或旧读数视为可用额度。</Info>:<>
- <Table headers={['已用尝试 / 上限','尚余绑定次数','待首次会话次数','扣除计划后机动次数']} rows={[[`${c.used_bindings} / ${c.max_bindings}`,c.remaining_bindings,c.pending_first_attempts,c.unallocated_bindings]]}/>
- <Table headers={['已用正文 / 字节','剩余正文 / 字节','正文上限 / 字节']} rows={[[c.used_content_bytes,c.remaining_content_bytes,c.max_content_bytes]]}/>
- {c.plan_binding_shortfall>0&&<Info warning>现存计划已超额 {c.plan_binding_shortfall} 次。新的写入可能被阻断；不会自动停用策略或删除已有档案。</Info>}
- {c.archive_schema==='ABSENT'&&<Info>当前尚无冻结输入档案表；查询不会建表，默认模式不变。</Info>}
+ {!valid||!sharedValid||resource.loading||resource.error?<Info warning>容量尚未核验，不能把缺失或旧读数视为可用额度。</Info>:<>
+ {shared===undefined&&<Info warning>当前响应仅有旧版 V1 统计，未核验 V1 / V2 共享总额度；不能据此判断独立压缩模式可用空间。</Info>}
+ <Table headers={['已用尝试 / 上限','尚余绑定次数','待首次会话次数','扣除计划后机动次数']} rows={[[`${q.used_bindings} / ${q.max_bindings}`,q.remaining_bindings,q.pending_first_attempts,q.unallocated_bindings]]}/>
+ <Table headers={['计入额度的正文及预留 / 字节','共享剩余正文 / 字节','主档上限 / 字节']} rows={[[shared?shared.charged_content_bytes:c.used_content_bytes,q.remaining_content_bytes,q.max_content_bytes]]}/>
+ {shared&&<Info>两种主档共用额度，没有因压缩版本扩大上限。V1 正文 {c.used_content_bytes} 字节；V2 已存正文 {v2.stored_content_bytes} 字节，包含结果收据预留后计入额度 {v2.charged_content_bytes} 字节。V2 仅为显式 API 创建的新 Linux 合成补算账户开放；此面板不会切换模式。</Info>}
+ {q.plan_binding_shortfall>0&&<Info warning>现存计划已超额 {q.plan_binding_shortfall} 次。新的写入可能被阻断；不会自动停用策略或删除已有档案。</Info>}
+ {c.archive_schema==='ABSENT'&&(!shared||v2.archive_schema==='ABSENT')&&<Info>当前尚无冻结输入档案表；查询不会建表，默认模式不变。</Info>}
  <Info warning>失败、补漏和显式重试也占尝试次数；同一绑定重复请求不重复计次，重试可能仅增加绑定正文。待首次会话按实际冻结交易日历计算；机动次数不等于可保证运行的天数。未来输入字节未知，未验证可容纳 60 日；真实有效观察日为 0。</Info>
- <Info>字节只含去重输入与绑定正文，不含数据库页、索引或 WAL，也不是磁盘剩余空间。创建超次数计划和侵占其它首次会话额度的重试由后端拒绝；实际正文超限仍在写入前拒绝。读数是查询时点，刷新不预留额度。</Info>
+ <Info>V1 字节含去重输入与绑定正文；V2 含压缩块、配方、绑定及预留收据，不含数据库页、索引或 WAL，也不是磁盘剩余空间。V0 双存副本另占空间。创建超次数计划和侵占其它首次会话额度的重试由后端拒绝；实际正文超限仍在写入前拒绝。读数是查询时点，刷新不预留额度。</Info>
  </>}
  </Panel>;
 }

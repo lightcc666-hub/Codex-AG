@@ -37,8 +37,12 @@ def reject(code):
 
 
 def enabled(s):
+    from . import shadow_packed_inputs as packed
     config = s['content']['config']
     contract = config.get('input_capture', 'NONE')
+    if contract == packed.CONTRACT:
+        packed.require_mode(s)
+        return True
     if contract not in ('NONE', CONTRACT):
         reject('CONTRACT')
     if contract == CONTRACT and config.get('compute_mode', 'IN_PROCESS') not in ('IN_PROCESS', 'SESSION_SYNTHETIC'):
@@ -94,7 +98,7 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
     planned=proposed_sessions;plans=0
     for row in c.execute('SELECT id,account_id FROM shadow_strategies WHERE active=1'):
         s=strategy(c,row['id'])
-        if not enabled(s) or row['account_id']==replacing_account:continue
+        if not enabled(s) or s['content']['config'].get('input_capture')!=CONTRACT or row['account_id']==replacing_account:continue
         if not present:reject('SCHEMA')
         plans+=1
         days=s['content']['scheduled_sessions']
@@ -114,12 +118,20 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
         'notice':'全库共享；失败和重试也计次数，待首次会话按冻结交易日历计数。字节仅含去重输入和绑定正文，不含数据库页、索引或WAL。未来输入字节未知，次数可容纳不保证60日可完成；查询不是额度授权，最终写事务仍会核验。'}
 
 
-def require_plan_capacity(c,account_id,sessions):
+def require_plan_capacity(c,account_id,sessions,*,contract=CONTRACT):
+    from . import shadow_packed_inputs as packed
+    if contract==packed.CONTRACT:
+        value=packed.require_capacity(c,replacing_account=account_id,proposed_contract=contract,proposed_sessions=len(sessions))
+        if not value['remaining_content_bytes']:reject('BUDGET')
+        return
+    if contract!=CONTRACT:reject('CONTRACT')
     value=capacity(c,replacing_account=account_id,proposed_sessions=len(sessions))
     if value['plan_binding_shortfall']:
         raise HTTPException(409,{'code':'SHADOW_INPUT_PLAN_BINDINGS_BUDGET',
             'message':f"冻结输入计划超出全库 {MAX_BINDINGS} 次绑定限制：已用 {value['used_bindings']} 次，含本计划待首次会话 {value['pending_first_attempts']} 次，超出 {value['plan_binding_shortfall']} 次。请缩短合成计划并核对其它计划；重试另占次数，不会自动清理。"})
     if not value['remaining_content_bytes']:reject('BUDGET')
+    combined=packed.require_capacity(c,replacing_account=account_id,proposed_contract=contract,proposed_sessions=len(sessions))
+    if not combined['remaining_content_bytes']:reject('BUDGET')
 
 
 def encode(value):
@@ -194,9 +206,7 @@ def reserved_hash(payload, operation='advance'):
         'day': payload['session_date'], 'decision': payload['server_decision_at']})
 
 
-def read(c, ref, expected):
-    """Internal only. Callers derive the complete scope from the current DB row."""
-    schema(c)
+def validate_scope(expected):
     if (set(expected) != {'account_id', 'strategy_id', 'run_id', 'fence', 'operation'}
             or type(expected['fence']) is not int or expected['fence'] < 1
             or any(type(expected[k]) is not str or not expected[k]
@@ -204,6 +214,15 @@ def read(c, ref, expected):
         reject('SCOPE')
     if expected['operation'] not in ('advance', 'gap'):
         reject('OPERATION_UNSUPPORTED')
+
+
+def read(c, ref, expected, *, contract=CONTRACT):
+    """Select ONLY by the verified strategy contract, never by a supplied ref."""
+    from . import shadow_packed_inputs as packed
+    if contract==packed.CONTRACT:return packed.read(c,ref,expected)
+    if contract!=CONTRACT:reject('CONTRACT')
+    schema(c);validate_scope(expected)
+    if type(ref) is not str or not ref.startswith('sdi_'):reject('REFERENCE_VERSION')
     row = c.execute(f'SELECT * FROM {BINDINGS} WHERE ref=?', (ref,)).fetchone()
     if row is None:
         reject('MISSING')
@@ -228,9 +247,11 @@ def read(c, ref, expected):
 
 
 def freeze(c, s, row, fence, data, payload, *, operation='advance'):
-    schema(c)
+    from . import shadow_packed_inputs as packed
     if not enabled(s) or data.get('retry_authorization'):
         reject('MODE_UNSUPPORTED')
+    contract=s['content']['config']['input_capture']
+    (packed.schema if contract==packed.CONTRACT else schema)(c)
     mode = payload['previous']['mode'] if operation == 'gap' else payload['mode']
     if mode not in ('BACKFILL', 'SYNTHETIC_SHADOW') or s['content']['synthetic'] is not True:
         reject('SYNTHETIC_ONLY')
@@ -248,7 +269,7 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
         reject('RESERVATION')
     content = encode(payload)
     sha = digest(content)
-    envelope = {**scope(s, row, fence, operation), 'contract': CONTRACT, 'payload_sha256': sha,
+    envelope = {**scope(s, row, fence, operation), 'contract': contract, 'payload_sha256': sha,
         'reserved_input_sha256': data['input_sha256'], 'snapshot_id': data.get('snapshot_id'),
         'snapshot_sha256': data.get('snapshot_sha256'), 'engine_code_identity': s['content']['code_identity'],
         'execution_owner': data['execution_owner'], 'trade_date': payload['session_date'],
@@ -256,6 +277,7 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
             'SELECT content FROM shadow_observations WHERE strategy_id=? ORDER BY id', (s['id'],))],
         'scope_notice': 'NORMALIZED_ENGINE_INPUT_NOT_PROVIDER_ORIGINAL_OR_AUTHORIZATION',
         'real_forward_days': 0, 'live_enabled': False}
+    if contract==packed.CONTRACT:return packed.store(c,envelope,content)
     ref = _store(c, envelope, content)
     from . import shadow_packed_audit
     if shadow_packed_audit.enabled(s):
@@ -282,6 +304,9 @@ def _store(c, envelope, content):
     if quota['used_bindings']+1+quota['pending_first_attempts']>MAX_BINDINGS:
         raise HTTPException(409,{'code':'SHADOW_INPUT_PLAN_BINDINGS_BUDGET',
             'message':'本次新增尝试会占用其它待首次合成会话的次数额度；已用档案保留，未开始本次计算。请查询冻结输入容量，不要盲目重试或删除记录。'})
+    from . import shadow_packed_inputs as packed
+    packed.require_capacity(c,consuming_run=envelope['run_id'],adding_bindings=1,
+                            adding_bytes=len(encoded)+(len(content) if old is None else 0))
     if old is None:
         c.execute(f'INSERT INTO {BLOBS} VALUES(?,?)', (sha, content))
     c.execute(f'INSERT INTO {BINDINGS} VALUES(?,?,?,?,?)', (ref, envelope['run_id'], envelope['fence'], encoded, sha))
@@ -314,10 +339,12 @@ def authorize_retry(c, s, row, authorization, binding):
 
 
 def for_run(c, s, row):
+    if not enabled(s):reject('CONTRACT')
     data = json.loads(row['content'])
     if row['account_id'] != s['account_id'] or row['strategy_id'] != s['id']:
         reject('SCOPE')
-    payload, envelope = read(c, data.get('decision_input_ref'), scope(s, row, row['fence'], operation_of(row)))
+    contract=s['content']['config']['input_capture']
+    payload, envelope = read(c, data.get('decision_input_ref'), scope(s, row, row['fence'], operation_of(row)),contract=contract)
     if (envelope['engine_code_identity'] != s['content']['code_identity']
             or envelope['reserved_input_sha256'] != data.get('input_sha256')
             or envelope['execution_owner'] != data.get('execution_owner')
@@ -328,6 +355,7 @@ def for_run(c, s, row):
         if mode != 'BACKFILL' or not envelope['execution_owner'].get('writer_sessions'):
             reject('MANAGED_BACKFILL_REQUIRED')
     authorization = data.get('retry_authorization')
+    if contract!=CONTRACT and authorization:reject('MODE_UNSUPPORTED')
     if authorization:
         history = data.get('retry_history')
         if (operation_of(row) != 'advance' or not isinstance(history, list) or len(history) != 1
@@ -417,6 +445,10 @@ def link(c, s, live, result, *, operation='advance'):
     if result['state_sha256'] != digest({k: v for k, v in result.items() if k != 'state_sha256'}):
         reject('RESULT')
     ref = json.loads(live['content'])['decision_input_ref']
+    from . import shadow_packed_inputs as packed
+    if s['content']['config']['input_capture']==packed.CONTRACT:
+        packed.link(c,live['id'],ref,digest(public_result(result)))
+        return
     c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)', (live['id'], ref, digest(public_result(result))))
     from . import shadow_packed_audit
     if shadow_packed_audit.enabled(s):
@@ -430,6 +462,10 @@ def verify_existing(c, s, row):
     for_run(c, s, row)
     if row['status'] in ('COMPLETED', 'RECONCILED_MISSING'):
         data = json.loads(row['content'])
+        from . import shadow_packed_inputs as packed
+        if s['content']['config']['input_capture']==packed.CONTRACT:
+            packed.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
+            return
         committed = c.execute(f'SELECT ref,result_sha FROM {COMMITS} WHERE run_id=?', (row['id'],)).fetchone()
         if committed is None or tuple(committed) != (data['decision_input_ref'], digest(data.get('result'))):
             reject('COMMIT_MISSING')

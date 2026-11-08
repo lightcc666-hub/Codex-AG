@@ -98,12 +98,12 @@ def chunks(raw):
     if start<len(raw):yield raw[start:]
 
 
-def unpack(account,key,meta,packed):
+def unpack(account,key,meta,packed,*,contract=CONTRACT):
     require(type(meta) is bytes and len(meta)<=MAX_META and type(packed) is bytes and len(packed)<=MAX_BLOCK,'BLOCK_BOUNDS')
     try:m=json.loads(meta)
     except (ValueError,RecursionError):fail('BLOCK_META')
     require(type(m) is dict and set(m)=={'contract','account','sha256','raw_bytes','stored_bytes','codec'} and encode(m)==meta,'BLOCK_META')
-    require(m['contract']==CONTRACT and m['account']==account and m['sha256']==key,'BLOCK_SCOPE')
+    require(m['contract']==contract and m['account']==account and m['sha256']==key,'BLOCK_SCOPE')
     require(type(m['raw_bytes']) is int and 0<m['raw_bytes']<=MAX_BLOCK and type(m['stored_bytes']) is int and m['stored_bytes']==len(packed),'BLOCK_LENGTH')
     if m['codec']=='raw':raw=packed
     elif m['codec']=='zlib':
@@ -116,13 +116,13 @@ def unpack(account,key,meta,packed):
     return raw
 
 
-def prepare(account,raw):
+def prepare(account,raw,*,contract=CONTRACT):
     from .shadow_inputs import decode
     decode(raw);parts={};refs=[]
     for block in chunks(raw):
         key=sha(block);packed=zlib.compress(block,level=6);codec='zlib'
         if len(packed)>=len(block):packed=block;codec='raw'
-        meta=encode({'contract':CONTRACT,'account':account,'sha256':key,'raw_bytes':len(block),'stored_bytes':len(packed),'codec':codec})
+        meta=encode({'contract':contract,'account':account,'sha256':key,'raw_bytes':len(block),'stored_bytes':len(packed),'codec':codec})
         require(len(meta)<=MAX_META,'BLOCK_META');parts[key]=(meta,packed);refs.append((key,len(block)))
     require(0<len(refs)<=MAX_REFS,'REFERENCE_LIMIT')
     recipe=HEADER.pack(MAGIC,len(raw),bytes.fromhex(sha(raw)),len(refs))+b''.join(REF.pack(bytes.fromhex(key),length) for key,length in refs)

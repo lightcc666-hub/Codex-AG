@@ -1,0 +1,197 @@
+"""Independent, opt-in synthetic archive. Never an authentication/recovery grant.
+
+All calls use the application's existing owner-controlled SQLite transaction.
+V1 and V2 primary archives share the old 64 binding / 16 MiB logical budget.
+The separate V0 dual audit remains extra; it is not accepted with this mode.
+"""
+import json
+import sys
+
+from . import shadow_packed_audit as codec
+
+CONTRACT='FROZEN_PACKED_V2'
+PREFIX='sdp2_'
+MAX_BINDINGS=64
+MAX_STORED_BYTES=16*1024*1024
+CHUNKS='shadow_input_chunks_v2'
+RECIPES='shadow_input_recipes_v2'
+BINDINGS='shadow_input_bindings_v2'
+COMMITS='shadow_input_commits_v2'
+DDL={
+ CHUNKS:f'CREATE TABLE {CHUNKS}(account TEXT NOT NULL, sha TEXT NOT NULL, meta BLOB NOT NULL CHECK(length(meta)<=4096), packed BLOB NOT NULL CHECK(length(packed)<=16384), PRIMARY KEY(account,sha))',
+ RECIPES:f'CREATE TABLE {RECIPES}(account TEXT NOT NULL, sha TEXT NOT NULL, meta BLOB NOT NULL CHECK(length(meta)<=4096), content BLOB NOT NULL CHECK(length(content)<={codec.HEADER.size+codec.MAX_REFS*codec.REF.size}), PRIMARY KEY(account,sha))',
+ BINDINGS:f'CREATE TABLE {BINDINGS}(ref TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES shadow_daily_runs(id), fence INTEGER NOT NULL CHECK(fence>0), account TEXT NOT NULL, envelope BLOB NOT NULL CHECK(length(envelope)<=2097152), recipe_sha TEXT NOT NULL, receipt_bytes INTEGER NOT NULL CHECK(receipt_bytes>0 AND receipt_bytes<=4096), UNIQUE(run_id,fence), FOREIGN KEY(account,recipe_sha) REFERENCES {RECIPES}(account,sha))',
+ COMMITS:f'CREATE TABLE {COMMITS}(run_id TEXT PRIMARY KEY REFERENCES shadow_daily_runs(id), ref TEXT NOT NULL UNIQUE REFERENCES {BINDINGS}(ref), content BLOB NOT NULL CHECK(length(content)<=4096))',
+}
+for table in tuple(DDL):
+ for action in ('UPDATE','DELETE'):
+  name=table+'_no_'+action.lower()
+  DDL[name]=f"CREATE TRIGGER {name} BEFORE {action} ON {table} BEGIN SELECT RAISE(ABORT,'packed input immutable'); END"
+
+
+def fail(code):
+    from .shadow_inputs import reject
+    reject('V2_'+code)
+
+
+def require(condition,code):
+    if not condition:fail(code)
+
+
+def require_mode(s):
+    content=s['content'];cfg=content['config']
+    require(cfg.get('input_capture')==CONTRACT and sys.platform=='linux'
+            and cfg.get('compute_mode','IN_PROCESS')=='IN_PROCESS'
+            and cfg.get('packed_archive_check','OFF')=='OFF'
+            and content.get('account_mode')=='BACKFILL' and content.get('synthetic') is True,'SYNTHETIC_MODE_REQUIRED')
+
+
+def schema(c,*,create=False):
+    require(c.in_transaction,'TRANSACTION_REQUIRED')
+    query='SELECT name,sql FROM sqlite_master WHERE name IN ('+','.join('?' for _ in DDL)+')'
+    rows={r['name']:r['sql'] for r in c.execute(query,tuple(DDL))}
+    if not rows and create:
+        for sql in DDL.values():c.execute(sql)
+        rows={r['name']:r['sql'] for r in c.execute(query,tuple(DDL))}
+    require(rows==DDL,'SCHEMA')
+
+
+def capacity(c,*,replacing_account=None,proposed_sessions=0,consuming_run=None):
+    from .shadow_runtime import strategy
+    present=bool(c.execute('SELECT 1 FROM sqlite_master WHERE name IN ('+','.join('?' for _ in DDL)+') LIMIT 1',tuple(DDL)).fetchone())
+    count=blocks=recipes=envelopes=reserved=receipts=committed=0;covered=set()
+    if present:
+        schema(c)
+        blocks=c.execute(f'SELECT coalesce(sum(length(meta)+length(packed)),0) FROM {CHUNKS}').fetchone()[0]
+        recipes=c.execute(f'SELECT coalesce(sum(length(meta)+length(content)),0) FROM {RECIPES}').fetchone()[0]
+        count,envelopes,reserved=c.execute(f'SELECT count(*),coalesce(sum(length(envelope)),0),coalesce(sum(receipt_bytes),0) FROM {BINDINGS}').fetchone()
+        committed,receipts=c.execute(f'SELECT count(*),coalesce(sum(length(content)),0) FROM {COMMITS}').fetchone()
+        covered={(r[0],r[1]) for r in c.execute(f'SELECT DISTINCT r.strategy_id,r.trade_date FROM {BINDINGS} b JOIN shadow_daily_runs r ON r.id=b.run_id')}
+    if consuming_run is not None:
+        row=c.execute('SELECT strategy_id,trade_date FROM shadow_daily_runs WHERE id=?',(consuming_run,)).fetchone()
+        require(row is not None,'SCOPE');covered.add(tuple(row))
+    plans=0;pending=proposed_sessions
+    for row in c.execute('SELECT id,account_id FROM shadow_strategies WHERE active=1'):
+        s=strategy(c,row['id'])
+        if s['content']['config'].get('input_capture')!=CONTRACT or row['account_id']==replacing_account:continue
+        require_mode(s);require(present,'SCHEMA');days=s['content']['scheduled_sessions']
+        require(type(days) is list and len(days)==len(set(days)),'PLAN');plans+=1
+        pending+=sum((s['id'],day) not in covered for day in days)
+    base=blocks+recipes+envelopes
+    require(receipts<=reserved,'RECEIPT_ACCOUNTING')
+    return {'contract':CONTRACT,'archive_schema':'PRESENT' if present else 'ABSENT','used_bindings':count,
+        'charged_content_bytes':base+reserved,'stored_content_bytes':base+receipts,'blocks_bytes':blocks,
+        'recipes_bytes':recipes,'envelopes_bytes':envelopes,'reserved_receipt_bytes':reserved,
+        'stored_receipt_bytes':receipts,'committed_runs':committed,'active_frozen_plans':plans,
+        'pending_first_attempts':pending,'single_input_bytes':2097152,'real_forward_days':0}
+
+
+def shared_capacity(c,*,replacing_account=None,proposed_contract=None,proposed_sessions=0,consuming_run=None):
+    """One authorizing snapshot in the existing write transaction, never a grant."""
+    from . import shadow_inputs as v1
+    require(c.in_transaction,'TRANSACTION_REQUIRED')
+    require(proposed_contract in (None,v1.CONTRACT,CONTRACT),'CONTRACT')
+    first=v1.capacity(c,replacing_account=replacing_account,
+        proposed_sessions=proposed_sessions if proposed_contract==v1.CONTRACT else 0,consuming_run=consuming_run)
+    second=capacity(c,replacing_account=replacing_account,
+        proposed_sessions=proposed_sessions if proposed_contract==CONTRACT else 0,consuming_run=consuming_run)
+    count=first['used_bindings']+second['used_bindings'];pending=first['pending_first_attempts']+second['pending_first_attempts']
+    charged=first['used_content_bytes']+second['charged_content_bytes']
+    max_count=min(v1.MAX_BINDINGS,MAX_BINDINGS);max_bytes=min(v1.MAX_STORED_BYTES,MAX_STORED_BYTES)
+    return {'schema_version':'shadow-primary-capacity-v2','scope':'WHOLE_RUNTIME_DATABASE_V1_AND_V2_PRIMARY',
+        'max_bindings':max_count,'used_bindings':count,'pending_first_attempts':pending,
+        'remaining_bindings':max(0,max_count-count),'unallocated_bindings':max(0,max_count-count-pending),
+        'plan_binding_shortfall':max(0,count+pending-max_count),'max_content_bytes':max_bytes,
+        'charged_content_bytes':charged,'remaining_content_bytes':max(0,max_bytes-charged),
+        'v1':first,'packed_v2':second,'real_forward_days':0,'live_enabled':False,
+        'notice':'V1与独立压缩V2主档共用64次/16MiB上限；V2已预留每次结果收据空间，失败尝试不释放。V0双存副本仍另占空间。未来输入未知；次数足够不保证60日。逻辑额度不含页、索引、WAL，不是磁盘硬限额或恢复授权。'}
+
+
+def require_capacity(c,*,adding_bindings=0,adding_bytes=0,**kwargs):
+    value=shared_capacity(c,**kwargs)
+    if value['used_bindings']+value['pending_first_attempts']+adding_bindings>value['max_bindings']:
+        from fastapi import HTTPException
+        raise HTTPException(409,{'code':'SHADOW_INPUT_SHARED_PLAN_BUDGET','message':'V1与独立压缩V2的主档共用绑定额度；本计划或新增尝试会占用其他待首次会话额度，已阻断且不清理旧记录。请查询共享容量。'})
+    if value['charged_content_bytes']+adding_bytes>value['max_content_bytes']:fail('SHARED_BYTE_BUDGET')
+    return value
+
+
+def receipt(run,ref,result_sha):
+    return codec.encode({'contract':CONTRACT,'run_id':run,'input_ref':ref,'result_sha256':result_sha,'real_forward_days':0})
+
+
+def receipt_size(run):return len(receipt(run,PREFIX+'0'*64,'0'*64))
+
+
+def read(c,ref,expected):
+    from . import shadow_inputs as v1
+    schema(c);v1.validate_scope(expected)
+    require(type(ref) is str and ref.startswith(PREFIX) and len(ref)==len(PREFIX)+64,'REFERENCE_VERSION')
+    row=c.execute(f'SELECT * FROM {BINDINGS} WHERE ref=?',(ref,)).fetchone();require(row is not None,'MISSING')
+    envelope=v1.decode(row['envelope'])
+    require(type(envelope) is dict and envelope.get('contract')==CONTRACT and PREFIX+codec.sha(row['envelope'])==ref,'BINDING')
+    require(all(envelope.get(k)==v for k,v in expected.items()),'SCOPE')
+    require((envelope['run_id'],envelope['fence'],envelope['account_id'],envelope.get('recipe_sha256'),envelope.get('receipt_reserved_bytes'))
+            ==(row['run_id'],row['fence'],row['account'],row['recipe_sha'],row['receipt_bytes']),'BINDING')
+    require(row['receipt_bytes']==receipt_size(row['run_id']),'RECEIPT_RESERVATION')
+    account=row['account'];key=row['recipe_sha']
+    found=c.execute(f'SELECT meta,content FROM {RECIPES} WHERE account=? AND sha=?',(account,key)).fetchone()
+    require(found is not None and type(found['content']) is bytes and codec.HEADER.size<=len(found['content'])<=codec.HEADER.size+codec.MAX_REFS*codec.REF.size,'RECIPE_BOUNDS')
+    recipe=found['content'];require(codec.sha(recipe)==key and found['meta']==codec.encode({'contract':CONTRACT,'account':account,'sha256':key}),'RECIPE_IDENTITY')
+    magic,size,digest,count=codec.HEADER.unpack_from(recipe)
+    require(magic==codec.MAGIC and 0<size<=v1.MAX_BYTES and 0<count<=codec.MAX_REFS and len(recipe)==codec.HEADER.size+count*codec.REF.size,'RECIPE_HEADER')
+    refs=[];total=0
+    for n in range(count):
+        part,length=codec.REF.unpack_from(recipe,codec.HEADER.size+n*codec.REF.size);total+=length
+        require(0<length<=codec.MAX_BLOCK and total<=v1.MAX_BYTES,'RECIPE_EXPANSION');refs.append((part.hex(),length))
+    require(total==size and digest.hex()==envelope.get('payload_sha256'),'RECIPE_INPUT')
+    parts=[]
+    for part,length in refs:
+        block=c.execute(f'SELECT meta,packed FROM {CHUNKS} WHERE account=? AND sha=?',(account,part)).fetchone();require(block is not None,'BLOCK_MISSING')
+        raw=codec.unpack(account,part,block['meta'],block['packed'],contract=CONTRACT)
+        require(len(raw)==length,'REFERENCE_LENGTH');parts.append(raw)
+    raw=b''.join(parts);require(len(raw)==size and codec.sha(raw)==digest.hex(),'INPUT_DIGEST')
+    payload=v1.decode(raw)
+    try:require(v1.reserved_hash(payload,expected['operation'])==envelope['reserved_input_sha256'],'RESERVATION')
+    except (KeyError,TypeError):fail('RESERVATION')
+    return payload,envelope
+
+
+def store(c,envelope,raw):
+    schema(c);require(envelope.get('contract')==CONTRACT and envelope.get('real_forward_days')==0 and envelope.get('live_enabled') is False,'CONTRACT')
+    account=envelope['account_id'];recipe,parts=codec.prepare(account,raw,contract=CONTRACT);key=codec.sha(recipe)
+    reserved=receipt_size(envelope['run_id']);require(0<reserved<=4096,'RECEIPT_BOUNDS')
+    envelope={**envelope,'recipe_sha256':key,'receipt_reserved_bytes':reserved};encoded=codec.encode(envelope);ref=PREFIX+codec.sha(encoded)
+    expected={k:envelope[k] for k in ('account_id','strategy_id','run_id','fence','operation')}
+    old=c.execute(f'SELECT ref FROM {BINDINGS} WHERE run_id=? AND fence=?',(envelope['run_id'],envelope['fence'])).fetchone()
+    if old:
+        require(old[0]==ref,'REBIND');payload,_=read(c,ref,expected);require(codec.encode(payload)==raw,'INPUT_DIGEST');return ref
+    additions=[];extra=len(encoded)+reserved
+    for part,(meta,packed) in parts.items():
+        previous=c.execute(f'SELECT meta,packed FROM {CHUNKS} WHERE account=? AND sha=?',(account,part)).fetchone()
+        if previous:require(codec.unpack(account,part,previous['meta'],previous['packed'],contract=CONTRACT)==codec.unpack(account,part,meta,packed,contract=CONTRACT),'SHARED_BLOCK_CHANGED')
+        else:additions.append((account,part,meta,packed));extra+=len(meta)+len(packed)
+    meta=codec.encode({'contract':CONTRACT,'account':account,'sha256':key})
+    previous=c.execute(f'SELECT meta,content FROM {RECIPES} WHERE account=? AND sha=?',(account,key)).fetchone()
+    if previous:require(previous['meta']==meta and previous['content']==recipe,'RECIPE_CONFLICT')
+    else:extra+=len(meta)+len(recipe)
+    require_capacity(c,consuming_run=envelope['run_id'],adding_bindings=1,adding_bytes=extra)
+    c.executemany(f'INSERT INTO {CHUNKS} VALUES(?,?,?,?)',additions)
+    if previous is None:c.execute(f'INSERT INTO {RECIPES} VALUES(?,?,?,?)',(account,key,meta,recipe))
+    c.execute(f'INSERT INTO {BINDINGS}(ref,run_id,fence,account,envelope,recipe_sha,receipt_bytes) VALUES(?,?,?,?,?,?,?)',
+              (ref,envelope['run_id'],envelope['fence'],account,encoded,key,reserved))
+    rebuilt,_=read(c,ref,expected);require(codec.encode(rebuilt)==raw,'EXACT_BYTES')
+    return ref
+
+
+def link(c,run,ref,result_sha):
+    schema(c);row=c.execute(f'SELECT run_id,receipt_bytes FROM {BINDINGS} WHERE ref=?',(ref,)).fetchone()
+    content=receipt(run,ref,result_sha)
+    require(row is not None and row['run_id']==run and len(content)==row['receipt_bytes'],'RECEIPT_RESERVATION')
+    require_capacity(c)
+    c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)',(run,ref,content))
+
+
+def verify_commit(c,run,ref,result_sha):
+    schema(c);row=c.execute(f'SELECT ref,content FROM {COMMITS} WHERE run_id=?',(run,)).fetchone()
+    require(row is not None and row['ref']==ref and row['content']==receipt(run,ref,result_sha),'COMMIT_MISSING')

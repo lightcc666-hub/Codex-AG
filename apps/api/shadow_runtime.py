@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -122,7 +122,7 @@ class DailySchedule(Strict):
         return self
 class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
-    input_capture:Literal['NONE','FROZEN_V1']='NONE'
+    input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     action_timeline:dict|None=None
     account_id:str
@@ -139,6 +139,8 @@ class StrategyInput(Strict):
     exit_policy:ExitPolicy
     @model_validator(mode='after')
     def capture_mode(self):
+        if self.input_capture=='FROZEN_PACKED_V2' and (self.compute_mode!='IN_PROCESS' or self.packed_archive_check!='OFF'):
+            raise ValueError('独立压缩冻结V2仅支持IN_PROCESS合成补算；不能与双存或持续监督恢复组合')
         if self.input_capture=='FROZEN_V1' and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC'):
             raise ValueError('冻结输入支持 IN_PROCESS；持续监督仅限受管 Linux 合成补算，不支持普通子进程')
         if self.packed_archive_check!='OFF' and (self.input_capture!='FROZEN_V1' or self.compute_mode!='IN_PROCESS'):
@@ -173,7 +175,16 @@ def list_accounts(request:Request):
 
 @router.get('/shadow-input-capacity')
 def input_capacity(request:Request):
-    with database(request.app.state.var_dir) as c:return shadow_inputs.capacity(c)
+    from . import shadow_packed_inputs
+    with database(request.app.state.var_dir) as c:
+        value=shadow_inputs.capacity(c)
+        value['shared_primary']=shadow_packed_inputs.shared_capacity(c)
+        return value
+
+@router.get('/shadow-packed-input-capacity')
+def packed_input_capacity(request:Request):
+    from . import shadow_packed_inputs
+    with database(request.app.state.var_dir) as c:return shadow_packed_inputs.shared_capacity(c)
 
 @router.get('/shadow-packed-audit-capacity')
 def packed_audit_capacity(request:Request):
@@ -204,11 +215,18 @@ def create_strategy(body:StrategyInput,request:Request):
         require_workbench_platform()
     with database(var) as c:
         a=account(c,body.account_id);policy(c,body.report_policy_id)
-        if body.input_capture==shadow_inputs.CONTRACT:
-            shadow_inputs.require_session_owner(var,{'content':{'config':body.model_dump(),'account_mode':a['content']['mode']}})
+        from . import shadow_packed_inputs
+        used=c.execute('SELECT 1 FROM shadow_daily_runs WHERE account_id=?',(body.account_id,)).fetchone()
+        if used and any(json.loads(r[0])['config'].get('input_capture')==shadow_packed_inputs.CONTRACT
+                        for r in c.execute('SELECT content FROM shadow_strategies WHERE account_id=?',(body.account_id,))):
+            shadow_inputs.reject('V2_NEW_ACCOUNT_REQUIRED')
+        if body.input_capture!='NONE':
+            candidate={'content':{'config':body.model_dump(),'account_mode':a['content']['mode'],'synthetic':a['content']['synthetic']}}
+            shadow_inputs.enabled(candidate)
+            shadow_inputs.require_session_owner(var,candidate)
             if c.execute('SELECT 1 FROM shadow_daily_runs WHERE account_id=?',(body.account_id,)).fetchone():
                 shadow_inputs.reject('NEW_ACCOUNT_REQUIRED')
-            shadow_inputs.schema(c,create=True)
+            (shadow_packed_inputs.schema if body.input_capture==shadow_packed_inputs.CONTRACT else shadow_inputs.schema)(c,create=True)
             if body.packed_archive_check!='OFF':
                 from . import shadow_packed_audit
                 shadow_packed_audit.enabled({'content':{'config':body.model_dump(),'account_mode':a['content']['mode'],'synthetic':a['content']['synthetic']}})
@@ -236,8 +254,8 @@ def create_strategy(body:StrategyInput,request:Request):
         if daily.scheduled_time<objects['policy']['data_cutoff_time']:fail('SHADOW_SCHEDULE_BEFORE_DATA_CUTOFF','日程不能早于组合数据截止时间')
         selected=[d for d in axis if str(daily.start_date)<=d<=str(daily.end_date)]
         if not selected or len(selected)>daily.max_sessions:fail('SHADOW_SESSION_BUDGET','日程必须包含有界有效会话')
-        if body.input_capture==shadow_inputs.CONTRACT:
-            shadow_inputs.require_plan_capacity(c,body.account_id,selected)
+        if body.input_capture!='NONE':
+            shadow_inputs.require_plan_capacity(c,body.account_id,selected,contract=body.input_capture)
         content={'config':body.model_dump(mode='json'),'model':model,'model_sha256':digest(model),'model_config':config.model_dump(mode='json'),**objects,'reference':ref,'session_dates':axis,'scheduled_sessions':selected,'training_dataset_id':config.dataset_id,'model_experiment_id':body.model_experiment_id,'code_identity':identity(),'created_at':stamp(),'account_mode':a['content']['mode'],'synthetic':True,'live_enabled':False}
         if body.action_timeline is not None:
             from .shadow_action_timeline import select_timeline
@@ -834,9 +852,13 @@ def _records(c,identifier):
         record['manual_interventions']=[e for e in relevant if e['kind'] in ('PAUSED','RESUMED')]
     return records
 def _store_report(c,kind,content):
-    from . import shadow_packed_audit
-    if shadow_packed_audit.enabled(strategy(c,content['strategy_version'])):
+    from . import shadow_packed_audit,shadow_packed_inputs
+    s=strategy(c,content['strategy_version'])
+    if shadow_packed_audit.enabled(s):
         content={**content,'packed_archive_contract':shadow_packed_audit.CONTRACT}
+    elif s['content']['config'].get('input_capture')==shadow_packed_inputs.CONTRACT:
+        shadow_packed_inputs.require_mode(s)
+        content={**content,'frozen_input_contract':shadow_packed_inputs.CONTRACT}
     identifier=('shr_' if kind=='REPORT' else 'shv_')+digest(content)[:24]
     c.execute('INSERT OR IGNORE INTO shadow_report_objects VALUES(?,?,?,?)',(identifier,kind,json.dumps(content),stamp()))
     return _read_report(c,identifier,kind)
@@ -881,11 +903,16 @@ def _read_report(c,identifier,kind):
         s=strategy(c,content['strategy_version'])
         shadow_packed_audit.require(shadow_packed_audit.enabled(s),'REPORT_MODE')
         check_history(c,s['account_id'])
+    if 'frozen_input_contract' in content:
+        from . import shadow_packed_inputs
+        shadow_packed_inputs.require(content['frozen_input_contract']==shadow_packed_inputs.CONTRACT,'REPORT_CONTRACT')
+        s=strategy(c,content['strategy_version']);shadow_packed_inputs.require_mode(s)
+        check_history(c,s['account_id'])
     return {'id':identifier,'kind':kind,'content':content,'content_sha256':digest(content),'generated_at':row['created_at']}
 
 def verify_cached_packed_report(var,cached):
     if not isinstance(cached,dict) or not cached.get('id') or not isinstance(cached.get('content'),dict):return
-    if 'packed_archive_contract' not in cached['content']:return
+    if 'packed_archive_contract' not in cached['content'] and 'frozen_input_contract' not in cached['content']:return
     with database(var) as c:
         actual=_read_report(c,cached['id'],cached['kind'])
         if actual!=cached:fail('SHADOW_REPORT_INTEGRITY','缓存报告与已保存双存证据不一致')
