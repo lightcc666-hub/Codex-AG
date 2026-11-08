@@ -52,13 +52,19 @@ def _encoding_budget(kind, observed, limit):
     reject('BUDGET', details=[{'field': 'frozen_input.' + field, 'code': code, 'message': message}])
 
 
+def unique_archive(config):
+    """Fixed dispatch by strategy contract; never trust a reference prefix."""
+    from . import shadow_unique_inputs as unique, shadow_unique_packed as compressed
+    return {unique.CONTRACT:unique, compressed.CONTRACT:compressed}.get(config.get('input_capture'))
+
+
 def enabled(s):
     from . import shadow_packed_inputs as packed
     config = s['content']['config']
     contract = config.get('input_capture', 'NONE')
-    from . import shadow_unique_inputs as unique
-    if contract == unique.CONTRACT:
-        unique.require_mode(s)
+    archive = unique_archive(config)
+    if archive is not None:
+        archive.require_mode(s)
         return True
     if contract == packed.CONTRACT:
         packed.require_mode(s)
@@ -72,8 +78,7 @@ def enabled(s):
 
 def require_session_owner(var, s):
     from .shadow_compute_wire import selected
-    from .shadow_unique_inputs import selected as unique_selected
-    if enabled(s) and (unique_selected(s['content']['config']) or s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC' or selected(s['content']['config'])):
+    if enabled(s) and (unique_archive(s['content']['config']) is not None or s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC' or selected(s['content']['config'])):
         from .shadow_runtime import execution_owner
         from .runtime_admission import require_workbench_platform
         require_workbench_platform()
@@ -143,7 +148,7 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
 def require_plan_capacity(c,account_id,sessions,*,contract=CONTRACT):
     from . import shadow_packed_inputs as packed
     from . import shadow_unique_inputs as unique
-    if contract in (packed.CONTRACT,unique.CONTRACT):
+    if contract == packed.CONTRACT or unique_archive({'input_capture':contract}) is not None:
         value=packed.require_capacity(c,replacing_account=account_id,proposed_contract=contract,proposed_sessions=len(sessions))
         if not value['remaining_content_bytes']:reject('BUDGET')
         return
@@ -245,7 +250,8 @@ def read(c, ref, expected, *, contract=CONTRACT):
     """Select ONLY by the verified strategy contract, never by a supplied ref."""
     from . import shadow_packed_inputs as packed
     from . import shadow_unique_inputs as unique
-    if contract==unique.CONTRACT:return unique.read(c,ref,expected)
+    archive=unique_archive({'input_capture':contract})
+    if archive is not None:return archive.read(c,ref,expected)
     if contract==packed.CONTRACT:return packed.read(c,ref,expected)
     if contract!=CONTRACT:reject('CONTRACT')
     schema(c);validate_scope(expected)
@@ -279,7 +285,8 @@ def freeze(c, s, row, fence, data, payload, *, operation='advance'):
         reject('MODE_UNSUPPORTED')
     contract=s['content']['config']['input_capture']
     from . import shadow_unique_inputs as unique
-    if contract==unique.CONTRACT:return unique.freeze(c,s,row,fence,data,payload,operation)
+    archive=unique_archive(s['content']['config'])
+    if archive is not None:return archive.freeze(c,s,row,fence,data,payload,operation)
     (packed.schema if contract==packed.CONTRACT else schema)(c)
     mode = payload['previous']['mode'] if operation == 'gap' else payload['mode']
     if mode not in ('BACKFILL', 'SYNTHETIC_SHADOW') or s['content']['synthetic'] is not True:
@@ -378,7 +385,8 @@ def authorize_retry(c, s, row, authorization, binding):
 def for_run(c, s, row, *, admission_var=None):
     if not enabled(s):reject('CONTRACT')
     from . import shadow_unique_inputs as unique
-    if unique.selected(s['content']['config']):return unique.for_run(c,s,row,admission_var=admission_var)
+    archive=unique_archive(s['content']['config'])
+    if archive is not None:return archive.for_run(c,s,row,admission_var=admission_var)
     data = json.loads(row['content'])
     if row['account_id'] != s['account_id'] or row['strategy_id'] != s['id']:
         reject('SCOPE')
@@ -434,8 +442,9 @@ def checkpoint(c, s, row):
     verify_existing(c, s, row)
     payload, envelope = for_run(c, s, row)
     from . import shadow_unique_inputs as unique
-    if unique.selected(s['content']['config']):
-        return {'contract':unique.CONTRACT,'ref':json.loads(row['content'])['decision_input_ref'],
+    archive=unique_archive(s['content']['config'])
+    if archive is not None:
+        return {'contract':archive.CONTRACT,'ref':json.loads(row['content'])['decision_input_ref'],
                 'document_sha256':envelope['payload_sha256'],'retry_binding_sha256':envelope.get('retry_binding_sha256'),
                 'payload_sha256':digest(payload),'envelope_sha256':digest(encode(envelope))}
     return {'ref': json.loads(row['content'])['decision_input_ref'],
@@ -460,8 +469,7 @@ def load(var, s, row, fence, data, *, operation='advance', with_envelope=False):
 
 def admission_context(s, var):
     from .shadow_parent_chain import enabled
-    from .shadow_unique_inputs import selected
-    return {'admission_var':var} if selected(s['content']['config']) or enabled(s) else {}
+    return {'admission_var':var} if unique_archive(s['content']['config']) is not None or enabled(s) else {}
 
 
 def public_result(result):
@@ -477,7 +485,8 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
         reject('OPERATION_BINDING')
     from .shadow_parent_chain import enabled,check_publication
     from . import shadow_unique_inputs as unique
-    unique_mode=unique.selected(s['content']['config'])
+    archive=unique_archive(s['content']['config'])
+    unique_mode=archive is not None
     bounded=unique_mode or enabled(s)
     if bounded and admission_var is None:reject('PARENT_ADMISSION_CONTEXT_REQUIRED')
     payload, envelope = for_run(c, s, live, **({'admission_var':admission_var} if bounded else {}))
@@ -516,7 +525,7 @@ def link(c, s, live, result, *, operation='advance', admission_var=None):
     ref = json.loads(live['content'])['decision_input_ref']
     from . import shadow_packed_inputs as packed
     if unique_mode:
-        unique.commit(c,live['id'],ref,digest(public_result(result)))
+        archive.commit(c,live['id'],ref,digest(public_result(result)))
         return
     if s['content']['config']['input_capture']==packed.CONTRACT:
         packed.link(c,live['id'],ref,digest(public_result(result)))
@@ -535,8 +544,9 @@ def verify_existing(c, s, row):
     if row['status'] in ('COMPLETED', 'RECONCILED_MISSING'):
         data = json.loads(row['content'])
         from . import shadow_packed_inputs as packed,shadow_unique_inputs as unique
-        if unique.selected(s['content']['config']):
-            unique.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
+        archive=unique_archive(s['content']['config'])
+        if archive is not None:
+            archive.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))
             return
         if s['content']['config']['input_capture']==packed.CONTRACT:
             packed.verify_commit(c,row['id'],data['decision_input_ref'],digest(data.get('result')))

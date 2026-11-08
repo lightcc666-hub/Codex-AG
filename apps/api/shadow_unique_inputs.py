@@ -270,13 +270,14 @@ def commit(c, run, ref, sha):
     require_capacity(c); c.execute(f'INSERT INTO {COMMITS} VALUES(?,?,?)', (run,ref,raw))
 
 
-def _public(c, row, data):
+def _public(c, row, data, *, _archive=None):
+    archive = _archive or sys.modules[__name__]
     require(row['status'] in chain.TERMINAL, 'UNCOMMITTED')
     public = data.get('result'); inputs.encode(public)
     from .shadow_admission import require_synthetic_result
     require_synthetic_result(public)
     require(public.get('mode') == 'BACKFILL' and public.get('business_date') == row['trade_date'], 'RESULT')
-    verify_commit(c, row['id'], data['decision_input_ref'], digest(public)); return public
+    archive.verify_commit(c, row['id'], data['decision_input_ref'], digest(public)); return public
 
 
 def _row(c, identifier, budget):
@@ -287,24 +288,26 @@ def _row(c, identifier, budget):
     return c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(identifier,)).fetchone()
 
 
-def _node(c, s, row, budget):
+def _node(c, s, row, budget, *, _archive=None):
+    archive = _archive or sys.modules[__name__]
     require(row['account_id'] == s['account_id'] and row['strategy_id'] == s['id'], 'SCOPE')
     data = json.loads(row['content']); operation = inputs.operation_of(row)
     require(data.get('input_operation') == operation, 'OPERATION')
-    payload, env = read(c, data.get('decision_input_ref'), inputs.scope(s,row,row['fence'],operation), budget=budget)
-    validate_attempt(s,row,data,payload,env)
+    payload, env = archive.read(c, data.get('decision_input_ref'), inputs.scope(s,row,row['fence'],operation), budget=budget)
+    archive.validate_attempt(s,row,data,payload,env)
     require(env['engine_code_identity'] == s['content']['code_identity'] and env['reserved_input_sha256'] == data.get('input_sha256')
             and env['execution_owner'] == data.get('execution_owner') and env['execution_owner'].get('writer_sessions')
             and env['trade_date'] == row['trade_date'], 'BINDING')
-    if row['status'] in chain.TERMINAL: _public(c,row,data)
-    else: require(not c.execute(f'SELECT 1 FROM {COMMITS} WHERE run_id=?',(row['id'],)).fetchone(), 'UNFINISHED_COMMIT')
+    if row['status'] in chain.TERMINAL: archive._public(c,row,data)
+    else: require(not c.execute(f'SELECT 1 FROM {archive.COMMITS} WHERE run_id=?',(row['id'],)).fetchone(), 'UNFINISHED_COMMIT')
     return payload, env, data
 
 
-def for_run(c, s, row, *, admission_var=None):
-    require_mode(s); schema(c); budget = chain.Budget(); days = chain._dates(s); seen = set(); sources = {}
+def for_run(c, s, row, *, admission_var=None, _archive=None):
+    archive = _archive or sys.modules[__name__]
+    archive.require_mode(s); archive.schema(c); budget = chain.Budget(); days = chain._dates(s); seen = set(); sources = {}
     current = _row(c,row['id'],budget); require(current['fence'] == row['fence'], 'HEAD_CHANGED')
-    value, env, data = _node(c,s,current,budget); head = value, env
+    value, env, data = archive._node(c,s,current,budget); head = value, env
     while True:
         require(current['id'] not in seen and current['trade_date'] in days, 'CYCLE_OR_DATE'); seen.add(current['id'])
         refs = env.get('observation_references'); require(type(refs) is list and len(refs) <= 256, 'SOURCE_BOUNDS')
@@ -317,8 +320,8 @@ def for_run(c, s, row, *, admission_var=None):
             require(index == 0 and value['previous'] is None, 'GENESIS'); break
         require(index > 0 and type(parent['fence']) is int and parent['fence'] > 0
                 and parent['trade_date'] == days[index-1] and parent['run_id'] not in seen, 'PARENT_DATE_OR_CYCLE')
-        previous_row = _row(c,parent['run_id'],budget); prior_value, prior_env, prior_data = _node(c,s,previous_row,budget)
-        public = _public(c,previous_row,prior_data)
+        previous_row = _row(c,parent['run_id'],budget); prior_value, prior_env, prior_data = archive._node(c,s,previous_row,budget)
+        public = archive._public(c,previous_row,prior_data)
         require(parent == chain._identity(previous_row,prior_data,public), 'PARENT_IDENTITY')
         chain._previous(value,prior_value,public)  # complete state/frozen/public binding, no legacy encode
         current, value, env, data = previous_row, prior_value, prior_env, prior_data
@@ -330,8 +333,9 @@ def for_run(c, s, row, *, admission_var=None):
     budget.charge(); return head
 
 
-def freeze(c, s, row, fence, data, payload, operation):
-    require_mode(s); schema(c)
+def freeze(c, s, row, fence, data, payload, operation, *, _archive=None):
+    archive = _archive or sys.modules[__name__]
+    archive.require_mode(s); archive.schema(c)
     require(not data.get('retry_authorization'), 'RETRY_UNSUPPORTED')
     live = chain._row(c,row['id'])
     require(live['account_id'] == s['account_id'] and live['strategy_id'] == s['id'] and fence == live['fence']+1
@@ -349,8 +353,8 @@ def freeze(c, s, row, fence, data, payload, operation):
         require(latest is None and previous is None, 'GENESIS'); parent = None
     else:
         require(latest is not None and latest['trade_date'] == days[index-1], 'LATEST_PARENT')
-        prior_row = chain._row(c,latest['id']); prior_value, _ = for_run(c,s,prior_row)
-        prior_data = json.loads(prior_row['content']); public = _public(c,prior_row,prior_data)
+        prior_row = chain._row(c,latest['id']); prior_value, _ = archive.for_run(c,s,prior_row)
+        prior_data = json.loads(prior_row['content']); public = archive._public(c,prior_row,prior_data)
         chain._previous(payload,prior_value,public); parent = chain._identity(prior_row,prior_data,public)
     provenance = {'reserved_input_sha256':data['input_sha256'], 'snapshot_id':data.get('snapshot_id'),
         'snapshot_sha256':data.get('snapshot_sha256'), 'engine_code_identity':s['content']['code_identity'],
@@ -360,4 +364,4 @@ def freeze(c, s, row, fence, data, payload, operation):
     require(provenance['execution_owner'].get('writer_sessions'), 'MANAGED_OWNER')
     doc = {'contract':CONTRACT,'mapping':MAPPING,'scope':inputs.scope(s,row,fence,operation),'parent':parent,
            'provenance':provenance,'input':{k:v for k,v in payload.items() if k not in ALIASES}}
-    return store(c,doc)
+    return archive.store(c,doc)
