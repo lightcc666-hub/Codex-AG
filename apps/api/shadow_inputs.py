@@ -9,7 +9,6 @@ import json
 
 from fastapi import HTTPException
 from .core import database, digest
-from .data import aware
 
 CONTRACT = 'FROZEN_V1'
 MAX_BYTES = 2 * 1024 * 1024
@@ -68,7 +67,8 @@ def enabled(s):
 
 
 def require_session_owner(var, s):
-    if enabled(s) and s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC':
+    from .shadow_compute_wire import selected
+    if enabled(s) and (s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC' or selected(s['content']['config'])):
         from .shadow_runtime import execution_owner
         from .runtime_admission import require_workbench_platform
         require_workbench_platform()
@@ -372,7 +372,8 @@ def for_run(c, s, row):
             or envelope['execution_owner'] != data.get('execution_owner')
             or envelope['trade_date'] != row['trade_date']):
         reject('BINDING')
-    if s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC':
+    from .shadow_compute_wire import selected
+    if s['content']['config'].get('compute_mode') == 'SESSION_SYNTHETIC' or selected(s['content']['config']):
         mode = payload['previous']['mode'] if operation_of(row) == 'gap' else payload['mode']
         if mode != 'BACKFILL' or not envelope['execution_owner'].get('writer_sessions'):
             reject('MANAGED_BACKFILL_REQUIRED')
@@ -434,6 +435,10 @@ def public_result(result):
 
 
 def link(c, s, live, result, *, operation='advance'):
+    # Keep pure input codecs usable by the single-threaded process supervisor.
+    # Loading the data module here (API publication only) avoids PyArrow worker
+    # threads during transport validation; the reaper invariant is unchanged.
+    from .data import aware
     if operation_of(live) != operation:
         reject('OPERATION_BINDING')
     payload, envelope = for_run(c, s, live)

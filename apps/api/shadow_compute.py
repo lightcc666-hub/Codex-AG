@@ -91,17 +91,25 @@ def _validate_result(result,operation,payload):
         raise ValueError('COMPUTE_RISK_PREFIX_CHANGED')
 
 
-def execute(operation,payload,binding,started,*,_direct=False,_session=None):
+def execute(operation,payload,binding,started,*,_direct=False,_session=None,transport='JSON_V1'):
     """Fixed executable/code only; no caller-selected command, path, env or timeout."""
     if sys.platform!='linux':raise ValueError('SHADOW_COMPUTE_PLATFORM_UNVERIFIED')
     if operation not in ('advance','gap'):raise ValueError('COMPUTE_OPERATION')
-    request={'protocol':PROTOCOL,'nonce':uuid.uuid4().hex,'operation':operation,'payload':payload,'binding':binding}
+    from . import shadow_compute_wire as wire
+    if transport not in ('JSON_V1',wire.OPTION):raise ValueError('COMPUTE_TRANSPORT')
+    packed=transport==wire.OPTION
+    if packed and _session is not None:raise ValueError('COMPUTE_WIRE_SESSION_UNSUPPORTED')
+    packet=wire.pack(payload,binding,operation) if packed else payload
+    if packed:payload=wire.unpack(packet,binding,operation)
+    protocol=wire.PROTOCOL if packed else PROTOCOL
+    request={'protocol':protocol,'nonce':uuid.uuid4().hex,'operation':operation,'payload':packet,'binding':binding}
     if _session is not None:
         _session.owner()
         request['storage_descriptors']=list(_session.storage.descriptors)
     raw=encoded(request)+b'\n';request_sha=sha(request)
-    evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':PROTOCOL,'request_sha256':request_sha,
+    evidence={'backend':'SUBPROCESS_SYNTHETIC','protocol':protocol,'request_sha256':request_sha,
               'binding':binding,'root_exited':False,'tree_exit_proven':False,'recovery_allowed':False}
+    if packed:evidence['input_transport']=wire.evidence(packet)
     if _session is not None:evidence.update(persistent_session=True,session_id=_session.id)
     child=None;working=None;deadline=time.monotonic()+(20 if _direct else TIMEOUT_SECONDS)
     # No inherited runtime location, bearer tokens, PYTHONPATH or external client configuration.
@@ -117,7 +125,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
         evidence['pid']=child.pid
         _send(child.stdin.fileno(),raw,deadline)
         ready=_receive(child.stdout.fileno(),deadline)
-        expected={'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':child.pid}
+        expected={'state':'READY','protocol':protocol,'request_sha256':request_sha,'pid':child.pid}
         if ready!=expected:raise ValueError('COMPUTE_READY_BINDING')
         # Persist the actual root binding under the original API owner/fence before GO.
         reservation=started(dict(evidence))
@@ -132,7 +140,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
             evidence.update(root_exited=True,exit_code=child.returncode)
             if child.returncode!=0:raise ValueError('COMPUTE_CHILD_FAILED')
         elif child.poll() is not None:raise ValueError('COMPUTE_SESSION_EXITED')
-        if response.get('protocol')!=PROTOCOL or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
+        if response.get('protocol')!=protocol or response.get('request_sha256')!=request_sha or response.get('binding')!=binding:
             raise ValueError('COMPUTE_RESPONSE_BINDING')
         if _direct and response.get('state')=='COMPUTATION_FAILED':
             if (set(response)!={'state','protocol','request_sha256','binding','failure_kind'} or
@@ -158,7 +166,7 @@ def execute(operation,payload,binding,started,*,_direct=False,_session=None):
             evidence['clean_failure']=receipt
             raise CleanComputeFailure(evidence)
         if (set(response)!={'state','protocol','request_sha256','binding','result','result_sha256'} or
-                response['state']!='RESULT' or response['protocol']!=PROTOCOL or
+                response['state']!='RESULT' or response['protocol']!=protocol or
                 response['request_sha256']!=request_sha or response['binding']!=binding or
                 response['result_sha256']!=sha(response['result'])):raise ValueError('COMPUTE_RESULT_BINDING')
         _validate_result(response['result'],operation,payload)
@@ -200,17 +208,20 @@ def worker():
     raw=sys.stdin.buffer.readline(LIMIT+2)
     if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
     request=json.loads(raw)
-    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    from apps.api import shadow_compute_wire as wire
+    if set(request)!={'protocol','nonce','operation','payload','binding'} or request['protocol'] not in (PROTOCOL,wire.PROTOCOL):raise ValueError('COMPUTE_PROTOCOL')
+    protocol=request['protocol']
+    payload=wire.unpack(request['payload'],request['binding'],request['operation']) if protocol==wire.PROTOCOL else request['payload']
     request_sha=sha(request)
-    print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
+    print(encoded({'state':'READY','protocol':protocol,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
     if go!={'state':'GO','request_sha256':request_sha}:raise ValueError('COMPUTE_NOT_RELEASED')
     functions={'advance':advance_shadow,'gap':recover_missing_session}
     try:
-        result=functions[request['operation']](**request['payload'])
-        response={'state':'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
+        result=functions[request['operation']](**payload)
+        response={'state':'RESULT','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'result':result,'result_sha256':sha(result)}
     except Exception as exc:
-        response={'state':'COMPUTATION_FAILED','protocol':PROTOCOL,'request_sha256':request_sha,'binding':request['binding'],'failure_kind':type(exc).__name__}
+        response={'state':'COMPUTATION_FAILED','protocol':protocol,'request_sha256':request_sha,'binding':request['binding'],'failure_kind':type(exc).__name__}
     print(encoded(response).decode(),flush=True)
 
 
@@ -223,14 +234,17 @@ def supervised_worker(*,persistent=False):
     if len(raw)>LIMIT+1 or not raw.endswith(b'\n'):raise ValueError('COMPUTE_INPUT_LIMIT')
     request=json.loads(raw)
     keys={'protocol','nonce','operation','payload','binding'}|({'storage_descriptors'} if persistent else set())
-    if set(request)!=keys or request['protocol']!=PROTOCOL:raise ValueError('COMPUTE_PROTOCOL')
+    from apps.api import shadow_compute_wire as wire
+    if set(request)!=keys or request['protocol'] not in ((PROTOCOL,) if persistent else (PROTOCOL,wire.PROTOCOL)):raise ValueError('COMPUTE_PROTOCOL')
+    protocol=request['protocol'];packed=protocol==wire.PROTOCOL
+    payload=wire.unpack(request['payload'],request['binding'],request['operation']) if packed else request['payload']
     descriptors=request.get('storage_descriptors')
     if persistent:
         from apps.api.workbench_writer import check_research_storage_fds
         if not isinstance(descriptors,list) or len(descriptors)!=2:raise ValueError('COMPUTE_STORAGE_DESCRIPTORS')
         check_research_storage_fds(*descriptors,request['binding']['storage_identity'])
     request_sha=sha(request)
-    print(encoded({'state':'READY','protocol':PROTOCOL,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
+    print(encoded({'state':'READY','protocol':protocol,'request_sha256':request_sha,'pid':os.getpid()}).decode(),flush=True)
     go=json.loads(sys.stdin.buffer.readline(1024))
     reservation=go.get('anchor') if persistent else None
     expected={'state':'GO','request_sha256':request_sha,**({'anchor':reservation} if persistent else {})}
@@ -238,7 +252,8 @@ def supervised_worker(*,persistent=False):
     child_evidence={};result=None;failure=None
     def started(evidence):child_evidence.update(evidence)
     try:
-        result,child_evidence=compute(request['operation'],request['payload'],request['binding'],started,_direct=True)
+        result,child_evidence=compute(request['operation'],payload,request['binding'],started,_direct=True,
+                                     **({'transport':wire.OPTION} if packed else {}))
     except Exception as exc:
         failure=type(exc).__name__
         if isinstance(getattr(exc,'evidence',None),dict):child_evidence=exc.evidence
@@ -254,7 +269,7 @@ def supervised_worker(*,persistent=False):
     if persistent:
         try:check_research_storage_fds(*descriptors,request['binding']['storage_identity'])
         except Exception as exc:storage_valid=False;failure=failure or type(exc).__name__
-    response={'state':'ERROR' if failure else 'RESULT','protocol':PROTOCOL,'request_sha256':request_sha,
+    response={'state':'ERROR' if failure else 'RESULT','protocol':protocol,'request_sha256':request_sha,
               'binding':request['binding'],'process_scope':cleanup}
     if failure:response['failure_kind']=failure
     else:response.update(result=result,result_sha256=sha(result))

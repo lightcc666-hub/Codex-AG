@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','security.py')})
+    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','security.py')})
 
 def init_db(var):
     with database(var) as c:
@@ -122,6 +122,7 @@ class DailySchedule(Strict):
         return self
 class StrategyInput(Strict):
     compute_mode:Literal['IN_PROCESS','SUBPROCESS_SYNTHETIC','SESSION_SYNTHETIC']='IN_PROCESS'
+    compute_transport:Literal['JSON_V1','FROZEN_PACKED_WIRE_V1']='JSON_V1'
     input_capture:Literal['NONE','FROZEN_V1','FROZEN_PACKED_V2']='NONE'
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     action_timeline:dict|None=None
@@ -139,7 +140,9 @@ class StrategyInput(Strict):
     exit_policy:ExitPolicy
     @model_validator(mode='after')
     def capture_mode(self):
-        if self.input_capture=='FROZEN_PACKED_V2' and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.packed_archive_check!='OFF'):
+        from .shadow_compute_wire import selected
+        packed_wire=selected(self.model_dump())
+        if self.input_capture=='FROZEN_PACKED_V2' and (not packed_wire and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.packed_archive_check!='OFF'):
             raise ValueError('独立压缩冻结V2仅支持原进程或受管Linux持续监督合成补算；不支持双存或普通子进程')
         if self.input_capture=='FROZEN_V1' and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC'):
             raise ValueError('冻结输入支持 IN_PROCESS；持续监督仅限受管 Linux 合成补算，不支持普通子进程')
@@ -342,6 +345,8 @@ def _active_sources(c,var,s):
 
 def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pause_checkpoint=None):
     from . import shadow_engine,shadow_compute
+    from .shadow_compute_wire import selected,OPTION
+    packed_wire=selected(s['content']['config'])
     if shadow_inputs.enabled(s):
         if operation not in ('advance','gap') or predecessor is not None and operation!='advance':
             shadow_inputs.reject('OPERATION_UNSUPPORTED')
@@ -353,6 +358,8 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
              'payload_sha256':digest(payload),'code_identity':s['content']['code_identity']}
     if shadow_inputs.enabled(s):
         binding.update(decision_input_ref=data['decision_input_ref'],input_operation=operation)
+    if packed_wire:
+        binding.update(account_id=s['account_id'],strategy_id=s['id'],input_capture='FROZEN_PACKED_V2',compute_transport=OPTION)
     persistent=s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC'
     session=None
     if persistent:
@@ -392,6 +399,7 @@ def compute_for_run(var,s,row,fence,data,operation,payload,*,predecessor=None,pa
             with session.lock:
                 if session.state!='STARTING':shadow_sessions.fail('SHADOW_SESSION_START_CANCELLED')
                 result,evidence=shadow_compute.execute(operation,payload,binding,started,_session=session)
+        elif packed_wire:result,evidence=shadow_compute.execute(operation,payload,binding,started,transport=OPTION)
         else:result,evidence=shadow_compute.execute(operation,payload,binding,started)
     except Exception:
         if session is not None and session.child is None:
