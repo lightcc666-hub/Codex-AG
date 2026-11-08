@@ -39,10 +39,12 @@ def test_authenticated_scope_default_off_and_no_downgrade(client,app,monkeypatch
     f=prepare_shadow(client,app,monkeypatch);body={**f['config'],'input_capture':packed.CONTRACT}
     for role in ('viewer','researcher','library_worker','evaluator'):
         assert post(client,'/shadow-strategies',body,app,role).status_code==403
-    for extra in ({'compute_mode':'SESSION_SYNTHETIC'},{'compute_mode':'SUBPROCESS_SYNTHETIC'},
+    for extra in ({'compute_mode':'SUBPROCESS_SYNTHETIC'},
                   {'packed_archive_check':'DUAL_WRITE_V1'},{'input_capture':'FROZEN_PACKED_V3'}):
         assert post(client,'/shadow-strategies',{**body,**extra}).status_code==422
     with database(app.state.var_dir) as c:assert not c.execute('SELECT 1 FROM sqlite_master WHERE name=?',(packed.BINDINGS,)).fetchone()
+    response=post(client,'/shadow-strategies',{**body,'compute_mode':'SESSION_SYNTHETIC'})
+    assert response.status_code==409 and response.json()['error']['code']=='SHADOW_INPUT_MANAGED_BACKFILL_REQUIRED'
     with monkeypatch.context() as patch:
         from types import SimpleNamespace
         patch.setattr(packed,'sys',SimpleNamespace(platform='win32'))

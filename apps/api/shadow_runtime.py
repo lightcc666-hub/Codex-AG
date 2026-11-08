@@ -139,8 +139,8 @@ class StrategyInput(Strict):
     exit_policy:ExitPolicy
     @model_validator(mode='after')
     def capture_mode(self):
-        if self.input_capture=='FROZEN_PACKED_V2' and (self.compute_mode!='IN_PROCESS' or self.packed_archive_check!='OFF'):
-            raise ValueError('独立压缩冻结V2仅支持IN_PROCESS合成补算；不能与双存或持续监督恢复组合')
+        if self.input_capture=='FROZEN_PACKED_V2' and (self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC') or self.packed_archive_check!='OFF'):
+            raise ValueError('独立压缩冻结V2仅支持原进程或受管Linux持续监督合成补算；不支持双存或普通子进程')
         if self.input_capture=='FROZEN_V1' and self.compute_mode not in ('IN_PROCESS','SESSION_SYNTHETIC'):
             raise ValueError('冻结输入支持 IN_PROCESS；持续监督仅限受管 Linux 合成补算，不支持普通子进程')
         if self.packed_archive_check!='OFF' and (self.input_capture!='FROZEN_V1' or self.compute_mode!='IN_PROCESS'):
@@ -572,6 +572,15 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             shadow_inputs.verify_existing(c,s,existing)
             if existing['strategy_id']==identifier and existing['trade_date']==day:return _public_run(existing)
             fail('SHADOW_RUN_UNRESOLVED','先前任务尚未确认结束')
+        if a['paused'] and s['content']['config'].get('compute_mode')=='SESSION_SYNTHETIC' and shadow_inputs.enabled(s):
+            # A new PAUSED placeholder appends an event without a supervisor
+            # handoff and invalidates the last committed checkpoint. Keep reads
+            # of completed records, but refuse a new attempt before any write.
+            completed=c.execute('SELECT * FROM shadow_daily_runs WHERE strategy_id=? AND trade_date=?',(identifier,day)).fetchone()
+            if completed is not None and completed['status'] in TERMINAL:
+                shadow_inputs.verify_existing(c,s,completed)
+                return _public_run(completed)
+            fail('SHADOW_SESSION_PAUSED','合成账户已暂停；未创建日任务。请明确恢复账户，或使用缺日核对入口')
         row=make_run(c,a,s,day);data=json.loads(row['content'])
         shadow_inputs.verify_existing(c,s,row)
         if row['status'] in TERMINAL:return _public_run(row)

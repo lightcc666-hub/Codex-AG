@@ -110,7 +110,7 @@ def _verify_failure(session,c):
     return row,data,s
 
 
-def preview_value(session,row,data):
+def preview_value(session,row,data,strategy):
     obj={'schema_version':'known-synthetic-failure-retry-v1','run_id':session.run,'session_id':session.id,
          'status':'READY_FOR_EXPLICIT_RETRY','operation':'RETRY_ORIGINAL_SYNTHETIC_BACKFILL_ONCE',
          'source_fence':row['fence'],'next_fence':row['fence']+1,'input_sha256':session.binding['payload_sha256'],
@@ -120,7 +120,7 @@ def preview_value(session,row,data):
          'trust_scope':'LIVE_MANAGED_WRITER_FIXED_SYNTHETIC_CODE_LOCAL_DESCENDANTS',
          'arbitrary_rollback_proven':False,'cross_restart_verified':False}
     if data.get('decision_input_ref'):
-        obj.update(input_capture='FROZEN_V1',decision_input_ref=data['decision_input_ref'])
+        obj.update(input_capture=strategy['content']['config']['input_capture'],decision_input_ref=data['decision_input_ref'])
     return {**obj,'preview_sha256':digest(obj)}
 
 
@@ -128,8 +128,8 @@ def preview(var,run):
     session=sessions.get(var,run)
     with session.lock:
         with database(var) as c:
-            row,data,_=verify_failure(session,c)
-            return preview_value(session,row,data)
+            row,data,strategy=verify_failure(session,c)
+            return preview_value(session,row,data,strategy)
 
 
 def check_sealed(session):
@@ -183,7 +183,7 @@ def execute(var,run,expected,reason,actor):
         try:
             with database(var) as c:
                 row,data,s=verify_failure(session,c)
-                preview=preview_value(session,row,data)
+                preview=preview_value(session,row,data,s)
                 if preview['preview_sha256']!=expected:runtime.fail('SHADOW_RETRY_PREVIEW_CHANGED','重试预览已变化，请重新检查')
                 authorization={'id':'retry_'+digest({'preview':expected,'reason':reason,'actor':actor})[:24],
                     'preview_sha256':expected,'from_fence':row['fence'],'to_fence':row['fence']+1,'reason':reason,'actor':actor,

@@ -391,15 +391,17 @@ def report_database(var,identifier,event_kind):
 
 def _control_predecessor(c,var,identifier):
     from .shadow_runtime import account,strategy
-    from .shadow_inputs import require_session_owner
+    from .shadow_inputs import require_session_owner,enabled
     account(c,identifier)
     active=c.execute('SELECT id,content FROM shadow_strategies WHERE account_id=? AND active=1',
                      (identifier,)).fetchall()
     if len(active)>1:fail('SHADOW_SESSION_PREDECESSOR_CHANGED')
     if not active:return None
     config=json.loads(active[0]['content'])['config']
-    if config.get('compute_mode')!='SESSION_SYNTHETIC' or config.get('input_capture')!='FROZEN_V1':return None
-    require_session_owner(var,strategy(c,active[0]['id']))
+    if config.get('compute_mode')!='SESSION_SYNTHETIC':return None
+    selected=strategy(c,active[0]['id'])
+    if not enabled(selected):return None
+    require_session_owner(var,selected)
     if c.execute("SELECT 1 FROM shadow_daily_runs WHERE account_id=? AND status IN ('RUNNING','RETRY_AUTHORIZED')",(identifier,)).fetchone():
         fail('SHADOW_SESSION_CONTROL_BUSY')
     return (active[0]['id'],previous(c,active[0]['id']))
@@ -423,7 +425,7 @@ def _pause_without_handoff(var,identifier,reason,actor):
 
 
 def account_control(var,identifier,kind,reason,actor,apply):
-    """Hand off only normal FROZEN_V1 controls, with the original live session.
+    """Hand off supported frozen controls, with the original live session.
 
     Pause persists even if authority is missing/busy. Resume never falls back.
     No unknown commit is retried and no new session adopts an old checkpoint.

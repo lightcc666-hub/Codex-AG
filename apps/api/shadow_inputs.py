@@ -335,6 +335,9 @@ def authorize_retry(c, s, row, authorization, binding):
         reject('RETRY_BINDING')
     envelope = {**old, 'fence': row['fence'] + 1, 'source_ref': ref,
                 'retry_authorization_sha256': digest(authorization)}
+    from . import shadow_packed_inputs as packed
+    if s['content']['config']['input_capture']==packed.CONTRACT:
+        return packed.store(c,envelope,encode(payload))
     return _store(c, envelope, encode(payload))
 
 
@@ -355,7 +358,8 @@ def for_run(c, s, row):
         if mode != 'BACKFILL' or not envelope['execution_owner'].get('writer_sessions'):
             reject('MANAGED_BACKFILL_REQUIRED')
     authorization = data.get('retry_authorization')
-    if contract!=CONTRACT and authorization:reject('MODE_UNSUPPORTED')
+    from . import shadow_packed_inputs as packed
+    if authorization and contract not in (CONTRACT,packed.CONTRACT):reject('MODE_UNSUPPORTED')
     if authorization:
         history = data.get('retry_history')
         if (operation_of(row) != 'advance' or not isinstance(history, list) or len(history) != 1

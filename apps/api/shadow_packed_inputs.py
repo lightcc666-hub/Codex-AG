@@ -41,7 +41,7 @@ def require(condition,code):
 def require_mode(s):
     content=s['content'];cfg=content['config']
     require(cfg.get('input_capture')==CONTRACT and sys.platform=='linux'
-            and cfg.get('compute_mode','IN_PROCESS')=='IN_PROCESS'
+            and cfg.get('compute_mode','IN_PROCESS') in ('IN_PROCESS','SESSION_SYNTHETIC')
             and cfg.get('packed_archive_check','OFF')=='OFF'
             and content.get('account_mode')=='BACKFILL' and content.get('synthetic') is True,'SYNTHETIC_MODE_REQUIRED')
 
