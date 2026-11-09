@@ -1,0 +1,163 @@
+{
+  "base_commit": "4584cc77ba5c35dce62907ca26dda5545281c627",
+  "branch": "continuation/paper-material-review-20261109",
+  "source_sha256": {
+    "apps/api/main.py": "048db51805dba00f65c6688eb6f83fea39debddddb9d497b4e51817ae7dee837",
+    "apps/api/paper_license_review.py": "e3044618b5824d691637d248ecd00c28c5a1701c700872ca76fbe3c32879eed9",
+    "tests/test_paper_license_review.py": "3c09a855e242bb61bcb7c79c0be847938372f78a0c8321c5226bf172d4f2bf49",
+    "apps/api/security.py": "33d66a69fb6766ded8b0ac2a9911a61ea9b7a20ce77679b7dd370ff66237e85d",
+    "apps/api/paper_forward.py": "49eb6afbaf63a34d362d95e0bd829937cd1b3cc862ff505a5cbb724bba673b65",
+    "apps/api/shadow_admission.py": "127964f9ee11eb4663069173aba6578f54da01e36d4c963e8f36d88d27dddc4f",
+    "apps/api/paper_virtual.py": "85fcd6396b1e691654894a3fb31dcbc9532f0510f7e4377084bb31157cf7a221"
+  },
+  "runtime": {
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "environment_connected": true,
+    "provider_network_calls": 0
+  },
+  "groups": {
+    "review-api": {
+      "suite": {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "0",
+        "tests": "15",
+        "time": "19.209",
+        "timestamp": "2026-11-09T08:53:52.635096+00:00",
+        "hostname": "0ab755ab1355"
+      },
+      "by_file": {
+        "tests.test_paper_license_review": 15
+      },
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 21.457423100000597,
+        "workspace_min_free": 1152876544,
+        "memory_min_headroom": 2524295168,
+        "global_tmp_growth_peak": 30064640
+      },
+      "log": "/workspace/cont54-runs/paper-material-review-20261109/review-api/output.log",
+      "log_sha256": "34ac0dbbae78095ec094ebad7554733f20edaf802a9fba9e4e664c53492e4e71"
+    },
+    "related-regression": {
+      "suite": {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "0",
+        "tests": "42",
+        "time": "43.261",
+        "timestamp": "2026-11-09T08:55:25.582883+00:00",
+        "hostname": "0ab755ab1355"
+      },
+      "by_file": {
+        "tests.test_paper_forward": 16,
+        "tests.test_auth_fail_closed": 9,
+        "tests.test_paper_daily": 17
+      },
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 45.49508522299584,
+        "workspace_min_free": 1152856064,
+        "memory_min_headroom": 2456821760,
+        "global_tmp_growth_peak": 92925952
+      },
+      "log": "/workspace/cont54-runs/paper-material-review-20261109/related-regression/output.log",
+      "log_sha256": "bb6ac1fa894488506fabae4e0482720502fabe45ff387e1b56121469a56a6c36"
+    },
+    "deadline-reproducer": {
+      "suite": {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "1",
+        "skipped": "0",
+        "tests": "1",
+        "time": "1.459",
+        "timestamp": "2026-11-09T08:57:15.362058+00:00",
+        "hostname": "0ab755ab1355"
+      },
+      "by_file": {
+        "tests.test_paper_license_review": 1
+      },
+      "monitor": {
+        "exit_code": 1,
+        "stop": null,
+        "seconds": 3.615740661000018,
+        "workspace_min_free": 1152835584,
+        "memory_min_headroom": 2490023936,
+        "global_tmp_growth_peak": 96477184
+      },
+      "log": "/workspace/cont54-runs/paper-material-review-20261109/deadline-reproducer/output.log",
+      "log_sha256": "d88f5b735cf7b83c2ddee1f1b3077ee17513d9eb70e967df66382a8b043ba4c8"
+    },
+    "deadline-validation": {
+      "suite": {
+        "name": "pytest",
+        "errors": "0",
+        "failures": "0",
+        "skipped": "0",
+        "tests": "6",
+        "time": "7.484",
+        "timestamp": "2026-11-09T08:58:18.483810+00:00",
+        "hostname": "0ab755ab1355"
+      },
+      "by_file": {
+        "tests.test_paper_license_review": 6
+      },
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 9.624547240004176,
+        "workspace_min_free": 1152815104,
+        "memory_min_headroom": 2455617536,
+        "global_tmp_growth_peak": 109350912
+      },
+      "log": "/workspace/cont54-runs/paper-material-review-20261109/deadline-validation/output.log",
+      "log_sha256": "6414c9b02e4868612f9dde4510984050f25b2d0c06ca79406f85a3d974901912"
+    }
+  },
+  "distinct_passed_tests": 61,
+  "successful_executions": 63,
+  "after_final_validator_fix": "6 targeted tests; four new epoch/epoch-string boundary cases and two normal scope/time regressions. Remaining implementation unchanged from 15+42 pass groups. Not a complete backend suite.",
+  "failure_preserved": {
+    "group": "deadline-reproducer",
+    "reason": "JSON numeric epoch unexpectedly returned201 through datetime coercion",
+    "fix": "before validator requires explicit timezone ISO text; after validator still normalizesUTC and model checks interval"
+  },
+  "review": {
+    "agent": "/root/review_action_pit",
+    "status": "No remaining blocker for non-authorizing manual material findings",
+    "found_and_fixed": "numeric datetime coercion loophole",
+    "not_claimed": "authenticity, legal permission, distinct humans or reviewer authorization"
+  },
+  "boundaries": {
+    "authorization_status": "UNVERIFIED",
+    "real_shadow_start": "BLOCKED",
+    "effective_forward_days": 0,
+    "broker_calls": 0,
+    "new_security_roles_or_settings": false,
+    "old_guard_changes": false,
+    "new_schema": false,
+    "shared_limits_unchanged": true,
+    "windows_or_browser_tested": false,
+    "frontend_added": false,
+    "deletion_backup_push": false
+  },
+  "known_limits": [
+    "only material findings; no trusted grant issuer",
+    "quote matching is not legal interpretation or document authenticity",
+    "owner token does not identify a person",
+    "historical same-key responses are not fresh checks",
+    "shared capacity may reject review withdrawal; existing source/runtime stop remains independent; no real authority depends on this table",
+    "local privileged storage tampering/rollback not prevented"
+  ],
+  "resources_after_tests": {
+    "workspace_free_bytes": 1152798720,
+    "tmp_free_bytes": 3075354624,
+    "memory_headroom_bytes": 2579075072
+  }
+}
