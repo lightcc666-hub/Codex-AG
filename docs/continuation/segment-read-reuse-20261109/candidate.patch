@@ -1,0 +1,133 @@
+diff --git a/apps/api/shadow_prestate_inputs.py b/apps/api/shadow_prestate_inputs.py
+index 76950d2f..3bef028c 100644
+--- a/apps/api/shadow_prestate_inputs.py
++++ b/apps/api/shadow_prestate_inputs.py
+@@ -254,9 +254,10 @@ def _verify(c,s,row,*,admission_var=None,budget=None,history_rows=None):
+     collected=history_rows is not None
+     handoff=_ParentHandoff(c,s,budget)
+     try:
+-        value=unique.for_run(c,s,row,admission_var=admission_var,_archive=handoff,_budget=budget,
+-                             _reuse_public=True,_collect_verified=collected)
+-        require(not handoff.pending,'HANDOFF_UNCONSUMED')
++        with segments._verified_block_reads(c,budget):
++            value=unique.for_run(c,s,row,admission_var=admission_var,_archive=handoff,_budget=budget,
++                                 _reuse_public=True,_collect_verified=collected)
++            require(not handoff.pending,'HANDOFF_UNCONSUMED')
+     finally:handoff.close()
+     if collected:
+         value,verified=value
+diff --git a/apps/api/shadow_segmented_result.py b/apps/api/shadow_segmented_result.py
+index ed110c90..063bbe45 100644
+--- a/apps/api/shadow_segmented_result.py
++++ b/apps/api/shadow_segmented_result.py
+@@ -5,8 +5,12 @@ changed. This module never authenticates callers or rereads governance itself;
+ the existing API transaction and input lineage checks must still do that.
+ """
+ import base64
++from collections import OrderedDict
++from contextlib import contextmanager
+ import json
++import os
+ import sys
++import threading
+ import zlib
+ 
+ from . import shadow_inputs as inputs
+@@ -208,6 +212,64 @@ def unpack_block(account,key,meta,packed):
+     require(len(raw) == obj['raw_bytes'] and digest(raw) == key, 'BLOCK_SHA'); return raw
+ 
+ 
++class _VerifiedBlockReads:
++    """Private to one synchronous, read-only traversal of an open transaction.
++
++    Only successfully unpacked immutable bytes are retained, never a manifest,
++    result, source, receipt or authorization verdict. The fixed production call
++    graph must not end/restart the transaction or yield this context to callers;
++    in_transaction is not a transaction-generation identifier.
++    """
++    MAX_BYTES = 2 * 1024 * 1024
++    MAX_ENTRIES = 32
++
++    def __init__(self, c, budget):
++        require(c.in_transaction, 'REUSE_TRANSACTION')
++        self.connection=c;self.budget=budget;self.changes=c.total_changes
++        self.schema_version=c.execute('PRAGMA schema_version').fetchone()[0]
++        self.data_version=c.execute('PRAGMA data_version').fetchone()[0]
++        self.owner=(os.getpid(),threading.get_ident())
++        self.items=OrderedDict();self.bytes=0;self.closed=False
++
++    def check(self, c, budget):
++        require(not self.closed and c is self.connection and budget is self.budget
++                and self.owner==(os.getpid(),threading.get_ident()) and c.in_transaction
++                and c.total_changes==self.changes
++                and c.execute('PRAGMA schema_version').fetchone()[0]==self.schema_version
++                and c.execute('PRAGMA data_version').fetchone()[0]==self.data_version, 'REUSE_CONTEXT')
++
++    def get(self, c, budget, account, sha):
++        self.check(c,budget);key=(CONTRACT,account,sha)
++        raw=self.items.get(key)
++        if raw is not None:self.items.move_to_end(key)
++        return raw
++
++    def remember(self, c, budget, account, sha, raw):
++        self.check(c,budget)
++        require(type(raw) is bytes and 0<len(raw)<=BLOCK and digest(raw)==sha, 'REUSE_BYTES')
++        key=(CONTRACT,account,sha)
++        require(key not in self.items, 'REUSE_DUPLICATE')
++        while self.items and (len(self.items)>=self.MAX_ENTRIES or self.bytes+len(raw)>self.MAX_BYTES):
++            _,old=self.items.popitem(last=False);self.bytes-=len(old)
++        require(len(raw)<=self.MAX_BYTES, 'REUSE_BOUNDS')
++        self.items[key]=raw;self.bytes+=len(raw)
++
++    def close(self):
++        self.items.clear();self.bytes=0;self.closed=True
++
++
++@contextmanager
++def _verified_block_reads(c, budget):
++    # Internal argument only: no API/configuration field can supply a context.
++    require(not hasattr(budget,'_segmented_block_reads'), 'REUSE_NESTED_BUDGET')
++    reads=_VerifiedBlockReads(c,budget);budget._segmented_block_reads=reads
++    try:
++        yield
++        reads.check(c,budget)
++    finally:
++        reads.close();del budget._segmented_block_reads
++
++
+ def load(c, s, row, *, budget=None, publishing=False):
+     """No strategy/lineage/governance recursion. Callers own those checks."""
+     schema(c); expected=inputs.encode(binding(s,row)); data=json.loads(row['content'])
+@@ -222,17 +284,31 @@ def load(c, s, row, *, budget=None, publishing=False):
+     ref=reference(row,m)
+     require(item[2] == inputs.encode(ref), 'REFERENCE')
+     if not publishing:require(inputs.encode(data.get('result_ref')) == item[2], 'DAILY_REFERENCE')
++    reads=getattr(budget,'_segmented_block_reads',None)
++    if reads is not None:
++        require(type(reads) is _VerifiedBlockReads, 'REUSE_TYPE');reads.check(c,budget)
+     def parts():
+         for part in m['chunks']:
+             key=part['sha256']
++            raw=reads.get(c,budget,s['account_id'],key) if reads is not None else None
++            if raw is not None:
++                # Every occurrence still pays for reconstruction and its reference;
++                # rebuild rechecks order/length/hash and the complete result.
++                # Only meta/packed bytes NOT read again disappear from SQL charges.
++                budget.charge(part['bytes'],1)
++                yield raw
++                continue
+             sizes=c.execute(f'SELECT length(meta),length(packed) FROM {BLOCKS} WHERE account=? AND sha=?',(s['account_id'],key)).fetchone()
+             require(sizes is not None and 0 < sizes[0] <= 4096 and 0 < sizes[1] <= BLOCK, 'BLOCK_MISSING_OR_BOUNDS')
+             if budget is not None:budget.charge(sum(sizes)+part['bytes'],1)
+             stored=c.execute(f'SELECT meta,packed FROM {BLOCKS} WHERE account=? AND sha=?',(s['account_id'],key)).fetchone()
+-            yield unpack_block(s['account_id'],key,*stored)
++            raw=unpack_block(s['account_id'],key,*stored)
++            if reads is not None:reads.remember(c,budget,s['account_id'],key,raw)
++            yield raw
+     result=rebuild(m,parts(),inputs.decode(expected))
+     require(result['business_date'] == row['trade_date']
+             and result['frozen_sha256'] == inputs.decode(expected)['result_context']['frozen_sha256'], 'DATE_OR_FROZEN')
++    if reads is not None:reads.check(c,budget)
+     return result
+ 
+ 
