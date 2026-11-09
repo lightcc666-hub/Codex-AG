@@ -17,8 +17,12 @@ BLOCKERS = ('CURRENT_CLIENT_API_COMPATIBILITY_UNVERIFIED',
             'EXCHANGE_WIDE_CALENDAR_COMPLETENESS_UNVERIFIED',
             'HISTORICAL_UNIVERSE_AND_SECURITY_STATUS_UNVERIFIED',
             'CORPORATE_ACTION_ANNOUNCEMENT_PAYMENT_TIMING_UNVERIFIED',
-            'DATA_LICENSE_AND_USE_UNVERIFIED',
-            'AUTHORITATIVE_SIMULATION_NAMESPACE_UNVERIFIED')
+            'DATA_LICENSE_AND_USE_UNVERIFIED')  # Market-data scope only.
+ACCOUNT_BLOCKERS = ('AUTHORITATIVE_SIMULATION_NAMESPACE_UNVERIFIED',
+                    'ACCOUNT_READ_PERMISSION_UNVERIFIED')
+SIMULATION_ORDER_BLOCKERS = ('AUTHORITATIVE_SIMULATION_NAMESPACE_UNVERIFIED',
+                            'SIMULATION_ORDER_PERMISSION_UNVERIFIED',
+                            'SIMULATION_ORDER_ADAPTER_NOT_IMPLEMENTED')
 
 
 class Refused(ValueError):
@@ -71,8 +75,12 @@ def inspect_fixture_plan(call, *, enabled=False, synthetic=False):
                          'provider_available_at': None, 'provider_received_at': None,
                          'timestamp_timezone': None, 'exchange_calendar_complete': None,
                          'corporate_action_available_at': None,
-                         'historical_universe': None, 'security_status': None,
-                         'simulation_namespace': None},
-            'blocking_gates': list(BLOCKERS), 'provider_connected': False,
+                         'historical_universe': None, 'security_status': None},
+            'blocking_gates': list(BLOCKERS),
+            'market_requires_broker_simulation_identity': False,
+            'account_unknowns': {'simulation_namespace': None},
+            'account_query_blocking_gates': list(ACCOUNT_BLOCKERS),
+            'simulation_order_blocking_gates': list(SIMULATION_ORDER_BLOCKERS),
+            'local_paper_requires_broker_execution_account': False, 'provider_connected': False,
             'provider_authorized': False, 'publishable_rows': [],
             'real_shadow_start': 'BLOCKED', 'effective_day_increment': 0, 'live_enabled': False}

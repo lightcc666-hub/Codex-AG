@@ -61,6 +61,8 @@ def permitted(role,method,path):
     if re.fullmatch(r'/research-adoptions/[^/]+/decisions',path):return role=='owner'
     if path.startswith('/research-adoptions/') or re.fullmatch(r'/research-items/[^/]+/(integration-cards|adoptions)',path):
         return role in ('owner','researcher') or (read and role=='viewer')
+    if path.startswith('/paper-forward-plans'):
+        return role=='owner' or (read and role in ('researcher','viewer'))
     if path.startswith(('/shadow-','/daily-runs','/report-policies','/reports','/runtime/resume')) and not read:return role=='owner'
     if path.startswith(('/portfolio-policies','/portfolio-rules','/research-account-snapshots','/portfolio-actions','/portfolio-flows','/research-adjustment-versions','/benchmark-total-return-versions')) and not read:return role=='owner'
     if method=='POST' and re.fullmatch(r'/data/snapshots/[^/]+/(withdraw|restore|publish)',path):return role=='owner'

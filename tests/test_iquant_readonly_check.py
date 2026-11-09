@@ -56,7 +56,17 @@ def test_fake_native_metadata_only_and_manual_label_never_authorizes(native):
 @pytest.mark.parametrize('label',['unknown','simulation_visible'])
 def test_both_unknown_and_simulation_labels_remain_blocked(native,label):
     value=m.inspect('C:\\App\\iquant.exe',login_observed=True,account_label=label)
-    assert value['market_api_status']=='BLOCKED_UNVERIFIED_SIMULATION_SESSION'
+    assert value['market_api_status']=='BLOCKED_MARKET_COMPATIBILITY_AND_PERMISSION_UNVERIFIED'
+    assert value['market_requires_broker_simulation_identity'] is False
+    assert value['local_paper_requires_broker_execution_account'] is False
+    assert not value['market_data_permission_verified']
+    assert value['account_query_status']=='BLOCKED_ACCOUNT_IDENTITY_AND_READ_PERMISSION_UNVERIFIED'
+    assert not value['account_read_permission_verified']
+    assert value['simulation_order_status']=='BLOCKED_SIMULATION_ORDER_ADAPTER_NOT_IMPLEMENTED'
+    assert not value['simulation_order_permission_verified']
+    assert value['local_paper_status']=='BLOCKED_REAL_DATA_ADMISSION_NOT_IMPLEMENTED'
+    assert value['provider_method_calls']==value['account_queries']==value['order_calls']==value['cancel_calls']==0
+    assert '不要求券商执行账户' in m.summary(value)
 
 
 def test_live_label_and_no_login_do_not_touch_files_or_provider(native):
@@ -83,6 +93,10 @@ def test_fake_provider_object_never_inspected_or_called():
         def __getattribute__(self,key):
             Trap.calls.append(key);raise AssertionError('must not query any provider attribute')
     out=m.provider_gate(Trap());assert not out['simulation_identity_verified'] and Trap.calls==[]
+    assert not out['market_requires_broker_simulation_identity']
+    assert not out['local_paper_requires_broker_execution_account']
+    assert not any(out[field] for field in ('market_data_permission_verified','account_read_permission_verified',
+                                           'simulation_order_permission_verified','provider_connected','live_enabled'))
 
 @pytest.mark.parametrize('values',[['600000.SH=20260230'],['600000.SH=2026-01-01T15:00:00'],['600000.SH=secret-token'],['600000.SH=20260105']*2,['00700.HK=20260105'],['600000.SH=20260105']*3])
 def test_samples_unknown_formats_or_scope_refused(values):

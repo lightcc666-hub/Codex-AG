@@ -60,10 +60,19 @@ def local_file_metadata(value):
 
 def provider_gate(provider=None):
     # Deliberately do not inspect even one attribute of a supplied object.
-    # Official current-session simulation identity contract remains unverified.
+    # Market-data permission, account reads and broker simulation orders are
+    # separate scopes. None is implemented or authorized by this local checker.
     return {'provider_connected':False,'simulation_identity_verified':False,'api_permission_verified':False,
+      'market_data_permission_verified':False,'account_read_permission_verified':False,
+      'simulation_order_permission_verified':False,
       'provider_method_calls':0,'account_queries':0,'order_calls':0,'cancel_calls':0,
-      'market_api_status':'BLOCKED_UNVERIFIED_SIMULATION_SESSION','live_enabled':False,'effective_day_increment':0}
+      'market_api_status':'BLOCKED_MARKET_COMPATIBILITY_AND_PERMISSION_UNVERIFIED',
+      'market_requires_broker_simulation_identity':False,
+      'account_query_status':'BLOCKED_ACCOUNT_IDENTITY_AND_READ_PERMISSION_UNVERIFIED',
+      'simulation_order_status':'BLOCKED_SIMULATION_ORDER_ADAPTER_NOT_IMPLEMENTED',
+      'local_paper_requires_broker_execution_account':False,
+      'local_paper_status':'BLOCKED_REAL_DATA_ADMISSION_NOT_IMPLEMENTED',
+      'live_enabled':False,'effective_day_increment':0}
 
 
 def observed_samples(values,inspection_at):
@@ -113,7 +122,9 @@ def summary(result):
     info=result['client_metadata'];version=info['file_version'] if info else '未读取'
     return ('本机程序文件版本：'+version+'\n账户标签：仅用户观察，未认证仿真身份。\n'
       '行情记录：人工填写，未调用行情 API；检查时间不是原行情接收时间。\n'
-      '自动接入已阻断：尚缺当前版本的官方仿真会话身份、只读权限及接口兼容证据。\n'
+      '行情读取仍阻断：接口兼容与行情许可未核验，不以券商仿真身份为通用前提。\n'
+      '账户查询仍阻断：账户身份和只读权限未核验；券商模拟报单未实现。\n'
+      '本地虚拟资金模拟不要求券商执行账户；当前真实数据准入链尚未接通。\n'
       '本工具未读取账户、未下单/撤单、未写文件；真实观察增加 0 天。\n\n'+json.dumps(result,ensure_ascii=False,indent=2))
 
 
