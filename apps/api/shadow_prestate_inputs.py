@@ -186,9 +186,16 @@ def validate_attempt(s,row,data,payload,env):
 
 def _public(c,row,data,*,budget=None):return unique._public(c,row,data,_archive=sys.modules[__name__],budget=budget)
 def _node(c,s,row,budget):return unique._node(c,s,row,budget,_archive=sys.modules[__name__])
-def for_run(c,s,row,*,admission_var=None):
-    budget=chain.Budget()
-    value=unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget,_reuse_public=True)
+def _verify(c,s,row,*,admission_var=None,budget=None,history_rows=None):
+    budget=chain.Budget() if budget is None else budget
+    collected=history_rows is not None
+    value=unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget,
+                         _reuse_public=True,_collect_verified=collected)
+    if collected:
+        value,verified=value
+        # Match order AND count: even a valid older head, detached terminal or
+        # a different current fence/content cannot certify this whole history.
+        require(verified==tuple(unique._history_identity(r) for r in history_rows),'HISTORY_COVERAGE')
     # Verify original business commit event chain too, without recursive
     # check_history -> input -> check_history calls or cross-request caching.
     sizes=c.execute('SELECT count(*),coalesce(sum(length(CAST(data AS BLOB))),0),coalesce(max(length(CAST(data AS BLOB))),0) FROM shadow_events WHERE account_id=?',(s['account_id'],)).fetchone()
@@ -207,4 +214,29 @@ def for_run(c,s,row,*,admission_var=None):
         require(type(ref) is dict and entry is not None and entry[0]==expected and entry[1]['fence']==prior['fence']
                 and entry[1]['result_sha256']==ref.get('public_sha256'),'COMMIT_EVENT')
     budget.charge();return value
+
+
+def for_run(c,s,row,*,admission_var=None):
+    return _verify(c,s,row,admission_var=admission_var)
+
+
+def verify_history(c,s):
+    """One synchronous transaction, exact terminal coverage; no retained cache.
+
+    The old per-row verify_existing receipt check also runs inside each visited
+    node's _public: full result bytes and archive.verify_commit are both checked.
+    Source admission outside check_history and publication verification remain
+    separate fresh checks; this function grants neither of those authorities.
+    """
+    require(c.in_transaction,'HISTORY_TRANSACTION');require_mode(s);schema(c)
+    budget=chain.Budget()
+    sizes=c.execute("SELECT count(*),coalesce(sum(length(CAST(content AS BLOB))),0),coalesce(max(length(CAST(content AS BLOB))),0) FROM shadow_daily_runs WHERE strategy_id=? AND status IN ('COMPLETED','RECONCILED_MISSING')",(s['id'],)).fetchone()
+    require(0<sizes[0]<=chain.MAX_NODES and sizes[2]<=chain.MAX_RUN_BYTES,'HISTORY_BOUNDS')
+    # Charge this extra current-row query too, before fetching/hashing content.
+    budget.charge(sizes[1],sizes[0])
+    rows=c.execute("SELECT * FROM shadow_daily_runs WHERE strategy_id=? AND status IN ('COMPLETED','RECONCILED_MISSING') ORDER BY trade_date DESC,id DESC",(s['id'],)).fetchall()
+    require(len(rows)==sizes[0],'HISTORY_CHANGED')
+    _verify(c,s,rows[0],budget=budget,history_rows=rows)
+
+
 def freeze(c,s,row,fence,data,payload,operation):return unique.freeze(c,s,row,fence,data,payload,operation,_archive=sys.modules[__name__])

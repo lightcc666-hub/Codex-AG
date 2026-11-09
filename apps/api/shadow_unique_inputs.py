@@ -324,24 +324,31 @@ def _node(c, s, row, budget, *, _archive=None):
     return _verified_node(c,s,row,budget,_archive=_archive)[:3]
 
 
-def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None, _reuse_public=False):
+def _history_identity(row):
+    """Exact current row identity, never an authorization or reusable proof."""
+    return tuple(row[k] for k in ('account_id','strategy_id','id','fence','trade_date','status')) + (digest(row['content']),)
+
+
+def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None, _reuse_public=False, _collect_verified=False):
     archive = _archive or sys.modules[__name__]
     # The compressed wrapper owns a fresh private budget and clears it on exit.
     # No request or persisted field can supply this internal argument.
     archive.require_mode(s); archive.schema(c); budget = chain.Budget() if _budget is None else _budget
     if _reuse_public:
         require(c.in_transaction and archive.CONTRACT == 'FROZEN_PRESTATE_REF_V1', 'PUBLIC_REUSE_SCOPE')
+    if _collect_verified: require(_reuse_public, 'HISTORY_SCOPE')
     def visit(node):
         if _reuse_public:
             # One synchronous call in this transaction. Pass the public value
             # that was just fully verified, not a cached DB/authority fact.
             return _verified_node(c,s,node,budget,_archive=archive)
         return (*archive._node(c,s,node,budget), None)
-    days = chain._dates(s); seen = set(); sources = {}
+    days = chain._dates(s); seen = set(); sources = {}; verified = []
     current = _row(c,row['id'],budget); require(current['fence'] == row['fence'], 'HEAD_CHANGED')
     value, env, data, _ = visit(current); head = value, env
     while True:
         require(current['id'] not in seen and current['trade_date'] in days, 'CYCLE_OR_DATE'); seen.add(current['id'])
+        if _collect_verified: verified.append(_history_identity(current))
         refs = env.get('observation_references'); require(type(refs) is list and len(refs) <= 256, 'SOURCE_BOUNDS')
         for observation in refs + ([{'snapshot_id':env['snapshot_id'],'snapshot_sha256':env['snapshot_sha256']}] if env.get('snapshot_id') else []):
             key, sha = observation['snapshot_id'], observation['snapshot_sha256']
@@ -363,7 +370,10 @@ def for_run(c, s, row, *, admission_var=None, _archive=None, _budget=None, _reus
         manifests = admit_snapshots(admission_var,list(sources)+[s['content']['training_dataset_id']])
         for manifest in manifests:
             if manifest['id'] in sources: require(manifest['content_sha256'] == sources[manifest['id']], 'SOURCE_CHANGED')
-    budget.charge(); return head
+    budget.charge()
+    # Returned only after the ENTIRE traversal succeeds, including every edge,
+    # source union and original budget. Caller supplies no verified identities.
+    return (head,tuple(verified)) if _collect_verified else head
 
 
 def freeze(c, s, row, fence, data, payload, operation, *, _archive=None):

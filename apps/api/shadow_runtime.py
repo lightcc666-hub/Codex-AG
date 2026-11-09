@@ -785,7 +785,8 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
 
 
 def check_history(c,identifier):
-    previous='GENESIS';count=0;committed={};input_strategies={}
+    from . import shadow_prestate_inputs as reference_inputs
+    previous='GENESIS';count=0;committed={};input_strategies={};reference_histories={}
     for row in c.execute('SELECT * FROM shadow_events WHERE account_id=? ORDER BY seq',(identifier,)):
         body={'account_id':row['account_id'],'at':row['at'],'kind':row['kind'],'data':json.loads(row['data']),'previous_sha':row['previous_sha']}
         if row['previous_sha']!=previous or digest(body)!=row['sha']:fail('SHADOW_EVENT_HISTORY_INTEGRITY','账户事件链不一致')
@@ -813,9 +814,13 @@ def check_history(c,identifier):
         if not stored or stored[0]!=kind or stored[1]['fence']!=row['fence'] or stored[1]['result_sha256']!=digest(result):
             fail('SHADOW_DAILY_COMMIT_INTEGRITY','日结果与不可变提交事件不一致')
         if row['strategy_id'] not in input_strategies:input_strategies[row['strategy_id']]=strategy(c,row['strategy_id'])
-        shadow_inputs.verify_existing(c,input_strategies[row['strategy_id']],row)
+        input_strategy=input_strategies[row['strategy_id']]
+        if reference_inputs.selected(input_strategy['content']['config']):
+            reference_histories[input_strategy['id']]=input_strategy
+        else:shadow_inputs.verify_existing(c,input_strategy,row)
         seen.add(row['id'])
     if seen!=set(committed):fail('SHADOW_DAILY_COMMIT_INTEGRITY','已提交日记录缺失')
+    for s in reference_histories.values():reference_inputs.verify_history(c,s)
     for row in c.execute('SELECT id FROM shadow_strategies WHERE account_id=?',(identifier,)):
         s=strategy(c,row['id']);state=s['state']
         if state:
