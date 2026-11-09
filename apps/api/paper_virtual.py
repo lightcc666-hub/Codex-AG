@@ -177,6 +177,51 @@ def canonical_report(report, target, session_id):
     return replace(report), mapping
 
 
+def bind_report_timing(report, target, reviewed, clocks):
+    """Bind locally reviewed timing; a close-price estimate is not an execution."""
+    days = []
+    for materials, rows in reviewed:
+        check = materials['daily_check']; day = check['request']['business_date']
+        by_symbol = {row['symbol']:row for row in rows}
+        days.append({'business_date':day, 'run_id':check['run']['id'],
+            'published_dataset_id':check['run']['publication_dataset_id'],
+            'material_proof_sha256':digest({'daily_check':check, 'rows_sha256':digest(rows)}),
+            'source_review':check['source_review'], 'receipts':check['receipts'],
+            'input_cutoff_at':check['decision_cutoff'], 'evaluation_requested_at':clocks[day],
+            'use':'INITIAL_FIXED_SIGNAL' if not days else 'RETROSPECTIVE_FILL_AND_VALUATION_NO_NEW_SIGNAL',
+            'rows':[{**value, 'canonical_row_sha256':digest(by_symbol[value['symbol']])}
+                    for value in check['timing']['rows']]})
+    decision = target['decision_time']; initial = days[0]
+    report['timing_contract'] = {'schema':'paper-virtual-timing-v1', 'decision_asof':decision,
+        'signal_day_evidence_sha256':digest(initial), 'strategy_decisions':1,
+        'execution_time_kind':'DAILY_CLOSE_PRICE_REFERENCE_NOT_ACTUAL_EXECUTION',
+        'recorded_at_cutoff_kind':'INPUT_ELIGIBILITY_CUTOFF_NOT_RECORDING_OR_COMMIT_TIME',
+        'evaluation_requested_at_kind':'HANDLER_START_NOT_COMPLETION_OR_COMMIT',
+        'provider_first_availability_verified':False, 'actual_execution_proven':False,
+        'real_forward_day_credit':0,
+        'disclosure_zh':'首日盘后冻结一次建仓目标；后续使用当日收盘价及全日成交量事后估算。'
+            'execution_time 只是模拟收盘价归属时点，不是实际成交、报单或当时已可取得数据的证明。'
+            'recorded_at_cutoff 是输入截止；evaluation_requested_at 是请求处理开始时刻，不是计算完成或提交时刻。'
+            '声明可用时间未经供应商认证；本机接收回执不证明历史首次可用时间。合成测试不增加真实观察日。'}
+    report['daily_input_timing'] = days
+    for fill in report['fills']:
+        matches = [value for value in days if value['business_date'] == fill['date']]
+        require(len(matches) == 1, 'PAPER_TIMING_BINDING')
+        evidence = matches[0]
+        inputs = [value for value in evidence['rows'] if value['symbol'] == fill['symbol']]
+        require(len(inputs) == 1, 'PAPER_TIMING_BINDING')
+        row = inputs[0]; cutoff = aware(evidence['input_cutoff_at']); execution = aware(fill['execution_time'])
+        require(aware(decision) < execution and aware(row['effective_available_at']) <= cutoff
+            and cutoff <= aware(evidence['evaluation_requested_at'])
+            and aware(fill['recorded_at_cutoff']) == cutoff, 'PAPER_TIMING_BINDING')
+        fill['timing_evidence'] = {'kind':'DAILY_CLOSE_PRICE_REFERENCE_NOT_ACTUAL_EXECUTION',
+            'modelled_execution_at':fill['execution_time'], 'actual_execution_at':None,
+            'decision_asof':decision, 'input_cutoff_at':evidence['input_cutoff_at'],
+            'evaluation_requested_at':evidence['evaluation_requested_at'],
+            'input_row':row, 'day_evidence_sha256':digest(evidence),
+            'input_available_after_modelled_execution':aware(row['effective_available_at']) > execution}
+
+
 def compute(session, plan, reviewed, records, observed_at):
     spec = plan['content']['spec']; configuration = session['content']; sid = session['id']
     rows = [r for _, values in reviewed for r in values]
@@ -191,6 +236,7 @@ def compute(session, plan, reviewed, records, observed_at):
                           materials['reference'], materials['rules'])
     economic = economic_target(target)
     if records: require(economic == records[0]['content']['economic_target'], 'PAPER_ECONOMIC_TARGET_CHANGED')
+    clocks = {r['business_date']:r['content']['observed_at'] for r in records}; clocks[day] = observed_at
     if not records:
         cash = cents(spec['initial_cash'])
         event = {'event_type':'INITIAL_CASH','date':first_day,'symbol':None,'quantity_delta':0,
@@ -207,12 +253,12 @@ def compute(session, plan, reviewed, records, observed_at):
             'metrics':{'initial_nav_cny':money(cash),'final_nav_cny':money(cash),'total_fees_cny':'0.00'},
             'strict_valuation_eligible':False,'warnings':['INITIAL_INTENT_ONLY_NO_FILL','SYNTHETIC_UNVERIFIED_ACTION_COVERAGE']}
     else:
-        clocks = {r['business_date']:r['content']['observed_at'] for r in records}; clocks[day] = observed_at
         report = simulate_target(target, rows, materials['reference'], materials['rules'], day, observation_clock_overrides=clocks)
     original_sha = digest(report); report, mapping = canonical_report(report, target, sid)
+    bind_report_timing(report, target, reviewed, clocks)
     if records:
         prior = records[-1]['content']['report']
-        for key in ('ledger','fills','valuation_checkpoints','nav','account_lots'):
+        for key in ('ledger','fills','valuation_checkpoints','nav','account_lots','daily_input_timing'):
             require(report[key][:len(prior[key])] == prior[key], 'PAPER_HISTORICAL_PREFIX_CHANGED')
     cash = sum(e['cash_delta_cents'] for e in report['ledger']); quantities = {s:0 for s in spec['symbols']}
     for event in report['ledger']:
