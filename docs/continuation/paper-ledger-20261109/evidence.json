@@ -1,0 +1,138 @@
+{
+  "base_commit": "312c726e600aa42e3569e990d62af4699345da07",
+  "branch": "continuation/two-symbol-paper-ledger-20261109",
+  "validated_source_sha256": {
+    "apps/api/main.py": "5a11af0a5acfcb69669b0d0dcd98f8d722e54ada2b5c9899f2401e6c7756175c",
+    "apps/api/paper_forward.py": "49eb6afbaf63a34d362d95e0bd829937cd1b3cc862ff505a5cbb724bba673b65",
+    "apps/api/paper_daily.py": "3b5269c059474df0f4d23224cac9d3f8537c9c459b87b475806f8014eef46e40",
+    "apps/api/paper_virtual.py": "faa4193d6a770d98a1b64c673401cdb0520614dd5edbdd0c511b678871f0bfd8",
+    "tests/test_paper_virtual.py": "eef2a704834309a12031f2e7aa686d7b7cf5ef1cd6f324aafb1b795e88054492"
+  },
+  "runtime": {
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "python": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+    "environment_connected": true,
+    "network_policy": "restricted/enforced; no provider calls",
+    "browser": "NOT_USED"
+  },
+  "test_groups": {
+    "ledger-api": {
+      "monitor": {
+        "exit_code": 1,
+        "stop": null,
+        "seconds": 6.813630593998823,
+        "workspace_min_free": 1153335296,
+        "memory_min_headroom": 2746564608,
+        "global_tmp_growth_peak": 3833856
+      },
+      "test_cases": 1,
+      "test_files": {
+        "tests.test_paper_virtual": 1
+      },
+      "failures": 1,
+      "errors": 0,
+      "skipped": 0,
+      "log_sha256": "714535ec1cea3db048becf29add3b5622ac4d38a33a1a16463ef47b8002c1eef",
+      "log_path": "/workspace/cont54-runs/paper-ledger-20261109/ledger-api/output.log"
+    },
+    "ledger-api-validation": {
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 41.689859482008615,
+        "workspace_min_free": 1153314816,
+        "memory_min_headroom": 2573672448,
+        "global_tmp_growth_peak": 27185152
+      },
+      "test_cases": 11,
+      "test_files": {
+        "tests.test_paper_virtual": 11
+      },
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log_sha256": "ed66f8137a47c0d04b49cf1310f87df4e41ebe36b53a8f4a8c4972c51ac07a06",
+      "log_path": "/workspace/cont54-runs/paper-ledger-20261109/ledger-api-validation/output.log"
+    },
+    "related-regression": {
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 49.945078154996736,
+        "workspace_min_free": 1153294336,
+        "memory_min_headroom": 2619801600,
+        "global_tmp_growth_peak": 89976832
+      },
+      "test_cases": 71,
+      "test_files": {
+        "tests.test_paper_daily": 17,
+        "tests.test_paper_forward": 16,
+        "tests.test_portfolio_engine": 11,
+        "tests.test_auth_fail_closed": 9,
+        "tests.test_cont20_security": 18
+      },
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log_sha256": "2d53494ba07228cff009310d29d21e465d010693e66e1504585fa5cb71068927",
+      "log_path": "/workspace/cont54-runs/paper-ledger-20261109/related-regression/output.log"
+    },
+    "process-key-recovery": {
+      "monitor": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 21.86051328999747,
+        "workspace_min_free": 1153273856,
+        "memory_min_headroom": 2554920960,
+        "global_tmp_growth_peak": 93675520
+      },
+      "test_cases": 1,
+      "test_files": {
+        "tests.test_paper_virtual": 1
+      },
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log_sha256": "d776522ac1ed7043ab2315c3c591b6c09814144753beab5c7fda916182a43352",
+      "log_path": "/workspace/cont54-runs/paper-ledger-20261109/process-key-recovery/output.log"
+    }
+  },
+  "distinct_passed_tests": 82,
+  "strengthened_rerun_count": 1,
+  "warnings": [
+    "Starlette/AnyIO BlockingPortal alias DeprecationWarning, one per group"
+  ],
+  "preserved_failure": {
+    "group": "ledger-api",
+    "reason": "Fixture effective_to was exclusive on last planned day, RULE_COVERAGE_MISSING",
+    "resolution": "Fixture end moved to Jan11; create-session validates rule coverage for entire frozen session axis; explicit exclusion negative test added"
+  },
+  "independent_review": {
+    "agent": "/root/review_action_pit",
+    "status": "No remaining blockers for bounded synthetic scope",
+    "condition": "README distinguishes deterministic no-side-effect replay from old SESSION recovery and does not assert mandatory RuntimeWriter for all directories",
+    "same_key_evidence": "Middleware returns 409 before handler; process fault marker alone proves no further publication point, not independently absence of calculation"
+  },
+  "boundaries": {
+    "synthetic_only": true,
+    "real_runtime_enabled": false,
+    "real_forward_days": 0,
+    "broker_calls": 0,
+    "maximum_sessions": 10,
+    "frontend_or_browser_tested": false,
+    "windows_tested": false,
+    "full_backend_suite": false,
+    "real_license_review_connected": false,
+    "old_guard_changes": false,
+    "deletion_backup_push": false
+  },
+  "unchanged_h_files": {
+    "apps/api/h_share_import_preview.py": "75ef6ff9e230d4080de2a13e81a11d53b471ced3dfb0a7b92beca17ef81722f3",
+    "tests/test_h_share_import_preview.py": "036874b323df21580a1f635efe65300d8d34b6af14b011372eb8ebbea257656d"
+  },
+  "resource_end_before_commit": {
+    "workspace_free_bytes": 1153253376,
+    "tmp_free_bytes": 3252666368,
+    "cgroup_memory_headroom_bytes": 2761654272
+  }
+}

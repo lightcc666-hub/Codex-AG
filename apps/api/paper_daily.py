@@ -14,11 +14,17 @@ MAX_DAILY_RAW_BYTES = 64 * 1024
 
 
 def review_daily(var, plan, request, checked_at):
+    return review_daily_materials(var, plan, request, checked_at)[0]
+
+
+def review_daily_materials(var, plan, request, checked_at):
+    """Internal checked rows for the isolated synthetic consumer, never uploaded scores."""
     # The caller owns the existing cross-process admission lock throughout.
     from . import paper_forward as paper
     spec = plan['content']['spec']; day = request['business_date']
     cutoff = data.aware(day + 'T' + spec['signal_time'] + ':00+08:00')
     observed = data.aware(checked_at)
+    canonical = []
     result = {'schema': 'paper-daily-material-review-v1', 'plan_id': plan['id'],
         'request': request, 'decision_cutoff': cutoff.isoformat(),
         'status': 'BLOCKED', 'material_checks': 'BLOCKED', 'issues': [],
@@ -154,4 +160,4 @@ def review_daily(var, plan, request, checked_at):
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ValidationError):
         issue('PAPER_DAILY_EVIDENCE_INVALID')
     result['issues'].sort()
-    return result
+    return result, canonical if result['material_checks'] == 'ENGINEERING_CHECKS_PASSED' else []

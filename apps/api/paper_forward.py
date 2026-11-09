@@ -92,12 +92,22 @@ def store(c, kind, content):
     sha = digest(content); identifier = 'pp_' + kind.lower() + '_' + sha[:24]
     if c.execute('SELECT 1 FROM paper_forward_preparations WHERE id=?', (identifier,)).fetchone():
         return {**read(c, identifier, kind), 'duplicate': True}
-    count, size = c.execute('SELECT COUNT(*),COALESCE(SUM(length(content)),0) FROM paper_forward_preparations').fetchone()
+    count, size = storage_usage(c)
     if len(encoded) > MAX_RECORD_BYTES or count >= MAX_RECORDS or size + len(encoded) > MAX_TOTAL_BYTES:
         fail('PAPER_PREPARATION_CAPACITY', '准备记录达到有界容量；未写入，不删除历史记录')
     c.execute('INSERT INTO paper_forward_preparations VALUES(?,?,?,?,?,?)',
               (identifier, kind, content.get('plan_id'), clock(), sha, encoded))
     return {**read(c, identifier, kind), 'duplicate': False}
+
+
+def storage_usage(c):
+    """One unchanged content budget shared with purpose-closed virtual records."""
+    count = size = 0
+    for table in ('paper_forward_preparations', 'paper_virtual_records'):
+        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            n, b = c.execute(f'SELECT COUNT(*),COALESCE(SUM(length(content)),0) FROM {table}').fetchone()
+            count += n; size += b
+    return count, size
 
 
 class Strict(BaseModel):
