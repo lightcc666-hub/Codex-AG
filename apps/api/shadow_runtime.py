@@ -94,6 +94,16 @@ def save_run(c,row,data,status,*,bounded_parent=False):
     c.execute('UPDATE shadow_daily_runs SET content=?,status=? WHERE id=?',(json.dumps(data),status,row['id']))
     return _public_run(c,c.execute('SELECT * FROM shadow_daily_runs WHERE id=?',(row['id'],)).fetchone())
 
+def verify_publication_readback(c,s):
+    from . import shadow_prestate_inputs as reference_inputs
+    if reference_inputs.selected(s['content']['config']):
+        reference_inputs.require(c.in_transaction,'PUBLICATION_TRANSACTION')
+        # link() verifies a RUNNING row, before its own result/commit event
+        # exists. Read the actual terminal rows, state and complete history
+        # under the normal fresh budgets BEFORE this transaction can commit.
+        # Failure rolls back publication, not the earlier durable reservation.
+        check_history(c,s['account_id'])
+
 def current_guard(var,s):
     shadow_inputs.require_session_owner(var,s)
     if s['content']['code_identity']!=identity():fail('SHADOW_CODE_CHANGED','代码已变化，请保留旧记录并登记新策略版本')
@@ -560,6 +570,7 @@ def recover_gap_day(var,identifier,day,actor,reason):
             c.execute('UPDATE shadow_accounts SET last_clock=? WHERE id=?',(finished.isoformat(),a['id']))
             event(c,a['id'],'GAP_RECOVERY_COMMITTED',{'run_id':row['id'],'fence':fence,'business_date':day,'recovered_at':finished.isoformat(),'result_sha256':digest(public),'new_trading_decision':False})
             committed=save_run(c,dict(live),publication,'RECONCILED_MISSING',**({'bounded_parent':True} if bounded_parent else {}))
+            verify_publication_readback(c,latest)
         checkpoint_session(var,s,row['id'])
         return committed
     except Exception as exc:
@@ -759,6 +770,7 @@ def advance(var,identifier,trade_day=None,actor='SYSTEM_SCHEDULER',*,_retry=None
             if result_ref is not None:publication.pop('result');publication['result_ref']=result_ref
             c.execute('UPDATE shadow_strategies SET state=? WHERE id=?',(json.dumps(state),identifier));c.execute('UPDATE shadow_daily_runs SET lease_until=NULL WHERE id=?',(row['id'],));event(c,a['id'],'DAILY_RUN_COMMITTED',{'run_id':row['id'],'fence':fence,'decision_id':data['decision_id'],'result_sha256':digest(public)})
             committed=save_run(c,dict(live),publication,'COMPLETED',**({'bounded_parent':True} if bounded_parent else {}))
+            verify_publication_readback(c,latest)
         checkpoint_session(var,s,row['id'])
         return committed
     except Exception as exc:
