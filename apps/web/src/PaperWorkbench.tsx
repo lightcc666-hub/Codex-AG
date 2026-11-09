@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PaperStarter } from './PaperStarter';
 import { useResource } from './api';
 import type { Row } from './api';
 import { Empty, Field, Info, JsonDetails, PageTitle, Panel, Table, dateTime, money } from './ui';
@@ -127,7 +128,7 @@ export function PaperWorkbenchResult({data, planId}: {data: unknown; planId: str
       {!data.simulations.length && <p>尚无逐日合成虚拟账本。</p>}
       {data.simulations.map((s: Row) => <section key={s.session.id}><h3>合成虚拟账本 {s.session.id}</h3><p>已保存 {s.day_count} 日工程结果；首次建仓后持有，不支持再平衡、退出或外部资金流。</p>{s.latest ? <><p>最近业务日：{text(s.latest.content.business_date)}；对账：{explain(s.latest.content.reconciliation?.status)}。下方为最近一份累计报告。</p><Report report={s.latest.content.report}/></> : <p>尚无逐日结果，不生成占位现金或持仓。</p>}<JsonDetails value={s}/></section>)}
     </Panel>
-    <p className="muted-note">本汇总按受支持的本地写入顺序读取，不是文件系统原子快照；旧检查、演练和账本均保留历史语义。此页只有 GET 查询与刷新。</p>
+    <p className="muted-note">本汇总按受支持的本地写入顺序读取，不是文件系统原子快照；旧检查、演练和账本均保留历史语义。汇总区域只有 GET 查询与刷新。</p>
   </>;
 }
 
@@ -136,19 +137,20 @@ function PaperWorkbenchDetail({planId}: {planId: string}) {
   return <><button className="button ghost" onClick={resource.refresh}>刷新当前准备单检查</button>{resource.loading ? <p role="status">正在读取当前准备单，旧详情已隐藏…</p> : resource.error ? <ReadFailure error={resource.error}/> : resource.data ? <PaperWorkbenchResult data={resource.data} planId={planId}/> : <p role="status">等待当前准备单检查…</p>}</>;
 }
 export function PaperWorkbench() {
-  const plans = useResource('/paper-forward-plans'), [selected, setSelected] = useState('');
+  const plans = useResource('/paper-forward-plans'), [selected, setSelected] = useState(''), [detailRevision, setDetailRevision] = useState(0);
   const validList = object(plans.data) && allBoundaries(plans.data) && boundariesClosed(plans.data) && Array.isArray(plans.data.items)
     && plans.data.items.every((r: unknown) => object(r) && typeof r.id === 'string' && record(r, 'PLAN', r.id) && allBoundaries(r.content) && object(r.content.spec));
   const rows: Row[] = validList ? plans.data!.items : [];
   const selectedExists = rows.some(r => r.id === selected);
   return <>
-    <PageTitle eyebrow="RESEARCH / PAPER PREPARATION" title="纸面准备检查" description="只读查看已登记材料、当前阻断和合成工程历史；不连接行情或券商，不授予运行许可。"/>
+    <PageTitle eyebrow="RESEARCH / PAPER PREPARATION" title="纸面准备检查" description="明确确认合成首用，或只读查看准备结论与工程历史；不连接行情或券商，不授予运行许可。"/>
+    <PaperStarter onChanged={planId => {setSelected(planId); plans.refresh(); setDetailRevision(n => n + 1);}}/>
     <Panel title="选择已登记准备单" action={<button className="button ghost" onClick={plans.refresh}>刷新准备单列表</button>}>
-      <p>现有准备单通过 API 登记：<code>POST /api/v1/paper-forward-plans</code>。此页没有创建或运行操作；先在<a href="#data">数据中心</a>准备来源和接收证据。</p>
+      <p>下方汇总区域只读，不创建或运行。可使用上方合成首用，或通过已有 API 登记：<code>POST /api/v1/paper-forward-plans</code>；其他材料在<a href="#data">数据中心</a>准备来源和接收证据。</p>
       <Field label="准备单"><select value={selected} onChange={e => setSelected(e.target.value)}><option value="">请选择准备单</option>{rows.map(r => <option key={r.id} value={r.id}>{text(r.content.spec.name)} · {r.id}</option>)}</select></Field>
-      {plans.loading ? <p role="status">正在读取准备单列表，详情已隐藏…</p> : plans.error ? <ReadFailure error={plans.error}/> : plans.data && !validList ? <div role="alert"><Info warning>准备单列表结构或关闭边界不符，拒绝展示。</Info></div> : validList && !rows.length ? <Empty title="尚无已登记准备单" detail="通过已有 API 登记后刷新；页面不会生成示例准备单或假定已经取得行情权限。"/> : null}
+      {plans.loading ? <p role="status">正在读取准备单列表，详情已隐藏…</p> : plans.error ? <ReadFailure error={plans.error}/> : plans.data && !validList ? <div role="alert"><Info warning>准备单列表结构或关闭边界不符，拒绝展示。</Info></div> : validList && !rows.length ? <Empty title="尚无已登记准备单" detail="可在上方明确确认合成首用，或通过已有 API 登记后刷新；不会自动创建准备单或假定已有行情权限。"/> : null}
     </Panel>
-    {!plans.loading && !plans.error && validList && selectedExists && <PaperWorkbenchDetail key={selected} planId={selected}/>}
+    {!plans.loading && !plans.error && validList && selectedExists && <PaperWorkbenchDetail key={`${selected}:${detailRevision}`} planId={selected}/>}
     {!plans.loading && !plans.error && validList && selected && !selectedExists && <Info warning>所选准备单不在当前列表中，详情已隐藏，请重新选择。</Info>}
   </>;
 }

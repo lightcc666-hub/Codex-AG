@@ -15,7 +15,7 @@ assert.ok(base === '/tmp' || base.startsWith('/tmp/'), 'transpile output must st
 mkdirSync(base, {recursive: true});
 const cache = mkdtempSync(join(base, 'paper-workbench-'));
 writeFileSync(join(cache, 'package.json'), '{"type":"commonjs"}', {flag: 'wx'});
-for (const [name, ext] of [['PaperWorkbench', 'tsx'], ['api', 'ts'], ['ui', 'tsx']]) {
+for (const [name, ext] of [['PaperWorkbench', 'tsx'], ['PaperStarter', 'tsx'], ['api', 'ts'], ['ui', 'tsx']]) {
   let output = ts.transpileModule(readFileSync(new URL(`../src/${name}.${ext}`, import.meta.url), 'utf8'), {compilerOptions: {
     jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true,
   }}).outputText;
@@ -122,9 +122,9 @@ test('selector uses keyed details, leaves GET controls enabled, and removes abse
   const h = hooks(view.PaperWorkbench);
   try {
     h.find(n => n.type === 'select').props.onChange({target: {value: planId}});
-    const first = h.find(n => typeof n.type === 'function' && n.type.name === 'PaperWorkbenchDetail'); assert.equal(first.key, planId);
+    const first = h.find(n => typeof n.type === 'function' && n.type.name === 'PaperWorkbenchDetail'); assert.equal(first.key, `${planId}:0`);
     h.find(n => n.type === 'select').props.onChange({target: {value: 'plan-two'}});
-    const second = h.find(n => n.type === first.type); assert.equal(second.key, 'plan-two'); assert.equal(second.props.planId, 'plan-two');
+    const second = h.find(n => n.type === first.type); assert.equal(second.key, 'plan-two:0'); assert.equal(second.props.planId, 'plan-two');
     resource = {...resource, loading: true}; assert.equal(h.find(n => n.type === first.type), undefined); assert.ok(!h.find(n => n.type === 'select').props.disabled);
     resource = {...resource, loading: false, error: Error('synthetic failure')}; assert.equal(h.find(n => n.type === first.type), undefined);
     resource = {...resource, data: {...B, items: []}, error: null}; assert.equal(h.find(n => n.type === first.type), undefined); assert.ok(h.text().includes('所选准备单不在当前列表'));
