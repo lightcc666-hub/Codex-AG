@@ -128,12 +128,12 @@ def test_reuse_removes_actual_load_and_returns_identical_full_call(managed,monke
     with database(app.state.var_dir) as c:
         row=c.execute('SELECT * FROM shadow_daily_runs ORDER BY trade_date DESC LIMIT 1').fetchone()
         s=runtime.strategy(c,f['strategy']['id'],hydrate=False)
-        def old(*a,**kw):kw['_reuse_public']=False;return original(*a,**kw)
-        with monkeypatch.context() as local:
-            local.setattr(unique,'for_run',old)
-            previous=archive.for_run(c,s,row)
+        # Isolate the earlier public-result reuse step in its module archive.
+        # The private parent handoff is separately covered by its own tests;
+        # it deliberately exposes no legacy non-reuse traversal interface.
+        previous=original(c,s,row,_archive=archive,_reuse_public=False)
         old_calls=calls.copy();calls.clear()
-        current=archive.for_run(c,s,row)
+        current=original(c,s,row,_archive=archive,_reuse_public=True)
         assert current==previous
         assert sum(old_calls.values())-sum(calls.values())==2
         # Only the redundant public read for each parent was removed.
