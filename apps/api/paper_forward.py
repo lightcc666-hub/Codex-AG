@@ -192,7 +192,7 @@ def resolve(var, spec):
 
 def engine_identity():
     return digest({name: digest(Path(__file__).with_name(name).read_bytes()) for name in (
-        'paper_forward.py', 'portfolio_engine.py', 'portfolio_actions.py', 'portfolio_evaluation.py',
+        'paper_forward.py', 'paper_daily.py', 'portfolio_engine.py', 'portfolio_actions.py', 'portfolio_evaluation.py',
         'data.py', 'raw_inputs.py', 'raw_normalization.py', 'reference_data.py', 'data_continuity.py', 'core.py')})
 
 
@@ -274,6 +274,28 @@ def recheck(identifier: str, request: Request):
                               'action': '保留旧证据；补充或重新登记材料后明确创建新准备版本'}], **BOUNDARIES}
     with database(var) as c:
         return store(c, 'CHECK', result)
+
+
+class DailyCheckInput(Strict):
+    run_id: str = Field(pattern=r'^pagerun_[a-f0-9]{32}$')
+    business_date: date
+    purpose: Literal['HISTORICAL_BACKFILL', 'DAILY_REVIEW']
+
+
+@router.post('/paper-forward-plans/{identifier}/daily-checks', status_code=201)
+@coordinated_mutation
+def daily_check(identifier: str, body: DailyCheckInput, request: Request):
+    from .paper_daily import review_daily
+    owner(request); var = request.app.state.var_dir
+    with database(var) as c:
+        plan = read(c, identifier, 'PLAN')
+    checked_at = clock()
+    content = review_daily(var, plan, body.model_dump(mode='json'), checked_at)
+    with database(var) as c:
+        record = store(c, 'DAILY_CHECK', content)
+    return {**record, 'checked_at': checked_at,
+            'retry_semantics': 'SAME_KEY_REPLAYS_HISTORY_NEW_KEY_RECHECKS',
+            'historical_record_is_not_current_permission': True, **BOUNDARIES}
 
 
 class RehearsalInput(Strict):

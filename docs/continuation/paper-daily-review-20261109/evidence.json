@@ -1,0 +1,115 @@
+{
+  "base_commit": "fdf71905afbc112305914c0fc5744b97c9af4c29",
+  "scope": "DAILY_MATERIAL_REVIEW_ONLY_NOT_REAL_FORWARD_ADMISSION",
+  "source_sha256": {
+    "apps/api/paper_forward.py": "e21cae87ba6b1b7262fbc1f1cc07792dc175e8ca365229c2c7cd6085f7a68053",
+    "apps/api/paper_daily.py": "eee448579052cd0444f299fcddb7815cd80a0f868fb1eca023ff48855b9131ec",
+    "tests/test_paper_daily.py": "564fa8e9285e406a552bcc60bb32cba732ce89e4b032b2a084d747e232dee414"
+  },
+  "tests": {
+    "daily_api": {
+      "passed": 17,
+      "warnings": 1,
+      "seconds": 29.46
+    },
+    "preparation_auth_regression": {
+      "passed": 43,
+      "warnings": 1,
+      "seconds": 20.02
+    }
+  },
+  "preserved_failures": [
+    {
+      "label": "daily-api",
+      "failed": 1,
+      "cause": "fixture assertion compared UTC vs +08:00 strings instead of equal instants"
+    },
+    {
+      "label": "daily-api-fixed",
+      "passed": 3,
+      "failed": 1,
+      "cause": "fixture claimed available_at later than received_at; old ingestion correctly rejected; corrected causal late fixture and added rejection diagnostic case"
+    }
+  ],
+  "clock_scope": "Normal/late/backfill scenarios use explicitly injected synthetic test clocks, not real reception proof",
+  "monitor_results": {
+    "daily-api": {
+      "exit_code": 1,
+      "stop": null,
+      "seconds": 4.214233178005088,
+      "workspace_min_free": 1153585152,
+      "memory_min_headroom": 2832605184,
+      "global_tmp_growth_peak": 3629056
+    },
+    "daily-api-fixed": {
+      "exit_code": 1,
+      "stop": null,
+      "seconds": 9.030713829008164,
+      "workspace_min_free": 1153560576,
+      "memory_min_headroom": 2802622464,
+      "global_tmp_growth_peak": 12976128
+    },
+    "daily-api-validation": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 31.882415878993925,
+      "workspace_min_free": 1153540096,
+      "memory_min_headroom": 2746650624,
+      "global_tmp_growth_peak": 47669248
+    },
+    "preparation-auth-regression": {
+      "exit_code": 0,
+      "stop": null,
+      "seconds": 22.457899860004545,
+      "workspace_min_free": 1153519616,
+      "memory_min_headroom": 2726551552,
+      "global_tmp_growth_peak": 77139968
+    }
+  },
+  "independent_review": {
+    "reviewer": "/root/review_action_pit",
+    "method": "read-only code and actual logs, no tests run by reviewer",
+    "blocking_findings": [],
+    "resolved": "same key historical replay vs new key recheck documented in response and tests"
+  },
+  "boundaries": {
+    "real_runtime_enabled": false,
+    "real_forward_days": 0,
+    "supplier_calls": 0,
+    "account_order_calls": 0,
+    "live_enabled": false,
+    "old_runtime_guards_unchanged": true,
+    "windows_native_verified": false,
+    "browser_verified": false,
+    "h_share_unchanged": true,
+    "pushed": false
+  },
+  "remaining": [
+    "no trusted supplier/license approval",
+    "real calendar/status/fees/action authority unverified",
+    "no real daily calculation/ledger/recovery",
+    "API-only new review entry",
+    "old preparation invalidated by changed code identity; explicitly create new preparation",
+    "managed old DB migration not supplied",
+    "same-day reviews are not unique granted observation days",
+    "no privileged filesystem/database tamper or rollback protection"
+  ],
+  "resource_limits": {
+    "head": "fdf71905afbc112305914c0fc5744b97c9af4c29",
+    "temp_root": "/tmp/ag-paper-daily-2jz5ik_6",
+    "workspace_free": 1153630208,
+    "tmp_free": 3423481856,
+    "workspace_floor": 1082130432,
+    "workspace_growth_limit": 8388608,
+    "temp_growth_limit": 100663296,
+    "temp_free_floor": 1073741824,
+    "memory_headroom_floor": 2684354560,
+    "max_seconds": 300
+  },
+  "final_resources": {
+    "workspace_free": 1153503232,
+    "tmp_free": 3346341888,
+    "workspace_net_growth": 126976,
+    "tmp_growth": 77139968
+  }
+}
