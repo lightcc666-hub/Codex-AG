@@ -208,8 +208,8 @@ def unpack_block(account,key,meta,packed):
     require(len(raw) == obj['raw_bytes'] and digest(raw) == key, 'BLOCK_SHA'); return raw
 
 
-def load(c, s, row, *, budget=None, publishing=False):
-    """No strategy/lineage/governance recursion. Callers own those checks."""
+def _record(c, s, row, *, budget=None, publishing=False):
+    """Read and verify current metadata; never a reusable block/authority proof."""
     schema(c); expected=inputs.encode(binding(s,row)); data=json.loads(row['content'])
     if not publishing:
         require(row['status'] in ('COMPLETED','RECONCILED_MISSING') and 'result' not in data, 'RESULT_AUTHORITY')
@@ -222,6 +222,12 @@ def load(c, s, row, *, budget=None, publishing=False):
     ref=reference(row,m)
     require(item[2] == inputs.encode(ref), 'REFERENCE')
     if not publishing:require(inputs.encode(data.get('result_ref')) == item[2], 'DAILY_REFERENCE')
+    return m,expected
+
+
+def load(c, s, row, *, budget=None, publishing=False):
+    """No strategy/lineage/governance recursion. Callers own those checks."""
+    m,expected=_record(c,s,row,budget=budget,publishing=publishing)
     def parts():
         for part in m['chunks']:
             key=part['sha256']

@@ -5,7 +5,9 @@ EVERY read/publication; worker authority remains the existing READY/GO binding.
 No automatic migration, recovery, cross-request memo or external data authority.
 """
 import json
+import os
 import sys
+import threading
 import zlib
 
 from . import shadow_inputs as inputs, shadow_unique_inputs as unique
@@ -21,6 +23,8 @@ BINDINGS = 'shadow_prestate_bindings_v1'
 COMMITS = 'shadow_prestate_commits_v1'
 MAX_BINDINGS = 64
 MAX_STORED_BYTES = 16 * 1024 * 1024
+SERIALIZED_HANDOFF = 'SERIALIZED_V1'
+DIRECT_HANDOFF = 'DIRECT_SYNTHETIC_V1'
 DDL = {
     DOCS: f"CREATE TABLE {DOCS}(account TEXT NOT NULL,sha TEXT NOT NULL,raw_bytes INTEGER NOT NULL CHECK(raw_bytes BETWEEN 1 AND 2097152),packed BLOB NOT NULL CHECK(typeof(packed)='blob' AND length(packed) BETWEEN 1 AND 2097152),PRIMARY KEY(account,sha))",
     BINDINGS: f'CREATE TABLE {BINDINGS}(ref TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES shadow_daily_runs(id),fence INTEGER NOT NULL CHECK(fence>0),account TEXT NOT NULL,doc_sha TEXT NOT NULL,receipt_bytes INTEGER NOT NULL CHECK(receipt_bytes BETWEEN 1 AND 4096),UNIQUE(run_id,fence),FOREIGN KEY(account,doc_sha) REFERENCES {DOCS}(account,sha))',
@@ -39,8 +43,18 @@ def selected(config):return config.get('input_capture')==CONTRACT
 
 
 def require_mode(s):
+    require(s['content']['config'].get('parent_handoff',SERIALIZED_HANDOFF) in
+            (SERIALIZED_HANDOFF,DIRECT_HANDOFF),'HANDOFF_MODE')
     require(selected(s['content']['config']) and segments.enabled(s),'MODE')
     prestate.require_mode(s)
+
+
+def handoff_mode(s):
+    """Frozen strategy choice only; missing old field preserves serialized mode."""
+    mode=s['content']['config'].get('parent_handoff',SERIALIZED_HANDOFF)
+    require(mode in (SERIALIZED_HANDOFF,DIRECT_HANDOFF),'HANDOFF_MODE')
+    if mode==DIRECT_HANDOFF:require_mode(s)
+    return mode
 
 
 def schema(c, *, create=False):
@@ -249,10 +263,54 @@ class _ParentHandoff:
         self.pending.clear();self.closed=True
 
 
+class _DirectParentHandoff(_ParentHandoff):
+    """Opt-in private, synchronous transfer; no persisted/cross-call proof.
+
+    Only _arguments supplies these projections of fully checked <=3MiB results.
+    At most two are retained. Values share mutable nested objects: consume-time
+    canonical/hash checks and the complete original parent-edge checks remain.
+    No callback or transaction restart is allowed within this fixed read graph;
+    in_transaction/data_version are not reliable transaction-generation fences.
+    """
+    def __init__(self,c,s,budget):
+        require(handoff_mode(s)==DIRECT_HANDOFF,'DIRECT_NOT_SELECTED')
+        super().__init__(c,s,budget)
+        self.owner=(os.getpid(),threading.get_ident())
+        self.data_version=c.execute('PRAGMA data_version').fetchone()[0]
+
+    def check(self,c,budget):
+        require(self.owner==(os.getpid(),threading.get_ident()),'DIRECT_OWNER')
+        super().check(c,budget)
+        require(c.execute('PRAGMA data_version').fetchone()[0]==self.data_version,'DIRECT_DATA_VERSION')
+
+    def remember(self,c,s,row,public,budget):
+        self.check(c,budget)
+        require(s['sha']==self.strategy_sha and row['id'] not in self.pending
+                and len(self.pending)<2 and type(public) is dict,'HANDOFF_SCOPE')
+        self.pending[row['id']]=(unique._history_identity(row),public)
+
+    def _public(self,c,row,data,*,budget=None):
+        self.check(c,budget)
+        item=self.pending.pop(row['id'],None)
+        if item is None:return _public(c,row,data,budget=budget)
+        from .shadow_runtime import strategy
+        s=strategy(c,row['strategy_id'],hydrate=False)
+        require(s['sha']==self.strategy_sha and unique._history_identity(row)==item[0]
+                and segments.enabled(s),'HANDOFF_IDENTITY')
+        manifest,_=segments._record(c,s,row,budget=budget);public=item[1]
+        # Exactly one bounded encoding is performed here and fully charged.
+        # Only the old early encode and later decode actually disappear.
+        raw=segments.encode(public);budget.charge(len(raw))
+        require(digest(raw)==manifest['public_sha256']==data.get('result_ref',{}).get('public_sha256'),'HANDOFF_SHA')
+        value=unique._check_public(c,row,data,public,segmented=True,_archive=self,budget=budget)
+        budget.charge();return value
+
+
 def _verify(c,s,row,*,admission_var=None,budget=None,history_rows=None):
     budget=chain.Budget() if budget is None else budget
     collected=history_rows is not None
-    handoff=_ParentHandoff(c,s,budget)
+    selected_handoff=_DirectParentHandoff if handoff_mode(s)==DIRECT_HANDOFF else _ParentHandoff
+    handoff=selected_handoff(c,s,budget)
     try:
         value=unique.for_run(c,s,row,admission_var=admission_var,_archive=handoff,_budget=budget,
                              _reuse_public=True,_collect_verified=collected)

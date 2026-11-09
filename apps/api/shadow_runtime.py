@@ -76,6 +76,8 @@ def strategy(c,identifier,*,hydrate=True):
     if row is None:fail('SHADOW_STRATEGY_NOT_FOUND','冻结影子策略不存在',404)
     obj={**dict(row),'content':json.loads(row['content']),'state':json.loads(row['state']) if row['state'] else None}
     if digest(obj['content'])!=obj['sha']:fail('SHADOW_STRATEGY_INTEGRITY','冻结策略摘要不一致')
+    from .shadow_prestate_inputs import handoff_mode
+    handoff_mode(obj)  # Unknown/invalid frozen choices never silently downgrade.
     if hydrate:obj['state']=shadow_segmented_result.hydrate_state(c,obj)
     return obj
 
@@ -147,6 +149,7 @@ class StrategyInput(Strict):
     packed_archive_check:Literal['OFF','DUAL_WRITE_V1']='OFF'
     result_archive_check:Literal['OFF','CAS_RESULT_AUDIT_V1']='OFF'
     result_storage:Literal['INLINE_V1','SEGMENTED_RESULT_V1']='INLINE_V1'
+    parent_handoff:Literal['SERIALIZED_V1','DIRECT_SYNTHETIC_V1']='SERIALIZED_V1'
     action_timeline:dict|None=None
     account_id:str
     name:str=Field(min_length=1,max_length=100)
@@ -164,6 +167,11 @@ class StrategyInput(Strict):
     def capture_mode(self):
         from .shadow_compute_wire import selected
         from . import shadow_prestate_compute as prestate
+        if self.parent_handoff=='DIRECT_SYNTHETIC_V1' and (self.input_capture!=prestate.REFERENCE_CAPTURE
+                or self.compute_mode!=prestate.MODE or self.result_storage!=shadow_segmented_result.CONTRACT
+                or self.compute_transport!='JSON_V1' or any(x!='OFF' for x in
+                    (self.input_lineage,self.packed_archive_check,self.result_archive_check))):
+            raise ValueError('直接父节点交接仅限显式受管Linux合成补算、前态引用与分段结果；默认关闭，不增加真实权限或恢复权限')
         if self.result_storage!=shadow_segmented_result.INLINE:
             if self.compute_mode!=prestate.MODE or self.input_capture not in (shadow_unique_packed.CONTRACT,prestate.REFERENCE_CAPTURE) or self.compute_transport!='JSON_V1' or any(x!='OFF' for x in (self.input_lineage,self.packed_archive_check,self.result_archive_check)):
                 raise ValueError('分段权威结果仅支持显式紧凑前态worker合成模式；不支持持续监督、重试或旧结果副本混用')
