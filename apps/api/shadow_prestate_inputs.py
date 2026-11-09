@@ -87,7 +87,7 @@ def capacity(c, *, replacing_account=None, proposed_sessions=0, consuming_run=No
             'single_document_bytes':inputs.MAX_BYTES,'real_forward_days':0}
 
 
-def _arguments(c,doc,*,budget=None):
+def _arguments(c,doc,*,budget=None,_handoff=None):
     require(type(doc) is dict and set(doc)=={'contract','mapping','scope','provenance','parent','input','parent_result_ref'},'DOCUMENT')
     require(doc['contract']==CONTRACT and doc['mapping']==MAPPING,'CONTRACT')
     inputs.validate_scope(doc['scope'])
@@ -115,10 +115,13 @@ def _arguments(c,doc,*,budget=None):
     # no complete 2MiB encoding is attempted on this independent contract.
     old={k:doc[k] for k in ('scope','provenance','parent')}
     old.update(contract=unique.CONTRACT,mapping=unique.MAPPING,input={**body,'previous':full})
-    return unique.arguments(old)
+    payload=unique.arguments(old)
+    if _handoff is not None and parent is not None:
+        _handoff.remember(c,s,row,public,budget)
+    return payload
 
 
-def read(c,ref,expected,*,budget=None):
+def read(c,ref,expected,*,budget=None,_handoff=None):
     schema(c);inputs.validate_scope(expected)
     require(type(ref) is str and ref.startswith(PREFIX) and len(ref)==len(PREFIX)+64,'REFERENCE')
     row=c.execute(f'SELECT b.*,d.raw_bytes,length(d.packed) AS packed_bytes FROM {BINDINGS} b JOIN {DOCS} d ON d.account=b.account AND d.sha=b.doc_sha WHERE b.ref=?',(ref,)).fetchone()
@@ -135,7 +138,7 @@ def read(c,ref,expected,*,budget=None):
     except zlib.error:inputs.reject('PRESTATE_REF_STREAM')
     require(digest(raw)==row['doc_sha'],'DOCUMENT_SHA');doc=inputs.decode(raw)
     require(doc.get('scope')==expected,'SCOPE')
-    payload=_arguments(c,doc,budget=budget)
+    payload=_arguments(c,doc,budget=budget,_handoff=_handoff)
     if budget is not None:budget.charge()
     return payload,{**expected,**doc['provenance'],'contract':CONTRACT,'payload_sha256':digest(raw),
                     'parent_chain':{'contract':CONTRACT,'parent':doc['parent']}}
@@ -186,11 +189,75 @@ def validate_attempt(s,row,data,payload,env):
 
 def _public(c,row,data,*,budget=None):return unique._public(c,row,data,_archive=sys.modules[__name__],budget=budget)
 def _node(c,s,row,budget):return unique._node(c,s,row,budget,_archive=sys.modules[__name__])
+class _ParentHandoff:
+    """One traversal, at most two immutable public projections, consumed once.
+
+    Full parent bytes were already reconstructed by _arguments. Only its public
+    projection is needed by the following node's _public. No input, source,
+    receipt, authorization or ancestor-complete verdict is cached here.
+    """
+    CONTRACT=CONTRACT
+    COMMITS=COMMITS
+    require_mode=staticmethod(require_mode)
+    schema=staticmethod(schema)
+    validate_attempt=staticmethod(validate_attempt)
+    verify_commit=staticmethod(verify_commit)
+
+    def __init__(self,c,s,budget):
+        require(c.in_transaction,'HANDOFF_TRANSACTION')
+        self.connection=c;self.strategy_sha=s['sha'];self.budget=budget
+        self.changes=c.total_changes
+        self.schema_version=c.execute('PRAGMA schema_version').fetchone()[0]
+        self.pending={};self.closed=False
+
+    def check(self,c,budget):
+        require(not self.closed and c is self.connection and budget is self.budget
+                and c.in_transaction and c.total_changes==self.changes
+                and c.execute('PRAGMA schema_version').fetchone()[0]==self.schema_version,'HANDOFF_CONTEXT')
+
+    def remember(self,c,s,row,public,budget):
+        self.check(c,budget)
+        require(s['sha']==self.strategy_sha and row['id'] not in self.pending
+                and len(self.pending)<2,'HANDOFF_SCOPE')
+        raw=segments.encode(public)
+        budget.charge(len(raw))  # additional canonical projection serialization
+        require(sum(len(item[1]) for item in self.pending.values())+len(raw)<=2*segments.MAX_BYTES,'HANDOFF_BOUNDS')
+        self.pending[row['id']]=(unique._history_identity(row),raw)
+
+    def read(self,c,ref,expected,*,budget=None):
+        self.check(c,budget)
+        return read(c,ref,expected,budget=budget,_handoff=self)
+
+    def _public(self,c,row,data,*,budget=None):
+        self.check(c,budget)
+        item=self.pending.pop(row['id'],None)
+        if item is None:return _public(c,row,data,budget=budget)
+        from .shadow_runtime import strategy
+        s=strategy(c,row['strategy_id'],hydrate=False)
+        require(s['sha']==self.strategy_sha and unique._history_identity(row)==item[0]
+                and segments.enabled(s),'HANDOFF_IDENTITY')
+        raw=item[1]
+        # Charge the repeated projection decoding work. Only the absent second
+        # SQL/block read and full-history decompression disappear from the bill.
+        budget.charge(len(raw))
+        require(digest(raw)==data.get('result_ref',{}).get('public_sha256'),'HANDOFF_SHA')
+        public=segments.decode(raw)
+        result=unique._check_public(c,row,data,public,segmented=True,_archive=self,budget=budget)
+        budget.charge();return result
+
+    def close(self):
+        self.pending.clear();self.closed=True
+
+
 def _verify(c,s,row,*,admission_var=None,budget=None,history_rows=None):
     budget=chain.Budget() if budget is None else budget
     collected=history_rows is not None
-    value=unique.for_run(c,s,row,admission_var=admission_var,_archive=sys.modules[__name__],_budget=budget,
-                         _reuse_public=True,_collect_verified=collected)
+    handoff=_ParentHandoff(c,s,budget)
+    try:
+        value=unique.for_run(c,s,row,admission_var=admission_var,_archive=handoff,_budget=budget,
+                             _reuse_public=True,_collect_verified=collected)
+        require(not handoff.pending,'HANDOFF_UNCONSUMED')
+    finally:handoff.close()
     if collected:
         value,verified=value
         # Match order AND count: even a valid older head, detached terminal or

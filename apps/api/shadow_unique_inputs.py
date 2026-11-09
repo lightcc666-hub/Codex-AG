@@ -278,6 +278,15 @@ def _public(c, row, data, *, _archive=None, budget=None):
     s=strategy(c,row['strategy_id'],hydrate=False)
     segmented=segments.enabled(s)
     public = inputs.public_result(segments.load(c,s,row,budget=budget)) if segmented else data.get('result')
+    return _check_public(c,row,data,public,segmented=segmented,_archive=archive,budget=budget)
+
+
+def _check_public(c,row,data,public,*,segmented,_archive,budget=None):
+    """Shared checks after an authenticated full load or private public handoff."""
+    archive=_archive
+    require(row['status'] in chain.TERMINAL,'UNCOMMITTED')
+    from .shadow_runtime import strategy
+    s=strategy(c,row['strategy_id'],hydrate=False)
     # A valid optional CAS audit copy cannot replace a missing inline authority.
     # Reject structural corruption before the synthetic-result field checks.
     require(type(public) is dict, 'RESULT_TYPE')
