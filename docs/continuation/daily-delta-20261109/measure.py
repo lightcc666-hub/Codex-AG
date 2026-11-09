@@ -9,7 +9,7 @@ from work_meter import Meter as WorkMeter
 from apps.api import shadow_runtime as rt,shadow_segmented_result as seg,shadow_prestate_inputs as archive,shadow_inputs as inputs
 from apps.api.shadow_reports import build_period_report,build_shadow_review
 
-EV=Path('/workspace/cont54-runs/daily-delta-20261109');base=json.loads((EV/'baseline.json').read_text());label=sys.argv[1];assert label in ('frames','final');out=Path(base['temp_root'])/('measure-'+label)/'scene';out.mkdir()
+EV=Path('/workspace/cont54-runs/daily-delta-20261109');base=json.loads((EV/'baseline.json').read_text());label=sys.argv[1];assert label in ('frames','final','bounded');out=Path(base['temp_root'])/('measure-'+label)/'scene';out.mkdir()
 old=Path('/tmp/ag-managed-direct-audit-9wf5x3z4/journey/scene/runtime/business.sqlite');expected='a4b1d7ee64b447a53d297f1508cf8ba01be846142922d5fee9552b41d79ad895'
 stat=old.stat();assert hashlib.sha256(old.read_bytes()).hexdigest()==expected and not Path(str(old)+'-wal').exists() and not Path(str(old)+'-shm').exists()
 c=sqlite3.connect(old.as_uri()+'?mode=ro&immutable=1',uri=True);c.row_factory=sqlite3.Row;c.execute('BEGIN');rows=c.execute('SELECT * FROM shadow_daily_runs ORDER BY trade_date').fetchall();assert len(rows)==38
@@ -23,7 +23,7 @@ def report(records,scope):
  return [build_period_report(records,policy,period='DAILY',period_date=scope['day'],**kw),build_shadow_review(records,**kw)]
 for number,row in enumerate(rows,1):
  check_resource();docrow=c.execute(f'SELECT d.* FROM {archive.DOCS} d JOIN {archive.BINDINGS} b ON b.account=d.account AND b.doc_sha=d.sha WHERE b.run_id=?',(row['id'],)).fetchone()
- raw=zlib.decompress(docrow['packed']);assert len(raw)==docrow['raw_bytes'] and p.sha(raw)==docrow['sha'];doc=inputs.decode(raw);result=seg.load(c,s,row);full=seg.encode(result)
+ dec=zlib.decompressobj();raw=dec.decompress(docrow['packed'],inputs.MAX_BYTES+1);assert dec.eof and not dec.unused_data and not dec.unconsumed_tail and len(raw)==docrow['raw_bytes'] and p.sha(raw)==docrow['sha'];doc=inputs.decode(raw);result=seg.load(c,s,row);full=seg.encode(result)
  scope={'account':s['account_id'],'strategy':s['id'],'strategy_sha':s['sha'],'run':row['id'],'fence':row['fence'],'day':row['trade_date'],'operation':doc['scope']['operation']}
  sources={x['snapshot_id']:x['snapshot_sha256'] for x in doc['provenance']['observation_references']}
  for k,v in sources.items():

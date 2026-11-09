@@ -192,3 +192,31 @@ def test_after_commit_process_exit_and_duplicate_without_reexecution(fresh):
     assert child.returncode==38,child.stderr.decode()
     assert p.append(c,scope(2),h,pair(2),SOURCE)['duplicate'] is True
     assert p.capacity(c)['records']==2
+
+
+@pytest.mark.parametrize('wrong',[True,1.0])
+def test_embedded_scope_exact_types(fresh,wrong):
+    _,c=fresh;current=pair(1);current[0]['scope']['fence']=wrong
+    with pytest.raises(p.Refusal,match='INPUT_SCOPE'):p.append(c,scope(),(0,p.ZERO),current,SOURCE)
+    assert p.head(c,scope())==(0,p.ZERO)
+
+
+def test_single_meter_includes_both_audits_pack_and_duplicate(fresh,monkeypatch):
+    _,c=fresh;created=[];init=p.Meter.__init__;audits=[];packs=[];audit=p.audit;pack=p.pack
+    def start(self):init(self);created.append(self)
+    def observe_audit(*args,**kw):audits.append(kw['meter']);return audit(*args,**kw)
+    def observe_pack(*args,**kw):packs.append(kw['meter']);return pack(*args,**kw)
+    monkeypatch.setattr(p.Meter,'__init__',start);monkeypatch.setattr(p,'audit',observe_audit);monkeypatch.setattr(p,'pack',observe_pack)
+    p.append(c,scope(),(0,p.ZERO),pair(),SOURCE)
+    assert len(created)==1 and audits==[created[0],created[0]] and packs==[created[0]]
+    assert created[0].counts['canonical_rebuilt']>sum(len(p.canonical(x,k)) for x,k in zip(pair(),('input','result')))
+    p.append(c,scope(),(0,p.ZERO),pair(),SOURCE);assert len(created)==2
+
+
+def test_final_deadline_before_commit(fresh,monkeypatch):
+    _,c=fresh;original=p.time.monotonic;offset=[0.0]
+    monkeypatch.setattr(p.time,'monotonic',lambda:original()+offset[0])
+    def fault(phase):
+        if phase=='before_commit':offset[0]=p.chain.SECONDS+1
+    with pytest.raises(p.Refusal,match='WORK_TIME'):p.append(c,scope(),(0,p.ZERO),pair(),SOURCE,fault=fault)
+    assert p.head(c,scope())==(0,p.ZERO)

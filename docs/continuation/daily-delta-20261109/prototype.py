@@ -25,8 +25,10 @@ def need(ok,code):
 
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 
-def canonical(x,kind='input'):
-    return inputs.encode(x) if kind=='input' else segments.encode(x)
+def canonical(x,kind='input',meter=None):
+    raw=inputs.encode(x) if kind=='input' else segments.encode(x)
+    if meter is not None:meter.charge('canonical_rebuilt',len(raw))
+    return raw
 
 def equal(a,b):
     if type(a) is not type(b):return False
@@ -102,7 +104,7 @@ def transaction(c):
 def source_check(c,sources,meter):
     need(type(sources) is dict and 0<len(sources)<=256,'SOURCE_SET')
     for key,expected in sorted(sources.items()):
-        need(type(key) is str and len(key)<=128 and type(expected) is str and len(expected)==64,'SOURCE_ID')
+        need(type(key) is str and len(key)<=128 and type(expected) is str and len(expected)==64 and all(x in '0123456789abcdef' for x in expected),'SOURCE_ID')
         row=c.execute('SELECT content_sha,revoked,generation FROM governance WHERE source=?',(key,)).fetchone()
         meter.charge('references',1);meter.charge('stored_read',len(key.encode())+(len(row[0]) if row else 0)+16)
         need(row is not None and row[0]==expected and row[1]==0 and row[2]>=0,'SOURCE_UNAVAILABLE')
@@ -114,7 +116,7 @@ def scope_valid(scope):
     need(type(scope['fence']) is int and scope['fence']>0 and scope['operation'] in ('advance','gap'),'ATTEMPT')
     from datetime import date
     need(date.fromisoformat(scope['day']).isoformat()==scope['day'],'DATE')
-    need(len(scope['strategy_sha'])==64,'STRATEGY_SHA')
+    need(len(scope['strategy_sha'])==64 and all(x in '0123456789abcdef' for x in scope['strategy_sha']),'STRATEGY_SHA')
 
 def head(c,scope):
     r=c.execute('SELECT seq,sha FROM heads WHERE account=? AND strategy=?',(scope['account'],scope['strategy'])).fetchone()
@@ -124,13 +126,15 @@ def capacity(c):
     rows=c.execute('SELECT count(*),coalesce(sum(length(CAST(account AS BLOB))+length(CAST(strategy AS BLOB))+length(CAST(run AS BLOB))+length(CAST(day AS BLOB))+length(parent)+length(sha)+length(packed)+length(packed_result)+32),0) FROM records').fetchone()
     extra=c.execute('SELECT coalesce(sum(length(CAST(account AS BLOB))+length(CAST(run AS BLOB))+length(sha)+length(result_sha)+8),0) FROM receipts').fetchone()[0]
     extra+=c.execute('SELECT coalesce(sum(length(CAST(account AS BLOB))+length(CAST(strategy AS BLOB))+length(sha)+8),0) FROM heads').fetchone()[0]
+    gov=c.execute('SELECT count(*),coalesce(sum(length(CAST(source AS BLOB))+length(content_sha)+16),0) FROM governance').fetchone()
+    need(gov[0]<=256,'GOVERNANCE_CAPACITY');extra+=gov[1]
     need(rows[0]<=chain.MAX_NODES and rows[1]+extra<=MAX_STORED,'CAPACITY')
     return {'records':rows[0],'charged':rows[1]+extra}
 
-def validate_pair(scope,current,sources,previous=None):
+def validate_pair(scope,current,sources,previous=None,meter=None):
     doc,result=current
     expected={k:scope[v] for k,v in {'account_id':'account','strategy_id':'strategy','run_id':'run','fence':'fence','operation':'operation'}.items()}
-    need(type(doc) is dict and doc.get('scope')==expected and doc.get('input',{}).get('session_date')==scope['day'],'INPUT_SCOPE')
+    need(type(doc) is dict and equal(doc.get('scope'),expected) and doc.get('input',{}).get('session_date')==scope['day'],'INPUT_SCOPE')
     provenance=doc.get('provenance',{})
     need(provenance.get('live_enabled') is False and type(provenance.get('real_forward_days')) is int and provenance['real_forward_days']==0,'INPUT_MODE')
     observations=provenance.get('observation_references');need(type(observations) is list and observations,'OBSERVATIONS')
@@ -142,25 +146,26 @@ def validate_pair(scope,current,sources,previous=None):
     need(type(result) is dict and result.get('synthetic') is True and result.get('live_authorized') is False
          and type(result.get('effective_forward_days')) is int and result['effective_forward_days']==0
          and result.get('business_date')==scope['day'] and result.get('reconciliation',{}).get('status')=='EXACT','RESULT_MODE')
-    from apps.api.core import digest
-    need(result.get('state_sha256')==digest({k:v for k,v in result.items() if k!='state_sha256'}),'STATE_SHA')
+    state_raw=canonical({k:v for k,v in result.items() if k!='state_sha256'},'result',meter)
+    need(result.get('state_sha256')==(meter.digest(state_raw) if meter else sha(state_raw)),'STATE_SHA')
     for key,identifier in [('canonical_ledger','event_id'),('canonical_fills','fill_id')]:
         values=result.get(key);need(type(values) is list and all(type(v) is dict and type(v.get(identifier)) is str for v in values),'LEDGER')
         need(len({v[identifier] for v in values})==len(values),'DUPLICATE_LEDGER')
         if previous is not None:
             prior=previous[1][key];need(len(values)>=len(prior) and equal(prior,values[:len(prior)]),'LEDGER_PREFIX')
 
-def pack(scope,seq,parent,previous,current,sources):
-    scope_valid(scope);need(len(previous)==len(current)==2,'PAIR');validate_pair(scope,current,sources,None if previous[0] is MISSING else previous)
-    before=[None if x is MISSING else sha(canonical(x,k)) for x,k in zip(previous,('input','result'))]
-    raw=[canonical(x,k) for x,k in zip(current,('input','result'))]
-    document={'contract':CONTRACT,'scope':scope,'seq':seq,'parent':parent,'before':before,'after':[sha(x) for x in raw],
+def pack(scope,seq,parent,previous,current,sources,*,meter=None):
+    scope_valid(scope);meter=meter or Meter();need(type(seq) is int and 1<=seq<=chain.MAX_NODES and type(parent) is str and len(parent)==64 and all(x in '0123456789abcdef' for x in parent),'SEQUENCE')
+    need(len(previous)==len(current)==2,'PAIR');validate_pair(scope,current,sources,None if previous[0] is MISSING else previous,meter)
+    before=[None if x is MISSING else meter.digest(canonical(x,k,meter)) for x,k in zip(previous,('input','result'))]
+    raw=[canonical(x,k,meter) for x,k in zip(current,('input','result'))]
+    document={'contract':CONTRACT,'scope':scope,'seq':seq,'parent':parent,'before':before,'after':[meter.digest(x) for x in raw],
       'bytes':[len(x) for x in raw],'sources':sources,'patches':[delta(a,b) for a,b in zip(previous,current)],'synthetic':True,'real_days':0}
     metadata={k:v for k,v in document.items() if k!='patches'}
-    frames=[canonical({**metadata,'index':i,'patch':patch}) for i,patch in enumerate(document['patches'])]
+    frames=[canonical({**metadata,'index':i,'patch':patch},meter=meter) for i,patch in enumerate(document['patches'])]
     packed=[zlib.compress(raw,6) for raw in frames]
     need(all(0<len(raw)<=MAX_PACKET for raw in frames) and all(0<len(x)<=MAX_PACKET for x in packed),'FRAME_BOUNDS')
-    return sha(''.join(sha(raw) for raw in frames).encode()),len(frames[0]),packed[0],len(frames[1]),packed[1]
+    return meter.digest(''.join(meter.digest(raw) for raw in frames).encode()),len(frames[0]),packed[0],len(frames[1]),packed[1]
 
 def unpack(row,meter):
     frames=[];hashes=[];metadata=None;patches=[]
@@ -172,6 +177,7 @@ def unpack(row,meter):
         except zlib.error:raise Refusal('COMPRESSED') from None
         need(len(raw)==size and dec.eof and not dec.unused_data and not dec.unconsumed_tail,'STREAM')
         hashes.append(meter.digest(raw));doc=inputs.decode(raw)
+        meter.charge('canonical_rebuilt',len(raw))  # decode checks canonical equality internally
         need(type(doc) is dict and set(doc)=={'contract','scope','seq','parent','before','after','bytes','sources','index','patch','synthetic','real_days'}
              and type(doc['index']) is int and doc['index']==index,'FRAME')
         meta={k:v for k,v in doc.items() if k not in ('index','patch')}
@@ -181,6 +187,7 @@ def unpack(row,meter):
     doc={**metadata,'patches':patches}
     need(doc['contract']==CONTRACT and doc['synthetic'] is True and type(doc['real_days']) is int and doc['real_days']==0,'CONTRACT')
     scope_valid(doc['scope']);s=doc['scope']
+    need(type(doc['seq']) is int and 1<=doc['seq']<=chain.MAX_NODES and type(doc['parent']) is str and len(doc['parent'])==64,'SEQUENCE')
     need(tuple(row[k] for k in ('account','strategy','run','fence','day','seq','parent'))==(s['account'],s['strategy'],s['run'],s['fence'],s['day'],doc['seq'],doc['parent']),'ROW_BINDING')
     need(all(type(doc[k]) is list and len(doc[k])==2 for k in ('before','after','bytes','patches')),'PAIR')
     return doc
@@ -199,9 +206,9 @@ def replay(c,scope,expected_head,*,meter=None):
         raw=[]
         for obj,k,n in zip(restored,('input','result'),doc['bytes']):
             need(type(n) is int and 0<n<=(inputs.MAX_BYTES if k=='input' else segments.MAX_BYTES),'REBUILD_SIZE')
-            encoded=canonical(obj,k);meter.charge('canonical_rebuilt',len(encoded));need(len(encoded)==n,'REBUILD_SIZE');raw.append(encoded)
+            encoded=canonical(obj,k,meter);need(len(encoded)==n,'REBUILD_SIZE');raw.append(encoded)
         hashes=[meter.digest(x) for x in raw];need(hashes==doc['after'],'REBUILD_SHA')
-        validate_pair(s,restored,doc['sources'],None if previous[0] is MISSING else previous)
+        validate_pair(s,restored,doc['sources'],None if previous[0] is MISSING else previous,meter)
         receipt=c.execute('SELECT sha,result_sha FROM receipts WHERE account=? AND run=? AND fence=?',(s['account'],s['run'],s['fence'])).fetchone();meter.charge('stored_read',128);meter.charge('references',1)
         need(receipt is not None and tuple(receipt)==(row['sha'],hashes[1]),'RECEIPT')
         previous=restored;parent=row['sha'];day=s['day'];yield doc,restored,raw
@@ -225,19 +232,20 @@ def append(c,scope,expected_head,current,sources,*,fault=None):
         source_check(c,sources,meter)
         if existing:
             # Lost response only: exact latest attempted pair/scope, no stale replay.
-            need(prior is not None and prior[0]['scope']==scope and prior[0]['sources']==sources and all(canonical(a,k)==canonical(b,k) for a,b,k in zip(prior[1],current,('input','result'))),'DUPLICATE_CONFLICT')
-            need(expected_head==(actual[0]-1,existing['parent']),'DUPLICATE_PARENT');return {'duplicate':True,'head':actual}
+            need(prior is not None and prior[0]['scope']==scope and prior[0]['sources']==sources and all(canonical(a,k,meter)==canonical(b,k,meter) for a,b,k in zip(prior[1],current,('input','result'))),'DUPLICATE_CONFLICT')
+            need(expected_head==(actual[0]-1,existing['parent']),'DUPLICATE_PARENT');meter.charge('stored_read',0);return {'duplicate':True,'head':actual}
         need(actual==expected_head,'STALE_HEAD');need(prior is None or scope['day']>prior[0]['scope']['day'],'DAY_ORDER')
         previous=(MISSING,MISSING) if prior is None else prior[1]
-        key,size,packed,size_result,packed_result=pack(scope,actual[0]+1,actual[1],previous,current,sources)
+        key,size,packed,size_result,packed_result=pack(scope,actual[0]+1,actual[1],previous,current,sources,meter=meter)
         c.execute('INSERT INTO records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(actual[0]+1,scope['account'],scope['strategy'],scope['run'],scope['fence'],scope['day'],actual[1],key,size,packed,size_result,packed_result))
         if fault:fault('after_record')  # isolated injection; never a production callback
-        result_sha=sha(canonical(current[1],'result'))
+        result_sha=meter.digest(canonical(current[1],'result',meter))
         c.execute('INSERT INTO receipts VALUES(?,?,?,?,?)',(scope['account'],scope['run'],scope['fence'],key,result_sha))
         c.execute('INSERT INTO heads VALUES(?,?,?,?) ON CONFLICT(account,strategy) DO UPDATE SET seq=excluded.seq,sha=excluded.sha',(scope['account'],scope['strategy'],actual[0]+1,key))
         capacity(c)
-        # Publication must remain fully readable before committing. Fresh budget
-        # covers a second entire audit, never splits one ancestry traversal.
-        audit(c,scope,(actual[0]+1,key))
+        # One cumulative operation budget includes both full traversals and pack.
+        # Refuse rather than hide repeated reconstruction or reset its deadline.
+        audit(c,scope,(actual[0]+1,key),meter=meter)
         if fault:fault('before_commit')
+        meter.charge('stored_read',0)
         return {'duplicate':False,'head':(actual[0]+1,key)}
