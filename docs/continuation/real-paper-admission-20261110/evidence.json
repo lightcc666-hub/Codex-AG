@@ -1,0 +1,186 @@
+{
+  "schema": "real-paper-admission-stage-evidence-v1",
+  "base_commit": "ff3a0e8491e6ac62158652cc86c4ffc215bb1e59",
+  "branch": "continuation/real-paper-admission-20261110",
+  "code_version_binding": "Tests ran before documentation-only completion and local commit; exact final code/test bytes are bound below and rechecked after commit. See external final-delivery.json for exact commit.",
+  "tested_files_sha256": {
+    "apps/api/main.py": "d6a68d9648e0cd647e2bfca7ec9d820e2369349a58988633e13f321730eca9bf",
+    "apps/api/paper_real_admission.py": "f536753b2fe8d836aeb066241bd29c74c92b769b1ab2bde5f251819ecba0a850",
+    "tests/test_paper_real_admission.py": "af03c496834c2b463ef981b3930e0fd1ca3c686a3a155b09f38e3f219d86f69b"
+  },
+  "environment": {
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "python": "Python 3.12.14",
+    "browser_used": false,
+    "windows_native": false,
+    "network_used": false
+  },
+  "tests": [
+    {
+      "label": "admission-r1",
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-real-paper-admission-aqgz8g2q/admission-r1-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-real-paper-admission-aqgz8g2q/monitor.py",
+        "admission-r1",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-real-paper-admission-aqgz8g2q/admission-r1-cases"
+      ],
+      "result": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 46.298001257000124,
+        "workspace_min_free": 1146372096,
+        "memory_min_headroom": 16199405568,
+        "global_tmp_growth_peak": 45142016
+      },
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0,
+      "pytest_seconds": 44.23,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "output": "/workspace/cont54-runs/real-paper-admission-20261110/admission-r1/output.log",
+      "output_sha256": "a18d5e4dd4fb2f67dd08f9718c709ace4a072754b0039343c9d6a5a6df2ed8b3"
+    },
+    {
+      "label": "compatibility",
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_virtual.py::test_cross_day_partial_minimum_fee_tplus_costs_and_stable_prefix",
+        "tests/test_paper_virtual.py::test_same_day_concurrency_duplicate_conflict_and_withdrawal",
+        "tests/test_paper_virtual.py::test_isolated_network_unavailable_does_not_send_any_order",
+        "tests/test_paper_license_review.py::test_bound_findings_scope_and_role_never_authorize",
+        "tests/test_paper_daily.py::test_daily_api_receipts_quality_permissions_and_durable_duplicates",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-real-paper-admission-aqgz8g2q/compatibility-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-real-paper-admission-aqgz8g2q/monitor.py",
+        "compatibility",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_virtual.py::test_cross_day_partial_minimum_fee_tplus_costs_and_stable_prefix",
+        "tests/test_paper_virtual.py::test_same_day_concurrency_duplicate_conflict_and_withdrawal",
+        "tests/test_paper_virtual.py::test_isolated_network_unavailable_does_not_send_any_order",
+        "tests/test_paper_license_review.py::test_bound_findings_scope_and_role_never_authorize",
+        "tests/test_paper_daily.py::test_daily_api_receipts_quality_permissions_and_durable_duplicates",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-real-paper-admission-aqgz8g2q/compatibility-cases"
+      ],
+      "result": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 12.646927149000021,
+        "workspace_min_free": 1146351616,
+        "memory_min_headroom": 16324096000,
+        "global_tmp_growth_peak": 56750080
+      },
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "pytest_seconds": 10.65,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "output": "/workspace/cont54-runs/real-paper-admission-20261110/compatibility/output.log",
+      "output_sha256": "bf68d15ae5ed6dfd2e9307551c7a2553d8533df674404cd8fdd4e41e27903c40"
+    }
+  ],
+  "independent_review": {
+    "reviewer": "/root/review_action_pit",
+    "scope": "Read-only production, test and final log review; did not author production or tests, run tests, open databases, or modify files",
+    "conclusion": "PASS for eligibility and pre-creation rejection stage; not successful real-material ledger/admission/recovery",
+    "initial_findings_fixed_before_test": [
+      "Missing unique effective per-symbol/day rule coverage and rule declared available_at check",
+      "Implicit epoch/datetime coercion into business dates"
+    ],
+    "final_findings": "No new blocking issue in delivered bounded stage; actual trusted review, reference authority and real-material engine/ledger remain blocked"
+  },
+  "unchanged_guard_and_unrelated_file_hashes": {
+    "apps/api/paper_virtual.py": "85fcd6396b1e691654894a3fb31dcbc9532f0510f7e4377084bb31157cf7a221",
+    "apps/api/paper_forward.py": "49eb6afbaf63a34d362d95e0bd829937cd1b3cc862ff505a5cbb724bba673b65",
+    "apps/api/paper_daily.py": "3b5269c059474df0f4d23224cac9d3f8537c9c459b87b475806f8014eef46e40",
+    "apps/api/paper_license_review.py": "e3044618b5824d691637d248ecd00c28c5a1701c700872ca76fbe3c32879eed9",
+    "apps/api/portfolio_engine.py": "cbd6c5382d318430dbc3fa66b1b6ab6cf00df5b6d56d22775445e402ca42e78e",
+    "apps/api/ledger.py": "c3a3292610f364fb910de8113c8272f155da7034e7e09a29e5b0006fbe9ccf3b",
+    "apps/api/core.py": "80a75c5916ecf23dbc95ae1272b90e3914ce80443f30b3c697395586663309f3",
+    "apps/api/security.py": "33d66a69fb6766ded8b0ac2a9911a61ea9b7a20ce77679b7dd370ff66237e85d",
+    "apps/web/dist/index.html": "66082466a2901155dc21db374d28820fafe0d97eb44d033c3c99e9997156a7ed",
+    "apps/api/h_share_import_preview.py": "75ef6ff9e230d4080de2a13e81a11d53b471ced3dfb0a7b92beca17ef81722f3",
+    "tests/test_h_share_import_preview.py": "036874b323df21580a1f635efe65300d8d34b6af14b011372eb8ebbea257656d"
+  },
+  "truth_boundary": {
+    "real_source_validated": false,
+    "real_observation_days": 0,
+    "live_enabled": false,
+    "broker_order_interface_added": false,
+    "real_paper_admission": "BLOCKED",
+    "successful_ledger_or_recovery_validated": false,
+    "business_rows_created_by_readiness_or_denied_session": 0,
+    "post_transport_idempotency_and_audit_may_write": true
+  },
+  "unrun": [
+    "Full backend suite",
+    "Frontend tests/build (frontend untouched)",
+    "Native Windows and browser",
+    "Actual supplier data, provider permission and trusted review",
+    "Successful real-material paper ledger commit/recovery",
+    "Malicious local DB rewrite/rollback resistance"
+  ],
+  "remaining_blockers": [
+    "Trusted local-purpose source/license review authority and revocable evidence contract are not implemented",
+    "Reference/rule/calendar/security-state/company-action authority cannot be inferred from declarations",
+    "Real-material engine and existing virtual ledger fee/transaction contract are not connected; old synthetic guards preserved"
+  ],
+  "resource_baseline": {
+    "source_commit": "ff3a0e8491e6ac62158652cc86c4ffc215bb1e59",
+    "workspace_free": 1146454016,
+    "tmp_free": 9241235456,
+    "workspace_floor": 1073741824,
+    "workspace_growth_limit": 8388608,
+    "temp_free_floor": 1073741824,
+    "temp_growth_limit": 268435456,
+    "memory_headroom_floor": 2147483648,
+    "memory_stop_margin": 134217728,
+    "max_seconds": 300,
+    "tmp_root": "/tmp/ag-real-paper-admission-aqgz8g2q",
+    "evidence": "/workspace/cont54-runs/real-paper-admission-20261110"
+  },
+  "resource_snapshot": {
+    "utc": "2026-11-10T01:24:31Z",
+    "workspace_free": 1146343424,
+    "tmp_free": 9184587776,
+    "memory_max": 17179869184,
+    "memory_current": 723406848,
+    "memory_headroom": 16456462336,
+    "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+  },
+  "evidence_dir": "/workspace/cont54-runs/real-paper-admission-20261110"
+}
