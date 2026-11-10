@@ -37,6 +37,11 @@ def setup(client, monkeypatch, *, synthetic=True, suspension=False, rule_end='20
         row.update(amount=str(int(float(row['close']))*row['volume']),price_type='raw')
     monkeypatch.setattr(paging,'now',lambda:'2025-01-06T18:01:00+08:00')
     monkeypatch.setattr(paper,'clock',lambda:'2025-01-06T18:01:00+08:00')
+    # All self-authored input registrations belong to this test clock, too.
+    # Do not turn a 2026 real registration into purported 2025 PIT evidence.
+    from apps.api import reference_data, portfolio_research
+    monkeypatch.setattr(reference_data,'now',lambda:'2025-01-06T18:01:00+08:00')
+    monkeypatch.setattr(portfolio_research,'now',lambda:'2025-01-06T18:01:00+08:00')
     ref=ok(post(client,'/data/reference-versions',reference))
     source=ok(post(client,'/data/source-versions',{'source_id':'paper-ledger-test','version':str(uuid.uuid4()),
         'mode':'SYNTHETIC_PAGED' if synthetic else 'MANUAL_FILE','source':'self-authored-no-provider',

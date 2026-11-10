@@ -100,6 +100,11 @@ def review_daily_materials(var, plan, request, checked_at):
             require(run['converter_sha256'] == raw_inputs.converter_hash(), 'CONVERTER_VERSION_CHANGED')
             normalized = raw_normalization.normalize_bytes(content, page['format'],
                 raw_normalization.Units.model_validate(source['spec']['units']), receipt['received_at'])
+            # Preserve evidence of explicit semantics before DailyBar fills defaults.
+            # The same bounded, already verified raw bytes are used; never infer
+            # company-action coverage or trading status from a parser default.
+            explicit_fields = sorted(set.intersection(*(set(r) for r in
+                raw_normalization.read_rows(content, page['format']))))
             encoded = json.dumps(normalized, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
             require(len(normalized) == receipt['accepted_rows'] == page['declared_rows']
                 and digest(encoded) == receipt['normalized_blob_sha256']
@@ -107,7 +112,8 @@ def review_daily_materials(var, plan, request, checked_at):
             require(data.aware(receipt['received_at']) <= observed, 'PAPER_RECEIPT_IN_FUTURE')
             result['receipts'].append({'sequence': i, 'raw_file_id': raw['id'], 'raw_sha256': raw['raw_sha256'],
                 'receipt_sha256': digest(receipt), 'received_at': receipt['received_at'],
-                'normalized_blob_sha256': receipt['normalized_blob_sha256'], 'rows': len(normalized)})
+                'normalized_blob_sha256': receipt['normalized_blob_sha256'], 'rows': len(normalized),
+                'explicit_fields': explicit_fields})
             rows.extend(normalized)
         if complete:
             require(paging.collect_receipts(var, run) == retained, 'PAGE_INTEGRITY')

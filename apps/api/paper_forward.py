@@ -197,7 +197,8 @@ def resolve(var, spec):
         'rules_sha256': rules['content_sha256'], 'receipts_sha256': digest(receipts),
         'engine_code_sha256': engine_identity()}
     return {'source': source, 'state': state, 'meta': meta, 'reference': ref,
-            'rules': rules['content'], 'rows': rows, 'receipts': receipts, 'bindings': bindings}
+            'rules': rules['content'], 'rules_received_at': rules['created_at'],
+            'rows': rows, 'receipts': receipts, 'bindings': bindings}
 
 
 def engine_identity():

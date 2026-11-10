@@ -55,7 +55,7 @@ def identity():
     return digest({name: digest(Path(__file__).with_name(name).read_bytes()) for name in (
         'paper_virtual.py', 'paper_daily.py', 'paper_forward.py', 'portfolio_engine.py',
         'portfolio_actions.py', 'core.py', 'reference_data.py', 'raw_normalization.py', 'data_continuity.py',
-        'paper_ledger_commit.py')})
+        'paper_ledger_commit.py', 'paper_engine_input.py')})
 
 
 def get(c, identifier):
@@ -224,6 +224,18 @@ def bind_report_timing(report, target, reviewed, clocks):
 
 
 def compute(session, plan, reviewed, records, observed_at):
+    from . import paper_engine_input as inputs
+    frozen = inputs.freeze(session, plan, reviewed, records, observed_at)
+    # Compute from the very bytes bound to DAY, never from the caller's mutable
+    # originals after hashing. The old engine remains strictly synthetic-only.
+    return {**_compute(**inputs.decode(frozen)), 'engine_input_binding': inputs.binding(frozen)}
+
+
+def _compute(session, plan, reviewed, records, observed_at):
+    require(all(m['source']['spec']['synthetic'] is True and m['reference']['synthetic'] is True
+                and m['source']['spec']['license'] == 'synthetic-engineering-only'
+                and m['rules'].get('provenance') == 'SYNTHETIC_ASSUMPTION' for m, _ in reviewed),
+            'PAPER_VIRTUAL_SYNTHETIC_ONLY', '真实材料不得进入此合成虚拟账本', 403)
     spec = plan['content']['spec']; configuration = session['content']; sid = session['id']
     rows = [r for _, values in reviewed for r in values]
     rows = [dict(r, available_at=max(aware(r['available_at']), aware(r['ingested_at'])).isoformat()) for r in rows]

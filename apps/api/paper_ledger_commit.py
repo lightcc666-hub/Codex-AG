@@ -144,6 +144,7 @@ are re-resolved under the outer admission coordinator before storing one DAY.
     require(current_plan == plan and current_session == session
             and [r['id'] for r in current] == [r['id'] for r in records], 'PAPER_VIRTUAL_HEAD_CONFLICT')
     require(content['plan_id'] == plan['id'] and content['session_id'] == session['id']
+            and content['observed_at'] == checked_at
             and content['previous_id'] == (current[-1]['id'] if current else None)
             and len(current) < len(session['content']['sessions'])
             and content['business_date'] == session['content']['sessions'][len(current)]
@@ -153,5 +154,8 @@ are re-resolved under the outer admission coordinator before storing one DAY.
     require(virtual.identity() == session['content']['code_sha256'] == content['code_sha256']
             and virtual.proof(reviewed) == evidence and content['material_proof'] == evidence[-1],
             'PAPER_VIRTUAL_MATERIAL_CHANGED')
+    from . import paper_engine_input as inputs
+    frozen = inputs.freeze(current_session, current_plan, reviewed, current, checked_at)
+    require(content.get('engine_input_binding') == inputs.binding(frozen), 'PAPER_ENGINE_INPUT_COMMIT_CHANGED')
     contract = build_contract(current_session, current_plan, current, reviewed, content)
     return virtual.store(c, 'DAY', {**content, 'ledger_contract': contract})
