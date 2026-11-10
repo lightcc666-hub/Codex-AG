@@ -14,7 +14,7 @@ from fastapi import APIRouter, Request
 
 from . import paper_forward as paper
 from .admission import coordinated_mutation
-from .core import database, digest
+from .core import database, digest, after_commit
 from .paper_daily import review_daily_materials
 from .portfolio_engine import build_target, simulate_target, cents, money, aware, TZ, _context
 
@@ -54,7 +54,8 @@ def init_db(var):
 def identity():
     return digest({name: digest(Path(__file__).with_name(name).read_bytes()) for name in (
         'paper_virtual.py', 'paper_daily.py', 'paper_forward.py', 'portfolio_engine.py',
-        'portfolio_actions.py', 'core.py', 'reference_data.py', 'raw_normalization.py', 'data_continuity.py')})
+        'portfolio_actions.py', 'core.py', 'reference_data.py', 'raw_normalization.py', 'data_continuity.py',
+        'paper_ledger_commit.py')})
 
 
 def get(c, identifier):
@@ -321,14 +322,11 @@ def advance(plan_id: str, session_id: str, body: DayInput, request: Request):
     content = {'plan_id':plan_id,'session_id':session_id,'business_date':submitted['business_date'],
         'previous_id':submitted['expected_previous_id'],'request':submitted,'observed_at':checked_at,
         'material_proof':evidence[-1], 'code_sha256':identity(), **computed, **LIMITS}
+    from .paper_ledger_commit import append_day
     with database(var) as c:
-        _, current = history(c, plan_id, session_id)
-        require([r['id'] for r in current] == [r['id'] for r in records], 'PAPER_VIRTUAL_HEAD_CONFLICT')
-        require(identity() == session['content']['code_sha256'] and proof(material_prefix(var, plan, requests, checked_at)) == evidence,
-                'PAPER_VIRTUAL_MATERIAL_CHANGED')
-        result = store(c, 'DAY', content)
+        result = append_day(c, var, plan, session, records, requests, evidence, content, checked_at)
         _fault('before_commit')
-    _fault('after_commit')
+        after_commit(var, lambda: _fault('after_commit'))
     return {**result, **LIMITS}
 
 
