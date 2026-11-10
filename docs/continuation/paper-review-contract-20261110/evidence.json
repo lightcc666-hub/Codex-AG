@@ -1,0 +1,395 @@
+{
+  "schema": "paper-review-contract-evidence-v1",
+  "base_commit": "bf93882aeb508b14d8d325963132c5c5bb2eefba",
+  "version_binding": "Final contract-r2 tests use tested-inputs-r2 hashes; compatibility-r1 production files are byte-identical to these. Only new contract test timezone comparison changed after r1. Final commit exact hash is in external final-delivery.json.",
+  "tested_files_sha256": {
+    "apps/api/paper_real_admission.py": "4b706b89c0a6241e7bf51a827473901f205725d2c4aed0c56803d1e8e5c4a363",
+    "apps/api/paper_review_contract.py": "9f1b0cbee3694f1ad80d69bbbdd94b3a86ed97eef0aeafff5c6f51f9630d2166",
+    "tests/test_paper_review_contract.py": "007ff4ccc39aae6e017269ce9e42b437c905b326ff9476c6e40d428b300fdcbc"
+  },
+  "compatibility_production_hashes_equal_r1": true,
+  "preserved_files_sha256": {
+    "apps/api/paper_virtual.py": "8fa7f02f205d259a82313580ed80416b83edb3cbe70a4fa546dc85316ebd34e9",
+    "apps/api/paper_ledger_commit.py": "e8cf6e890495bcb6669031a523b72f8737803abdfac92b88cdff4378a0b1604a",
+    "apps/api/portfolio_engine.py": "cbd6c5382d318430dbc3fa66b1b6ab6cf00df5b6d56d22775445e402ca42e78e",
+    "apps/api/ledger.py": "c3a3292610f364fb910de8113c8272f155da7034e7e09a29e5b0006fbe9ccf3b",
+    "apps/api/paper_license_review.py": "e3044618b5824d691637d248ecd00c28c5a1701c700872ca76fbe3c32879eed9",
+    "apps/api/paper_daily.py": "3b5269c059474df0f4d23224cac9d3f8537c9c459b87b475806f8014eef46e40",
+    "apps/api/paper_forward.py": "49eb6afbaf63a34d362d95e0bd829937cd1b3cc862ff505a5cbb724bba673b65",
+    "apps/api/security.py": "33d66a69fb6766ded8b0ac2a9911a61ea9b7a20ce77679b7dd370ff66237e85d",
+    "apps/api/core.py": "80a75c5916ecf23dbc95ae1272b90e3914ce80443f30b3c697395586663309f3",
+    "apps/web/dist/index.html": "66082466a2901155dc21db374d28820fafe0d97eb44d033c3c99e9997156a7ed",
+    "apps/api/h_share_import_preview.py": "75ef6ff9e230d4080de2a13e81a11d53b471ced3dfb0a7b92beca17ef81722f3",
+    "tests/test_h_share_import_preview.py": "036874b323df21580a1f635efe65300d8d34b6af14b011372eb8ebbea257656d"
+  },
+  "environment": {
+    "platform": "Linux-6.18.57-x86_64-with-glibc2.41",
+    "python": "Python 3.12.14",
+    "network_used": false,
+    "browser_used": false,
+    "native_windows": false
+  },
+  "tests": [
+    {
+      "label": "api-smoke",
+      "final_accepted_group": false,
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py::test_engineering_pass_stable_get_never_writes_or_authorizes",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/api-smoke-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-paper-review-contract-w9ad308u/monitor.py",
+        "api-smoke",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py::test_engineering_pass_stable_get_never_writes_or_authorizes",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/api-smoke-cases"
+      ],
+      "result": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 4.417455066000002,
+        "workspace_min_free": 1145868288,
+        "memory_min_headroom": 16267571200,
+        "global_tmp_growth_peak": 3543040
+      },
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "pytest_seconds": 2.31,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "log_path": "/workspace/cont54-runs/paper-review-contract-20261110/api-smoke/output.log",
+      "log_sha256": "537876700c370875a3e4200af6d70e12ce8921922f948afa62b960c6a7b0eb49"
+    },
+    {
+      "label": "contract-r1",
+      "final_accepted_group": false,
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_review_contract.py",
+        "-q",
+        "-s",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/contract-r1-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-paper-review-contract-w9ad308u/monitor.py",
+        "contract-r1",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_review_contract.py",
+        "-q",
+        "-s",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/contract-r1-cases"
+      ],
+      "result": {
+        "exit_code": 1,
+        "stop": null,
+        "seconds": 10.354604698000003,
+        "workspace_min_free": 1145806848,
+        "memory_min_headroom": 16068173824,
+        "global_tmp_growth_peak": 22081536
+      },
+      "passed": 22,
+      "failed": 1,
+      "skipped": 0,
+      "pytest_seconds": 7.97,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "log_path": "/workspace/cont54-runs/paper-review-contract-20261110/contract-r1/output.log",
+      "log_sha256": "c652e88cd5c2d8e6d3bc520fc36199b3e687e559f0c638fa17b9e359690f9454"
+    },
+    {
+      "label": "contract-r2",
+      "final_accepted_group": true,
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_review_contract.py",
+        "-q",
+        "-s",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/contract-r2-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-paper-review-contract-w9ad308u/monitor.py",
+        "contract-r2",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_review_contract.py",
+        "-q",
+        "-s",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/contract-r2-cases"
+      ],
+      "result": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 10.539032691000102,
+        "workspace_min_free": 1145761792,
+        "memory_min_headroom": 16187215872,
+        "global_tmp_growth_peak": 68190208
+      },
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0,
+      "pytest_seconds": 8.42,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "log_path": "/workspace/cont54-runs/paper-review-contract-20261110/contract-r2/output.log",
+      "log_sha256": "c3e0650105e5a1adfb6d33150d7cbffc8011133ccfa31c601c66185c8722a9e0"
+    },
+    {
+      "label": "compatibility-r1",
+      "final_accepted_group": true,
+      "cwd": "/workspace/Codex-AG-action-pit",
+      "command": [
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py",
+        "tests/test_paper_ledger_commit.py::test_process_exit_on_actual_fill_day_has_no_partial_or_double_charge",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/compatibility-r1-cases"
+      ],
+      "monitor_command": [
+        "python",
+        "/tmp/ag-paper-review-contract-w9ad308u/monitor.py",
+        "compatibility-r1",
+        ".venv/bin/python",
+        "-m",
+        "pytest",
+        "tests/test_paper_real_admission.py",
+        "tests/test_paper_ledger_commit.py::test_process_exit_on_actual_fill_day_has_no_partial_or_double_charge",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--basetemp=/tmp/ag-paper-review-contract-w9ad308u/compatibility-r1-cases"
+      ],
+      "result": {
+        "exit_code": 0,
+        "stop": null,
+        "seconds": 64.78278568600035,
+        "workspace_min_free": 1145786368,
+        "memory_min_headroom": 16042586112,
+        "global_tmp_growth_peak": 60538880
+      },
+      "passed": 25,
+      "failed": 0,
+      "skipped": 0,
+      "pytest_seconds": 62.55,
+      "warnings": [
+        "Existing Starlette TestClient anyio.abc.BlockingPortal alias deprecation"
+      ],
+      "log_path": "/workspace/cont54-runs/paper-review-contract-20261110/compatibility-r1/output.log",
+      "log_sha256": "493b150e6f5bb872fdb9cce2818247e07deb3b0f4450ce33e3e8dc7ec55b2685"
+    }
+  ],
+  "final_test_count": {
+    "new_contract": 23,
+    "compatibility_and_success_interruptions": 25,
+    "total": 48,
+    "failed": 0,
+    "skipped": 0
+  },
+  "initial_failure": {
+    "run": "contract-r1",
+    "passed": 22,
+    "failed": 1,
+    "cause": "Test compared 2025-01-07T07:06:00+00:00 with 2025-01-07T15:06:00+08:00 as literal strings; they represent the same instant",
+    "fix": "Compare datetime.fromisoformat values for both market timestamps; also require exact equality with the actual server temporal check value. No production change and no relaxed trust/time rule.",
+    "original_evidence_retained": true
+  },
+  "fee_identity": {
+    "broker_policy_verified": false,
+    "label": "synthetic_fee_identity",
+    "symbols": [
+      {
+        "days": [
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-07",
+            "fill_quantity": 0
+          },
+          {
+            "commission_cny": "5.00",
+            "date": "2025-01-08",
+            "fill_quantity": 300
+          },
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-09",
+            "fill_quantity": 200
+          },
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-10",
+            "fill_quantity": 0
+          }
+        ],
+        "order_id": "pv_order_6cae5d00e672391c0fe01501",
+        "original_quantity": 500,
+        "symbol": "SH.600000"
+      },
+      {
+        "days": [
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-07",
+            "fill_quantity": 0
+          },
+          {
+            "commission_cny": "5.00",
+            "date": "2025-01-08",
+            "fill_quantity": 300
+          },
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-09",
+            "fill_quantity": 200
+          },
+          {
+            "commission_cny": "0.00",
+            "date": "2025-01-10",
+            "fill_quantity": 0
+          }
+        ],
+        "order_id": "pv_order_53a50dca1c9f370e7d4f6ea6",
+        "original_quantity": 500,
+        "symbol": "SZ.000001"
+      }
+    ]
+  },
+  "fee_model_fact": {
+    "engine_contract": "CUMULATIVE_LOGICAL_ORDER",
+    "original_quantity_per_symbol": 500,
+    "fill_quantities": [
+      300,
+      200
+    ],
+    "assumed_buy_commission_rate": "0.0003",
+    "assumed_minimum_cny": "5.00",
+    "buy_stamp_and_transfer": "0.00",
+    "per_symbol_incremental_commission_cny": [
+      "5.00",
+      "0.00"
+    ],
+    "two_securities_cumulative_cny": "10.00",
+    "two_independent_logical_orders_fee_cny": [
+      "5.00",
+      "5.00"
+    ],
+    "broker_fee_policy_verified": false,
+    "fee_implementation_changed": false
+  },
+  "independent_review": {
+    "reviewer": "/root/review_action_pit",
+    "conclusion": "ACCEPT bounded internal consistency contract, existing readiness integration and rejection path; no remaining must-fix blocker for this scope",
+    "independence": "Did not implement production or tests, execute tests, edit files or open databases",
+    "read_logs": [
+      "contract-r2/output.log",
+      "contract-r2/result.json",
+      "compatibility-r1/output.log",
+      "compatibility-r1/result.json"
+    ],
+    "confirmed": [
+      "23 + 25 tests pass without resource stop",
+      "Timezone assertion corrected to equivalent instant plus exact actual temporal value, without weaker evidence binding",
+      "Fee stdout confirms same 500-share logical order across 300 and 200 fills, charged 5 then 0 only under the synthetic contract"
+    ],
+    "static_findings_closed": [
+      "Decision validity must fit registered source expiry and original material-review interval",
+      "Enforce strict model input types"
+    ],
+    "limitations": [
+      "No trusted issuer/authority/permission has been established",
+      "MATCH_UNAUTHENTICATED is never authorization",
+      "No real-material calculation or real-data ledger success path opened"
+    ]
+  },
+  "truth": {
+    "review_consistency_interface_implemented": true,
+    "production_review_adapter": "UNAVAILABLE",
+    "production_real_admission": "BLOCKED",
+    "trusted_issuer_or_policy_created": false,
+    "test_decision_only_in_test_assembly": true,
+    "new_credential_key_or_environment_approval_switch": false,
+    "real_material_computation_connected": false,
+    "existing_synthetic_ledger_success_revalidated": true,
+    "new_ledger_created": false,
+    "real_source_validated": false,
+    "real_observation_days": 0,
+    "live_enabled": false,
+    "broker_order_interface_added": false
+  },
+  "unrun": [
+    "Full backend regression",
+    "Frontend tests/build (frontend untouched)",
+    "Windows native and browser",
+    "Actual provider/broker permission and market-data sample acceptance",
+    "Trusted review issuer verification",
+    "Real-material engine/ledger success"
+  ],
+  "remaining_code_gates": [
+    "paper_virtual.synthetic_materials",
+    "portfolio_engine._context and build_target",
+    "paper_ledger_commit.build_contract/append_day",
+    "paper_real_admission.create_session final unconditional denial"
+  ],
+  "next_required_input": "Concrete source/use permission evidence, an explicitly responsible review subject and policy, and a verifiable current revocation channel; a web login or self-declared verified flag is insufficient. A real-material calculation adapter remains a separate later code dependency.",
+  "budget": {
+    "source_commit": "bf93882aeb508b14d8d325963132c5c5bb2eefba",
+    "workspace_free": 1145913344,
+    "tmp_free": 9110503424,
+    "workspace_floor": 1073741824,
+    "workspace_growth_limit": 8388608,
+    "temp_free_floor": 1073741824,
+    "temp_growth_limit": 268435456,
+    "memory_headroom_floor": 2147483648,
+    "memory_stop_margin": 134217728,
+    "max_seconds": 300,
+    "tmp_root": "/tmp/ag-paper-review-contract-w9ad308u",
+    "evidence": "/workspace/cont54-runs/paper-review-contract-20261110"
+  },
+  "resource_snapshot": {
+    "utc": "2026-11-10T02:22:57Z",
+    "workspace_free_bytes": 1145749504,
+    "tmp_free_bytes": 9042313216,
+    "memory_max_bytes": 17179869184,
+    "memory_current_bytes": 870350848,
+    "memory_headroom_bytes": 16309518336,
+    "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n"
+  }
+}

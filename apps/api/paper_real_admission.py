@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import Field, ValidationError, field_validator
 
 from . import data, data_continuity as paging, paper_daily, paper_forward as paper
-from . import paper_license_review as licensing, raw_inputs, raw_normalization
+from . import paper_license_review as licensing, raw_inputs, raw_normalization, paper_review_contract as review_contract
 from .admission import coordinated_mutation
 from .core import database, digest
 from .portfolio_research import read_object
@@ -69,7 +69,7 @@ def temporal_checks(stamps, cutoff, checked_at, business_date):
 
 
 def identity():
-    names = ['paper_real_admission.py', 'paper_license_review.py', 'raw_preview.py', 'portfolio_research.py']
+    names = ['paper_real_admission.py', 'paper_license_review.py', 'raw_preview.py', 'portfolio_research.py', 'paper_review_contract.py']
     return digest({'preparation_engine': paper.engine_identity(),
                    'admission_code': {n: digest(Path(__file__).with_name(n).read_bytes()) for n in names}})
 
@@ -125,7 +125,7 @@ def assess(var, plan, candidate, checked_at):
     try:
         source, state = paging.source_state(var, spec['source_version_id'])
         evidence['source'] = {'id': source['id'], 'sha256': digest(source), 'governance': state,
-                              'license_packet': source.get('license_evidence_receipt')}
+                              'license_packet': source.get('license_evidence_receipt'), 'expires_at': source['spec']['expires_at']}
         stamps['SOURCE_REGISTERED'] = source['created_at']
         material_state = 'SYNTHETIC_TEST_MATERIAL' if source['spec']['synthetic'] else 'UNVERIFIED_NON_SYNTHETIC_DECLARATION'
         if source['spec']['synthetic']: issues.append('SYNTHETIC_MATERIAL_NOT_REAL')
@@ -142,6 +142,8 @@ def assess(var, plan, candidate, checked_at):
             evidence['review'] = {'id': record['id'], 'sha256': record['sha256'],
                                   'withdrawal_sha256': revoked['sha256'] if revoked else None,
                                   'bindings': record['content']['bindings'],
+                                  'valid_from': record['content']['request']['valid_from'],
+                                  'valid_until': record['content']['request']['valid_until'],
                                   'document_state': current['document_state'], 'issues': current['issues'],
                                   'authorization_status': 'UNVERIFIED', 'is_admission_token': False}
             request = record['content']['request']; stamps['REVIEW_RECORDED'] = record['content']['reviewed_at']
@@ -180,15 +182,17 @@ def assess(var, plan, candidate, checked_at):
         issues.append('ADMISSION_MATERIAL_INVALID')
     temporal = temporal_checks(stamps, cutoff, checked_at, day); issues.extend(temporal['issues'])
     issues = sorted(set(issues))
+    resolution = review_contract.resolve_current_review(
+        review_contract.server_snapshot(plan, candidate, evidence, temporal), checked_at)
     bindings = {'schema': 'real-paper-admission-review-v1', 'candidate': candidate,
                 'evidence': evidence, 'temporal': temporal, 'engineering_issues': issues,
-                'blockers': BLOCKERS, 'code_identity': identity()}
+                'review_resolution': resolution, 'blockers': BLOCKERS, 'code_identity': identity()}
     return {'schema': bindings['schema'], 'status': 'BLOCKED', 'checked_at': checked_at,
             'plan_id': plan['id'], 'candidate': candidate, 'material_classification': material_state,
             'engineering_checks': 'BLOCKED' if issues else 'PASS', 'engineering_issues': issues,
             'blockers': list(BLOCKERS), 'evidence': evidence, 'temporal': temporal,
             'readiness_sha256': digest(bindings), 'authorization_status': 'UNVERIFIED',
-            'trusted_review': {'status': 'UNKNOWN', 'issuer_configured': False, 'is_admission_token': False},
+            'trusted_review': resolution,
             'ledger': {'status': 'NOT_CONNECTED', 'account_environment': 'shadow', 'virtual_cash_only': True,
                        'existing_synthetic_guard_unchanged': True, 'broker_order_interface': False},
             'retry_semantics': 'SAME_KEY_MAY_REPLAY_HISTORICAL_DENIAL_GET_RECHECKS_CURRENT_FACTS',
