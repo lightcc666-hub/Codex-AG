@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { api, ApiError, items, TOKEN_KEY, useResource } from './api';
+import { api, ApiError, hasPendingWrite, items, TOKEN_KEY, useResource } from './api';
 import type { Row } from './api';
 import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Submit, useMutation } from './ui';
+import { RawPreview } from './RawPreview';
 
 type Pending = {path: string; body: Row};
 
@@ -11,7 +12,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
   const [raw,setRaw] = useState<Row | null>(null), [pending,setPending] = useState<Pending | null>(null), [error,setError] = useState('');
   const {busy,run} = useMutation();
   async function write(path: string, body: Row) {
-    try { const result = await api(path,'POST',body);setPending(null);return result; }
+    try { const result = await api(path,'POST',body,path === '/data/raw-files' ? {preservePendingWrite:true} : undefined);setPending(null);return result; }
     catch (err) {if (err instanceof ApiError && err.idempotencyKey) setPending({path,body});throw err;}
   }
   async function submit() {
@@ -24,6 +25,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
         original=result;setRaw(result);
       }
       if (!original) {
+        if (await hasPendingWrite('/data/raw-files')) throw new ApiError('已有原件上传结果尚未确认，请恢复原操作核对；禁止换正文或身份另建上传。',409,'PRIOR_RAW_UPLOAD_UNRESOLVED');
         if (!file) throw new Error('请选择原始 CSV 或 JSON 文件。');
         if (!format || !source || !license || !synthetic) throw new Error('请明确填写格式、来源、授权与数据性质。');
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -36,7 +38,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
       onCreated(result.dataset_id);return result;
     } catch (err) {setError(err instanceof Error ? err.message : '操作失败');throw err;}
   }
-  return <Panel title="原始文件与单位换算" subtitle="保留原始字节，再按明确声明的单位发布日线快照">
+  return <><RawPreview references={references} useDisabled={busy || Boolean(pending)} onUseOriginal={original => {if (busy || pending) return; setRaw(original);setFormat(original.format);setSource(original.source);setLicense(original.license);setSynthetic(String(original.synthetic));setError('');}}/><Panel title="原始文件与单位换算" subtitle="保留原始字节，再按明确声明的单位发布日线快照">
     <Info warning>此路径要求绑定参考版本，所有单位由你明确声明。换算通过不代表来源或历史时点已经过外部核验。</Info>
     <form onSubmit={e => {e.preventDefault();void run(submit,'原始文件已保留，单位换算快照已发布。');}}>
       <fieldset disabled={busy || Boolean(pending)}><legend>文件、来源与单位</legend>
@@ -65,7 +67,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
       <Submit busy={busy}>{pending ? '按原请求重试并查询结果' : raw ? '使用保留原文件重新换算' : '保存原文件并换算'}</Submit>
       {raw && !pending && <button type="button" disabled={busy} className="button secondary" onClick={() => {setRaw(null);setError('');}}>另行导入文件（保留已存原件）</button>}
     </form>
-  </Panel>;
+  </Panel></>;
 }
 
 export function NormalizationEvidence({lineage}: {lineage: Row | null | undefined}) {
