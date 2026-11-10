@@ -72,7 +72,7 @@ def init_storage(var_dir):
 
 class DailyBar(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    symbol: str = Field(pattern=r"^(?:SH\.(?:600|601|603|605)\d{3}|SZ\.(?:000|001|002|003)\d{3})$")
+    symbol: str = Field(pattern=r"^(?:SH\.(?:600|601|603|605)[0-9]{3}|SZ\.(?:000|001|002|003)[0-9]{3})$")
     date: date
     open: Decimal = Field(gt=0, max_digits=18, decimal_places=6)
     high: Decimal = Field(gt=0, max_digits=18, decimal_places=6)

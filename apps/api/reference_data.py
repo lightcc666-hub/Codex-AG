@@ -53,7 +53,7 @@ class StatusHistory(TimedInterval):
 class Instrument(StrictModel):
     instrument_id: str = Field(pattern=r'^ins_[A-Za-z0-9_-]{1,80}$')
     exchange: Literal['SH', 'SZ']
-    local_code: str = Field(pattern=r'^\d{6}$')
+    local_code: str = Field(pattern=r'^[0-9]{6}$')
     security_type: Literal['STOCK'] = 'STOCK'
     board: Literal['MAINBOARD'] = 'MAINBOARD'
     currency: Literal['CNY'] = 'CNY'
