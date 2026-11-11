@@ -42,6 +42,8 @@ BAOSTOCK_ERRORS = {
     'BAOSTOCK_CSV_NUMBER': '行情字段须为不超界的有限非负 ASCII 十进制数，保留字面精度，不补丢失小数',
     'BAOSTOCK_CSV_OHLC': 'OHLC 内部关系不符或含零价格；本窄格式不猜测停牌填充值',
     'BAOSTOCK_CSV_ACTIVITY': '成交量与成交额的零值声明冲突；不据此猜测停牌',
+    'BAOSTOCK_CSV_STATUS': 'tradestatus 与 isST 均须明确为字面0或1；空值或未知值不得默认补0',
+    'BAOSTOCK_CSV_SUSPENSION': '停牌声明须满足成交量和成交额均为0、OHLC相等；未核实前一交易日收盘价，不补价',
     'BAOSTOCK_CSV_EMPTY': 'CSV 没有数据行；空结果不代表已接收到行情',
     'BAOSTOCK_CSV_SYNTAX': 'CSV 引号或行结构无效；原件未被修改',
 }
@@ -130,10 +132,10 @@ def inspect(var, identifier, units, reference_id, format_profile='project-daily-
             result['provided_fields'] = sorted(projection['columns'])
             result['checks']['format'] = 'PASS'
             for code, message in (
-                ('BAOSTOCK_UNITS_UNVERIFIED', '未核实此原件的价格、成交量及成交额单位；不换算或生成标准行情'),
+                ('BAOSTOCK_UNITS_UNVERIFIED', '官方K线定义成交量为股、成交额为人民币元；尚未验证此原件的来源及单位遵循该定义，不换算或生成标准行情'),
                 ('BAOSTOCK_REQUEST_UNVERIFIED', 'CSV 不含可核验请求参数；字段或复权标记不证明实际查询频率、范围与完整性'),
                 ('BAOSTOCK_TIMING_UNVERIFIED', '只有本项目实际接收时间；业务日期不证明时区、事件时间或历史首次可用时间'),
-                ('BAOSTOCK_REFERENCE_UNVERIFIED', '交易日历、历史证券身份、状态/ST、涨跌停和公司行为依据仍缺；不把未知写成无事件'),
+                ('BAOSTOCK_REFERENCE_UNVERIFIED', '状态/ST枚举及停牌行内一致性已检查；交易日历、历史身份与状态真实性、前收盘、涨跌停和公司行为仍未核实'),
                 ('BAOSTOCK_DIAGNOSTIC_ONLY', '本格式仅诊断列与字面值；来源和用途仍未审核，不发布、不进入账本')):
                 issue(code, message)
             return result

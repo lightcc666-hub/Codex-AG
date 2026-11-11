@@ -37,6 +37,12 @@ def test_narrow_structure_keeps_spelling_order_and_unknown_facts():
     assert result['units'] is result['historical_available_at'] is result['timezone'] is None
     assert result['request_parameters'] is None and result['request_parameters_verified'] is False
     assert result['status_semantics_verified'] is result['calendar_coverage_verified'] is False
+    documented = result['documented_field_contract']
+    assert documented['volume_unit'] == 'shares' and documented['amount_unit'] == 'CNY'
+    assert documented['tradestatus'] == {'1': 'TRADING', '0': 'SUSPENDED'}
+    assert documented['isST'] == {'1': True, '0': False}
+    assert documented['null_status_default'] is None
+    assert result['previous_close_verified'] is False
 
 
 @pytest.mark.parametrize('field,value,code', [
@@ -81,11 +87,43 @@ def test_file_scope_rejects_without_partial_result(fault, code):
         candidate.inspect_csv(data)
 
 
-def test_zero_activity_unknown_status_never_become_suspension_or_none():
-    row = bar(); row.update(volume='0', amount='0', tradestatus='unknown', isST='unknown')
+@pytest.mark.parametrize('changes,code', [
+    ({'tradestatus': '2'}, 'BAOSTOCK_CSV_STATUS'),
+    ({'isST': 'unknown'}, 'BAOSTOCK_CSV_STATUS'),
+    ({'tradestatus': '0'}, 'BAOSTOCK_CSV_SUSPENSION'),
+    ({'tradestatus': '0', 'volume': '0', 'amount': '0'}, 'BAOSTOCK_CSV_SUSPENSION'),
+])
+def test_documented_state_rejects_contradiction(changes, code):
+    row = bar(); row.update(changes)
+    with pytest.raises(candidate.CandidateError, match='^' + code + '$'):
+        candidate.inspect_csv(encoded([bar('sh.600004'), row]))
+
+
+@pytest.mark.parametrize('field', ['tradestatus', 'isST'])
+def test_empty_status_has_no_documented_default(field):
+    row = bar(); row[field] = ''
+    with pytest.raises(candidate.CandidateError, match='BAOSTOCK_CSV_ROW_SHAPE'):
+        candidate.inspect_csv(encoded([row]))
+
+
+def test_documented_suspension_preserves_values_without_inventing_previous_close():
+    row = bar(); row.update(open='21.30000', high='21.30000', low='21.30000', close='21.30000',
+                            volume='0', amount='0.0000', tradestatus='0', isST='1')
     result = candidate.inspect_csv(encoded([row]))
     assert result['rows'][0]['raw_fields'] == row
     assert 'trade_status' not in result['rows'][0] and 'company_action' not in result['rows'][0]
+    assert result['calendar_coverage_verified'] is False
+
+
+def test_raw_precision_and_price_change_are_not_preclose_or_adjustment_inference():
+    previous = bar(); next_row = bar(day='2020-02-04')
+    next_row.update(open='17.123456', high='18.123456', low='17.000000', close='17.923456', amount='5.753429376e3')
+    result = candidate.inspect_csv(encoded([previous, next_row]))
+    assert result['rows'][1]['raw_fields'] == next_row
+    assert 'preclose' not in result['rows'][1]['raw_fields']
+    # preclose/turn are outside this profile, not silently ignored or generated.
+    with pytest.raises(candidate.CandidateError, match='BAOSTOCK_CSV_HEADER'):
+        candidate.inspect_csv(encoded([next_row], headers=list(candidate.FIELDS)+['preclose']))
 
 
 def test_seven_day_two_symbol_limit_not_claimed_as_calendar():
@@ -178,3 +216,24 @@ def test_profile_uses_existing_read_permissions_and_requires_csv(client, app):
     assert result['checks']['format'] == 'FAIL'
     assert result['issues'][0]['code'] == 'BAOSTOCK_CSV_FORMAT'
     assert 'source_projection' not in result and counts(app.state.var_dir) == before
+
+
+def test_api_distinguishes_documented_meanings_from_sample_authenticity(client, app):
+    row = bar(); row.update(open='21.30000', high='21.30000', low='21.30000', close='21.30000',
+                            volume='0', amount='0.0000', tradestatus='0', isST='1')
+    raw = upload(client, content=encoded([row]), format='csv', synthetic=False)
+    before = counts(app.state.var_dir)
+    result = preview(client, raw, **PROFILE)
+    assert result['checks']['format'] == 'PASS' and result['status'] == 'BLOCKED'
+    projection = result['source_projection']
+    assert projection['documented_field_contract']['amount_table_decimal_places'] == 4
+    assert projection['rows'][0]['raw_fields'] == row
+    assert projection['units'] is None and projection['status_semantics_verified'] is False
+    assert projection['synthetic'] is False and projection['provider_verified'] is False
+    assert counts(app.state.var_dir) == before
+    row.update(open='21.30', high='22', volume='1', amount='21.30')
+    raw = upload(client, content=encoded([row]), format='csv')
+    before = counts(app.state.var_dir)
+    rejected = preview(client, raw, **PROFILE)
+    assert rejected['issues'][0]['code'] == 'BAOSTOCK_CSV_SUSPENSION'
+    assert 'source_projection' not in rejected and counts(app.state.var_dir) == before

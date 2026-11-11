@@ -2,7 +2,7 @@
 
 Method/argument/column names follow the inspected 0.9.4 distribution. JSON
 envelopes and completion markers below are OUR fixtures, not vendor wire data.
-Unknown units, state semantics and first availability prevent publication.
+Unverified source binding, permission and first availability prevent publication.
 The retained CSV profile accepts declared originals for diagnosis only; it does
 not alter their source kind or share the synthetic callback's trust boundary.
 """
@@ -75,8 +75,9 @@ def inspect_csv(content):
     """Decode a selected 11-column export profile; never produce DailyBar rows.
 
     Cell strings preserve numerical spelling, not CSV quoting/BOM/newlines.
-    Those remain in the retained original. No units, status semantics, request
-    parameters, timezone or historical availability are inferred here.
+    Those remain in the retained original. Documented field meanings do not
+    authenticate this file. No request parameters, timezone, previous close or
+    historical availability are inferred here.
     """
     require(type(content) is bytes and 0 < len(content) <= MAX_BYTES, 'BAOSTOCK_CSV_BYTES')
     try:
@@ -108,6 +109,8 @@ def inspect_csv(content):
                     'BAOSTOCK_CSV_SYMBOL_BUDGET')
             require((max(days)-min(days)).days < CSV_LIMITS['date_span_days'], 'BAOSTOCK_CSV_DATE_BUDGET')
             require(raw['adjustflag'] == '3', 'BAOSTOCK_CSV_ADJUSTMENT')
+            require(raw['tradestatus'] in ('0', '1') and raw['isST'] in ('0', '1'),
+                    'BAOSTOCK_CSV_STATUS')
             values = {}
             for key in ('open', 'high', 'low', 'close', 'volume', 'amount'):
                 require(re.fullmatch(r'[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?',
@@ -119,6 +122,12 @@ def inspect_csv(content):
             require(0 < values['low'] <= min(values['open'], values['close'])
                     <= max(values['open'], values['close']) <= values['high'], 'BAOSTOCK_CSV_OHLC')
             require((values['volume'] == 0) == (values['amount'] == 0), 'BAOSTOCK_CSV_ACTIVITY')
+            if raw['tradestatus'] == '0':
+                # Only intrarow consistency: calendar/previous-session evidence
+                # is absent, so do not compare with an arbitrary preceding row.
+                require(values['volume'] == values['amount'] == 0
+                        and len({values[k] for k in ('open', 'high', 'low', 'close')}) == 1,
+                        'BAOSTOCK_CSV_SUSPENSION')
             rows.append({'provider_symbol': code, 'symbol': code.upper(), 'date': raw['date'],
                          'raw_fields': raw})
         require(bool(rows), 'BAOSTOCK_CSV_EMPTY')
@@ -129,6 +138,16 @@ def inspect_csv(content):
             'request_parameters': None, 'request_parameters_verified': False,
             'units': None, 'historical_available_at': None, 'timezone': None,
             'status_semantics_verified': False, 'calendar_coverage_verified': False,
+            'documented_field_contract': {
+                'basis': 'https://www.baostock.com/mainContent?file=stockKData.md',
+                'scope': 'DEFINITIONS_ONLY_NOT_FILE_OR_HISTORICAL_FACT_AUTHENTICATION',
+                'volume_unit': 'shares', 'amount_unit': 'CNY', 'amount_table_decimal_places': 4,
+                'tradestatus': {'1': 'TRADING', '0': 'SUSPENDED'},
+                'isST': {'1': True, '0': False},
+                'adjustflag': {'3': 'UNADJUSTED', '1': 'POST_ADJUSTED', '2': 'PRE_ADJUSTED'},
+                'null_status_default': None, 'precision_policy': 'PRESERVE_NO_FOUR_DECIMAL_QUANTIZATION'},
+            'status_semantics_scope': 'UNVERIFIED_ORIGINAL_AND_HISTORICAL_FACTS',
+            'previous_close_verified': False,
             'precision': 'AS_WRITTEN_ONLY_NO_RECOVERY_OF_DISPLAY_ROUNDING',
             'mapping_scope': 'CODE_SHAPE_ONLY_NOT_HISTORICAL_SECURITY_IDENTITY'}
 
