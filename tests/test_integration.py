@@ -2,11 +2,14 @@
 import json,os,socket,subprocess,sys,threading,time,uuid
 from pathlib import Path
 import httpx,pytest,uvicorn
-from apps.api.main import create_app
 
 @pytest.fixture
-def running_system(tmp_path):
-    app=create_app(tmp_path/'runtime')
+def running_system(tmp_path, monkeypatch):
+    # Shared helpers may import this module without requesting a live fixture.
+    runtime=tmp_path/'runtime'
+    monkeypatch.setenv('ASHARE_VAR_DIR',str(runtime))
+    from apps.api.main import create_app
+    app=create_app(runtime)
     sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     server=uvicorn.Server(uvicorn.Config(app,log_level='error'))
     thread=threading.Thread(target=server.run,kwargs={'sockets':[sock]},daemon=True);thread.start()

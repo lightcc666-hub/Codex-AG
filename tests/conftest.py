@@ -1,10 +1,12 @@
 import uuid
 import pytest
 from fastapi.testclient import TestClient
-from apps.api.main import create_app
 
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, monkeypatch):
+    # Importing main is explicit startup; bind it before its module-level app.
+    monkeypatch.setenv('ASHARE_VAR_DIR', str(tmp_path))
+    from apps.api.main import create_app
     return create_app(tmp_path)
 
 @pytest.fixture
