@@ -237,3 +237,50 @@ def test_api_distinguishes_documented_meanings_from_sample_authenticity(client, 
     rejected = preview(client, raw, **PROFILE)
     assert rejected['issues'][0]['code'] == 'BAOSTOCK_CSV_SUSPENSION'
     assert 'source_projection' not in rejected and counts(app.state.var_dir) == before
+
+
+def test_actual_api_response_and_request_contract_in_chinese_component(client, app, tmp_path):
+    import base64
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+
+    content = encoded()
+    raw = upload(client, content=content, format='csv')
+    before = counts(app.state.var_dir)
+    result = preview(client, raw, **PROFILE)
+    fixture = tmp_path / 'actual-preview.json'
+    fixture.write_text(json.dumps({'raw': raw, 'result': result,
+        'content_base64': base64.b64encode(content).decode()}, ensure_ascii=False))
+    web = Path(__file__).resolve().parents[1] / 'apps/web'
+    child = subprocess.run(['node', '--test', 'tests/rawPreview.test.mjs'], cwd=web,
+        env={**os.environ, 'RAW_PREVIEW_FIXTURE': str(fixture), 'RAW_PREVIEW_CACHE': str(tmp_path/'component-cache'),
+             'NODE_OPTIONS': '--max-old-space-size=1024'}, capture_output=True, text=True, timeout=45)
+    (tmp_path/'components.log').write_text(child.stdout + child.stderr)
+    assert child.returncode == 0, child.stdout + child.stderr
+    assert 'actual API' in child.stdout
+    assert counts(app.state.var_dir) == before
+    assert before['accounts'] == before['orders'] == before['paper_virtual_records'] == 0
+
+
+def test_http_entry_serves_baostock_profile_build(client, tmp_path):
+    import json
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / 'apps/web/dist'
+    page = client.get('/')
+    assert page.status_code == 200 and page.content == (root/'index.html').read_bytes()
+    assets = re.findall(r'(?:src|href)="(/assets/[A-Za-z0-9._-]+)"', page.text)
+    assert assets and any(a.endswith('.js') for a in assets)
+    records = []
+    for asset in assets:
+        response = client.get(asset)
+        assert response.status_code == 200 and response.content == (root/asset.lstrip('/')).read_bytes()
+        if asset.endswith('.js'):
+            assert b'baostock-daily-csv-v1' in response.content
+            assert 'BaoStock CSV 只读预检'.encode() in response.content
+        records.append({'path': asset, 'sha256': hashlib.sha256(response.content).hexdigest(), 'status': response.status_code})
+    (tmp_path/'http-entry.json').write_text(json.dumps({'index_sha256': hashlib.sha256(page.content).hexdigest(),
+        'assets': records, 'mode': 'ISOLATED_TESTCLIENT_STATIC_NOT_BROWSER_OR_WINDOWS'}, indent=2))

@@ -3,10 +3,13 @@ import { api, ApiError, hasPendingWrite, items, TOKEN_KEY, useResource } from '.
 import type { Row } from './api';
 import { Badge, Field, Info, JsonDetails, Panel, ResourceState, Submit, useMutation } from './ui';
 import { RawPreview } from './RawPreview';
+import type { PreviewProfile } from './RawPreview';
 
 type Pending = {path: string; body: Row};
 
 export function RawData({references,onCreated}: {references: ReturnType<typeof useResource<Row>>; onCreated: (id: string) => void}) {
+  const [previewProfile, setPreviewProfile] = useState<PreviewProfile>('project-daily-v1');
+  const diagnosticOnly = previewProfile === 'baostock-daily-csv-v1';
   const [file,setFile] = useState<File | null>(null), [format,setFormat] = useState(''), [source,setSource] = useState(''), [license,setLicense] = useState(''), [synthetic,setSynthetic] = useState(''), [name,setName] = useState(''), [reference,setReference] = useState('');
   const [volume,setVolume] = useState(''), [lotSize,setLotSize] = useState(''), [amount,setAmount] = useState(''), [price,setPrice] = useState('');
   const [raw,setRaw] = useState<Row | null>(null), [pending,setPending] = useState<Pending | null>(null), [error,setError] = useState('');
@@ -18,6 +21,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
   async function submit() {
     setError('');
     try {
+      if (diagnosticOnly) throw new Error('BaoStock 模式仅提供只读预检，不支持换算发布。');
       let original = raw;
       if (pending) {
         const result = await write(pending.path,pending.body);
@@ -38,10 +42,11 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
       onCreated(result.dataset_id);return result;
     } catch (err) {setError(err instanceof Error ? err.message : '操作失败');throw err;}
   }
-  return <><RawPreview references={references} useDisabled={busy || Boolean(pending)} onUseOriginal={original => {if (busy || pending) return; setRaw(original);setFormat(original.format);setSource(original.source);setLicense(original.license);setSynthetic(String(original.synthetic));setError('');}}/><Panel title="原始文件与单位换算" subtitle="保留原始字节，再按明确声明的单位发布日线快照">
+  return <><RawPreview references={references} useDisabled={busy || Boolean(pending)} onProfileChange={setPreviewProfile} onUseOriginal={original => {if (diagnosticOnly || busy || pending) return; setRaw(original);setFormat(original.format);setSource(original.source);setLicense(original.license);setSynthetic(String(original.synthetic));setError('');}}/><Panel title="原始文件与单位换算" subtitle="保留原始字节，再按明确声明的单位发布日线快照">
     <Info warning>此路径要求绑定参考版本，所有单位由你明确声明。换算通过不代表来源或历史时点已经过外部核验。</Info>
+    {diagnosticOnly && <Info warning>BaoStock CSV 只读预检已选择，下方换算发布已停用。格式通过不代表来源、用途或历史参考材料获准；不会创建真实会话或账本。</Info>}
     <form onSubmit={e => {e.preventDefault();void run(submit,'原始文件已保留，单位换算快照已发布。');}}>
-      <fieldset disabled={busy || Boolean(pending)}><legend>文件、来源与单位</legend>
+      <fieldset disabled={diagnosticOnly || busy || Boolean(pending)}><legend>文件、来源与单位</legend>
         <fieldset disabled={Boolean(raw)}><legend>不可变原始文件</legend>
           <Field label="原始行情文件"><input required={!raw} type="file" accept=".csv,.json,text/csv,application/json" onChange={e => setFile(e.target.files?.[0] || null)}/></Field>
           <div className="form-grid">
@@ -64,7 +69,7 @@ export function RawData({references,onCreated}: {references: ReturnType<typeof u
       {raw && <Info>原文件已不可变保存：{raw.id}。若换算失败，可修改单位或参考版本后重新提交；仍使用同一原文件。<JsonDetails title="原文件保留证据" value={raw}/></Info>}
       {error && <div role="alert"><Info warning>{error}</Info></div>}
       {pending && <Info warning>上次写入结果尚未确认，输入已锁定。下方重试只重发原请求并沿用原幂等键；请勿另建请求绕过待确认结果。</Info>}
-      <Submit busy={busy}>{pending ? '按原请求重试并查询结果' : raw ? '使用保留原文件重新换算' : '保存原文件并换算'}</Submit>
+      {diagnosticOnly ? <button type="button" disabled>仅预检，不支持换算发布</button> : <Submit busy={busy}>{pending ? '按原请求重试并查询结果' : raw ? '使用保留原文件重新换算' : '保存原文件并换算'}</Submit>}
       {raw && !pending && <button type="button" disabled={busy} className="button secondary" onClick={() => {setRaw(null);setError('');}}>另行导入文件（保留已存原件）</button>}
     </form>
   </Panel></>;

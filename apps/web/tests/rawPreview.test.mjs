@@ -43,10 +43,24 @@ const sha = value => createHash('sha256').update(value).digest('hex');
 const references = {data: {items: [{id: 'ref_' + 'f'.repeat(24), name: '自编参考', synthetic: true}]}, loading: false, error: null, refresh() {}};
 function stored(body) {
   const bytes = Buffer.from(body.content_base64, 'base64'), declaration = {...body, raw_sha256: sha(bytes)}; delete declaration.content_base64;
-  return {...declaration, id: 'raw_' + sha(JSON.stringify(declaration)).slice(0, 24), declaration, received_at: '2026-11-10T09:00:00+00:00', size_bytes: bytes.length, immutable: true, provider_verified: false, duplicate: false};
+  return {...declaration, id: 'raw_' + sha(JSON.stringify(declaration)).slice(0, 24), declaration, received_at: '2026-11-10T09:00:00+00:00', size_bytes: bytes.length, immutable: true, provider_verified: false, provenance: body.synthetic ? 'synthetic_fixture' : 'manual_declaration', duplicate: false};
 }
 function preview(raw, url = '') {
   const query = new URL(url || '/preview', 'http://synthetic.invalid').searchParams, units = query.has('volume'), ref = query.get('reference_version_id');
+  if (query.get('format_profile') === 'baostock-daily-csv-v1') {
+    const value = preview(raw);
+    return {...value, format_profile: 'baostock-daily-csv-v1', status: 'BLOCKED', reference: null, timing: null,
+      issues: [{code: 'BAOSTOCK_DIAGNOSTIC_ONLY', message: '未认证原件或用途，不能发布。'}],
+      checks: {format: 'PASS', units: 'NOT_RUN', reference: 'NOT_RUN'},
+      limits: {bytes: 65536, rows: 14, symbols: 2, symbols_per_exchange: 1, date_span_days: 7, cell_characters: 40},
+      source_projection: {schema: 'baostock-csv-structure-v1', synthetic: raw.synthetic, provenance: raw.provenance,
+        source_declaration: raw.source, license_declaration: raw.license, provider_verified: false,
+        units: null, historical_available_at: null, timezone: null, request_parameters: null,
+        request_parameters_verified: false, status_semantics_verified: false, calendar_coverage_verified: false,
+        previous_close_verified: false, columns: ['date', 'code', 'open', 'high', 'low', 'close', 'volume', 'amount', 'adjustflag', 'tradestatus', 'isST'],
+        rows: [{provider_symbol: 'sz.000002', symbol: 'SZ.000002', date: '2020-02-03', raw_fields: {date: '2020-02-03', code: 'sz.000002', open: '21.10', high: '22.00', low: '20.70', close: '21.30', volume: '321', amount: '6.83730e+3', adjustflag: '3', tradestatus: '1', isST: '0'}}],
+        documented_field_contract: {scope: 'DEFINITIONS_ONLY_NOT_FILE_OR_HISTORICAL_FACT_AUTHENTICATION', volume_unit: 'shares', amount_unit: 'CNY', amount_table_decimal_places: 4}}};
+  }
   return {schema: 'raw-intake-preview-v1', id: raw.id, raw_sha256: raw.raw_sha256, server_received_at: raw.received_at, row_count: 1,
     status: units && ref ? 'CHECKS_PASSED' : 'BLOCKED', issues: [...(!units ? [{code: 'UNITS_REQUIRED', message: '请明确单位，不自动推断。', fields: ['volume', 'amount', 'price']}] : []), ...(!ref ? [{code: 'REFERENCE_REQUIRED', message: '请明确参考版本。'}] : [])],
     warnings: [{code: 'PERMISSION_UNVERIFIED', message: '来源、许可和供应商首次可得时间均未外部核验。'}],
@@ -77,6 +91,12 @@ function fill(h, file = new File(['[{"symbol":"SH.600000"}]'], 'self-authored.js
 const posts = calls => calls.filter(c => c.method === 'POST');
 const hasResult = h => h.html().includes('aria-label="原件非发布预检结果"');
 const waitUnits = h => h.wait(() => hasResult(h) && h.html().includes('UNITS_REQUIRED'));
+const baoProfile = 'baostock-daily-csv-v1';
+const waitBao = h => h.wait(() => hasResult(h) && h.html().includes('BaoStock 字段检查通过'));
+function fillBao(h) {
+  fill(h, new File(['date,code,open,high,low,close,volume,amount,adjustflag,tradestatus,isST\n2020-02-03,sz.000002,21.10,22.00,20.70,21.30,321,6.83730e3,3,1,0'], 'self-authored.csv', {type: 'text/csv'}));
+  h.change('预检文件格式', 'csv'); h.change('只读预检格式', baoProfile);
+}
 
 test('save without name, reference or units performs one upload and read-only missing-field preview', () => scene(async ({h, calls, used}) => {
   fill(h); h.submit(); h.submit(); await waitUnits(h);
@@ -185,9 +205,94 @@ test('carry into old form can be disabled without blocking read-only retries', (
   assert.ok(h.button('仅带入下方换算表单').props.disabled); h.button('仅带入下方换算表单').props.onClick(); assert.equal(used.length, 0);
   assert.ok(!h.button('只读重新预检').props.disabled); h.submit(); await h.wait(() => calls.filter(c => c.method === 'GET').length === 2); assert.equal(posts(calls).length, 1);
 }, {useDisabled: true}));
+test('BaoStock explicit choice sends only profile and never enables publication', () => scene(async ({h, calls, used}) => {
+  assert.equal(h.find(n => n.props['aria-label'] === '只读预检格式').props.value, 'project-daily-v1');
+  fillBao(h); h.submit(); h.submit(); await waitBao(h);
+  assert.equal(posts(calls).length, 1);
+  assert.deepEqual([...new URL(calls.at(-1).url, 'http://synthetic.invalid').searchParams], [['format_profile', baoProfile]]);
+  assert.ok(!h.html().includes('仅带入下方换算表单')); assert.equal(used.length, 0);
+  for (const message of ['64 KiB、14 行、7 个自然日', '沪深各最多一证券', '不含 preclose/turn', '官方 K 线文档定义', '正式准入：BLOCKED', '原件完整性', '有效前向日 0']) assert.ok(h.html().includes(message), message);
+  assert.ok(calls.every(c => c.url.startsWith('/api/v1/data/raw-files')));
+}));
+test('same original profile switch invalidates stale result and excludes old units', () => scene(async ({h, calls, used, originals, intercept}) => {
+  fillBao(h); h.change('只读预检格式', 'project-daily-v1'); h.change('预检成交量单位', 'shares'); h.change('预检成交额单位', 'CNY'); h.change('预检价格单位', 'CNY_PER_SHARE'); h.submit();
+  await h.wait(() => hasResult(h)); const original = [...originals.values()][0], staleUse = h.button('仅带入下方换算表单').props.onClick, waiting = [];
+  intercept(call => call.method === 'GET' ? new Promise(resolve => waiting.push({call, resolve})) : undefined);
+  h.submit(); await h.wait(() => waiting.length === 1);
+  h.change('只读预检格式', baoProfile); assert.ok(!hasResult(h)); staleUse(); assert.equal(used.length, 0);
+  h.submit(); await h.wait(() => waiting.length === 2);
+  waiting[1].resolve(new Response(JSON.stringify(preview(original, waiting[1].call.url)), {status: 200})); await waitBao(h);
+  waiting[0].resolve(new Response(JSON.stringify(preview(original, waiting[0].call.url)), {status: 200})); await new Promise(resolve => setImmediate(resolve));
+  assert.ok(h.html().includes('BaoStock 字段检查通过')); assert.equal(posts(calls).length, 1);
+  assert.ok(!waiting[1].call.url.includes('volume='));
+  h.change('只读预检格式', 'project-daily-v1'); assert.ok(!hasResult(h));
+}));
+test('unknown upload freezes profile and configurations; retry retains original context', () => scene(async ({h, calls, intercept}) => {
+  fillBao(h); let drop = true;
+  intercept(call => {if (call.method === 'POST' && drop) {drop = false; throw Error('controlled response loss');}});
+  h.submit(); await h.wait(() => h.html().includes('CONNECTION_ERROR'));
+  assert.ok(h.find(n => n.props['aria-label'] === '只读预检格式').props.disabled);
+  h.change('只读预检格式', 'project-daily-v1'); assert.equal(h.find(n => n.props['aria-label'] === '只读预检格式').props.value, baoProfile);
+  h.submit(); await waitBao(h); assert.equal(posts(calls).length, 2);
+  assert.equal(posts(calls)[0].body, posts(calls)[1].body); assert.equal(posts(calls)[0].headers['Idempotency-Key'], posts(calls)[1].headers['Idempotency-Key']);
+}));
+test('BaoStock GET failure retry and reselect reject delayed data for the previous original', () => scene(async ({h, calls, originals, intercept}) => {
+  fillBao(h); h.submit(); await waitBao(h); const original = [...originals.values()][0], waiting = [];
+  intercept(call => call.method === 'GET' ? new Promise(resolve => waiting.push({call, resolve})) : undefined);
+  h.submit(); h.submit(); await h.wait(() => waiting.length === 2);
+  waiting[1].resolve(new Response(JSON.stringify({error: {code: 'RAW_INTEGRITY', message: 'controlled'}}), {status: 409}));
+  await h.wait(() => h.html().includes('RAW_INTEGRITY'));
+  waiting[0].resolve(new Response(JSON.stringify(preview(original, waiting[0].call.url)), {status: 200})); await new Promise(resolve => setImmediate(resolve)); assert.ok(!hasResult(h));
+  h.submit(); await h.wait(() => waiting.length === 3); h.button('另行选择原件').props.onClick();
+  waiting[2].resolve(new Response(JSON.stringify(preview(original, waiting[2].call.url)), {status: 200})); await new Promise(resolve => setImmediate(resolve)); assert.ok(!hasResult(h));
+  intercept(undefined); fillBao(h); h.submit(); await waitBao(h); assert.equal(posts(calls).length, 2);
+}));
+test('BaoStock rejects mismatched profile, origin, limits or admission flags', () => {
+  const raw = stored({file_name: 'x.csv', format: 'csv', content_base64: 'eA==', source: 'self-authored', license: 'self-authored', synthetic: true});
+  const url = '/preview?format_profile=' + baoProfile;
+  assert.ok(view.validRawPreview(preview(raw, url), raw, baoProfile));
+  for (const change of [x => x.format_profile = 'project-daily-v1', x => x.limits.rows = 128, x => x.limits.date_span_days = 366,
+    x => x.status = 'CHECKS_PASSED', x => x.normalized_rows_sha256 = 'f'.repeat(64), x => x.source_projection.synthetic = false,
+    x => x.source_projection.source_declaration = 'changed', x => x.source_projection.units = {volume: 'shares'}, x => x.source_projection.provider_verified = true,
+    x => x.source_projection.rows = [null], x => delete x.source_projection.rows[0].raw_fields.code,
+    x => x.source_projection.rows[0].raw_fields.volume = 321, x => x.source_projection.rows[0].raw_fields.amount = '1'.repeat(41),
+    x => x.source_projection.rows[0].symbol = 'SH.000002', x => x.source_projection.rows[0].provider_symbol = 'sz.０００００２',
+    x => x.source_projection.columns[0] = 'code']) {
+    const result = preview(raw, url); change(result); assert.equal(view.validRawPreview(result, raw, baoProfile), false);
+  }
+});
+test('BaoStock selection disables separate conversion form without discarding its state', () => {
+  const h = hooks(oldView.RawData, {references, onCreated() {assert.fail('publication forbidden');}});
+  try {
+    h.find(n => n.type === view.RawPreview).props.onProfileChange(baoProfile);
+    assert.ok(h.html().includes('下方换算发布已停用'));
+    assert.ok(h.button('仅预检，不支持换算发布').props.disabled);
+    h.find(n => n.type === view.RawPreview).props.onProfileChange('project-daily-v1');
+    assert.ok(!h.html().includes('下方换算发布已停用'));
+  } finally {h.close();}
+});
 test('optional actual API preview fixture obeys the same bound identities', {skip: !process.env.RAW_PREVIEW_FIXTURE}, () => {
   const fixture = JSON.parse(readFileSync(process.env.RAW_PREVIEW_FIXTURE, 'utf8')); assert.ok(fixture.raw);
   const keys = ['result', 'without_units', 'with_units', 'with_reference'].filter(k => fixture[k]); assert.ok(keys.length > 0);
-  for (const key of keys) {assert.equal(view.validRawPreview(fixture[key], fixture.raw), true, key); assert.ok(renderToStaticMarkup(React.createElement(view.RawPreviewResult, {data: fixture[key], raw: fixture.raw})).includes('未发布快照'));}
+  for (const key of keys) {const profile = fixture[key].format_profile || 'project-daily-v1'; assert.equal(view.validRawPreview(fixture[key], fixture.raw, profile), true, key); const html = renderToStaticMarkup(React.createElement(view.RawPreviewResult, {data: fixture[key], raw: fixture.raw, profile})); assert.ok(html.includes('未发布快照')); if (profile === baoProfile) assert.ok(html.includes('正式准入：BLOCKED'));}
 });
+test('actual API BaoStock response renders through handlers with the same retained request bytes', {skip: !process.env.RAW_PREVIEW_FIXTURE}, () => scene(async ({h, calls, intercept}) => {
+  const fixture = JSON.parse(readFileSync(process.env.RAW_PREVIEW_FIXTURE, 'utf8'));
+  if (fixture.result?.format_profile !== baoProfile) return; // Older generic integration fixtures remain supported.
+  assert.equal(sha(Buffer.from(fixture.content_base64, 'base64')), fixture.raw.raw_sha256);
+  intercept(call => {
+    if (call.method === 'POST') {
+      const body = JSON.parse(call.body); assert.equal(body.content_base64, fixture.content_base64);
+      for (const key of ['file_name', 'format', 'source', 'license', 'synthetic']) assert.equal(body[key], fixture.raw[key]);
+      return new Response(JSON.stringify(fixture.raw), {status: 201});
+    }
+    assert.equal(call.url, `/api/v1/data/raw-files/${fixture.raw.id}/preview?format_profile=${baoProfile}`);
+    return new Response(JSON.stringify(fixture.result), {status: 200});
+  });
+  fill(h, new File([Buffer.from(fixture.content_base64, 'base64')], fixture.raw.file_name));
+  h.change('预检文件格式', fixture.raw.format); h.change('预检来源声明', fixture.raw.source);
+  h.change('预检授权说明', fixture.raw.license); h.change('预检数据性质', String(fixture.raw.synthetic));
+  h.change('只读预检格式', baoProfile); h.submit(); h.submit(); await waitBao(h);
+  assert.equal(posts(calls).length, 1); assert.ok(h.html().includes(fixture.raw.raw_sha256));
+}));
 console.log('raw preview transpile cache: ' + cache);
