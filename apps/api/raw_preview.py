@@ -16,7 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 
-from . import data, raw_inputs, raw_normalization as converter, reference_data
+from . import baostock_candidate, data, raw_inputs, raw_normalization as converter, reference_data
 from .core import digest
 
 router = APIRouter()
@@ -27,6 +27,24 @@ MAX_REFERENCE_BYTES = 262144
 MAX_DATE_SPAN = 366
 EXPLICIT_FIELDS = {'price_type', 'trade_status', 'company_action', 'currency',
                    'event_time', 'limit_up_price', 'limit_down_price'}
+BAOSTOCK_ERRORS = {
+    'BAOSTOCK_CSV_BYTES': '原件须为1字节至64 KiB，超限整件拒绝',
+    'BAOSTOCK_CSV_ENCODING': '仅严格按 UTF-8 解码（可含 BOM）；不探测或转码 GBK',
+    'BAOSTOCK_CSV_HEADER': '须恰含 date,code,open,high,low,close,volume,amount,adjustflag,tradestatus,isST 各一列；不支持额外列或其他分隔符',
+    'BAOSTOCK_CSV_ROW_SHAPE': '数据行列数须与表头一致，单元格须非空且不超过40字符',
+    'BAOSTOCK_CSV_SYMBOL': 'code 须为明确小写 sh. 或 sz. 加六位 ASCII 数字的受限代码；不补零或猜交易所',
+    'BAOSTOCK_CSV_DATE': 'date 须为有效 YYYY-MM-DD 日期，不推断时区',
+    'BAOSTOCK_CSV_DUPLICATE': '同证券同日期重复或冲突，整件拒绝，不覆盖或去重',
+    'BAOSTOCK_CSV_SYMBOL_BUDGET': '窄格式仅支持沪深各最多一只证券的代码形状，不证明实际证券身份',
+    'BAOSTOCK_CSV_DATE_BUDGET': '日期跨度最多7个自然日，不等于交易日完整性已核实',
+    'BAOSTOCK_CSV_ROWS': '窄格式最多14行，整件拒绝，不截断',
+    'BAOSTOCK_CSV_ADJUSTMENT': 'adjustflag 必须逐行为字面3（文件声明未复权）；不改变复权价格',
+    'BAOSTOCK_CSV_NUMBER': '行情字段须为不超界的有限非负 ASCII 十进制数，保留字面精度，不补丢失小数',
+    'BAOSTOCK_CSV_OHLC': 'OHLC 内部关系不符或含零价格；本窄格式不猜测停牌填充值',
+    'BAOSTOCK_CSV_ACTIVITY': '成交量与成交额的零值声明冲突；不据此猜测停牌',
+    'BAOSTOCK_CSV_EMPTY': 'CSV 没有数据行；空结果不代表已接收到行情',
+    'BAOSTOCK_CSV_SYNTAX': 'CSV 引号或行结构无效；原件未被修改',
+}
 
 
 def reject(code, message):
@@ -64,13 +82,14 @@ def bounded_reference(var, identifier):
         return reference_data.materialize(record)
 
 
-def inspect(var, identifier, units, reference_id):
+def inspect(var, identifier, units, reference_id, format_profile='project-daily-v1'):
     meta = raw_inputs.read_record(var, 'raw_files', identifier)
     if (identifier != 'raw_' + digest(meta['declaration'])[:24]
             or meta['raw_sha256'] != meta['declaration']['raw_sha256']):
         raw_inputs.reject('RAW_INTEGRITY', '原件声明摘要不匹配')
     converter.timestamp(meta['received_at'], 'received_at')
     result = {'schema': 'raw-intake-preview-v1', 'id': identifier, 'raw_sha256': meta['raw_sha256'],
+              'format_profile': format_profile,
               'server_received_at': meta['received_at'], 'row_count': None, 'status': 'BLOCKED',
               'issues': [], 'warnings': [
                   {'code': 'DECLARATIONS_NOT_VERIFIED', 'message': '来源、用途许可及历史可用时间仍是导入者声明；本地接收记录不证明供应商首次可用时间'},
@@ -82,6 +101,8 @@ def inspect(var, identifier, units, reference_id):
                          'json_depth': MAX_DEPTH, 'date_span_days': MAX_DATE_SPAN},
               'published': False, 'authorization': 'UNVERIFIED', 'provider_verified': False,
               'real_runtime_enabled': False, 'effective_forward_days': 0, 'live_enabled': False, 'broker_calls': 0}
+    if format_profile == 'baostock-daily-csv-v1':
+        result['limits'] = baostock_candidate.CSV_LIMITS.copy()
 
     def issue(code, message, **extra):
         result['issues'].append({'code': code, 'message': message, **extra})
@@ -95,6 +116,27 @@ def inspect(var, identifier, units, reference_id):
         content = raw_inputs.read_blob(var, meta['raw_sha256'], MAX_BYTES)
         if len(content) != meta['size_bytes']:
             raw_inputs.reject('RAW_INTEGRITY', '原件长度与留存记录不符')
+        if format_profile == 'baostock-daily-csv-v1':
+            if meta['format'] != 'csv':
+                reject('BAOSTOCK_CSV_FORMAT', '此显式预检格式仅支持 UTF-8 逗号 CSV；不自动识别或转换其他导出格式')
+            try:
+                projection = baostock_candidate.inspect_csv(content)
+            except baostock_candidate.CandidateError as exc:
+                reject(str(exc), BAOSTOCK_ERRORS.get(str(exc), 'BaoStock 窄格式检查失败，未生成部分诊断行情'))
+            result['source_projection'] = {**projection, 'source_declaration': meta['source'],
+                'license_declaration': meta['license'], 'synthetic': meta['synthetic'],
+                'provenance': meta['provenance'], 'provider_verified': False}
+            result['row_count'] = len(projection['rows'])
+            result['provided_fields'] = sorted(projection['columns'])
+            result['checks']['format'] = 'PASS'
+            for code, message in (
+                ('BAOSTOCK_UNITS_UNVERIFIED', '未核实此原件的价格、成交量及成交额单位；不换算或生成标准行情'),
+                ('BAOSTOCK_REQUEST_UNVERIFIED', 'CSV 不含可核验请求参数；字段或复权标记不证明实际查询频率、范围与完整性'),
+                ('BAOSTOCK_TIMING_UNVERIFIED', '只有本项目实际接收时间；业务日期不证明时区、事件时间或历史首次可用时间'),
+                ('BAOSTOCK_REFERENCE_UNVERIFIED', '交易日历、历史证券身份、状态/ST、涨跌停和公司行为依据仍缺；不把未知写成无事件'),
+                ('BAOSTOCK_DIAGNOSTIC_ONLY', '本格式仅诊断列与字面值；来源和用途仍未审核，不发布、不进入账本')):
+                issue(code, message)
+            return result
         if meta['format'] == 'json': json_depth(content)
         source_rows = []
         for item in converter.read_rows(content, meta['format']):
@@ -162,6 +204,7 @@ def inspect(var, identifier, units, reference_id):
 
 @router.get('/data/raw-files/{raw_id}/preview')
 def preview(raw_id: str, request: Request, response: Response,
+            format_profile: Literal['project-daily-v1', 'baostock-daily-csv-v1'] = 'project-daily-v1',
             volume: Literal['shares', 'lots'] | None = None,
             amount: Literal['CNY', 'THOUSAND_CNY'] | None = None,
             price: Literal['CNY_PER_SHARE'] | None = None,
@@ -169,10 +212,13 @@ def preview(raw_id: str, request: Request, response: Response,
             reference_version_id: str | None = Query(None, pattern=r'^ref_[a-f0-9]{24}$')):
     response.headers['Cache-Control'] = 'no-store'
     if not re.fullmatch(r'raw_[a-f0-9]{24}', raw_id): reject('INVALID_RAW_ID', '原件标识格式无效')
-    allowed = {'volume', 'amount', 'price', 'shares_per_lot', 'reference_version_id'}
+    allowed = {'format_profile', 'volume', 'amount', 'price', 'shares_per_lot', 'reference_version_id'}
     keys = list(request.query_params.keys())
     if set(keys) - allowed or any(len(request.query_params.getlist(k)) != 1 for k in keys):
         reject('INVALID_PREVIEW_QUERY', '预检参数不得重复或含未知字段')
+    if format_profile == 'baostock-daily-csv-v1' and any(v is not None for v in
+            (volume, amount, price, shares_per_lot, reference_version_id)):
+        reject('BAOSTOCK_PROFILE_DIAGNOSTIC_ONLY', 'BaoStock 窄格式仅做原件诊断；单位或参考版本参数不能解除其阻断')
     units = None
     if any(v is not None for v in (volume, amount, price, shares_per_lot)):
         try:
@@ -180,4 +226,4 @@ def preview(raw_id: str, request: Request, response: Response,
                 'shares_per_lot': 100 if shares_per_lot is not None else None}.items() if v is not None})
         except ValidationError:
             reject('UNITS_INCOMPLETE', '单位必须完整明确；按手计量仅支持显式每手 100 股，按股不得再填每手股数')
-    return inspect(request.app.state.var_dir, raw_id, units, reference_version_id)
+    return inspect(request.app.state.var_dir, raw_id, units, reference_version_id, format_profile)

@@ -1,9 +1,13 @@
-"""Offline synthetic BaoStock result projection, never an SDK/network adapter.
+"""Offline BaoStock shape inspection, never an SDK/network adapter.
 
 Method/argument/column names follow the inspected 0.9.4 distribution. JSON
 envelopes and completion markers below are OUR fixtures, not vendor wire data.
 Unknown units, state semantics and first availability prevent publication.
+The retained CSV profile accepts declared originals for diagnosis only; it does
+not alter their source kind or share the synthetic callback's trust boundary.
 """
+import csv
+import io
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
@@ -15,6 +19,9 @@ FIELDS = ('date', 'code', 'open', 'high', 'low', 'close', 'volume', 'amount',
           'adjustflag', 'tradestatus', 'isST')
 MAX_BYTES = 65536
 MAX_TOTAL_BYTES = 3 * MAX_BYTES
+CSV_LIMITS = {'bytes': MAX_BYTES, 'rows': 14, 'symbols': 2, 'symbols_per_exchange': 1,
+              'date_span_days': 7, 'cell_characters': 40}
+MAIN_BOARD_CODE = r'(?:sh\.60[0135][0-9]{3}|sz\.00[0123][0-9]{3})'
 _inspection_lock = Lock()  # One local synthetic inspection, not a provider lease.
 BLOCKERS = ['DATA_USAGE_PERMISSION_UNVERIFIED', 'SDK_NOT_CONNECTED',
             'PROVIDER_COMPLETENESS_UNVERIFIED', 'UNITS_UNVERIFIED',
@@ -62,6 +69,68 @@ def _number(value):
     except InvalidOperation:
         raise CandidateError('NUMBER_INVALID') from None
     return parsed
+
+
+def inspect_csv(content):
+    """Decode a selected 11-column export profile; never produce DailyBar rows.
+
+    Cell strings preserve numerical spelling, not CSV quoting/BOM/newlines.
+    Those remain in the retained original. No units, status semantics, request
+    parameters, timezone or historical availability are inferred here.
+    """
+    require(type(content) is bytes and 0 < len(content) <= MAX_BYTES, 'BAOSTOCK_CSV_BYTES')
+    try:
+        text = content.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        raise CandidateError('BAOSTOCK_CSV_ENCODING') from None
+    reader = csv.reader(io.StringIO(text, newline=''), strict=True)
+    rows, seen, symbols, days = [], set(), set(), []
+    try:
+        headers = next(reader, None)
+        require(headers is not None and len(headers) == len(FIELDS)
+                and set(headers) == set(FIELDS), 'BAOSTOCK_CSV_HEADER')
+        for cells in reader:
+            require(len(rows) < CSV_LIMITS['rows'], 'BAOSTOCK_CSV_ROWS')
+            require(len(cells) == len(headers) and all(0 < len(v) <= CSV_LIMITS['cell_characters'] for v in cells),
+                    'BAOSTOCK_CSV_ROW_SHAPE')
+            raw = dict(zip(headers, cells))
+            code = raw['code']
+            require(re.fullmatch(MAIN_BOARD_CODE, code) is not None, 'BAOSTOCK_CSV_SYMBOL')
+            require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', raw['date']) is not None,
+                    'BAOSTOCK_CSV_DATE')
+            try:
+                day = _day(raw['date'])
+            except CandidateError:
+                raise CandidateError('BAOSTOCK_CSV_DATE') from None
+            require((code, day) not in seen, 'BAOSTOCK_CSV_DUPLICATE')
+            seen.add((code, day)); symbols.add(code); days.append(day)
+            require(len(symbols) <= CSV_LIMITS['symbols'] and len({s[:2] for s in symbols}) == len(symbols),
+                    'BAOSTOCK_CSV_SYMBOL_BUDGET')
+            require((max(days)-min(days)).days < CSV_LIMITS['date_span_days'], 'BAOSTOCK_CSV_DATE_BUDGET')
+            require(raw['adjustflag'] == '3', 'BAOSTOCK_CSV_ADJUSTMENT')
+            values = {}
+            for key in ('open', 'high', 'low', 'close', 'volume', 'amount'):
+                require(re.fullmatch(r'[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?',
+                                     raw[key]) is not None, 'BAOSTOCK_CSV_NUMBER')
+                try:
+                    values[key] = _number(raw[key])
+                except CandidateError:
+                    raise CandidateError('BAOSTOCK_CSV_NUMBER') from None
+            require(0 < values['low'] <= min(values['open'], values['close'])
+                    <= max(values['open'], values['close']) <= values['high'], 'BAOSTOCK_CSV_OHLC')
+            require((values['volume'] == 0) == (values['amount'] == 0), 'BAOSTOCK_CSV_ACTIVITY')
+            rows.append({'provider_symbol': code, 'symbol': code.upper(), 'date': raw['date'],
+                         'raw_fields': raw})
+        require(bool(rows), 'BAOSTOCK_CSV_EMPTY')
+    except csv.Error:
+        raise CandidateError('BAOSTOCK_CSV_SYNTAX') from None
+    return {'schema': 'baostock-csv-structure-v1', 'columns': headers, 'rows': rows,
+            'field_map': {'code': 'symbol', **{k: k for k in ('date', 'open', 'high', 'low', 'close', 'volume', 'amount')}},
+            'request_parameters': None, 'request_parameters_verified': False,
+            'units': None, 'historical_available_at': None, 'timezone': None,
+            'status_semantics_verified': False, 'calendar_coverage_verified': False,
+            'precision': 'AS_WRITTEN_ONLY_NO_RECOVERY_OF_DISPLAY_ROUNDING',
+            'mapping_scope': 'CODE_SHAPE_ONLY_NOT_HISTORICAL_SECURITY_IDENTITY'}
 
 
 def inspect_candidate(*, load_fixture=None, synthetic=False, symbols=None,
@@ -114,7 +183,7 @@ def inspect_candidate(*, load_fixture=None, synthetic=False, symbols=None,
         start, end = _day(start_date), _day(end_date)
         require(0 <= (end-start).days < 7, 'RANGE_BUDGET')
         require(type(symbols) is list and 0 < len(symbols) <= 2, 'SYMBOL_BUDGET')
-        require(all(type(s) is str and re.fullmatch(r'(?:sh\.60[0135][0-9]{3}|sz\.00[0123][0-9]{3})', s)
+        require(all(type(s) is str and re.fullmatch(MAIN_BOARD_CODE, s)
                     for s in symbols), 'SYMBOL_OUT_OF_SCOPE')
         require(len(set(symbols)) == len(symbols), 'DUPLICATE_SYMBOL')
         acquired = _inspection_lock.acquire(blocking=False)
