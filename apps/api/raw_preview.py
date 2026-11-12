@@ -6,7 +6,8 @@ privileged local database rewrite. Publication independently repeats its checks.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timezone
+from decimal import Decimal, localcontext, ROUND_HALF_UP
 from contextlib import closing
 from pathlib import Path
 import re
@@ -17,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 
 from . import baostock_candidate, data, raw_inputs, raw_normalization as converter, reference_data
-from .core import digest
+from .core import digest, now
 
 router = APIRouter()
 MAX_BYTES = 65536
@@ -82,6 +83,116 @@ def bounded_reference(var, identifier):
         if record['payload'] is None:
             reject('PREVIEW_REFERENCE_LIMIT', '参考版本超过 256 KiB 小样预检限额；本入口未检查该版本')
         return reference_data.materialize(record)
+
+
+def describe_prices(content, received_at, evaluated_at):
+    """Literal historical price description, not a normalized dataset or return.
+
+    No permission, market-calendar, execution or portfolio inference. All rows
+    are validated before returning; no sorting, filling, rounding input or I/O.
+    """
+    if not isinstance(content, bytes) or not 1 <= len(content) <= MAX_BYTES:
+        reject('DESCRIPTION_SIZE', '价格描述仅支持 1 字节至 64 KiB JSON 原件')
+    received = converter.timestamp(received_at, 'received_at').astimezone(timezone.utc)
+    evaluated = converter.timestamp(evaluated_at, 'evaluated_at').astimezone(timezone.utc)
+    if received > evaluated:
+        reject('DESCRIPTION_RECEIPT_FUTURE', '接收记录晚于本次计算时点，拒绝描述')
+    json_depth(content)
+    fields = {'symbol', 'date', 'open', 'high', 'low', 'close', 'volume', 'amount'}
+    result, previous_day, symbol = [], None, None
+    prices = []
+    for row in converter.read_rows(content, 'json'):
+        if len(result) >= MAX_ROWS:
+            reject('DESCRIPTION_ROWS', '价格描述最多128行；不截断')
+        if (not isinstance(row, dict) or set(row) != fields
+                or any(not isinstance(v, str) or not 1 <= len(v) <= 40 for v in row.values())):
+            reject('DESCRIPTION_FIELDS', '须恰含symbol/date/OHLC/volume/amount八字段且全部为不超40字符的字面字符串；不忽略额外时间或状态字段')
+        # Explicit, reversible shapes only; no exchange or leading-zero guesses.
+        match = re.fullmatch(r'(SH|SZ)\.([0-9]{6})', row['symbol'])
+        suffix = re.fullmatch(r'([0-9]{6})\.(SH|SZ)', row['symbol'])
+        canonical = (f'{match[1]}.{match[2]}' if match else
+                     f'{suffix[2]}.{suffix[1]}' if suffix else None)
+        if canonical is None or (symbol is not None and symbol != canonical):
+            reject('DESCRIPTION_SYMBOL', '仅支持一个明确沪深代码：SH/SZ.六位ASCII数字或六位ASCII数字.SH/SZ；不核实证券身份')
+        symbol = canonical
+        literal_date = row['date']
+        if re.fullmatch(r'[0-9]{8}', literal_date):
+            literal_date = f'{literal_date[:4]}-{literal_date[4:6]}-{literal_date[6:]}'
+        try:
+            if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', literal_date): raise ValueError
+            day = date.fromisoformat(literal_date)
+        except ValueError:
+            reject('DESCRIPTION_DATE', '日期须为有效YYYYMMDD或YYYY-MM-DD字面；不推定时区或交易日')
+        if day >= received.date() or day >= evaluated.date():
+            reject('DESCRIPTION_FUTURE_DATE', '只描述早于接收日和计算日（UTC）的历史日期；不接受当日或未来数据，不证明当日日线完整')
+        if previous_day is not None and day <= previous_day:
+            reject('DESCRIPTION_ORDER', '日期须严格递增；重复、冲突或乱序整件拒绝，不自动整理')
+        previous_day = day
+        numbers = {}
+        for field in ('open', 'high', 'low', 'close', 'volume', 'amount'):
+            literal = row[field]
+            if not re.fullmatch(r'[+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', literal):
+                reject('DESCRIPTION_NUMBER', '数值须为有限非负ASCII十进制字面；不补精度或猜单位')
+            value = converter.decimal_value(literal, field)
+            # A deliberately small description contract; do not inherit engine
+            # floats or allow exponent/ratio bombs through a read-only endpoint.
+            if len(value.as_tuple().digits) > 24 or not -12 <= value.as_tuple().exponent <= 12 or value > Decimal('1e18'):
+                reject('DESCRIPTION_NUMBER_LIMIT', '字面有效数字、指数或数值超过描述限额')
+            numbers[field] = value
+        o, h, low, close = (numbers[k] for k in ('open', 'high', 'low', 'close'))
+        if not (0 < low <= min(o, close) <= max(o, close) <= h):
+            reject('DESCRIPTION_OHLC', '价格须为正且满足行内OHLC关系；不修补异常')
+        prices.append(numbers)
+        result.append({'raw_fields': dict(row), 'symbol_shape': canonical, 'date_literal_normalized': day.isoformat()})
+    with localcontext() as ctx:
+        ctx.prec = 80
+        def change(before, after):
+            return {'display_price_difference': str(after - before),
+                    'display_price_change_percent': format(((after / before - 1) * 100).quantize(Decimal('.0001'), rounding=ROUND_HALF_UP), 'f')}
+        for i, row in enumerate(result):
+            row['change_from_previous_provided_row'] = None if i == 0 else change(prices[i-1]['close'], prices[i]['close'])
+        summary = {'first_to_last_close_change': None if len(result) == 1 else change(prices[0]['close'], prices[-1]['close']),
+                   'highest_high_literal': result[max(range(len(prices)), key=lambda i: prices[i]['high'])]['raw_fields']['high'],
+                   'lowest_low_literal': result[min(range(len(prices)), key=lambda i: prices[i]['low'])]['raw_fields']['low']}
+    return {'rows': result, 'row_count': len(result), 'summary': summary,
+            'formula': '(后一显示收盘价 / 前一显示收盘价 - 1) × 100%',
+            'rounding': '百分数保留4位小数，ROUND_HALF_UP；原始字面值不舍入'}
+
+
+@router.get('/data/raw-files/{raw_id}/price-description')
+def price_description(raw_id: str, request: Request, response: Response):
+    """Read retained bytes only; never mint an admission/commit certificate."""
+    response.headers['Cache-Control'] = 'no-store'
+    if not re.fullmatch(r'raw_[a-f0-9]{24}', raw_id) or request.query_params:
+        reject('DESCRIPTION_REQUEST', '需要有效原件标识；不接受自定义时点、许可或其他查询参数')
+    var = request.app.state.var_dir
+    meta = raw_inputs.read_record(var, 'raw_files', raw_id)
+    if raw_id != 'raw_' + digest(meta['declaration'])[:24] or meta['raw_sha256'] != meta['declaration']['raw_sha256']:
+        raw_inputs.reject('RAW_INTEGRITY', '原件声明摘要不匹配')
+    if meta['format'] != 'json':
+        reject('DESCRIPTION_FORMAT', '此价格描述仅支持显式八字段字面JSON数组；不是券商CSV或显示日志解析器')
+    if type(meta['size_bytes']) is not int or not 1 <= meta['size_bytes'] <= MAX_BYTES:
+        reject('DESCRIPTION_SIZE', '价格描述仅支持 1 字节至 64 KiB JSON 原件')
+    content = raw_inputs.read_blob(var, meta['raw_sha256'], MAX_BYTES)
+    if len(content) != meta['size_bytes']:
+        raw_inputs.reject('RAW_INTEGRITY', '原件长度与留存记录不符')
+    evaluated_at = now()
+    description = describe_prices(content, meta['received_at'], evaluated_at)
+    return {'schema': 'historical-price-description-v1', 'status': 'DESCRIPTION_ONLY',
+            'raw_file_id': raw_id, 'raw_sha256': meta['raw_sha256'], 'server_received_at': meta['received_at'],
+            'evaluated_at': evaluated_at, 'source_declaration': meta['source'], 'license_declaration': meta['license'],
+            'synthetic': meta['synthetic'], 'provenance': meta['provenance'], **description,
+            'limits': {'bytes': MAX_BYTES, 'rows': MAX_ROWS, 'symbols': 1, 'numeric_digits': 24,
+                       'numeric_exponent_min': -12, 'numeric_exponent_max': 12, 'numeric_max': '1e18'},
+            'limitations': [
+                '仅按所提供字面精度描述历史价格；来源、用途许可、时区、复权、公司行为和历史可用时间均未经本入口核实。',
+                '相邻样本变化不等于逐交易日收益、策略收益或可实现盈亏；首行无前收，变化为空；不补缺日，不证明交易日历完整。',
+                'volume/amount仅保留字面值，单位和显示精度未经核实，不用于成交额、容量、滑点或费用计算。',
+                '接收时间是本项目接收此文件的时点，不是供应商历史首次可用时间；人工转录文件不是供应商原始导出。',
+                '描述结果不是标准行情、可信审核证明或DAY提交凭证；不发布、不创建账户/订单/会话/日账本，不计真实观察日。'],
+            'formal_admission': 'BLOCKED', 'authorization': 'UNVERIFIED', 'provider_verified': False,
+            'published': False, 'real_runtime_enabled': False, 'effective_forward_days': 0,
+            'live_enabled': False, 'broker_calls': 0}
 
 
 def inspect(var, identifier, units, reference_id, format_profile='project-daily-v1'):
