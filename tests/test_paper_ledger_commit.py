@@ -353,3 +353,51 @@ def test_new_internal_commit_does_not_open_legacy_real_material_guard(client, ap
     with database(app.state.var_dir) as connection:
         assert connection.execute('SELECT COUNT(*) FROM paper_virtual_records').fetchone()[0] == 0
     no_manual_ledger(app)
+
+
+def test_arithmetic_is_source_independent_deterministic_and_used_by_actual_day_commit(client, app, monkeypatch):
+    import sys
+    captured = []
+    pure = commit.verify_fixed_entry_arithmetic
+
+    def observe(**values):
+        result = pure(**values)
+        captured.append((copy.deepcopy(values), copy.deepcopy(result)))
+        return result
+
+    monkeypatch.setattr(commit, 'verify_fixed_entry_arithmetic', observe)
+    case = seed(client, monkeypatch)
+    second = ok(advance(client, case))
+    third = ok(advance(client, case, third_body(client, case, monkeypatch, second)))
+    assert len(captured) == 3  # initial cash and both actual submitted fill days
+    expected = [(1001000, 0, 1001000), (400000, 300, 1000000), (0, 500, 1000000)]
+    active = False
+
+    def no_io(event, args):
+        if active and (event == 'open' or event.startswith(('socket.', 'sqlite3.', 'subprocess.'))):
+            raise AssertionError('pure arithmetic attempted I/O: ' + event)
+
+    sys.addaudithook(no_io)
+    for (values, result), (cash, quantity, nav) in zip(captured, expected):
+        # These are self-authored economic values, not a source/permission object.
+        assert not {'source', 'license', 'authorized', 'verified', 'var', 'connection'} & set(values)
+        before = copy.deepcopy(values)
+        try:
+            active = True
+            assert pure(**values) == pure(**values) == result
+        finally:
+            active = False
+        assert values == before
+        assert result['cash_cents'] == cash and result['nav_cents'] == nav
+        assert result['quantities'] == {'SH.600000': quantity, 'SZ.000001': quantity}
+        assert set(result) == {'fees_by_fill', 'charged_fee_components_cents', 'cash_cents', 'quantities', 'nav_cents'}
+    assert [f['charged_cents']['commission'] for f in captured[-1][1]['fees_by_fill']] == [500, 500, 0, 0]
+    assert captured[-1][1]['charged_fee_components_cents'] == third['content']['ledger_contract']['charged_fee_components_cents']
+    assert [o['order_id'] for o in captured[1][0]['report']['orders']] == [o['order_id'] for o in captured[2][0]['report']['orders']]
+    changed = copy.deepcopy(captured[-1][0]); changed['rules_by_fill'].clear()
+    with pytest.raises(commit.CalculationMismatch, match='PAPER_LEDGER_CONTRACT_INVALID'):
+        pure(**changed)
+    changed = copy.deepcopy(captured[-1][0]); changed['report']['fills'][1]['fill_id'] = changed['report']['fills'][0]['fill_id']
+    with pytest.raises(commit.CalculationMismatch, match='PAPER_LEDGER_DUPLICATE_ID'):
+        pure(**changed)
+    no_manual_ledger(app)
