@@ -101,6 +101,11 @@ def _validate(var_dir,batch,lineage):
     from .data import get_dataset_manifest
     prediction_meta=get_dataset_manifest(var_dir,batch['snapshot_id'],allow_withdrawn=True)
     dates=research['session_dates'] if research else prediction_meta.get('session_dates') or sorted({row['date'] for row in rows})
+    if result['config'].get('framework') == 'qlib':
+        from .models import ModelExperiment
+        config = ModelExperiment.model_validate(result['config'])
+        if batch['snapshot_id'] != config.dataset_id: fail('PREDICTION_DATASET_INTEGRITY', 'Qlib 首阶段预测须来自同一冻结快照')
+        dates = config.qlib_session_dates
     if len(lineage['features'])!=len(batch['rows']):fail('PREDICTION_FEATURE_INTEGRITY','预测与特征条目数量不符')
     if result['config'].get('feature_set_version_id'):
         from . import models as m

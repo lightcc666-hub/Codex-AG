@@ -8,3 +8,13 @@
 Windows环境、券商SDK兼容矩阵、五年以上真实数据、完整历史规则与交易日历均未验证。发生公司行为的数据不会被静默当成普通价格连续序列参与回测。首期以明确标注的合成夹具和授权手工导入验证工程行为。
 
 迁移至外部框架时保留 DataProvider、ResearchEngine、Evaluator、Strategy、RiskEngine、ExecutionAdapter、AccountLedger 等边界，沿用当前实验ID、不可变清单与独立评价口径；新增框架输出不能直接改变账本或准入状态。
+
+## 2026-11-13：按用户明确纠正，恢复 Qlib 底座实施
+
+用户现已明确要求 Qlib 作为研究框架底座；上述自有 Ridge 选择仅保留为历史记录与参考基线，不作为永久替代。此次核查未找到用户批准长期放弃 Qlib 的记录，也未据安装困难补造过去的框架失败理由。
+
+首阶段新增实际运行的 `QlibResearchAdapter`：官方 0.9.7 StaticDataLoader、DataHandlerLP、DatasetH 和 LinearModel Ridge，在同一经过时点/标签清除的合成切片上与 NumPy 参考输出统一预测合同；复用现有组合算法做同费用、同收盘估算的首日目标对照。独立 Linux 研究环境已安装；没有修改默认应用环境或历史模型。详见 [范围、命令和未完成项](../QLIB_RESEARCH_ADAPTER.md)。
+
+同轮追加受管接线：显式 `framework=qlib` 和冻结合成会话轴进入既有 model_train 预算/围栏/产物发表流程；新版本 JSON 模型经官方 Qlib 恢复预测，接入原标准预测血缘。旧请求保持兼容，缺依赖不自动回退。
+
+该阶段不是整个工作台已迁移。中文框架选择、Alpha158、LightGBM 运行、组合研究扩展与真实资料验收仍需后续实施；既有账本与安全准入继续归本系统。

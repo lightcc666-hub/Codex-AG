@@ -77,6 +77,8 @@ def init_db(var_dir):
 
 class ModelExperiment(pp.ProtocolInput):
     model_config = ConfigDict(extra="forbid")
+    framework: Literal['native_ridge', 'qlib'] = 'native_ridge'
+    qlib_session_dates: list[str] | None = Field(default=None, min_length=1, max_length=200)
     name: str = Field(default="价量岭回归研究", min_length=1, max_length=120)
     dataset_id: str = Field(pattern=r"^ds_[0-9a-f]{24}$")
     research_view_id: str | None = Field(default=None, max_length=100)
@@ -91,6 +93,18 @@ class ModelExperiment(pp.ProtocolInput):
 
     @model_validator(mode='after')
     def feature_set_contract(self):
+        if self.framework == 'qlib':
+            if (self.qlib_session_dates is None or self.qlib_session_dates != sorted(set(self.qlib_session_dates))
+                    or any(datetime.strptime(d, '%Y-%m-%d').strftime('%Y-%m-%d') != d for d in self.qlib_session_dates)):
+                raise ValueError('QLIB_EXPLICIT_SESSION_AXIS_REQUIRED: freeze ordered synthetic session dates; never infer missing days from quote rows')
+            if (self.research_view_id is not None or self.feature_set_version_id is not None
+                    or self.configuration_version_id is not None or self.prediction_protocol is not None
+                    or self.factors != ['momentum', 'volatility', 'volume_ratio'] or self.lookback != 5
+                    or self.horizon != 1 or self.candidate_alphas != [0.1, 1.0, 10.0]
+                    or self.max_rows > 2000 or self.max_seconds != 30):
+                raise ValueError('QLIB_FIRST_STAGE_CONTRACT: fixed 3 factors/lookback=5/horizon=1/alphas=[0.1,1,10], max_rows<=2000, max_seconds=30; no view/FeatureSet/published-config/diagnostic-protocol yet')
+        elif self.qlib_session_dates is not None:
+            raise ValueError('QLIB_SESSION_AXIS_FRAMEWORK_MISMATCH')
         if self.feature_set_version_id is not None:
             if self.model_fields_set & {'factors', 'lookback', 'configuration_version_id', 'research_view_id'}:
                 raise ValueError('FEATURE_SET_INLINE_CONFLICT: FeatureSet cannot combine with explicit legacy factors, lookback, published configuration or research view')
@@ -99,6 +113,8 @@ class ModelExperiment(pp.ProtocolInput):
     @model_serializer(mode='wrap')
     def legacy_serialization(self, handler):
         result = handler(self)
+        if self.framework == 'native_ridge': result.pop('framework', None)
+        if self.qlib_session_dates is None: result.pop('qlib_session_dates', None)
         if self.prediction_protocol is None: result.pop('prediction_protocol', None)
         if self.feature_set_version_id is None: result.pop('feature_set_version_id', None)
         else:
@@ -167,10 +183,32 @@ def _feature_snapshot(var_dir, result, allow_withdrawn=False):
     return snapshot
 
 
-def _model_identity(snapshot=None):
+def _model_identity(snapshot=None, framework='native_ridge'):
     # Preserve zero-argument identity providers for all historical model paths.
     identity=_source_identity()
+    if framework == 'qlib':
+        from .qlib_research import managed_identity
+        identity = {**identity, 'qlib': managed_identity()}
     return {**identity,'feature_set_implementation':snapshot['implementation_identity']} if snapshot else identity
+
+
+def _implementation(config):
+    if config.get('framework') == 'qlib':
+        from .qlib_research import MANAGED_VERSION
+        return MANAGED_VERSION
+    return VERSION
+
+
+def _validate_artifact_format(obj):
+    if not isinstance(obj, dict): fail('MODEL_ARTIFACT_VERSION', '模型产物必须为登记的 JSON 对象', 409)
+    if obj.get('model_type') == 'qlib_ridge':
+        from .qlib_research import validate_artifact
+        try: validate_artifact(obj)
+        except ImportError: fail('QLIB_DEPENDENCIES_UNAVAILABLE', '已锁定的 Qlib 运行依赖不可用，模型保持阻断', 503)
+        except (ValueError, KeyError, TypeError, OverflowError):
+            fail('QLIB_ARTIFACT_CONTRACT', 'Qlib 产物状态、数值或运行环境不一致，禁止推理', 409)
+    elif obj.get('implementation_version') != VERSION or obj.get('model_type') != 'ridge':
+        fail('MODEL_ARTIFACT_VERSION', '模型格式未登记，禁止推理', 409)
 
 
 def _feature_order(config, snapshot=None):
@@ -451,7 +489,8 @@ def _publish_artifact(var_dir, obj, owner_id, task_id):
     sha = hashlib.sha256(raw).hexdigest()
     def validate(path):
         parsed = json.loads(path.read_text(), parse_constant=lambda _: (_ for _ in ()).throw(ValueError('nonfinite model')))
-        if parsed.get('implementation_version') != VERSION or parsed.get('model_type') != 'ridge' or not isinstance(parsed.get('feature_order'), list):
+        _validate_artifact_format(parsed)
+        if not isinstance(parsed.get('feature_order'), list):
             raise ValueError('invalid model structure')
     publication = stage_file(var_dir, 'model', owner_id, task_id, lambda path: path.write_bytes(raw), validate, f'models/model_{sha}.json')
     return {'path': publication['path'], 'sha256': sha, 'format': 'json', 'immutable': True}, publication
@@ -467,12 +506,11 @@ def load_model(var_dir, artifact):
         fail("MODEL_ARTIFACT_INTEGRITY", "模型文件校验失败，禁止推理", 409)
     verify_registered_path(var_dir, artifact["path"], artifact["sha256"])
     obj = json.loads(raw)
-    if obj.get("implementation_version") != VERSION or obj.get("model_type") != "ridge":
-        fail("MODEL_ARTIFACT_VERSION", "模型格式未登记，禁止推理", 409)
+    _validate_artifact_format(obj)
     if obj.get('feature_set_snapshot'):
         from .feature_sets import validate_snapshot
         validate_snapshot(obj['feature_set_snapshot'])
-    if obj.get("environment") != _model_identity(obj.get("feature_set_snapshot")):
+    if obj.get("environment") != _model_identity(obj.get("feature_set_snapshot"), 'qlib' if obj.get('model_type') == 'qlib_ridge' else 'native_ridge'):
         fail("MODEL_ARTIFACT_ENVIRONMENT", "模型运行代码或依赖版本已变化，请先建立并验证新版本", 409)
     return obj
 
@@ -504,9 +542,15 @@ def _source_identity():
 
 @router.get("/models/capabilities")
 def capabilities():
+    try:
+        from .qlib_research import dependencies
+        qlib_state = {'status': 'AVAILABLE_SYNTHETIC_BOUNDED', 'installed': dependencies()}
+    except (ImportError, ValueError):
+        qlib_state = {'status': 'DEPENDENCIES_UNAVAILABLE', 'installed': None}
     return {"implementation_version": VERSION, "market": "A-share-mainboard", "frequency": "daily",
             "model_types": [{"id": "ridge", "status": "AVAILABLE"}, {"id": "lightgbm", "status": "NOT_CONFIGURED"},
-                            {"id": "qlib", "status": "NOT_VALIDATED"}],
+                            {"id": "qlib", **qlib_state, 'framework': 'qlib', 'model': 'official-ridge', 'max_rows': 2000,
+                             'scope': 'SYNTHETIC_ONLY_NO_AUTO_PROMOTION', 'alpha158': 'NOT_RUN'}],
             "factors": [{"id": key, **value, "version": VERSION, "unit": "dimensionless",
                          "max_future_offset": 0, "missing_policy": "omit_sample", "window_unit": "snapshot_sessions"}
                         for key, value in FACTOR_REGISTRY.items()],
@@ -540,7 +584,7 @@ def _prediction_preview_arguments(body,request):
         feature_snapshot=load_snapshot(request.app.state.var_dir,body.feature_set_version_id)
     identity={'dataset_id':meta['id'],'data_sha256':meta['sha256'],'content_sha256':meta['content_sha256'],
               'configuration_version_sha256':published['sha256'] if published else None,
-              'research_view':view['content_sha256'] if view else None,'environment':_model_identity(feature_snapshot)}
+              'research_view':view['content_sha256'] if view else None,'environment':_model_identity(feature_snapshot, body.framework)}
     if feature_snapshot: identity['feature_set_snapshot']=feature_snapshot
     budget={'authority':'MODEL_TRAINING_BUDGET','limits':{k:parameters[k] for k in ('max_rows','max_seconds')},'campaign_id':None}
     return identity,budget
@@ -567,6 +611,10 @@ def create_experiment(body: ModelExperiment, request: Request):
               'effective_parameters':_effective_parameters(body),'scope':'local_model_research_only',
               'raw_input':published['raw_input'] if published else None}
     metadata = get_dataset_manifest(request.app.state.var_dir, body.dataset_id)
+    if body.framework == 'qlib':
+        if not metadata['synthetic']: fail('QLIB_SYNTHETIC_STAGE_ONLY', 'Qlib 首阶段仅接入明确合成数据，不能改变真实来源标记', 409)
+        try: _model_identity(framework='qlib')
+        except (ImportError, ValueError): fail('QLIB_DEPENDENCIES_UNAVAILABLE', '请使用已锁定的 Qlib 研究环境；不会回退到其他模型', 503)
     if metadata["row_count"] > body.max_rows:
         fail("MODEL_ROW_BUDGET", "模型研究最多允许 20,000 行，需缩小快照")
     feature_snapshot=None
@@ -574,8 +622,8 @@ def create_experiment(body: ModelExperiment, request: Request):
         from .feature_sets import load_snapshot
         feature_snapshot=load_snapshot(request.app.state.var_dir,body.feature_set_version_id)
     result = {"id": uid("mex"), "name": body.name, "created_at": now(), "status": "DRAFT", "config": config,
-              "config_sha256": digest(config), "configuration_snapshot":snapshot,"configuration_snapshot_sha256":digest(snapshot), "implementation_version": VERSION, "allowed_modes": ["research"],
-              "auto_promotion": False, "external_calls": 0, "environment": _model_identity(feature_snapshot),
+              "config_sha256": digest(config), "configuration_snapshot":snapshot,"configuration_snapshot_sha256":digest(snapshot), "implementation_version": _implementation(config), "allowed_modes": ["research"],
+              "auto_promotion": False, "external_calls": 0, "environment": _model_identity(feature_snapshot, body.framework),
               "data": {key: metadata[key] for key in ["id", "synthetic", "source", "license", "content_sha256", "sha256", "row_count"]}}
     if feature_snapshot: result['feature_set_snapshot']=feature_snapshot
     if protocol_preview is not None:result['prediction_protocol']=pp.freeze(protocol_preview,config,request.state.actor)
@@ -648,7 +696,7 @@ def execute_model(payload, var_dir):
         fail('MODEL_CONFIG_SNAPSHOT_INTEGRITY','实验配置与冻结运行参数不一致，禁止训练',409)
     if digest(result['config'])!=result['config_sha256']:fail('MODEL_CONFIG_INTEGRITY','实验配置摘要不一致',409)
     feature_snapshot=_feature_snapshot(var_dir,result)
-    if result["environment"] != _model_identity(feature_snapshot):
+    if result["environment"] != _model_identity(feature_snapshot, body.framework):
         raise ValueError("MODEL_ENVIRONMENT_CHANGED: 代码或依赖已改变，请创建新实验")
     if result.get('budget_snapshot'):
         from .budgets import verify_training_snapshot
@@ -657,6 +705,8 @@ def execute_model(payload, var_dir):
         fail('MODEL_BUDGET_SNAPSHOT_INTEGRITY','任务预算快照与实验不一致',409)
     research=_training_view(var_dir,result)
     rows, metadata = _validated_rows(var_dir, body.dataset_id,max_rows=body.max_rows,adjusted=research is not None)
+    if body.framework == 'qlib' and not metadata['synthetic']:
+        fail('QLIB_SYNTHETIC_STAGE_ONLY', 'Qlib 首阶段不得执行非合成材料', 409)
     if metadata["sha256"] != result["data"]["sha256"]:
         raise ValueError("MODEL_DATA_CHANGED: 输入快照摘要不一致")
     result['run_manifest']={'experiment_id':result['id'],'job_id':result.get('job_id'),
@@ -669,8 +719,9 @@ def execute_model(payload, var_dir):
             session_dates=research['session_dates'],adjustment_context=research['context'])
         splits, protocol = labelled_splits(records, dates, observed, body,research['context'],audit=label_audit)
     else:
+        sessions = body.qlib_session_dates if body.framework == 'qlib' else metadata.get('session_dates')
         records, dates, observed, excluded = feature_rows(rows, body, started + body.max_seconds,
-            **({'feature_set_snapshot':feature_snapshot} if feature_snapshot else {}), **({'session_dates':metadata['session_dates']} if metadata.get('session_dates') is not None else {}))
+            **({'feature_set_snapshot':feature_snapshot} if feature_snapshot else {}), **({'session_dates':sessions} if sessions is not None else {}))
         splits, protocol = labelled_splits(records, dates, observed, body,audit=label_audit)
     result.update({"split_protocol": protocol, "excluded_samples": excluded,
                    "label": {"decision_time": "after_daily_publication_at_session_end", "entry_reference": "next_session_open",
@@ -689,7 +740,12 @@ def execute_model(payload, var_dir):
             result['prediction_evaluation']=pp.evaluate(result['prediction_protocol'],[],sessions,{'feature_exclusions':excluded,'label_stage':label_audit,'reason':'MODEL_NOT_FITTED_INSUFFICIENT_SAMPLES'},result['id'],result['job_id'],started+body.max_seconds)
         result["result_sha256"] = digest(result)
         return result
-    chosen, candidates = train_select({"train": splits["train"], "validation": splits["validation"]}, body, started + body.max_seconds)
+    qlib_state = None
+    if body.framework == 'qlib':
+        from .qlib_research import managed_training
+        chosen, candidates, qlib_state = managed_training(rows, metadata, body)
+    else:
+        chosen, candidates = train_select({"train": splits["train"], "validation": splits["validation"]}, body, started + body.max_seconds)
     result.update({"candidates": candidates, "selected_alpha": chosen["alpha"], "selection_metric": "validation_mse",
                    "training": metrics(splits["train"], chosen["parameters"]), "validation": chosen["validation"]})
     # Only the frozen winner plus the preregistered fixed baseline accesses final labels.
@@ -697,7 +753,7 @@ def execute_model(payload, var_dir):
     baseline = {"mean": chosen["parameters"]["mean"], "scale": chosen["parameters"]["scale"],
                 "coefficients": [0.] * len(_feature_order(body,feature_snapshot)), "intercept": chosen["parameters"]["intercept"]}
     result["baseline"] = {"type": "training_mean_return", "validation": metrics(splits["validation"], baseline), "test": metrics(splits["test"], baseline)}
-    manifest = {"implementation_version": VERSION, "model_type": "ridge", "parameters": chosen["parameters"],
+    manifest = {"implementation_version": _implementation(result['config']), "model_type": "qlib_ridge" if qlib_state else "ridge", "parameters": chosen["parameters"],
                 "feature_order": _feature_order(body,feature_snapshot), "feature_schema_sha256": _feature_schema(body,feature_snapshot), "lookback": feature_snapshot["lookback"] if feature_snapshot else body.lookback,
                 "horizon": body.horizon, "label": result["label"], "split_protocol": protocol,
                 "information_available_at": max((protocol["partitions"][name]["maximum_label_available_at"]
@@ -708,6 +764,7 @@ def execute_model(payload, var_dir):
                 "configuration_snapshot":result.get("configuration_snapshot"),"configuration_snapshot_sha256":result.get("configuration_snapshot_sha256"),
                 "environment": result["environment"], "reproducibility": "same_snapshot_and_locked_environment",
                 "training_sample_sha256": digest(splits["train"]), "preprocessing_fit_partition": "train"}
+    if qlib_state: manifest['qlib_state'] = qlib_state
     if result.get('prediction_protocol'):
         manifest['prediction_protocol_sha256']=result['prediction_protocol']['protocol_sha256']
         result['prediction_evaluation']=pp.model_evaluation(result['prediction_protocol'],splits,dates,protocol,excluded,chosen['parameters'],result['id'],result['job_id'],started+body.max_seconds,label_audit=label_audit)
@@ -755,6 +812,9 @@ def publish_model(payload, result, var_dir):
         recomputed=execute_model(payload,var_dir)
         if recomputed.get('result_sha256')!=result.get('result_sha256'):pp.fail('PREDICTION_PROTOCOL_RESULT_REPLAY')
     if result.get('run_manifest')!=expected_run:raise ValueError('模型运行清单与不可变输入不匹配')
+    if previous['config'].get('framework') == 'qlib':
+        if execute_model(payload, var_dir).get('result_sha256') != result.get('result_sha256'):
+            fail('QLIB_WORKER_REPLAY_MISMATCH', 'Qlib 结果与当前固定来源、参数和依赖重算不一致，拒绝发布', 409)
     if previous['config'].get('research_view_id'):
         if result.get('research_view_snapshot')!=previous.get('research_view_snapshot'):fail('MODEL_RESEARCH_VIEW_INTEGRITY','研究视图快照与实验不一致',409)
         recomputed=execute_model(payload,var_dir)
@@ -908,7 +968,7 @@ def prediction_feature_lineage(records, dates, observed, config, model):
             inputs[factor]={'row_reference_indices':[reference(row) for row in used],
                             'fields':registry[factor]['fields'],
                             'formula':registry[factor]['formula'],
-                            'version':VERSION}
+                            'version':model['implementation_version']}
         raw=sample['x'];transformed=((np.asarray(raw)-np.asarray(model['parameters']['mean']))/np.asarray(model['parameters']['scale'])).tolist()
         features.append({'symbol':symbol,'instrument_id':sample['instrument_id'],'date':sample['date'],
           'raw_values':raw,'transformed_values':transformed,'feature_order':config.factors,
@@ -931,6 +991,8 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
     assert_dataset_active(request.app.state.var_dir,result['config']['dataset_id'])
     model = verify_model_report_identity(request.app.state.var_dir,result)
     config = ModelExperiment(**result["config"])
+    if config.framework == 'qlib' and body.dataset_id != config.dataset_id:
+        fail('QLIB_FROZEN_SNAPSHOT_ONLY', 'Qlib 首阶段仅对同一冻结切片生成标准预测；新快照须另建显式会话实验', 409)
     training_research=_training_view(request.app.state.var_dir,result)
     if bool(body.research_view_id)!=bool(training_research):fail('MODEL_RESEARCH_VIEW_REQUIRED','调整模型须显式选择预测研究视图；原价模型不能混入调整视图',409)
     research=_research_view(request.app.state.var_dir,body.research_view_id,body.dataset_id) if body.research_view_id else None
@@ -944,7 +1006,7 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
         fail("MODEL_PROVENANCE_MISMATCH", "模型训练数据与预测数据的合成/真实声明不一致", 409)
     if set(row["symbol"] for row in rows) - set(model["universe"]):
         fail("MODEL_UNIVERSE_MISMATCH", "预测快照包含模型未登记的证券", 409)
-    sessions=research['session_dates'] if research else metadata.get('session_dates')
+    sessions=config.qlib_session_dates if config.framework == 'qlib' else research['session_dates'] if research else metadata.get('session_dates')
     if sessions is not None and body.as_of:
         cutoff_date=body.as_of.astimezone(SHANGHAI).date().isoformat()
         sessions=[date for date in sessions if date<=cutoff_date]
@@ -961,7 +1023,11 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
         decision_time = min(body.as_of, session_end) if body.as_of else session_end
         if decision_time < information_available_at:
             fail("MODEL_NOT_AVAILABLE_AT_DECISION", "该推理时点早于训练或验证选参标签的实际可用时间，禁止历史前视推理", 409)
-    scores = predict_values(model["parameters"], [sample["x"] for sample in records]).tolist() if records else []
+    if model['model_type'] == 'qlib_ridge':
+        from .qlib_research import predict_artifact
+        scores = predict_artifact(model, records)
+    else:
+        scores = predict_values(model["parameters"], [sample["x"] for sample in records]).tolist() if records else []
     batch = {"batch_id": uid("prediction"), "model_id": experiment_id, "feature_set_id": model["feature_schema_sha256"],
             "snapshot_id": body.dataset_id, "synthetic": metadata["synthetic"], "source": metadata["source"],
             "model_training_synthetic": model["input"]["synthetic"],
@@ -983,6 +1049,9 @@ def predict(experiment_id: str, body: PredictionRequest, request: Request):
         row['prediction_id']=identifier;row['symbol']=feature['symbol'];feature['prediction_id']=identifier
     preprocessor={'type':'train_only_standard_scaler','mean':model['parameters']['mean'],'scale':model['parameters']['scale'],
                   'training_sample_sha256':model['training_sample_sha256'],'feature_order':model['feature_order']}
+    if model['model_type'] == 'qlib_ridge':
+        preprocessor['type'] = 'qlib_ZScoreNorm_train_only'
+        batch['research_framework'] = {'name': 'qlib', 'model': 'official-ridge', 'version': '0.9.7'}
     preprocessor['sha256']=digest(preprocessor)
     lineage={'schema_version':'local-model-prediction-lineage-v1','model_artifact':result['artifact'],
              'model_publication_ref':result.get('publication_ref'),'configuration_snapshot':result.get('configuration_snapshot'),
