@@ -40,7 +40,7 @@ def stamp():return clock().isoformat()
 def fail(code,message,status=409):raise HTTPException(status,{'code':code,'message':message})
 def identity():
     names=('checked_sample_import.py','sample_inspection.py','shadow_action_timeline.py','shadow_action_readiness.py','symbol_encoding.py','shadow_admission.py','data_continuity.py','raw_inputs.py','raw_normalization.py','data_withdrawals.py','shadow_runtime.py','shadow_compute.py','shadow_process_scope.py','shadow_sessions.py','shadow_retry.py','workbench_writer.py','shadow_recovery.py','process_start_gate.py','shadow_engine.py','shadow_reports.py','models.py','portfolio_engine.py','portfolio_actions.py','portfolio_evaluation.py','walkforward_portfolio_engine.py','data.py','reference_data.py')
-    return digest({n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','shadow_segmented_result.py','shadow_prestate_inputs.py','security.py')})
+    return digest({'code':{n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in (*names,'shadow_inputs.py','shadow_packed_audit.py','shadow_packed_inputs.py','shadow_compute_wire.py','shadow_compute_dedup.py','shadow_parent_chain.py','shadow_unique_inputs.py','shadow_unique_packed.py','shadow_result_archive.py','shadow_prestate_compute.py','shadow_segmented_result.py','shadow_prestate_inputs.py','security.py','qlib_research.py')},'qlib_research_lock':hashlib.sha256((Path(__file__).resolve().parents[2]/'scripts/requirements-qlib-research.lock').read_bytes()).hexdigest()})
 
 def init_db(var):
     with database(var) as c:
@@ -111,6 +111,10 @@ def current_guard(var,s):
     if s['content']['code_identity']!=identity():fail('SHADOW_CODE_CHANGED','代码已变化，请保留旧记录并登记新策略版本')
     from .data_withdrawals import assert_dataset_active
     admit_snapshot(var,s['content']['training_dataset_id'])
+    if s['content']['model_config'].get('framework')=='qlib':
+        from .models import _detail,verify_model_report_identity
+        published=verify_model_report_identity(var,_detail(var,s['content']['model_experiment_id']))
+        if digest(published)!=s['content']['model_sha256']:fail('SHADOW_MODEL_IDENTITY','已发表模型与冻结策略不一致')
     if not s['active']:fail('SHADOW_STRATEGY_INACTIVE','旧策略版本已停止产生新决策')
 
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid')
@@ -295,6 +299,8 @@ def create_strategy(body:StrategyInput,request:Request):
         report=_detail(var,body.model_experiment_id)
         if report['status']!='COMPLETED':fail('SHADOW_MODEL_NOT_READY','模型尚未完成训练')
         model=verify_model_report_identity(var,report);config=ModelExperiment.model_validate(report['config'])
+        if config.framework=='qlib' and body.compute_mode!='IN_PROCESS':
+            fail('SHADOW_QLIB_COMPUTE_MODE_UNVERIFIED','Qlib 当前仅验收同步合成逐日计算；独立监督模式尚未验收',422)
         if config.research_view_id:fail('SHADOW_ADJUSTED_MODEL_UNSUPPORTED','当前每日影子尚未支持调整视图模型，请使用明确原价模型')
         if model['input']['synthetic'] is not True:fail('SHADOW_SYNTHETIC_ONLY','当前流程仅验收合成数据与规则',403)
         admit_snapshot(var,config.dataset_id)
@@ -309,6 +315,8 @@ def create_strategy(body:StrategyInput,request:Request):
         for row in ref['calendar']:
             if row['exchange'] in exchanges:byday.setdefault(row['date'],{})[row['exchange']]=row['is_open']
         axis=sorted(d for d,values in byday.items() if set(values)==exchanges and all(values.values()))
+        from .shadow_engine import validate_model_contract
+        validate_model_contract(model,config,axis)
         daily=body.daily_schedule
         if not ref['coverage_start']<=str(daily.start_date)<=str(daily.end_date)<=ref['coverage_end']:fail('SHADOW_CALENDAR_COVERAGE','日程超出冻结日历覆盖')
         if daily.scheduled_time<objects['policy']['data_cutoff_time']:fail('SHADOW_SCHEDULE_BEFORE_DATA_CUTOFF','日程不能早于组合数据截止时间')

@@ -27,7 +27,8 @@ def _validate(frozen):
     if set(frozen) not in (required,required|{'action_timeline'}):fail('SHADOW_FROZEN_INPUT_KEYS')
     model=frozen['model'];config=models.ModelExperiment.model_validate(frozen['model_config'])
     if digest(model)!=frozen['model_sha256']:fail('SHADOW_MODEL_IDENTITY')
-    if model.get('model_type')!='ridge' or model.get('input',{}).get('synthetic') is not True:fail('SHADOW_SYNTHETIC_PUBLISHED_RIDGE_REQUIRED')
+    if model.get('input',{}).get('synthetic') is not True:fail('SHADOW_SYNTHETIC_PUBLISHED_RIDGE_REQUIRED')
+    validate_model_contract(model,config,frozen['session_dates'])
     if config.research_view_id or model.get('research_view_snapshot'):fail('SHADOW_ADJUSTMENT_VIEW_NOT_YET_SUPPORTED')
     if model.get('feature_order')!=config.factors or model.get('lookback')!=config.lookback or model.get('horizon')!=config.horizon:fail('SHADOW_FEATURE_CONFIG_MISMATCH')
     policy=PortfolioPolicy.model_validate(frozen['policy']);account=AccountSnapshot.model_validate(frozen['account'])
@@ -56,6 +57,18 @@ def _validate(frozen):
     return model,config,policy,account
 
 
+def validate_model_contract(model,config,axis):
+    """Registered JSON inference only; this grants no real-data authority."""
+    if config.framework=='qlib':
+        if model.get('model_type')!='qlib_ridge':fail('SHADOW_MODEL_FRAMEWORK_MISMATCH')
+        models._validate_artifact_format(model)
+        if model.get('environment')!=models._model_identity(framework='qlib'):fail('SHADOW_MODEL_ENVIRONMENT')
+        training_axis=config.qlib_session_dates
+        if not training_axis or [d for d in axis if training_axis[0]<=d<=training_axis[-1]]!=training_axis:
+            fail('SHADOW_QLIB_TRAINING_CALENDAR_MISMATCH')
+    elif model.get('model_type')!='ridge':fail('SHADOW_MODEL_FRAMEWORK_MISMATCH')
+
+
 def _canonical(report,protocol):
     orders={o['order_id']:'shadow_order_'+digest({'protocol':protocol,'sequence':i,'symbol':o['symbol'],'side':o['side'],'earliest_session':o['earliest_session']})[:24] for i,o in enumerate(report['orders'])}
     ledger=[];event_ids={}
@@ -69,7 +82,7 @@ def _canonical(report,protocol):
 
 def _forecast(frozen,rows,config,model,policy,session,decision,deadline):
     axis=frozen['session_dates'];i=axis.index(session);index={(r['symbol'],r['date']):r for r in rows}
-    ref=_reference_context(frozen['reference']);outputs=[];exclusions=[];evidence=[]
+    ref=_reference_context(frozen['reference']);outputs=[];exclusions=[];evidence=[];prediction_records=[]
     info=aware(model['information_available_at'])
     if info>decision:fail('SHADOW_MODEL_NOT_KNOWN_AT_DECISION')
     for symbol in sorted(policy.allowed_symbols):
@@ -84,21 +97,30 @@ def _forecast(frozen,rows,config,model,policy,session,decision,deadline):
             if feature is None:exclusions.append({'symbol':symbol,'reason_code':'FEATURE_UNAVAILABLE','counts':counts});continue
             available=max([aware(r['available_at']) for r in window]+([ref_time] if ref_time else []))
             if available>decision:fail('SHADOW_FUTURE_FEATURE')
-            score=float(models.predict_values(model['parameters'],[feature['x']])[0])
-            if not math.isfinite(score):fail('SHADOW_NONFINITE_PREDICTION')
             trace={'symbol':symbol,'date':session,'feature_values':feature['x'],'feature_order':config.factors,
                 'feature_available_at':available.isoformat(),'decision_time':decision.isoformat(),
                 'raw_rows':[{'date':r['date'],'sha256':digest(r),'available_at':r['available_at']} for r in window],
                 'reference_dependencies':dependencies}
-            evidence.append(trace);outputs.append({'symbol':symbol,'score':score,'feature_available_at':available.isoformat(),'feature_evidence_sha256':digest(trace)})
+            evidence.append(trace);prediction_records.append({'date':session,'symbol':symbol,'x':feature['x']})
+            outputs.append({'symbol':symbol,'feature_available_at':available.isoformat(),'feature_evidence_sha256':digest(trace)})
         except HTTPException as exc:
             code=exc.detail.get('code','FEATURE_BLOCKED') if isinstance(exc.detail,dict) else 'FEATURE_BLOCKED'
             if 'BUDGET' in code:raise
             exclusions.append({'symbol':symbol,'reason_code':code})
+    # Model/processor failures are fatal, never converted to missing securities.
+    if config.framework=='qlib':
+        from .qlib_research import predict_artifact
+        scores=predict_artifact(model,prediction_records)
+    else:scores=[models.predict_values(model['parameters'],[r['x']])[0] for r in prediction_records]
+    if len(scores)!=len(outputs) or any(not math.isfinite(float(v)) for v in scores):fail('SHADOW_NONFINITE_PREDICTION')
+    for output,score in zip(outputs,scores):output['score']=float(score)
     value={'date':session,'fold_id':'FROZEN_SHADOW_MODEL','decision_time':decision.isoformat(),'synthetic':True,
         'rows':outputs,'exclusions':exclusions,'feature_evidence':evidence,'model_sha256':frozen['model_sha256'],
         'model_information_available_at':info.isoformat(),'refit_cutoff':info.isoformat(),'training_info_cutoff':info.isoformat(),
         'labels_used_for_inference':False,'refit_performed':False}
+    if config.framework=='qlib':
+        value['research_framework']={'name':'qlib','implementation_version':model['implementation_version'],
+            'environment':model['environment'],'prediction_key':'DK_I','artifact_format':'numeric_json'}
     return {**value,'batch_id':'shadow_prediction_'+digest(value)[:24]}
 
 
